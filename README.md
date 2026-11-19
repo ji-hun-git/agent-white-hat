@@ -406,6 +406,39 @@ Round one's misses and false alarms were studied to write fixes, so its samples 
 - **Still missed,** at the same moments as in round one: of a random 60 missed npm packages, 41 have no install-time script; all 16 missed hijacked npm releases run when imported; of the 33 missed IDE extensions, 23 activate when the editor starts; of the 44 missed agent skills, 24 have no code files and 22 carry shell commands in the skill text.
 - **What this means:** the fixes hold on samples they were not written from: more caught in every set published to attack, and half the false alarms. But most of the npm gain is one behaviour, packages that publish themselves; the hijacked releases, a small payload inside a large real package, did not move; and code that runs on import or activation is still where most misses are. The two new blocks come from treating data written as Python, a list of domains, like code that runs on import. A fix for them is for a fresh draw to measure, not this one: round three ([`bench/fixtures/independent-sample-round3.json`](bench/fixtures/independent-sample-round3.json)) was drawn and committed before any rule changed after round two. It has no agent skills, IDE extensions or hijacked PyPI releases: the dataset has added none since round one, and rounds one and two used them all.
 
+### Round three: round two's lessons on a fresh draw
+
+Round two's misses and false alarms were studied to write the next fixes, so its samples can no longer measure them. Round three ([`bench/fixtures/independent-sample-round3.json`](bench/fixtures/independent-sample-round3.json)) is a fresh random draw from the same sources that leaves out every package of rounds one and two. It was drawn and pushed to GitHub before any rule changed after round two (commit `f3b41d8`), and the fixes were pushed before anything was downloaded (commit `1ebd560`), so both steps can be checked in the public history. Datadog's dataset has added nothing since round one, so round three has no agent skills, IDE extensions or hijacked PyPI releases: rounds one and two used them all. Every sample was judged twice, on the same bytes, by the current rules (code `dd862617a113`) and by round two's (commit `3c92edf`). The analysis is round two's, fixed in the pre-registration, and so is the description of what changed. It ran once, and no rule has changed since.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/round3-en-dark.png">
+    <img src="docs/figures/round3-en-light.png" width="100%" alt="Forest plot of round three: each set's rate under the current rules with its exact 95% interval, and round two's rules on the same samples. npm packages published to attack: 81.8% (78.1%–85.1%), round two's rules 78.6%; PyPI packages published to attack: 80.8% (77.1%–84.2%), round two's rules 75.8%; Hijacked releases of real npm packages: 88.0% (80.0%–93.6%), round two's rules 88.0%; Popular PyPI projects: 7.2% (5.1%–9.8%), round two's rules 8.8%; Popular npm packages: 1.6% (0.7%–3.1%), round two's rules 1.8%."/>
+  </picture>
+</p>
+
+| Set | Scanned | Round two's rules | Current rules | 95% interval | Only current | Only round two's | p (Holm) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| npm packages published to attack | 500 | 393 (78.6%) | 409 (81.8%) | 78.1% to 85.1% | 16 | 0 | 0.00012 |
+| PyPI packages published to attack | 500 | 379 (75.8%) | 404 (80.8%) | 77.1% to 84.2% | 25 | 0 | 3.0e-07 |
+| Hijacked releases of real npm packages | 100 | 88 (88.0%) | 88 (88.0%) | 80.0% to 93.6% | 0 | 0 | 1.000 |
+| All malicious samples | 1,100 | 860 | 901 |  | 41 | 0 | 1.8e-12 |
+
+| Set | Scanned | Round two's rules | Current rules | 95% interval | Only current | Only round two's | p (Holm) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Popular PyPI projects | 499 | 44 (8.8%) | 36 (7.2%) | 5.1% to 9.8% | 3 | 11 | 0.172 |
+| Popular npm packages | 500 | 9 (1.8%) | 8 (1.6%) | 0.7% to 3.1% | 0 | 1 | 1.000 |
+| All popular packages | 999 | 53 (5.3%) | 44 (4.4%) | 3.2% to 5.9% | 3 | 12 | 0.035 |
+
+- **Caught:** 901 of 1,100 malicious samples, against 860 with round two's rules on the same files; 41 are caught only now and none only before (p = 1.8e-12). npm packages published to attack rise from 78.6% to 81.8% and PyPI ones from 75.8% to 80.8%, each significant after Holm's adjustment; hijacked npm releases stay at 88 of 100.
+- **Where the gain comes from** (a description fixed before the download): 14 of the 16 new npm catches rest on install scripts that put the user or machine name into a request built from variables (`PAH-C004`), and 2 on reverse shells (`PAH-C021`). Of the 25 new PyPI catches, 14 rest on code that a dropper writes to a file and runs (`PAH-C001`), 6 on a setup.py that replaces pip's install steps and goes online (`PAH-C006`), 2 on reverse shells and 3 on two rules together. Switched off, the campaign checks would cost 11 catches (9 npm, 2 PyPI).
+- **The misses were not one-offs:** on round two's samples, which the fixes were written from, they added 9 npm and 28 PyPI catches; on round three's, nobody had looked at, 16 and 25.
+- **False alarms:** 44 of 999 popular packages flagged (4.4%, 95% interval 3.2% to 5.9%), against 53 with round two's rules, and 20 blocked (2.0%), against 22. Over both registries the drop is significant (12 no longer flagged, 3 newly; p = 0.035), in neither alone. On round two's popular packages, which the fixes were written from, the drop was 53 to 28: most of those fixes answered causes that new packages do not share. The 44 rest on 26 rules, none on more than 5 packages: code downloaded and run (`PAH-C001`, 5), project config that changes where packages come from (`PAH-P004`, 5), dependencies from a URL or git (`PAH-P002`, 4).
+- **The three new false alarms** all come from the new install-hook rule (`PAH-C006`). libusb1 and publicsuffix2 register maintainer commands (`update_libusb`, `update_psl`) that pip never runs, which the rule should not count: a lesson for the next draw. ibm-db does download IBM's driver while installing, which is what the rule warns about.
+- **Left out:** tensorstore, whose test data holds zip files compressed with zstd and xz: the scanner stopped on them, and round two's rules do too. A member it cannot read is now reported as not scanned (fixed after the run, with a test).
+- **Still missed,** at the same moments as before: of a random 60 missed npm packages, 47 have no install-time script; all 12 missed hijacked npm releases run when imported; of 60 missed PyPI packages, 27 start a process and 15 act from an `__init__.py` on import.
+- **What this means:** the fixes for misses hold on samples nobody studied, with the draw and the code on GitHub before the measurement. The work on false alarms mostly did not carry over to new packages, and code that runs on import, the largest gap since round one, is where most misses still are.
+
 ### ViKernel's shell benchmark
 
 [ViKernel](https://huggingface.co/spaces/FINAL-Bench/ViKernel-Scanner) is a security kernel that judges an agent's tool calls before they run, the job agent-white-hat's

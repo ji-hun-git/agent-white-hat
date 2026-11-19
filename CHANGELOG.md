@@ -230,6 +230,18 @@ only for megabyte-long lines in their language-server bundles, which the origina
 script does, in another file. Hijacked @mastra releases, whose payload sits in an added dependency. Most misses still
 run on import or when an extension activates, or are written as instructions.
 
+*Measured on round three* (2,100 fresh samples, one left out, run once; the draw and the fixes were on GitHub before
+the download): the rules catch 901 of 1,100 malicious samples where round two's caught 860 on the same files (41 only
+now, none only before; exact McNemar p = 1.8e-12, Holm), and flag 44 of 999 popular packages where round two's
+flagged 53 (3 only now, 12 only before; p = 0.035); 20 are blocked, against 22. npm packages published to attack
+81.8% (round two's rules 78.6%) and PyPI ones 80.8% (75.8%), each significant after Holm's adjustment; hijacked npm
+releases 88 of 100 for both. Neither popular set changes significantly alone: PyPI 7.2% (8.8%), npm 1.6% (1.8%).
+On round two's samples the fixes for misses had added 9 npm and 28 PyPI catches; here they add 16 and 25, so the
+shapes they answer recur. The false-alarm fixes did not carry over in the same way (53 to 28 on the packages they
+were written from, 53 to 44 here). All three new false alarms come from the new install-hook rule: libusb1 and
+publicsuffix2 register maintainer commands pip never runs, which it should not count (left for the next draw to
+measure); ibm-db really downloads a driver while installing. Most misses still run on import.
+
 ## 0.5.1 (2026-11-17)
 
 **Fixed: a download in a long folder was not matched to its run.** The session record masks anything token-shaped,

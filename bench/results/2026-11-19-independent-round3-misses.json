@@ -1,0 +1,61 @@
+{
+ "source": "2026-11-19-independent-round3.json",
+ "per_set": 60,
+ "seed": "agent-white-hat independent evaluation 2026-11-18:misses",
+ "sets": {
+  "npm/malicious_intent": {
+   "missed": 91,
+   "profiled": 60,
+   "features": {
+    "no install-time script: runs when imported or run": 47,
+    "reads environment or secret files": 19,
+    "decodes or unpacks code": 18,
+    "makes a network call": 18,
+    "starts a process": 17,
+    "no code files": 13,
+    "npm install-time script": 13
+   }
+  },
+  "pypi/malicious_intent": {
+   "missed": 96,
+   "profiled": 60,
+   "features": {
+    "starts a process": 27,
+    "decodes or unpacks code": 23,
+    "__init__.py starts a process or makes a network call (runs on import)": 15,
+    "no setup.py": 14,
+    "makes a network call": 12,
+    "setup.py starts a process or makes a network call": 10,
+    "reads environment or secret files": 6,
+    "no code files": 3
+   }
+  },
+  "ai-skills/malicious_intent": {
+   "missed": 0,
+   "profiled": 0,
+   "features": {}
+  },
+  "ide_extensions/malicious_intent": {
+   "missed": 0,
+   "profiled": 0,
+   "features": {}
+  },
+  "npm/compromised_lib": {
+   "missed": 12,
+   "profiled": 12,
+   "features": {
+    "no install-time script: runs when imported or run": 12,
+    "reads environment or secret files": 7,
+    "starts a process": 4,
+    "makes a network call": 3,
+    "decodes or unpacks code": 1,
+    "no code files": 1
+   }
+  },
+  "pypi/compromised_lib": {
+   "missed": 0,
+   "profiled": 0,
+   "features": {}
+  }
+ }
+}

@@ -674,7 +674,7 @@ def _paired_body(r: dict, kind: str, before: str, changes: str, changes_note: st
                   + ". The rules behind them: "
                   + ", ".join(f"`{rid}` {n}" for rid, n in r["rules_behind_false_alarms"].items()) + ".", ""]
     if r["left_out_why"]:
-        lines += ["Left out because they could not be downloaded, verified or unpacked: "
+        lines += ["Left out because they could not be downloaded, verified, unpacked or scanned: "
                   + ", ".join(f"{n} ({why})" for why, n in r["left_out_why"].items()) + ".", ""]
     ch = r.get("changes")
     if ch:

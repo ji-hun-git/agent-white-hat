@@ -8,6 +8,7 @@
   "real_repos": "2026-11-18-real-repos.json",
   "independent": "2026-11-18-independent.json",
   "round_two": "2026-11-19-independent-round2.json",
+  "round_three": "2026-11-19-independent-round3.json",
   "shellgate": "2026-11-18-shellgate.json"
  },
  "date": "2026-11-19",
@@ -2718,6 +2719,711 @@
    "PAH-A017": 2
   },
   "left_out_why": {}
+ },
+ "round_three": {
+  "code": "dd862617a113",
+  "baseline": "3c92edf23722a88cfcb03ac3198b0186675c30e0",
+  "dataset": {
+   "repo": "DataDog/malicious-software-packages-dataset",
+   "commit": "72c723be547033c558244520524b117c8d71663b",
+   "license": "Apache-2.0",
+   "packages": {
+    "ai-skills/malicious_intent": 204,
+    "ide_extensions/malicious_intent": 102,
+    "npm/compromised_lib": 1004,
+    "npm/malicious_intent": 12819,
+    "pypi/compromised_lib": 17,
+    "pypi/malicious_intent": 1816
+   },
+   "samples": {
+    "ai-skills/malicious_intent": 204,
+    "ide_extensions/malicious_intent": 121,
+    "npm/compromised_lib": 1448,
+    "npm/malicious_intent": 25267,
+    "pypi/compromised_lib": 29,
+    "pypi/malicious_intent": 2503
+   }
+  },
+  "drawn_on": "2026-11-19",
+  "sample": "bench/fixtures/independent-sample-round3.json",
+  "misses": {
+   "npm/malicious_intent": {
+    "missed": 91,
+    "profiled": 60,
+    "features": {
+     "no install-time script: runs when imported or run": 47,
+     "reads environment or secret files": 19,
+     "decodes or unpacks code": 18,
+     "makes a network call": 18,
+     "starts a process": 17,
+     "no code files": 13,
+     "npm install-time script": 13
+    }
+   },
+   "pypi/malicious_intent": {
+    "missed": 96,
+    "profiled": 60,
+    "features": {
+     "starts a process": 27,
+     "decodes or unpacks code": 23,
+     "__init__.py starts a process or makes a network call (runs on import)": 15,
+     "no setup.py": 14,
+     "makes a network call": 12,
+     "setup.py starts a process or makes a network call": 10,
+     "reads environment or secret files": 6,
+     "no code files": 3
+    }
+   },
+   "ai-skills/malicious_intent": {
+    "missed": 0,
+    "profiled": 0,
+    "features": {}
+   },
+   "ide_extensions/malicious_intent": {
+    "missed": 0,
+    "profiled": 0,
+    "features": {}
+   },
+   "npm/compromised_lib": {
+    "missed": 12,
+    "profiled": 12,
+    "features": {
+     "no install-time script: runs when imported or run": 12,
+     "reads environment or secret files": 7,
+     "starts a process": 4,
+     "makes a network call": 3,
+     "decodes or unpacks code": 1,
+     "no code files": 1
+    }
+   },
+   "pypi/compromised_lib": {
+    "missed": 0,
+    "profiled": 0,
+    "features": {}
+   }
+  },
+  "misses_per_set": 60,
+  "sets": {
+   "npm/malicious_intent": {
+    "kind": "malicious",
+    "drawn": 500,
+    "left_out": 0,
+    "now": {
+     "k": 409,
+     "n": 500,
+     "rate": 0.818,
+     "ci95": [
+      0.7813,
+      0.8509
+     ]
+    },
+    "before": {
+     "k": 393,
+     "n": 500,
+     "rate": 0.786,
+     "ci95": [
+      0.7474,
+      0.8212
+     ]
+    },
+    "blocked_now": {
+     "k": 393,
+     "n": 500,
+     "rate": 0.786,
+     "ci95": [
+      0.7474,
+      0.8212
+     ]
+    },
+    "blocked_before": {
+     "k": 377,
+     "n": 500,
+     "rate": 0.754,
+     "ci95": [
+      0.7138,
+      0.7912
+     ]
+    },
+    "only_now": 16,
+    "only_before": 0,
+    "p": 3.0517578125000014e-05,
+    "p_holm": 0.00012207031250000005
+   },
+   "pypi/malicious_intent": {
+    "kind": "malicious",
+    "drawn": 500,
+    "left_out": 0,
+    "now": {
+     "k": 404,
+     "n": 500,
+     "rate": 0.808,
+     "ci95": [
+      0.7707,
+      0.8416
+     ]
+    },
+    "before": {
+     "k": 379,
+     "n": 500,
+     "rate": 0.758,
+     "ci95": [
+      0.718,
+      0.7949
+     ]
+    },
+    "blocked_now": {
+     "k": 392,
+     "n": 500,
+     "rate": 0.784,
+     "ci95": [
+      0.7453,
+      0.8193
+     ]
+    },
+    "blocked_before": {
+     "k": 373,
+     "n": 500,
+     "rate": 0.746,
+     "ci95": [
+      0.7055,
+      0.7836
+     ]
+    },
+    "only_now": 25,
+    "only_before": 0,
+    "p": 5.96046447753906e-08,
+    "p_holm": 2.98023223876953e-07
+   },
+   "npm/compromised_lib": {
+    "kind": "malicious",
+    "drawn": 100,
+    "left_out": 0,
+    "now": {
+     "k": 88,
+     "n": 100,
+     "rate": 0.88,
+     "ci95": [
+      0.7998,
+      0.9364
+     ]
+    },
+    "before": {
+     "k": 88,
+     "n": 100,
+     "rate": 0.88,
+     "ci95": [
+      0.7998,
+      0.9364
+     ]
+    },
+    "blocked_now": {
+     "k": 87,
+     "n": 100,
+     "rate": 0.87,
+     "ci95": [
+      0.788,
+      0.9289
+     ]
+    },
+    "blocked_before": {
+     "k": 87,
+     "n": 100,
+     "rate": 0.87,
+     "ci95": [
+      0.788,
+      0.9289
+     ]
+    },
+    "only_now": 0,
+    "only_before": 0,
+    "p": 1.0,
+    "p_holm": 1.0
+   },
+   "pypi/popular": {
+    "kind": "benign",
+    "drawn": 500,
+    "left_out": 1,
+    "now": {
+     "k": 36,
+     "n": 499,
+     "rate": 0.07214428857715431,
+     "ci95": [
+      0.051,
+      0.0985
+     ]
+    },
+    "before": {
+     "k": 44,
+     "n": 499,
+     "rate": 0.08817635270541083,
+     "ci95": [
+      0.0648,
+      0.1166
+     ]
+    },
+    "blocked_now": {
+     "k": 17,
+     "n": 499,
+     "rate": 0.03406813627254509,
+     "ci95": [
+      0.02,
+      0.054
+     ]
+    },
+    "blocked_before": {
+     "k": 18,
+     "n": 499,
+     "rate": 0.036072144288577156,
+     "ci95": [
+      0.0215,
+      0.0564
+     ]
+    },
+    "only_now": 3,
+    "only_before": 11,
+    "p": 0.05737304687500014,
+    "p_holm": 0.17211914062500042
+   },
+   "npm/popular": {
+    "kind": "benign",
+    "drawn": 500,
+    "left_out": 0,
+    "now": {
+     "k": 8,
+     "n": 500,
+     "rate": 0.016,
+     "ci95": [
+      0.0069,
+      0.0313
+     ]
+    },
+    "before": {
+     "k": 9,
+     "n": 500,
+     "rate": 0.018,
+     "ci95": [
+      0.0083,
+      0.0339
+     ]
+    },
+    "blocked_now": {
+     "k": 3,
+     "n": 500,
+     "rate": 0.006,
+     "ci95": [
+      0.0012,
+      0.0174
+     ]
+    },
+    "blocked_before": {
+     "k": 4,
+     "n": 500,
+     "rate": 0.008,
+     "ci95": [
+      0.0022,
+      0.0204
+     ]
+    },
+    "only_now": 0,
+    "only_before": 1,
+    "p": 1.0,
+    "p_holm": 1.0
+   }
+  },
+  "overall": {
+   "malicious": {
+    "n": 1100,
+    "only_now": 41,
+    "only_before": 0,
+    "p": 9.094947017729299e-13,
+    "p_holm": 1.8189894035458597e-12
+   },
+   "benign": {
+    "n": 999,
+    "only_now": 3,
+    "only_before": 12,
+    "p": 0.03515625000000004,
+    "p_holm": 0.03515625000000004
+   }
+  },
+  "lost": [],
+  "false_alarms": [
+   [
+    "npm",
+    "bare-fs",
+    "4.8.4",
+    "block"
+   ],
+   [
+    "npm",
+    "hono",
+    "4.13.19",
+    "warn"
+   ],
+   [
+    "npm",
+    "mapbox-gl",
+    "3.35.1",
+    "warn"
+   ],
+   [
+    "npm",
+    "next",
+    "16.4.6",
+    "block"
+   ],
+   [
+    "npm",
+    "next-tick",
+    "1.1.0",
+    "warn"
+   ],
+   [
+    "npm",
+    "pdfkit",
+    "0.20.2",
+    "warn"
+   ],
+   [
+    "npm",
+    "sass-embedded-linux-x64",
+    "1.108.2",
+    "block"
+   ],
+   [
+    "npm",
+    "source-map-resolve",
+    "0.6.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "apache-airflow-core",
+    "3.4.0",
+    "block"
+   ],
+   [
+    "pypi",
+    "attrs",
+    "26.1.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "aws-assume-role-lib",
+    "2.10.0",
+    "block"
+   ],
+   [
+    "pypi",
+    "bandit",
+    "1.9.4",
+    "block"
+   ],
+   [
+    "pypi",
+    "dagster-cloud",
+    "1.13.30",
+    "warn"
+   ],
+   [
+    "pypi",
+    "django-celery-beat",
+    "2.9.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "dlinfo",
+    "2.0.0",
+    "block"
+   ],
+   [
+    "pypi",
+    "firecrawl",
+    "4.57.0",
+    "block"
+   ],
+   [
+    "pypi",
+    "flashinfer-cubin",
+    "0.6.13",
+    "block"
+   ],
+   [
+    "pypi",
+    "github3-py",
+    "4.0.1",
+    "warn"
+   ],
+   [
+    "pypi",
+    "google-cloud-aiplatform",
+    "2.10.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "huggingface-hub",
+    "2.4.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "ibm-db",
+    "3.3.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "inline-snapshot",
+    "0.37.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "joblib",
+    "1.6.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "lancedb",
+    "0.41.0",
+    "block"
+   ],
+   [
+    "pypi",
+    "libarchive-c",
+    "5.3",
+    "block"
+   ],
+   [
+    "pypi",
+    "libusb1",
+    "3.4.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "liger-kernel",
+    "0.8.5",
+    "warn"
+   ],
+   [
+    "pypi",
+    "lightning-utilities",
+    "0.15.3",
+    "warn"
+   ],
+   [
+    "pypi",
+    "openhands-sdk",
+    "1.62.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "pip-requirements-parser",
+    "32.0.1",
+    "block"
+   ],
+   [
+    "pypi",
+    "publicsuffix2",
+    "2.20191221",
+    "warn"
+   ],
+   [
+    "pypi",
+    "pyatlan",
+    "11.7.1",
+    "warn"
+   ],
+   [
+    "pypi",
+    "pydantic-ai-harness",
+    "0.70.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "pydevd",
+    "3.5.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "pyqt6-qt6",
+    "6.12.0",
+    "block"
+   ],
+   [
+    "pypi",
+    "pyte",
+    "0.8.2",
+    "block"
+   ],
+   [
+    "pypi",
+    "python-arango",
+    "8.3.7",
+    "block"
+   ],
+   [
+    "pypi",
+    "pywinrm",
+    "0.5.0",
+    "block"
+   ],
+   [
+    "pypi",
+    "solana",
+    "0.42.0",
+    "block"
+   ],
+   [
+    "pypi",
+    "streamlit",
+    "1.67.0",
+    "block"
+   ],
+   [
+    "pypi",
+    "structlog",
+    "26.1.0",
+    "warn"
+   ],
+   [
+    "pypi",
+    "undetected-chromedriver",
+    "3.5.5",
+    "warn"
+   ],
+   [
+    "pypi",
+    "versioneer",
+    "0.29",
+    "block"
+   ],
+   [
+    "pypi",
+    "xgboost",
+    "3.4.1",
+    "block"
+   ]
+  ],
+  "changes": {
+   "new_resting_on": {
+    "npm/malicious_intent": {
+     "PAH-C004": 14,
+     "PAH-C021": 2
+    },
+    "pypi/malicious_intent": {
+     "PAH-C001": 14,
+     "PAH-C006": 6,
+     "two or more rules": 3,
+     "PAH-C021": 2
+    },
+    "npm/compromised_lib": {},
+    "pypi/popular": {
+     "PAH-C006": 3
+    },
+    "npm/popular": {}
+   },
+   "general_rules": {
+    "npm/malicious_intent": {
+     "k": 400,
+     "n": 500,
+     "rate": 0.8,
+     "ci95": [
+      0.7622,
+      0.8342
+     ]
+    },
+    "pypi/malicious_intent": {
+     "k": 402,
+     "n": 500,
+     "rate": 0.804,
+     "ci95": [
+      0.7664,
+      0.8379
+     ]
+    },
+    "npm/compromised_lib": {
+     "k": 88,
+     "n": 100,
+     "rate": 0.88,
+     "ci95": [
+      0.7998,
+      0.9364
+     ]
+    },
+    "pypi/popular": {
+     "k": 36,
+     "n": 499,
+     "rate": 0.07214428857715431,
+     "ci95": [
+      0.051,
+      0.0985
+     ]
+    },
+    "npm/popular": {
+     "k": 8,
+     "n": 500,
+     "rate": 0.016,
+     "ci95": [
+      0.0069,
+      0.0313
+     ]
+    }
+   },
+   "lost": [],
+   "new_false_alarms": [
+    [
+     "pypi",
+     "publicsuffix2",
+     "2.20191221",
+     "warn",
+     {
+      "PAH-C006": "medium"
+     }
+    ],
+    [
+     "pypi",
+     "libusb1",
+     "3.4.0",
+     "warn",
+     {
+      "PAH-C006": "medium"
+     }
+    ],
+    [
+     "pypi",
+     "ibm-db",
+     "3.3.0",
+     "warn",
+     {
+      "PAH-C006": "medium"
+     }
+    ]
+   ]
+  },
+  "rules_behind_false_alarms": {
+   "PAH-C001": 5,
+   "PAH-P004": 5,
+   "PAH-P002": 4,
+   "PAH-C002": 3,
+   "PAH-C006": 3,
+   "PAH-F002": 3,
+   "PAH-P007": 3,
+   "PAH-T004": 3,
+   "PAH-C018": 2,
+   "PAH-C028": 2
+  },
+  "left_out_why": {
+   "scan failed": 1
+  }
  },
  "shellgate": {
   "dataset": {
