@@ -15,6 +15,7 @@ import tarfile
 import tempfile
 import time
 import zipfile
+import zlib
 from pathlib import Path
 
 from . import models
@@ -228,7 +229,13 @@ def _archive_members(state: State, f: File, depth: int) -> list[File]:
                             (info.compress_size and info.file_size / max(1, info.compress_size) > 250):
                         state.incomplete.append(f"{f.rel}!/{name}: too large or too compressed to unpack safely")
                         continue
-                    data = z.read(info)
+                    try:
+                        data = z.read(info)
+                    except (NotImplementedError, RuntimeError, zlib.error, EOFError, ValueError) as err:
+                        # a compression method Python cannot read (zstd, deflate64) or a damaged stream: one member
+                        # left unscanned and said so, not the whole scan stopped (round three's tensorstore sdist)
+                        state.incomplete.append(f"{f.rel}!/{name}: could not be read ({err.__class__.__name__})")
+                        continue
                     total += len(data)
                     out.append(File(f"{f.rel}!/{name}", len(data), data, decode_bytes(data)))
         elif f.data[:2] == b"\x1f\x8b" or (len(f.data) > 262 and f.data[257:262] == b"ustar"):
@@ -251,7 +258,8 @@ def _archive_members(state: State, f: File, depth: int) -> list[File]:
                     data = t.extractfile(member).read()
                     total += len(data)
                     out.append(File(f"{f.rel}!/{member.name}", len(data), data, decode_bytes(data)))
-    except (zipfile.BadZipFile, tarfile.TarError, OSError, EOFError, ValueError) as err:
+    except (zipfile.BadZipFile, tarfile.TarError, OSError, EOFError, ValueError, NotImplementedError, RuntimeError,
+            zlib.error) as err:
         state.incomplete.append(f"{f.rel}: could not open archive ({err.__class__.__name__})")
         return []
     if office:

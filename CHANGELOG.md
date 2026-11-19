@@ -242,6 +242,11 @@ were written from, 53 to 44 here). All three new false alarms come from the new 
 publicsuffix2 register maintainer commands pip never runs, which it should not count (left for the next draw to
 measure); ibm-db really downloads a driver while installing. Most misses still run on import.
 
+**Fixed: a nested archive Python cannot read stopped the scan.** A zip member compressed with zstd, xz or deflate64,
+or a damaged stream, raised an error that ended the whole scan. Round three left out tensorstore for this (its test
+data holds such zips), and round two's rules fail on it too. The member is now reported as not scanned and the rest
+of the archive is read.
+
 ## 0.5.1 (2026-11-17)
 
 **Fixed: a download in a long folder was not matched to its run.** The session record masks anything token-shaped,
