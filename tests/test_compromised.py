@@ -173,6 +173,68 @@ class Lockfiles(unittest.TestCase):
         self.assertEqual([p[2:] for p in pins_in("requirements.txt", reqs)],
                          [("2.2.0", 1), ("2.0.1", 2), ("2.31.0", 6)])
 
+    def test_every_lockfile_format_finds_a_listed_release(self):
+        pnpm_v5 = ("lockfileVersion: 5.4\n\npackages:\n\n  /chalk/5.6.1:\n    resolution: {integrity: x}\n\n"
+                   "  /@ctrl/tinycolor/4.1.1:\n    dev: true\n\n  /react-dom/18.2.0_react@18.2.0:\n    dev: false\n")
+        pnpm_v6 = ("lockfileVersion: '6.0'\n\npackages:\n\n  /chalk@5.6.1:\n    resolution: {integrity: x}\n\n"
+                   "  /@ctrl/tinycolor@4.1.1:\n    dev: true\n\n  /react-dom@18.2.0(react@18.2.0):\n    dev: false\n")
+        pnpm_v9 = ("lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      chalk:\n"
+                   "        specifier: ^5.6.0\n        version: 5.6.1\n\npackages:\n\n  chalk@5.6.1:\n"
+                   "    resolution: {integrity: x}\n\n  '@ctrl/tinycolor@4.1.1':\n    resolution: {}\n")
+        toml = '[[package]]\nname = "{}"\nversion = "{}"\ndescription = "x"\n'
+        cases = {
+            "package-lock.json": json.dumps({"lockfileVersion": 1, "dependencies": {"chalk": {
+                "version": "5.6.1", "dependencies": {"debug": {"version": "4.4.2"}}}}}),
+            "npm-shrinkwrap.json": json.dumps({"lockfileVersion": 3, "packages": {
+                "": {"name": "app"}, "node_modules/a/node_modules/debug": {"version": "4.4.2"}}}),
+            "yarn.lock": '# yarn lockfile v1\n\nchalk@^5.6.0:\n  version "5.6.1"\n  resolved "https://x/c.tgz"\n',
+            "pnpm-lock.yaml": pnpm_v5, "pnpm-lock.yaml ": pnpm_v6, "pnpm-lock.yaml  ": pnpm_v9,
+            "poetry.lock": toml.format("litellm", "1.82.7"), "uv.lock": "version = 1\n\n" + toml.format("litellm", "1.82.7"),
+            "pdm.lock": toml.format("LiteLLM", "1.82.7"),
+            "Pipfile.lock": json.dumps({"_meta": {}, "default": {}, "develop": {"litellm": {"version": "==1.82.7"}}}),
+            "requirements-dev.txt": "litellm[proxy]==1.82.7 \\\n    --hash=sha256:abc\n",
+            "constraints.txt": "litellm==1.82.7\n", "requirements.in": "litellm == 1.82.7\n",
+            "Cargo.lock": "version = 3\n\n" + toml.format("proc-macro1", "1.0.107"),
+            "Gemfile.lock": "GEM\n  remote: https://rubygems.org/\n  specs:\n    strutil-core (1.0.1)\n      json (>= 2.0)\n",
+        }
+        for name, text in cases.items():
+            with self.subTest(name=name.strip(), text=text[:40]):
+                hits = {(n, v) for eco, n, v, _ in pins_in(name.strip(), text) if compromised.lookup(eco, n, v)}
+                self.assertTrue(hits)
+        self.assertEqual({p[1:3] for p in pins_in("pnpm-lock.yaml", pnpm_v5)},
+                         {("chalk", "5.6.1"), ("@ctrl/tinycolor", "4.1.1"), ("react-dom", "18.2.0")})
+        self.assertEqual({p[1:3] for p in pins_in("pnpm-lock.yaml", pnpm_v6)},
+                         {("chalk", "5.6.1"), ("@ctrl/tinycolor", "4.1.1"), ("react-dom", "18.2.0")})
+
+    def test_lines_are_counted_from_the_start_of_the_file(self):
+        text = "".join(f'"pkg-{i}@^1.0.0":\n  version "1.0.{i}"\n  resolved "https://x/p.tgz"\n\n' for i in range(50))
+        self.assertEqual([p[3] for p in pins_in("yarn.lock", text)], [1 + 4 * i for i in range(50)])
+        gosum = "".join(f"example.com/m{i} v1.0.{i} h1:x=\nexample.com/m{i} v1.0.{i}/go.mod h1:y=\n" for i in range(20))
+        self.assertEqual([p[3] for p in pins_in("go.sum", gosum)], [1 + 2 * i for i in range(20)])
+        pairs = "".join(f'    "pkg-{i}": "1.0.{i}",\n' for i in range(30))
+        self.assertEqual([p[4] for p in compromised.manifest_pins("package.json", pairs)], list(range(1, 31)))
+        whole = json.dumps({"name": "x", "dependencies": {f"pkg-{i}": f"1.0.{i}" for i in range(30)}}, indent=2)
+        self.assertEqual([p[4] for p in compromised.manifest_pins("package.json", whole)], list(range(4, 34)))
+
+    def test_large_lockfiles_are_fast(self):
+        # Each pin's line used to be counted from the top of the file: 25 s for a 6 MB yarn.lock, a minute for go.sum.
+        cases = [("yarn.lock", "".join(f'"pkg-{i}@^1.0.0":\n  version "1.0.{i}"\n  resolved "https://registry.yarnpkg.com/'
+                                       f'pkg-{i}/-/pkg-{i}-1.0.{i}.tgz#{"0" * 40}"\n  integrity sha512-{"A" * 86}==\n\n'
+                                       for i in range(20_000))),
+                 ("pnpm-lock.yaml", "packages:\n\n" + "".join(f"  pkg-{i}@1.0.{i}:\n    resolution: {{integrity: "
+                                                                f"sha512-{'A' * 86}==}}\n\n" for i in range(20_000))),
+                 ("go.sum", "".join(f"github.com/org/mod{i} v1.0.{i} h1:{'A' * 43}=\n" for i in range(40_000))),
+                 ("requirements.txt", "".join(f"pkg-{i}==1.0.{i} --hash=sha256:{'0' * 64}\n" for i in range(40_000)))]
+        for name, text in cases:
+            started = time.monotonic()
+            pins = pins_in(name, text)
+            with self.subTest(name=name, size=len(text)):
+                self.assertGreaterEqual(len(pins), 20_000)
+                self.assertLess(time.monotonic() - started, 3)
+        started = time.monotonic()
+        compromised.manifest_pins("package.json", json.dumps({"dependencies": {f"p{i}": f"1.0.{i}" for i in range(50_000)}}))
+        self.assertLess(time.monotonic() - started, 3)
+
 
 class Scan(unittest.TestCase):
     def test_what_a_project_would_install(self):
@@ -220,6 +282,54 @@ class Guard(unittest.TestCase):
         self.assertEqual(self.check("npm install chalk@5.6.2"), "defer")
         self.assertEqual(self.check("npm install chalk"), "defer")
         self.assertEqual(self.check("pip install 'litellm>=1.82'"), "defer")
+
+    def test_every_install_form_is_read(self):
+        bad = ["npm exec chalk@5.6.1", "npm x chalk@5.6.1", "npm exec -- chalk@5.6.1", "npx -p chalk@5.6.1 chalk",
+               "npx --package=chalk@5.6.1 chalk", "pnpm dlx chalk@5.6.1", "yarn dlx chalk@5.6.1", "bunx chalk@5.6.1",
+               "pnpm add chalk@5.6.1", "yarn global add chalk@5.6.1", "bun add chalk@5.6.1", "npm.cmd install chalk@5.6.1",
+               "npx.cmd chalk@5.6.1", '& "C:\\Program Files\\nodejs\\npm.cmd" install chalk@5.6.1',
+               "uv tool install litellm==1.82.7", "uv tool install ruff --with litellm==1.82.7",
+               "uv tool run litellm@1.82.7", "uvx litellm@1.82.7", "uvx --from litellm==1.82.7 litellm",
+               "uvx --with litellm==1.82.7 ruff", "uv.exe pip install litellm==1.82.7", "pip3.12 install litellm==1.82.7",
+               "uv add litellm==1.82.7", "pipx install black litellm==1.82.7", "pipx run --spec litellm==1.82.7 litellm",
+               "poetry add litellm@1.82.7", "pdm add litellm==1.82.7", "cargo install proc-macro1 --version 1.0.107",
+               "cargo install --vers=1.0.107 proc-macro1", "cargo install proc-macro1@1.0.107",
+               "cargo add proc-macro1@=1.0.107", "gem install strutil-core -v 1.0.1", "gem install strutil-core -v=1.0.1",
+               "gem install strutil-core --version 1.0.1", "gem install strutil-core:1.0.1",
+               "gem install strutil-core -v '= 1.0.1'", "gem install strutil-core --version='= 1.0.1'",
+               "npm isntall chalk@5.6.1", "npm instal chalk@5.6.1", "npm it chalk@5.6.1", "bun x chalk@5.6.1",
+               "npm create mastra@1.13.1", "npm init mastra@1.13.1 my-app", "yarn create mastra@1.13.1",
+               "pnpm create mastra@1.13.1", "bun create mastra@1.13.1"]
+        fine = ["npm install chalk@5.6.2", "npm view chalk@5.6.1", "npm exec tsc", "npx -p typescript tsc",
+                "uv add -p 3.12 litellm==1.82.6", "uvx ruff check .", "poetry add litellm@^1.82", 'pdm add "litellm>=1.82"',
+                "cargo add proc-macro1@1.0.107", "cargo install ripgrep", "cargo install proc-macro1 --version ^1.0",
+                "gem install strutil-core", "gem install strutil-core -v '~> 1.0'", "gem list strutil-core",
+                "cargo build", "pip install -r requirements.txt", "npm init", "npm init -y", "pnpm init",
+                "npm create vite@latest my-app -- --template react", "pnpm create mastra@1.13.2", "bun create user/repo",
+                'git commit -m "run npm in CI and bun in Docker"']
+        for command in bad:
+            with self.subTest(command=command):
+                self.assertEqual(self.check(command), "deny")
+        for command in fine:
+            with self.subTest(command=command):
+                self.assertEqual(self.check(command), "defer")
+
+    def test_what_each_install_names(self):
+        from pah.names import names_in_command
+        from pah.shields import installs
+
+        self.assertEqual(installs("uvx --from litellm==1.82.7 litellm"),
+                         [("pypi", "litellm", None), ("pypi", "litellm", "1.82.7")])
+        self.assertEqual(installs("npx -p typescript tsc"), [("npm", "tsc", None), ("npm", "typescript", None)])
+        self.assertEqual(installs("cargo add proc-macro1@1.0.107 serde"),  # a caret range: no exact version
+                         [("crates", "proc-macro1", None), ("crates", "serde", None)])
+        self.assertEqual(installs("gem install a b -v 1.0"), [("rubygems", "a", "1.0"), ("rubygems", "b", "1.0")])
+        self.assertEqual(installs("npx create-react-app my-app"), [("npm", "create-react-app", None)])
+        self.assertEqual(installs("npm init @usr/thing@2 && npm create @usr"),  # npm init runs the initializer package
+                         [("npm", "@usr/create-thing", "2"), ("npm", "@usr/create", None)])
+        self.assertEqual(installs("gem install x -v '~> 1.0'"), [("rubygems", "x", "~> 1.0")])
+        self.assertIn(("pypi", "reqeusts"), names_in_command("uv tool install ruff --with reqeusts"))
+        self.assertEqual(names_in_command("echo done && ls"), [])
 
     def test_writing_a_listed_release_into_a_manifest_is_denied(self):
         deny = [("package.json", '{"dependencies": {"chalk": "5.6.1"}}'), ("package.json", '    "debug": "4.4.2",\n'),

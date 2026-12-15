@@ -257,7 +257,7 @@ _KERAS_DANGER_TEXT = re.compile(r"enable_unsafe_deserialization|\bget_file\b")
 def _judge_keras_config(state, rel: str, text: str, where: str = "config.json") -> None:
     try:
         config = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return
     stack = [config]
     lambdas, modules = [], []
@@ -468,7 +468,7 @@ def check_large(state, rel: str, path: str) -> bool:
 def _remote_code(state, f) -> None:
     try:
         config = json.loads(f.text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return
     auto = config.get("auto_map") if isinstance(config, dict) else None
     if not isinstance(auto, dict):

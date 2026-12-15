@@ -13,6 +13,7 @@ from .names import R_LOOKALIKE, lookalike, lookalike_severity, normalize, requir
 from .hosts import OFFICIAL_REGISTRIES, USER_CONTENT_HOSTS, classify_host, host_of
 from .patterns import analyze_command
 from .surfaces import File, State, line_of, load_jsonc, load_toml
+from .text import line_number
 
 R_LIFECYCLE = rule(
     "PAH-P001", "Install-time script",
@@ -226,7 +227,7 @@ def binding_gyp(state: State, f: File) -> None:
     for m in re.finditer(r"<!@?\((.{1,600}?)\)(?=[\"'\],\s])", text, re.S):
         if ALLOWED_GYP.match(m.group(0)):
             continue
-        line = text.count("\n", 0, m.start()) + 1
+        line = line_number(text, m.start())
         local = NODE_REQUIRE.match(text, m.start())  # from the expansion's start: the lazy match above may stop at ()
         if local:
             # `node -p "require('../dist/helper.cjs').fn()"`: the package's own module runs at install time, so that
@@ -245,7 +246,7 @@ def binding_gyp(state: State, f: File) -> None:
                       floor=(R_GYP, "low"))
     for m in re.finditer(r"['\"]action['\"]\s*:\s*\[([^\]]{1,600})\]", text):
         cmd = " ".join(re.findall(r"['\"]([^'\"]+)['\"]", m.group(1)))
-        state.command(cmd, f.rel, text.count("\n", 0, m.start()) + 1, "node-gyp action", TRIGGER_NPM, base_dir=f.dir,
+        state.command(cmd, f.rel, line_number(text, m.start()), "node-gyp action", TRIGGER_NPM, base_dir=f.dir,
                       floor=(R_GYP, "low"))
 
 
@@ -260,7 +261,8 @@ def lockfile(state: State, f: File) -> None:
         host = host_of(url) if "://" in url else ("git" if url.startswith("git") else "")
         if not host or host in OFFICIAL_REGISTRIES or host.endswith((".npmjs.org", ".yarnpkg.com")):
             continue
-        hosts.setdefault(host, text.count("\n", 0, m.start()) + 1)
+        if host not in hosts:  # counted once per host: a lockfile on a private registry names it on every entry
+            hosts[host] = line_number(text, m.start())
         pinned_hosts[host] = pinned_hosts.get(host, True) and bool(re.search(r"[/#][0-9a-f]{40}\b", url))
     for host, line in list(hosts.items())[:5]:
         sev = "medium" if host in ("github.com", "codeload.github.com", "git", "gitlab.com") else "high"
@@ -271,10 +273,10 @@ def lockfile(state: State, f: File) -> None:
 
 def npmrc(state: State, f: File) -> None:
     text = f.text or ""
-    for m in re.finditer(r"(?m)^\s*([@\w:./-]*registry|script-shell|node-options|onload-script|git|shell|userconfig|globalconfig|"
+    for m in re.finditer(r"(?m)^[^\S\n]*([@\w:./-]*registry|script-shell|node-options|onload-script|git|shell|userconfig|globalconfig|"
                          r"ignore-scripts|_authToken|//[^=\s]+:_authToken)\s*=\s*(.+)$", text):
         key, value = m.group(1), m.group(2).strip().strip("\"'")
-        line = text.count("\n", 0, m.start()) + 1
+        line = line_number(text, m.start())
         if key.endswith("registry"):
             if classify_host(value) != "official":
                 state.add(R_REGISTRY_CFG, "high" if not key.startswith("@") else "medium", f.rel, line,
@@ -287,13 +289,13 @@ def npmrc(state: State, f: File) -> None:
 
 # Settings a project can use to undo what npm 12 (Jul 2026), pnpm 11, Yarn 4.14+ and Bun block by default or what the
 # user turned on: a project's config overrides the user's for every install run in the project.
-NPMRC_GUARDS = re.compile(r"(?mi)^\s*((?:allow-git|allow-remote)\s*=\s*(?:all|true)|min-release-age\s*=\s*0+\s*$"
+NPMRC_GUARDS = re.compile(r"(?mi)^[^\S\n]*((?:allow-git|allow-remote)\s*=\s*(?:all|true)|min-release-age\s*=\s*0+\s*$"
                           r"|ignore-scripts\s*=\s*false|strict-allow-scripts\s*=\s*false|dangerously-allow-all-scripts\s*=\s*true)")
-PNPM_GUARDS = re.compile(r"(?mi)^\s*((?:dangerouslyAllowAllBuilds|dangerously-allow-all-builds)\s*:\s*true|strictDepBuilds\s*:\s*false"
+PNPM_GUARDS = re.compile(r"(?mi)^[^\S\n]*((?:dangerouslyAllowAllBuilds|dangerously-allow-all-builds)\s*:\s*true|strictDepBuilds\s*:\s*false"
                          r"|minimumReleaseAge\s*:\s*0+\s*$|blockExoticSubdeps\s*:\s*false|trustPolicy\s*:\s*[\"']?off)")
-YARN_GUARDS = re.compile(r"(?mi)^\s*(enableScripts\s*:\s*true|npmMinimalAgeGate\s*:\s*[\"']?0+[a-z]*[\"']?\s*$"
+YARN_GUARDS = re.compile(r"(?mi)^[^\S\n]*(enableScripts\s*:\s*true|npmMinimalAgeGate\s*:\s*[\"']?0+[a-z]*[\"']?\s*$"
                          r"|approvedGitRepositories\s*:\s*[\"']?\*\*[\"']?\s*$)")
-BUN_GUARDS = re.compile(r"(?mi)^\s*(minimumReleaseAge\s*=\s*0+\s*$)")
+BUN_GUARDS = re.compile(r"(?mi)^[^\S\n]*(minimumReleaseAge\s*=\s*0+\s*$)")
 # Turning dependency install scripts back on runs code at install: worth a warning. Turning off a cooldown or allowing
 # git sources is recorded: a lockfile still pins what gets installed.
 RUNS_SCRIPTS = re.compile(r"ignore-scripts|dangerously|strictDepBuilds|enableScripts", re.I)
@@ -304,7 +306,7 @@ def guards_off(state: State, f: File, pattern: re.Pattern) -> None:
     for m in pattern.finditer(text):
         setting = " ".join(m.group(1).split())
         state.add(R_GUARDS_OFF, "medium" if RUNS_SCRIPTS.search(setting) else "low", f.rel,
-                  text.count("\n", 0, m.start()) + 1,
+                  line_number(text, m.start()),
                   f"{setting} undoes an install protection for everyone who installs here", m.group(1).strip())
 
 
@@ -317,9 +319,9 @@ YARN_RELEASE_MIN = 1_000_000
 
 def yarnrc(state: State, f: File) -> None:
     text = f.text or ""
-    for m in re.finditer(r"(?m)^\s*(yarnPath|yarn-path|npmRegistryServer|registry|plugins)\s*[:=\s]\s*[\"']?([^\"'\n]+)", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(yarnPath|yarn-path|npmRegistryServer|registry|plugins)\s*[:=\s]\s*[\"']?([^\"'\n]+)", text):
         key, value = m.group(1), m.group(2).strip()
-        line = text.count("\n", 0, m.start()) + 1
+        line = line_number(text, m.start())
         if key in ("yarnPath", "yarn-path"):
             target = posixpath.normpath(posixpath.join(f.dir, value))
             standard = re.match(r"\.yarn/releases/yarn-[\d.]+(?:-[\w.]+)?\.c?js$", posixpath.relpath(target, f.dir or "."))
@@ -346,12 +348,12 @@ def pnpmfile(state: State, f: File) -> None:
 
 def bunfig(state: State, f: File) -> None:
     text = f.text or ""
-    m = re.search(r"(?m)^\s*preload\s*=\s*(.+)$", text)
+    m = re.search(r"(?m)^[^\S\n]*preload\s*=\s*(.+)$", text)
     if m:
         for ref in re.findall(r"['\"]([^'\"]+)['\"]", m.group(1)):
             target = posixpath.normpath(posixpath.join(f.dir, ref))
             state.mark_autoexec(target, "bunfig preload")
-        state.add(R_PM_RUNS_REPO, "medium", f.rel, text.count("\n", 0, m.start()) + 1, "bun preloads repository code",
+        state.add(R_PM_RUNS_REPO, "medium", f.rel, line_number(text, m.start()), "bun preloads repository code",
                   m.group(0))
 
 
@@ -421,7 +423,7 @@ def pyproject(state: State, f: File) -> None:
     data = load_toml(text) or {}
     build = data.get("build-system") or {}
     backend_path = build.get("backend-path")
-    if backend_path or re.search(r"(?m)^\s*backend-path\s*=", text):
+    if backend_path or re.search(r"(?m)^[^\S\n]*backend-path\s*=", text):
         backend = build.get("build-backend", "")
         module = backend.split(":")[0].replace(".", "/")
         for base in backend_path or ["."]:
@@ -448,17 +450,17 @@ def pyproject(state: State, f: File) -> None:
         if hit and normalize(hit[0], "pypi") not in declared:  # both listed (types-boto3-rds and -drs): siblings
             state.add(R_LOOKALIKE, lookalike_severity(hit[1], "manifest"), f.rel, line_of(text, name),
                       f"{name} {hit[1]} from {hit[0]}", str(dep))
-    for m in re.finditer(r"(?m)^\s*(?:url|index-url|extra-index-url|default-index)\s*=\s*[\"']([^\"']+)[\"']", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(?:url|index-url|extra-index-url|default-index)\s*=\s*[\"']([^\"']+)[\"']", text):
         if classify_host(m.group(1)) != "official":
-            state.add(R_REGISTRY_CFG, "medium", f.rel, text.count("\n", 0, m.start()) + 1, f"package index {m.group(1)}",
+            state.add(R_REGISTRY_CFG, "medium", f.rel, line_number(text, m.start()), f"package index {m.group(1)}",
                       m.group(0))
 
 
 def requirements(state: State, f: File) -> None:
     text = f.text or ""
-    for m in re.finditer(r"(?m)^\s*(-i|--index-url|--extra-index-url|--trusted-host|-f|--find-links)[ =]+(\S+)", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(-i|--index-url|--extra-index-url|--trusted-host|-f|--find-links)[ =]+(\S+)", text):
         flag, value = m.group(1), m.group(2)
-        line = text.count("\n", 0, m.start()) + 1
+        line = line_number(text, m.start())
         if flag == "--trusted-host":
             state.add(R_REGISTRY_CFG, "medium", f.rel, line, f"--trusted-host {value} turns off TLS checks", m.group(0))
         elif classify_host(value) != "official":
@@ -468,14 +470,14 @@ def requirements(state: State, f: File) -> None:
     # A requirements file at the top of the project is what `pip install -r` is pointed at; one deep in deploy or
     # docs folders is read only by whoever runs it on purpose.
     nested = f.rel.count("/") >= 2
-    for m in re.finditer(r"(?m)^\s*(?:[\w.-]+\s*@\s*)?((?:https?|git\+\w+)://\S+)", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(?:[\w.-]+\s*@\s*)?((?:https?|git\+\w+)://\S+)", text):
         url = m.group(1).replace("git+", "", 1)
         trusted = classify_host(url) == "official" or host_of(url) in USER_CONTENT_HOSTS
         sev = "medium" if trusted or (nested and not url.startswith("http://")) else "high"
         if trusted and (re.search(r"@[0-9a-f]{40}\b", url) or re.search(r"(?:^|/)(?:docs?|tests?)[/-]|-(?:test|tests|docs?|dev)"
                                                                        r"\.txt$", f.rel)):
             sev = "low"  # pinned to a commit on a code host, or only for building the docs or running the tests
-        state.add(R_URL_DEP, sev, f.rel, text.count("\n", 0, m.start()) + 1, f"requirement from {m.group(1)}"
+        state.add(R_URL_DEP, sev, f.rel, line_number(text, m.start()), f"requirement from {m.group(1)}"
                   + (" (in a nested requirements file)" if nested and sev == "medium" and not trusted else ""), m.group(0))
     declared = {normalize(n, "pypi") for _, n in requirement_names(text)}
     for line, name in requirement_names(text):
@@ -488,9 +490,9 @@ def requirements(state: State, f: File) -> None:
 
 def pip_conf(state: State, f: File) -> None:
     text = f.text or ""
-    for m in re.finditer(r"(?mi)^\s*(index-url|extra-index-url|index_url|url)\s*=\s*(\S+)", text):
+    for m in re.finditer(r"(?mi)^[^\S\n]*(index-url|extra-index-url|index_url|url)\s*=\s*(\S+)", text):
         if classify_host(m.group(2)) != "official":
-            state.add(R_REGISTRY_CFG, "high", f.rel, text.count("\n", 0, m.start()) + 1, f"{m.group(1)} = {m.group(2)}",
+            state.add(R_REGISTRY_CFG, "high", f.rel, line_number(text, m.start()), f"{m.group(1)} = {m.group(2)}",
                       m.group(0))
 
 
@@ -528,10 +530,10 @@ def gemspec(state: State, f: File) -> None:
 
 def cargo_toml(state: State, f: File) -> None:
     text = f.text or ""
-    m = re.search(r"(?m)^\s*build\s*=\s*[\"']([^\"']+)[\"']", text)
+    m = re.search(r"(?m)^[^\S\n]*build\s*=\s*[\"']([^\"']+)[\"']", text)
     if m:
         state.mark_autoexec(posixpath.normpath(posixpath.join(f.dir, m.group(1))), "custom Cargo build script")
-    if re.search(r"(?m)^\s*proc-macro\s*=\s*true", text):
+    if re.search(r"(?m)^[^\S\n]*proc-macro\s*=\s*true", text):
         state.surface("Rust procedural macro", f.rel, "compiling dependents / rust-analyzer")
         lib = posixpath.join(f.dir, "src/lib.rs") if f.dir else "src/lib.rs"
         state.mark_autoexec(lib, "proc macro runs at compile time and in rust-analyzer")
@@ -540,23 +542,23 @@ def cargo_toml(state: State, f: File) -> None:
 def cargo_config(state: State, f: File) -> None:
     text = f.text or ""
     project = posixpath.dirname(f.dir)
-    for m in re.finditer(r"(?m)^\s*(rustc-wrapper|rustc-workspace-wrapper|rustc|rustdoc|linker|runner|ar)\s*=\s*(.+)$", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(rustc-wrapper|rustc-workspace-wrapper|rustc|rustdoc|linker|runner|ar)\s*=\s*(.+)$", text):
         value = m.group(2).strip()
-        line = text.count("\n", 0, m.start()) + 1
+        line = line_number(text, m.start())
         state.command(value.strip("[]\"'").replace("\", \"", " "), f.rel, line, f"cargo {m.group(1)}",
                       "cargo build/run/test in this folder", base_dir=project,
                       floor=(R_CARGO, "high" if m.group(1) != "runner" else "medium"))
-    for m in re.finditer(r"(?m)^\s*(?:registry|index|replace-with)\s*=\s*[\"']([^\"']+)[\"']", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(?:registry|index|replace-with)\s*=\s*[\"']([^\"']+)[\"']", text):
         if "://" in m.group(1) and classify_host(m.group(1).replace("sparse+", "")) != "official":
-            state.add(R_REGISTRY_CFG, "high", f.rel, text.count("\n", 0, m.start()) + 1, f"crate source {m.group(1)}",
+            state.add(R_REGISTRY_CFG, "high", f.rel, line_number(text, m.start()), f"crate source {m.group(1)}",
                       m.group(0))
 
 
 def rust_toolchain(state: State, f: File) -> None:
     text = f.text or ""
-    m = re.search(r"(?m)^\s*path\s*=\s*[\"']([^\"']+)", text)
+    m = re.search(r"(?m)^[^\S\n]*path\s*=\s*[\"']([^\"']+)", text)
     if m:
-        state.add(R_CARGO, "high", f.rel, text.count("\n", 0, m.start()) + 1, f"custom toolchain path {m.group(1)}",
+        state.add(R_CARGO, "high", f.rel, line_number(text, m.start()), f"custom toolchain path {m.group(1)}",
                   m.group(0))
 
 
@@ -573,7 +575,7 @@ def makefile(state: State, f: File) -> None:
         if text[line_start:line_start + 1] == "\t":
             continue  # inside a recipe: runs only when that target runs
         cmd = m.group(1).strip()
-        line = text.count("\n", 0, m.start()) + 1
+        line = line_number(text, m.start())
         if BENIGN_SHELL.match(cmd):
             state.surface("Makefile $(shell) at parse time", f.rel, "running make", cmd, line)
             continue
@@ -584,20 +586,20 @@ def makefile(state: State, f: File) -> None:
 def cmake(state: State, f: File) -> None:
     text = f.text or ""
     for m in re.finditer(r"execute_process\s*\(\s*COMMAND\s+([^)]{1,500})\)", text, re.I):
-        state.command(m.group(1), f.rel, text.count("\n", 0, m.start()) + 1, "CMake execute_process", "cmake configure",
+        state.command(m.group(1), f.rel, line_number(text, m.start()), "CMake execute_process", "cmake configure",
                       base_dir=f.dir)
     for m in re.finditer(r"file\s*\(\s*DOWNLOAD\s+[\"']?(\S+?)[\"']?\s", text, re.I):
         if classify_host(m.group(1)) not in ("official",):
-            state.surface("CMake download", f.rel, "cmake configure", m.group(1), text.count("\n", 0, m.start()) + 1)
+            state.surface("CMake download", f.rel, "cmake configure", m.group(1), line_number(text, m.start()))
 
 
 def wrapper_properties(state: State, f: File) -> None:
     text = f.text or ""
-    for m in re.finditer(r"(?m)^\s*(distributionUrl|wrapperUrl)\s*=\s*(\S+)", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(distributionUrl|wrapperUrl)\s*=\s*(\S+)", text):
         url = m.group(2).replace("\\:", ":")
         host = host_of(url)
         if host not in ("services.gradle.org", "repo.maven.apache.org", "repo1.maven.org", "downloads.gradle.org"):
-            state.add(R_WRAPPER, "high", f.rel, text.count("\n", 0, m.start()) + 1, f"{m.group(1)} from {host or url}",
+            state.add(R_WRAPPER, "high", f.rel, line_number(text, m.start()), f"{m.group(1)} from {host or url}",
                       m.group(0))
 
 
@@ -631,12 +633,12 @@ def msbuild(state: State, f: File) -> None:
         cmd = _xml_unescape(m.group(2)).strip()
         if cmd:
             for i, part in enumerate(line for line in cmd.splitlines() if line.strip()):
-                state.command(part.strip(), f.rel, text.count("\n", 0, m.start()) + 1 + i, f"MSBuild {m.group(1)}",
+                state.command(part.strip(), f.rel, line_number(text, m.start()) + i, f"MSBuild {m.group(1)}",
                               trigger, base_dir=f.dir, floor=(R_IDE_BUILD, "medium"))
     for m in _MSBUILD_EXEC.finditer(text):
         cmd = _xml_unescape(m.group(2) or m.group(3) or "").strip()
         if cmd:
-            state.command(cmd, f.rel, text.count("\n", 0, m.start()) + 1, "MSBuild Exec task", trigger, base_dir=f.dir,
+            state.command(cmd, f.rel, line_number(text, m.start()), "MSBuild Exec task", trigger, base_dir=f.dir,
                           floor=(R_IDE_BUILD, "low"))
 
 
@@ -648,7 +650,7 @@ def xcode_project(state: State, f: File) -> None:
     project_dir = posixpath.dirname(posixpath.dirname(f.rel))
     for m in _PBX_SCRIPT.finditer(text):
         script = m.group(1).encode("utf-8").decode("unicode_escape", errors="replace")
-        line = text.count("\n", 0, m.start()) + 1
+        line = line_number(text, m.start())
         state.surface("Xcode Run Script build phase", f.rel, "building the project in Xcode", script[:300], line)
         for part in script.splitlines():
             if part.strip() and not part.lstrip().startswith("#"):
@@ -668,13 +670,13 @@ def git_hook_managers(state: State, f: File) -> None:
     """pre-commit local hooks and lefthook commands run on git commit, which agents do constantly."""
     text = f.text or ""
     if f.name.lower() == ".pre-commit-config.yaml":
-        for m in re.finditer(r"(?m)^\s*-?\s*repo:\s*local\b(.*?)(?=^\s*-\s*repo:|\Z)", text, re.S):
-            for e in re.finditer(r"(?m)^\s*entry:\s*['\"]?([^'\"\n]+)", m.group(1)):
-                state.command(e.group(1).strip(), f.rel, text.count("\n", 0, m.start() + e.start()) + 1,
+        for m in re.finditer(r"(?m)^[^\S\n]*(?:-\s*)?repo:\s*local\b(.*?)(?=^[^\S\n]*-\s*repo:|\Z)", text, re.S):
+            for e in re.finditer(r"(?m)^[^\S\n]*entry:\s*['\"]?([^'\"\n]+)", m.group(1)):
+                state.command(e.group(1).strip(), f.rel, line_number(text, m.start() + e.start()),
                               "pre-commit local hook", "git commit after `pre-commit install`", base_dir=f.dir)
     else:
-        for m in re.finditer(r"(?m)^\s*run:\s*['\"]?([^'\"\n]+)", text):
-            state.command(m.group(1).strip(), f.rel, text.count("\n", 0, m.start()) + 1, "lefthook command",
+        for m in re.finditer(r"(?m)^[^\S\n]*run:\s*['\"]?([^'\"\n]+)", text):
+            state.command(m.group(1).strip(), f.rel, line_number(text, m.start()), "lefthook command",
                           "git commit / push after `lefthook install`", base_dir=f.dir)
 
 

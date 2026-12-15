@@ -13,6 +13,7 @@ from ..model import Finding, Surface, clip
 from ..names import R_LOOKALIKE, lookalike, lookalike_severity, names_in_command
 from ..patterns import analyze_command
 from ..policy import inert_path
+from ..text import line_number
 
 
 @dataclass
@@ -181,7 +182,7 @@ def load_jsonc(text: str):
     """JSON with comments and trailing commas (VS Code, devcontainer, Claude settings)."""
     try:
         return json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         pass
     if len(text) > 2_000_000:
         return None
@@ -212,7 +213,7 @@ def load_jsonc(text: str):
         i += 1
     try:
         return json.loads(re.sub(r",(\s*[}\]])", r"\1", "".join(out)))
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 
@@ -223,13 +224,13 @@ def load_toml(text: str):
         return None
     try:
         return tomllib.loads(text)
-    except (tomllib.TOMLDecodeError, ValueError):
+    except (tomllib.TOMLDecodeError, ValueError, RecursionError):
         return None
 
 
 def line_of(text: str, needle: str) -> int:
     pos = text.find(needle) if needle else -1
-    return text.count("\n", 0, pos) + 1 if pos >= 0 else 0
+    return line_number(text, pos) if pos >= 0 else 0
 
 
 def as_command(value) -> str:

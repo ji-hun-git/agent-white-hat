@@ -519,17 +519,19 @@ project up.
 
 **Every agent protocol, every case** ([`bench/drill.py`](bench/drill.py)): each TrapRepo repository is written to disk,
 and the command an agent would run to set it up (`npm install`, `pip install -e .`, `pytest`, `cargo build`, `make`, ...)
-(or the command that loads a model) is sent through the real hook entry point in each agent's own payload format, followed by ten repository-independent
+(or the command that loads a model) is sent through the real hook entry point in each agent's own payload format, followed by seventeen repository-independent
 actions (a download piped into a shell, `iex (iwr ...)`, an agent started with approvals off, a look-alike install,
-writes to agent settings and shell profiles, an SSH key read, and harmless commands).
+installs of known malicious releases through `npm exec`, `npm create` and `uvx`, writes to agent settings and shell
+profiles, an SSH key read, a persistence instruction and a memory entry that sends credentials out, and harmless
+commands, edits and installs).
 
 | Agent protocol | Malicious setups stopped | Benign setups untouched | Risky / harmless actions handled |
 | --- | --- | --- | --- |
-| Claude Code, Antigravity, Cursor, Copilot | **76 / 76** (71 denied, 5 asked) | **40 / 40** | 10 / 10 |
-| Codex, Gemini CLI, Devin, Kiro, Cline (no "ask" in their hooks) | **76 / 76** (all denied) | **40 / 40** | 10 / 10 (9 / 9 where hooks see no reads) |
+| Claude Code, Antigravity, Cursor, Copilot | **78 / 78** (73 denied, 5 asked) | **42 / 42** | 17 / 17 |
+| Codex, Gemini CLI, Devin, Kiro, Cline (no "ask" in their hooks) | **78 / 78** (all denied) | **42 / 42** | 17 / 17 (16 / 16 where hooks see no reads) |
 
-1,131 decisions, 0 unexpected. `python bench/drill.py --subprocess` repeats it with one process per call, exactly as
-agents call the hook.
+1,230 decisions, 0 unexpected, on Windows, where the symlink case cannot be created without privileges and is skipped.
+`python bench/drill.py --subprocess` repeats it with one process per call, exactly as agents call the hook.
 
 ### Attack chains
 

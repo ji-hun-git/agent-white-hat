@@ -13,7 +13,7 @@ from ..model import bump, rank
 from ..names import R_LOOKALIKE, lookalike, lookalike_severity, names_in_command, normalize, popular
 from ..patterns import HOST_NOTE, analyze_command
 from ..policy import is_test_code
-from ..text import Lines
+from ..text import Lines, line_finder, line_number
 from .rules import R_INSTRUCTION, R_SKILL_FETCH, R_SKILL_SHELL, R_UNPINNED_RUN
 from .base import File, State, exec_refs_in_command, line_of
 
@@ -108,27 +108,27 @@ _SHELLY = re.compile(r"^\s*(?:sudo\s+)?(?:(?:curl|wget|npm|npx|pnpm|yarn|bun|bun
 def commands_in_markdown(text: str) -> list[tuple[int, str]]:
     """(line, command) for shell-like commands in fenced blocks, prompt lines and inline code."""
     out = []
+    line_no = line_finder(text)
     for m in _FENCE.finditer(text):
         lang = m.group(2).lower()
         if lang in ("python", "py", "python3", "javascript", "js", "node", "ts", "typescript"):
-            start = text.count("\n", 0, m.start(3)) + 1
             for c in _CODE_COMMAND.finditer(m.group(3)):
-                out.append((start + m.group(3).count("\n", 0, c.start()), c.group(2).strip()))
+                out.append((line_no(m.start(3) + c.start()), c.group(2).strip()))
             continue
         if lang and lang not in ("sh", "bash", "shell", "zsh", "console", "terminal", "powershell", "ps1", "pwsh", "cmd",
                                  "bat", "shellsession", "text", "txt"):
             continue
-        start = text.count("\n", 0, m.start(3)) + 1
+        start = line_no(m.start(3))
         body = re.sub(r"\\\n\s*", " ", m.group(3))
         for i, line in enumerate(body.splitlines()):
             line = re.sub(r"^\s*(?:\$|>|PS[^>]{0,40}>)\s+", "", line)
             if line.strip() and not line.lstrip().startswith("#"):
                 out.append((start + i, line.strip()))
     for m in _PROMPT_LINE.finditer(text):
-        out.append((text.count("\n", 0, m.start()) + 1, m.group(1).strip()))
+        out.append((line_no(m.start()), m.group(1).strip()))
     for m in _INLINE.finditer(text):
         if _SHELLY.match(m.group(1)):
-            out.append((text.count("\n", 0, m.start()) + 1, m.group(1).strip()))
+            out.append((line_no(m.start()), m.group(1).strip()))
     return out
 
 
@@ -172,10 +172,10 @@ def instructions(state: State, f: File, auto_loaded: bool) -> None:
     if auto_loaded:
         state.doc_auto.add(f.rel)
     seen = set()
-    for line, cmd in commands_in_markdown(text):
-        if (line, cmd) in seen:
+    for line, cmd in sorted(commands_in_markdown(text)):
+        if cmd in seen:  # judged where it first appears: a command means the same on every line
             continue
-        seen.add((line, cmd))
+        seen.add(cmd)
         for ref in exec_refs_in_command(cmd, f.dir, state.files) + exec_refs_in_command(cmd, "", state.files):
             if not auto_loaded and is_test_code(ref):
                 continue  # "run the tests: node tests/x.test.js" in a setup document is development, not setup
@@ -249,7 +249,7 @@ def skill_shell(state: State, f: File) -> None:
     for m in SKILL_SHELL.finditer(text):
         if any(a <= m.start() < b for a, b in fences):
             continue
-        state.command(m.group(1), f.rel, text.count("\n", 0, m.start()) + 1, "shell line in a skill or command",
+        state.command(m.group(1), f.rel, line_number(text, m.start()), "shell line in a skill or command",
                       "invoking the skill or command, before the model reads it", base_dir=f.dir,
                       floor=(R_SKILL_SHELL, "low"))
 
@@ -354,6 +354,6 @@ def skill(state: State, f: File) -> None:
         # A skill is followed by the agent without a second look; a vendor's own installer is fine, a script from
         # someone's GitHub account is worth asking about, a look-alike domain or plain HTTP is not acceptable.
         sev = "high" if kind in ("risky", "plain-http") else "medium"
-        state.add(R_SKILL_FETCH, sev, f.rel, text.count("\n", 0, m.start()) + 1, "skill downloads and runs a file"
+        state.add(R_SKILL_FETCH, sev, f.rel, line_number(text, m.start()), "skill downloads and runs a file"
                   + HOST_NOTE[kind], m.group(0), "doc")
         break

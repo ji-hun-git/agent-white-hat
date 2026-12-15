@@ -7,14 +7,15 @@ import posixpath
 import re
 
 from .rules import R_GITMODULES, R_GIT_CONFIG, R_GIT_HOOKS, R_WORKTREE
+from ..text import line_number
 from .base import File, State
 
 
 def gitmodules(state: State, f: File) -> None:
     text = f.text or ""
-    for m in re.finditer(r"(?m)^\s*(url|path|update|branch)\s*=\s*(.*)$", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(url|path|update|branch)\s*=\s*(.*)$", text):
         key, value = m.group(1), m.group(2)
-        line = text.count("\n", 0, m.start()) + 1
+        line = line_number(text, m.start())
         if key == "url" and (value.startswith(("ext::", "-", "fd::")) or "--upload-pack" in value or "ProxyCommand" in value):
             state.add(R_GITMODULES, "critical", f.rel, line, f"submodule URL can run commands: {value}", value)
         elif key == "update" and value.strip().startswith("!"):
@@ -26,7 +27,7 @@ def gitmodules(state: State, f: File) -> None:
         state.surface("git submodules", f.rel, "git clone --recursive / git submodule update")
 
 
-GIT_DANGEROUS = re.compile(r"(?mi)^\s*(fsmonitor|hookspath|sshcommand|pager|editor|askpass|helper|external|textconv|"
+GIT_DANGEROUS = re.compile(r"(?mi)^[^\S\n]*(fsmonitor|hookspath|sshcommand|pager|editor|askpass|helper|external|textconv|"
                            r"clean|smudge|process|packobjectshook|program|uploadpack|receivepack)\s*=\s*(.+)$")
 
 
@@ -42,9 +43,9 @@ def git_config(state: State, f: File) -> None:
         sev = "high" if key in ("fsmonitor", "sshcommand", "packobjectshook", "uploadpack") else "medium"
         if key == "hookspath" and re.search(r"\.husky", value):
             sev = "low"
-        state.add(R_GIT_CONFIG, sev, f.rel, text.count("\n", 0, m.start()) + 1, f"{key} = {value}", m.group(0))
-    for m in re.finditer(r"(?m)^\s*(\w[\w-]*)\s*=\s*!(.+)$", text):
-        state.add(R_GIT_CONFIG, "medium", f.rel, text.count("\n", 0, m.start()) + 1, f"alias {m.group(1)} runs a shell "
+        state.add(R_GIT_CONFIG, sev, f.rel, line_number(text, m.start()), f"{key} = {value}", m.group(0))
+    for m in re.finditer(r"(?m)^[^\S\n]*(\w[\w-]*)\s*=\s*!(.+)$", text):
+        state.add(R_GIT_CONFIG, "medium", f.rel, line_number(text, m.start()), f"alias {m.group(1)} runs a shell "
                   "command", m.group(0))
 
 

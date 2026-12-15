@@ -254,7 +254,7 @@ def _session_start(data: dict) -> dict | None:
 def run(event: str, raw: str, seconds: float | None = None) -> tuple[str, int]:
     try:
         data = json.loads(raw or "{}")
-    except ValueError:
+    except (ValueError, RecursionError):
         return "", 0
     handler = {"pre": _pre, "post": _post, "session-start": _session_start}.get(event)
     if handler is None or not isinstance(data, dict):
@@ -282,7 +282,7 @@ def _other_agent(event: str, agent: str, raw: str) -> tuple[str, int, str]:
     if event == "pre" and mode == "ask":
         try:
             data = json.loads(raw or "{}")
-        except ValueError:
+        except (ValueError, RecursionError):
             data = {}
         if over_budget(agent, data if isinstance(data, dict) else {}):
             mode, help_text = "deny", OVER_BUDGET

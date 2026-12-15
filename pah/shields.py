@@ -374,6 +374,8 @@ def _py_token(tok: str) -> tuple[str, str | None]:
     if not m:
         return "", None
     name, rest = m.group(1), m.group(2).strip()
+    if rest.startswith("@"):  # uvx and poetry write name@version (pip's "name @ url" leaves a URL, not a version)
+        rest = rest[1:].strip()
     if rest.startswith("==") and not rest.startswith("==="):
         rest = rest[2:].strip()
     elif rest.startswith("==="):
@@ -381,19 +383,68 @@ def _py_token(tok: str) -> tuple[str, str | None]:
     return name, (rest or None)
 
 
+_CARGO_VALUE_FLAGS = {"--version", "--vers", "--git", "--path", "--branch", "--tag", "--rev", "--root", "--index",
+                      "--registry", "--features", "-F", "--target", "--target-dir", "--profile", "-j", "--jobs", "--bin",
+                      "--example", "--config", "-Z", "--color", "--rename", "--manifest-path", "-p", "--package"}
+_GEM_VALUE_FLAGS = {"-v", "--version", "-i", "--install-dir", "-n", "--bindir", "-s", "--source", "--platform", "-P",
+                    "--trust-policy", "--document", "--build-root", "-g", "--file"}
+
+
+_WORD = re.compile(r"(?:[^\s\"']|\"[^\"]*\"|'[^']*')+|\S+")
+
+
+def _versioned_args(args: str, value_flags: set, version_flags: tuple, separator: str, name_rx: str):
+    """(name, version) for each package named in cargo or gem arguments; a version flag applies to all of them."""
+    version, names, skip = None, [], ""
+    # words as a shell splits them: gem install x -v '= 1.0.1' names one version, not a version and a package
+    for tok in _WORD.findall(args):
+        tok = re.sub(r"^(=+)\s+", r"\1", tok.strip("\"'`, "))
+        if skip:
+            version = tok if skip in version_flags else version
+            skip = ""
+            continue
+        if not tok:
+            continue
+        if tok in ("&&", "||"):
+            break
+        if tok.startswith("-"):
+            flag, eq, value = tok.partition("=")
+            if flag in version_flags and eq:
+                version = re.sub(r"^(=+)\s+", r"\1", value.strip("\"'` "))
+            elif flag in value_flags and not eq:
+                skip = flag
+            continue
+        name, _, ver = tok.partition(separator)
+        if re.fullmatch(name_rx, name):
+            names.append((name, ver or None))
+    return [(n, v or version) for n, v in names]
+
+
 def installs(text: str) -> list[tuple[str, str, str | None]]:
     """(ecosystem, name, version as written or None) for each package a command installs or runs."""
-    from .names import NPM_INSTALL, PY_INSTALL
+    from .names import CARGO_INSTALL, GEM_INSTALL, NPM_INSTALL, PY_INSTALL, initializer, install_args, package_flags
 
     out = []
-    for m in NPM_INSTALL.finditer(text):
-        args = next((g for g in m.groups() if g is not None), "")
-        found = [x for x in (_npm_token(t) for t in _tokens(args)) if x[0]]
-        out += [("npm", n, v) for n, v in (found[:1] if m.group(2) is not None or m.group(3) is not None else found)]
-    for m in PY_INSTALL.finditer(text):
-        args = next((g for g in m.groups() if g is not None), "")
-        found = [x for x in (_py_token(t) for t in _tokens(args)) if x[0]]
-        out += [("pypi", n, v) for n, v in (found[:1] if m.group(3) is not None else found)]
+    for rx, eco, token in ((NPM_INSTALL, "npm", _npm_token), (PY_INSTALL, "pypi", _py_token)):
+        for m in rx.finditer(text):
+            args, kind = install_args(m)
+            found = [x for x in (token(t) for t in _tokens(args)) if x[0]]
+            if kind != "add":  # npx, dlx, uvx and npm init run one package; the rest are its arguments
+                found = found[:1]
+            if kind == "create":  # npm init foo@1.2.3 runs create-foo@1.2.3
+                found = [(initializer(n), v) for n, v in found if initializer(n)]
+            if kind == "run" or eco == "pypi":  # npx --package=x, uvx --from x --with y
+                found += [x for x in (token(t) for t in package_flags(args, eco)) if x[0]]
+            out += [(eco, n, v) for n, v in found]
+    for m in CARGO_INSTALL.finditer(text):
+        for name, version in _versioned_args(m.group("args"), _CARGO_VALUE_FLAGS, ("--version", "--vers"), "@",
+                                             r"[A-Za-z0-9][\w-]*"):
+            if m.group("cmd").lower() == "add" and not (version or "").startswith("="):
+                version = None  # a dependency requirement: "1.2.3" means ^1.2.3, only "=1.2.3" pins it
+            out.append(("crates", name, version))
+    for m in GEM_INSTALL.finditer(text):
+        out += [("rubygems", n, v) for n, v in _versioned_args(m.group("args"), _GEM_VALUE_FLAGS, ("-v", "--version"),
+                                                                ":", r"[A-Za-z0-9][\w.-]*")]
     return out
 
 

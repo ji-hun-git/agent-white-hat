@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 from ..hosts import classify_host
+from ..text import line_number
 from .rules import R_CI_AGENT, R_CI_INJECTION, R_CI_PRT, R_CI_SECRETS
 from .base import File, State, exec_refs_in_command, line_of
 
@@ -16,7 +17,7 @@ UNTRUSTED_EXPR = re.compile(
     r"label|name|email|default_branch|page_name)|github\.head_ref)\s*\}\}", re.I)
 
 
-OUTSIDE_TRIGGERS = re.compile(r"(?m)^\s*(?:on\s*:\s*\[?[^\n]*\b|-\s*|)(?:issues|issue_comment|pull_request_target|discussion|"
+OUTSIDE_TRIGGERS = re.compile(r"(?m)^[^\S\n]*(?:on\s*:\s*\[?[^\n]*\b|-\s*|)(?:issues|issue_comment|pull_request_target|discussion|"
                               r"discussion_comment|pull_request_review_comment|workflow_run)\b\s*"
                               r"(?::(?!\s*(?:read|write|none)\b)|,|\]|$)")  # not `issues: write` under permissions
 
@@ -25,7 +26,7 @@ SEND_KIND = {"raw-ip": "a bare IP address", "plain-http": "a plain-HTTP address"
              "exfil": "a capture or tunnel service"}
 
 
-AI_ACTIONS = re.compile(r"(?mi)^\s*(?:-\s*)?uses\s*:\s*[\"']?(anthropics/claude-code(?:-base)?-action|openai/codex-action|"
+AI_ACTIONS = re.compile(r"(?mi)^[^\S\n]*(?:-\s*)?uses\s*:\s*[\"']?(anthropics/claude-code(?:-base)?-action|openai/codex-action|"
                         r"google-github-actions/run-gemini-cli|google-gemini/gemini-cli-action|actions/ai-inference|"
                         r"cline/[\w.-]+|warpdotdev/[\w.-]+|qodo-ai/[\w.-]+)@")
 
@@ -62,7 +63,7 @@ def script_blocks(text: str) -> list[tuple[int, str]]:
 
 def workflow(state: State, f: File) -> None:
     text = f.text or ""
-    if re.search(r"(?m)^\s*(?:on:\s*\[?[^\n]*\bpull_request_target\b|pull_request_target\s*:)", text) and \
+    if re.search(r"(?m)^[^\S\n]*(?:on:\s*\[?[^\n]*\bpull_request_target\b|pull_request_target\s*:)", text) and \
             re.search(r"github\.event\.pull_request\.head\.(?:sha|ref)|refs/pull/", text):
         # A risk to the repository's CI secrets, not to the machine of someone who clones it.
         state.add(R_CI_PRT, "low", f.rel, line_of(text, "pull_request_target"),
@@ -113,7 +114,7 @@ def workflow(state: State, f: File) -> None:
         if unsafe:
             reasons.append(f"it runs with {unsafe.group()}")
         if reasons:
-            state.add(R_CI_AGENT, "low", f.rel, text.count("\n", 0, agent.start()) + 1,
+            state.add(R_CI_AGENT, "low", f.rel, line_number(text, agent.start()),
                       f"{agent.group(1)} runs on outsiders' issues or comments: " + "; ".join(reasons), agent.group(1), "config")
 
 

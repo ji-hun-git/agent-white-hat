@@ -15,7 +15,10 @@ incident catalog. The scan checks every version a lockfile pins (package-lock, n
 PDM, Pipfile, requirements and constraints files, Cargo, Bundler), every exact version in package.json and every
 package installed in node_modules; a listed release is critical. The guard denies installing one
 (`npm install chalk@5.6.1`, `pip install litellm==1.82.7`, and `npx -y postmark-mcp`, since every release from 1.0.16
-on is listed) and writing one into a manifest or lockfile. Nothing is sent anywhere; `--online` still asks OSV about
+on is listed) and writing one into a manifest or lockfile. It reads the installs of npm, pnpm, yarn and bun, including
+`npx`, `npm exec`, `dlx`, `bun x` and `npm create` or `npm init` (which run a `create-` package), and of pip, uv,
+`uvx`, pipx, Poetry, PDM, `cargo install`, `cargo add` (a version pinned with `=`; a bare one is a range) and
+`gem install`, with packages named in flags (`npx -p`, `uvx --from`, `--with`) and on Windows as `npm.cmd`. Nothing is sent anywhere; `--online` still asks OSV about
 what is newer than the list. `PAH_KNOWN_BAD=0` turns the list off, and the held-out evaluation turns it off in its
 workers, because the list is partly built from the dataset it samples. The incident catalog adds the debug and chalk
 takeover, and nine of its incidents now name PAH-P021. A TrapRepo case pins debug 4.4.2 and chalk 5.6.1 in a lockfile
@@ -44,7 +47,8 @@ CLAUDE.md, AGENTS.md, a rules file, a skill or Claude Code's auto memory outlive
 without ever seeing the injected text that caused it (Gadgil et al., "Bad Memory", arXiv 2607.14611; Huang et al.
 reached 81.7% attack success across sessions on Claude Code, arXiv 2609.13889). Agents keep these files up to date all
 the time, so the path is no reason to ask: the guard judges what the change adds, as the scan judges an instruction
-file in a repository, in a child process, and what the file already said is not asked about again. A download piped
+file in a repository, in a child process, and what the file already said is not asked about again; a second risky
+instruction of a kind the file already has (a pipe from another host, credentials sent somewhere else) still is. A download piped
 into a shell from a host that is not an official installer, or an instruction to send credentials or to keep
 something from the user, is asked about; a download from a raw IP address or a look-alike domain is denied; a change
 too large to check, or one the check fails on, is asked about. `.vscode/mcp.json` joins the project files whose writes
@@ -70,10 +74,24 @@ sometimes a third between the bytes) is now decoded too: in a tool's output it i
 like the rest of the output, and in a file the decoded text is scanned. Models follow such text, more often when they
 have tools (Graves, "Reverse CAPTCHA", arXiv 2603.00164).
 
+**Checked for every install form, and for speed.** Functional checks found install commands the guard did not read:
+npm's misspelled aliases (`npm isntall`, `npm it`), `npm exec` and `npm x`, `bun x`, `npm init <name>` and the
+`create` forms of npm, yarn, pnpm and bun (which install `create-<name>`), `uvx name@version` and quoted gem
+versions. They are read now, by the look-alike check, the known-bad list and shields, and the attack drill has four
+more actions for them. pnpm 5.x lockfile keys (`/name/1.2.3`) are read. Speed checks (`tests/test_performance.py`)
+found input that made the guard slow. A write of 100,000 spaces or blank lines took minutes: the padding check tried
+the run from each of its positions, and patterns that skip spaces at a line start crossed newlines. Each finding
+counted the lines before it from the start of the file, so a 1 MB `.npmrc` took 3 s, a README of inline commands 10 s
+and a skill 27 s; a 6 MB `yarn.lock` took 25 s and a 40,000-line `go.sum` 58 s. An unclosed `/*` or `<!--` was
+searched to the end of the file once for each opener, and a file that opened with a line of 60 slashes stopped
+`pah appsec`. JSON nested 100,000 deep raised RecursionError past the handlers. Each of these now grows in step with
+its input (0.05 s for that `yarn.lock`), and the tests check that it stays so. A hook answers an ordinary step in about
+0.2 s; scanning a 2 MB code file an agent writes takes 12 to 15 s, within the hook's deadline.
+
 *Tested on this release:* TrapRepo catches 78 of 78 malicious repositories (the symlink case needs privileges on
-Windows and was skipped) and flags 0 of 42 benign ones; the attack drill makes 1,194 decisions with none unexpected;
+Windows and was skipped) and flags 0 of 42 benign ones; the attack drill makes 1,230 decisions with none unexpected;
 77 of 77 attack chains are stopped and 0 of 72 ordinary runs; the fuzzer's 362 mutants all hold, with no false alarm
-among its 13 rewrites; 549 unit tests pass. None of the changes above has been measured on a held-out draw: round
+among its 13 rewrites; 568 unit tests pass. None of the changes above has been measured on a held-out draw: round
 three's numbers below are for the code before them.
 
 **`pah appsec`, measured on apps it had never seen: not yet precise enough to trust alone.** Round one of a held-out

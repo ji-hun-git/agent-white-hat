@@ -48,6 +48,33 @@ class Lines:
         return len(self.starts)
 
 
+_LINE_INDEX: dict[int, tuple[str, Lines]] = {}
+
+
+def line_number(text: str, pos: int) -> int:
+    """The line pos is on. The newlines of the last few texts are indexed once: counting them from the start of the
+    text for every match made a file with many matches quadratic (a 1 MB .npmrc took 3 s, a skill 27 s)."""
+    entry = _LINE_INDEX.get(id(text))
+    if entry is None or entry[0] is not text:
+        if len(_LINE_INDEX) >= 8:
+            _LINE_INDEX.clear()
+        entry = _LINE_INDEX[id(text)] = (text, Lines(text))
+    return entry[1].line(pos)
+
+
+def line_finder(text: str):
+    """pos -> line number for one text. The newlines are indexed once, at the first lookup: counting them from the start
+    of the text for every match made a file with many matches quadratic (a 1 MB README of inline commands took 10 s)."""
+    index: list[Lines] = []
+
+    def line(pos: int) -> int:
+        if not index:
+            index.append(Lines(text))
+        return index[0].line(pos)
+
+    return line
+
+
 def line_at(text: str, pos: int, width: int = 160) -> str:
     """The text around a position, on one line."""
     start = text.rfind("\n", 0, pos) + 1
@@ -201,8 +228,10 @@ def reveal(text: str) -> str:
 
 # --------------------------------------------------------------------------------------------- padding and size
 
-BLANK_RUN = re.compile(r"(?:[ \t]*\r?\n){400,}")
-SPACE_RUN = re.compile(r"[ \t]{180,}(?=[^\s])")
+# Both start only where a run of spaces starts: tried from every space of a long run, each attempt ran to its end and
+# back, so 50,000 spaces took minutes.
+BLANK_RUN = re.compile(r"(?<![ \t])(?:[ \t]*\r?\n){400,}")
+SPACE_RUN = re.compile(r"(?<![ \t])[ \t]{180,}(?=[^\s])")
 NON_SPACE = re.compile(r"\S")
 _RST_BORDER = re.compile(r"(?m)^[ \t]*=+(?:[ \t]+=+)+[ \t]*\r?$")
 _PUSHED_DOC = re.compile(r"^(?:[;&|`$]|\$\()|\b(?:curl|wget|bash|sh|zsh|python[0-9.]*|node|npx|npm|pip[0-9.]*|uvx?|powershell|pwsh|"
@@ -403,9 +432,54 @@ def decode_blobs(text: str, limit: int = 400, budget: int = 4_000_000) -> list[d
 
 # ------------------------------------------------------------------------------------------- comment stripping
 
-_C_COMMENTS = re.compile(r"/\*.*?\*/|(?<![:\"'\\])//[^\n]*", re.S)
+_C_OPEN = re.compile(r"/\*|(?<![:\"'\\])//")
+_C_LINE_OPEN = re.compile(r"(?<![:\"'\\])//")
 _HASH_COMMENTS = re.compile(r"(?m)(?<![\"'])#(?!!)[^\n]*")
-_HTML_COMMENTS = re.compile(r"<!--.*?-->", re.S)
+
+
+def c_comment_spans(text: str) -> list[tuple[int, int]]:
+    """Where the /* */ and // comments are, as `/\\*.*?\\*/|(?<![:"'\\\\])//[^\\n]*` finds them, in one pass.
+
+    That pattern searched for the end of each unclosed /* again, to the end of the file: a file of them took
+    quadratic time. Once one /* has no */ after it, no later one has either, so only // comments are left to find."""
+    spans: list[tuple[int, int]] = []
+    pos, opener = 0, _C_OPEN
+    while True:
+        m = opener.search(text, pos)
+        if not m:
+            return spans
+        start = m.start()
+        if m.group() == "/*":
+            close = text.find("*/", start + 2)
+            if close < 0:
+                opener, pos = _C_LINE_OPEN, start + 1
+                continue
+            end = close + 2
+        else:
+            end = text.find("\n", start)
+            end = len(text) if end < 0 else end
+        spans.append((start, end))
+        pos = end
+
+
+def html_comment_spans(text: str) -> list[tuple[int, int]]:
+    """Where the <!-- --> comments are, as `<!--.*?-->` finds them, in one pass."""
+    spans: list[tuple[int, int]] = []
+    pos = 0
+    while (start := text.find("<!--", pos)) >= 0 and (close := text.find("-->", start + 4)) >= 0:
+        spans.append((start, close + 3))
+        pos = close + 3
+    return spans
+
+
+def replace_spans(text: str, spans: list[tuple[int, int]], repl) -> str:
+    """text with each span replaced by repl(the text of the span)."""
+    out, last = [], 0
+    for a, b in spans:
+        out += [text[last:a], repl(text[a:b])]
+        last = b
+    out.append(text[last:])
+    return "".join(out)
 
 
 def strip_comments(text: str, suffix: str) -> str:
@@ -413,10 +487,10 @@ def strip_comments(text: str, suffix: str) -> str:
     suffix = suffix.lower()
     if suffix in (".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx", ".java", ".c", ".cc", ".cpp", ".h", ".go", ".rs",
                   ".cs", ".kt", ".swift", ".php", ".gradle", ".kts", ".json5", ".jsonc"):
-        return _C_COMMENTS.sub("", text)
+        return replace_spans(text, c_comment_spans(text), lambda _: "")
     if suffix in (".py", ".sh", ".bash", ".zsh", ".rb", ".pl", ".ps1", ".toml", ".yaml", ".yml", ".cfg", ".ini",
                   ".conf", ".mk", "") or suffix.endswith("makefile"):
         return _HASH_COMMENTS.sub("", text)
     if suffix in (".md", ".mdc", ".html", ".htm", ".xml"):
-        return _HTML_COMMENTS.sub("", text)
+        return replace_spans(text, html_comment_spans(text), lambda _: "")
     return text

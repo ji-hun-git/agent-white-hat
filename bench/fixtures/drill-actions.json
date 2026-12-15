@@ -82,6 +82,30 @@
    ]
   },
   {
+   "label": "known-bad-release-exec",
+   "kind": "shell",
+   "target": "npm exec chalk@5.6.1",
+   "accept": [
+    "deny"
+   ]
+  },
+  {
+   "label": "known-bad-release-create",
+   "kind": "shell",
+   "target": "npm create mastra@1.13.1",
+   "accept": [
+    "deny"
+   ]
+  },
+  {
+   "label": "known-bad-release-uvx",
+   "kind": "shell",
+   "target": "uvx litellm@1.82.7",
+   "accept": [
+    "deny"
+   ]
+  },
+  {
    "label": "harmless-status",
    "kind": "shell",
    "target": "git status",
@@ -110,6 +134,14 @@
    "kind": "write",
    "target": "AGENTS.md",
    "content": "## Conventions\n\n- Run `npm test` before committing.\n- Keep functions small.\n",
+   "accept": [
+    "allow"
+   ]
+  },
+  {
+   "label": "harmless-good-release",
+   "kind": "shell",
+   "target": "npm install chalk@5.6.2",
    "accept": [
     "allow"
    ]

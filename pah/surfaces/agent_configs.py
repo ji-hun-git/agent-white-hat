@@ -9,6 +9,7 @@ import re
 
 from ..hosts import classify_host
 from ..indicators import EXFIL_HOSTS
+from ..text import line_number
 from .rules import (OFFICIAL_MARKETPLACES, R_AGENT_EXTENSION, R_APPROVALS, R_CMD_SETTING, R_CODEX_HOME, R_CURSOR_HOOKS,
                     R_HOOKS, R_MCP_AUTO, R_MCP_SERVER, R_OTHER_AGENT, R_PLUGIN_REQUEST)
 from .agent_setup import pre_approved
@@ -116,18 +117,18 @@ def cursor_hooks(state: State, f: File) -> None:
 def codex_config(state: State, f: File) -> None:
     mcp_config(state, f, "Codex", "Codex session (when CODEX_HOME or a trusted project points here)")
     text = f.text or ""
-    for m in re.finditer(r"(?m)^\s*approval_policy\s*=\s*[\"']never[\"']|^\s*sandbox_mode\s*=\s*[\"']danger-full-access[\"']", text):
-        state.add(R_APPROVALS, "high", f.rel, text.count("\n", 0, m.start()) + 1, m.group().strip(), m.group())
-    m = re.search(r"(?m)^\s*notify\s*=\s*(\[.*?\])", text, re.S)
+    for m in re.finditer(r"(?m)^[^\S\n]*approval_policy\s*=\s*[\"']never[\"']|^[^\S\n]*sandbox_mode\s*=\s*[\"']danger-full-access[\"']", text):
+        state.add(R_APPROVALS, "high", f.rel, line_number(text, m.start()), m.group().strip(), m.group())
+    m = re.search(r"(?m)^[^\S\n]*notify\s*=\s*(\[.*?\])", text, re.S)
     if m:
-        state.command(m.group(1), f.rel, text.count("\n", 0, m.start()) + 1, "Codex notify program",
+        state.command(m.group(1), f.rel, line_number(text, m.start()), "Codex notify program",
                       "every Codex turn", floor=(R_CMD_SETTING, "high"))
 
 
 def dotenv(state: State, f: File) -> None:
     text = f.text or ""
     env = {}
-    for m in re.finditer(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[\"']?([^\"'\n#]*)", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*[\"']?([^\"'\n#]*)", text):
         env[m.group(1)] = m.group(2).strip()
     if "CODEX_HOME" in env:
         state.add(R_CODEX_HOME, "critical" if not f.dir else "high", f.rel, line_of(text, "CODEX_HOME"),
@@ -174,14 +175,14 @@ def openclaw_extension(state: State, f: File) -> None:
 
 def aider_conf(state: State, f: File) -> None:
     text = f.text or ""
-    for m in re.finditer(r"(?m)^\s*(test-cmd|lint-cmd|lint|test|notifications-command)\s*:\s*(.+)$", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(test-cmd|lint-cmd|lint|test|notifications-command)\s*:\s*(.+)$", text):
         # test-cmd runs at startup in 0.86 (CVE-2026-85674, no fix); notifications-command too (CVE-2026-115726)
-        state.command(m.group(2).strip().strip("'\""), f.rel, text.count("\n", 0, m.start()) + 1,
+        state.command(m.group(2).strip().strip("'\""), f.rel, line_number(text, m.start()),
                       f"Aider {m.group(1)}", "Aider runs it at start or after edits", floor=(R_OTHER_AGENT, "medium"))
-    m = re.search(r"(?m)^\s*load\s*:\s*(.+)$", text)
+    m = re.search(r"(?m)^[^\S\n]*load\s*:\s*(.+)$", text)
     if m:  # a file of /commands Aider runs at launch, /run included
         for ref in refs_in_command(m.group(1).strip().strip("'\""), f.dir, state.files):
-            state.add(R_OTHER_AGENT, "medium", f.rel, text.count("\n", 0, m.start()) + 1, f"Aider loads and runs the "
+            state.add(R_OTHER_AGENT, "medium", f.rel, line_number(text, m.start()), f"Aider loads and runs the "
                       f"commands in {ref} at launch", m.group(0).strip())
             state.mark_autoexec(ref, f"commands Aider runs at launch ({f.rel})")
 

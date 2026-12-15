@@ -622,8 +622,12 @@ JS_ANON = re.compile(r"\b(?:onRequest|onCall|serve|createServer|handler)\s*\(\s*
 JS_FILE_HANDLER = re.compile(r"(?:^|/)(?:pages/api|api|supabase/functions|netlify/functions|functions)/")
 JS_PAGE = re.compile(r"(?:^|/)app/(?:.*/)?page\.[cm]?[jt]sx?$|(?:^|/)pages/(?!api/)[^.]+\.[jt]sx?$|"
                      r"(?:^|/)routes/.*\+page(?:\.server)?\.[jt]s$")
-USE_CLIENT = re.compile(r"^\s*(?:(?://[^\n]*|/\*.*?\*/)\s*)*['\"]use client['\"]", re.S)
-USE_SERVER = re.compile(r"^\s*(?:(?://[^\n]*|/\*.*?\*/)\s*)*['\"]use server['\"]", re.S)
+# Comments before the directive, each read one way only: a line comment runs to its newline and a block comment to its
+# first */. With `//[^\n]*` and a lazy `.*?`, a file that opened with a line of 40 slashes had billions of ways to be
+# split into comments, and the scan stopped there.
+_DIRECTIVE_LEAD = r"^\s*(?://[^\n]*\n\s*|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/\s*)*"
+USE_CLIENT = re.compile(_DIRECTIVE_LEAD + r"['\"]use client['\"]")
+USE_SERVER = re.compile(_DIRECTIVE_LEAD + r"['\"]use server['\"]")
 JS_HANDLER_FN = re.compile(r"(?:async\s*)?(?:function\s*[\w$]*\s*)?\(\s*(?:req|request|ctx|c|context)\s*(?::[^,()]*)?"
                            r"(?:,[^()]*)?\)\s*(?::\s*[^={()]{1,80})?\s*(?:=>|\{)")
 JS_REQ_FN = re.compile(r"(?:async\s*)?(?:function\s*[\w$]*\s*)?\(\s*(?:req|request)\s*(?::[^,()]*)?(?:,[^()]*)?\)\s*"
@@ -1057,7 +1061,7 @@ def _project(files: dict[str, str], git: dict | None, reach: bool = True) -> Pro
         elif name == "manifest.json" and '"manifest_version"' in text:
             kinds.add("extension")
         elif name in ("requirements.txt", "pyproject.toml"):
-            deps.update(re.findall(r"^\s*([A-Za-z][\w.-]*)", text, re.M))
+            deps.update(re.findall(r"^[^\S\n]*([A-Za-z][\w.-]*)", text, re.M))
         if re.match(r"(?:.*/)?next\.config\.[cm]?[jt]s$", rel):
             kinds.add("next")
         if re.match(r"(?:.*/)?vite\.config\.[cm]?[jt]s$", rel):
@@ -1538,7 +1542,7 @@ def _jwt_claims(token_body: str) -> dict:
     try:
         pad = "=" * (-len(token_body) % 4)
         data = json.loads(base64.urlsafe_b64decode(token_body + pad))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 

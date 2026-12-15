@@ -27,6 +27,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .model import Finding, clip, rule
+from .text import line_number
 
 DATA = Path(__file__).resolve().parent / "data" / "compromised.json"
 
@@ -204,7 +205,7 @@ def findings(packages, context: str = "config") -> list[Finding]:
 
 def _line(text: str, needle: str) -> int:
     pos = text.find(needle)
-    return text.count("\n", 0, pos) + 1 if pos >= 0 else 0
+    return line_number(text, pos) if pos >= 0 else 0
 
 
 def installed(files: dict) -> list[tuple[str, str, str, str, int]]:
@@ -215,7 +216,7 @@ def installed(files: dict) -> list[tuple[str, str, str, str, int]]:
             continue
         try:
             data = json.loads(f.text)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(data, dict) and isinstance(data.get("name"), str) and isinstance(data.get("version"), str):
             out.append(("npm", data["name"], data["version"], rel, _line(f.text, '"version"')))
@@ -225,23 +226,26 @@ def installed(files: dict) -> list[tuple[str, str, str, str, int]]:
 def manifest_pins(path: str, text: str) -> list[tuple[str, str, str, str, int]]:
     """(ecosystem, name, version, path, line) for the exact versions a package.json, a requirements file or a lockfile
     pins. Text that is not a whole package.json (an edit's new lines) is read pair by pair."""
-    from .lockfiles import pins_in
+    from .lockfiles import _numbered, pins_in
 
     name = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
     out = [(eco, pkg, version, path, line) for eco, pkg, version, line in pins_in(name, text)]
     if name == "package.json":
         try:
             data = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
             data = None
+        pairs = list(_numbered(_JSON_PAIR, text[:2_000_000]))  # lines counted once, not once per dependency
         if isinstance(data, dict):
+            first: dict[str, int] = {}
+            for m, line in pairs:
+                first.setdefault(m.group(1), line)
             for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides",
                             "resolutions"):
                 deps = data.get(section)
                 if isinstance(deps, dict):
-                    out += [("npm", str(k), str(v), path, _line(text, f'"{k}"')) for k, v in deps.items()
+                    out += [("npm", str(k), str(v), path, first.get(str(k), 0)) for k, v in deps.items()
                             if isinstance(v, str) and exact(v)]
         else:
-            out += [("npm", m.group(1), m.group(2), path, text.count("\n", 0, m.start()) + 1)
-                    for m in _JSON_PAIR.finditer(text[:2_000_000]) if exact(m.group(2))]
+            out += [("npm", m.group(1), m.group(2), path, line) for m, line in pairs if exact(m.group(2))]
     return out

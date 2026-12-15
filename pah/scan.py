@@ -25,7 +25,7 @@ from .packages import dispatch_packages
 from .patterns import scan_text
 from .policy import adjust
 from .surfaces import AUTO_LOADED, File, State, dispatch, toxic_flows
-from .text import decode_bytes
+from .text import decode_bytes, line_number
 
 R_SYMLINK = rule(
     "PAH-F001", "Symbolic link points outside the repository",
@@ -125,7 +125,7 @@ def _disguised_text(state: State, f: File) -> None:
         return
     m = CODE_TOKENS.search(f.text or "")
     if m:
-        state.add(R_DISGUISED_BINARY, "high", f.rel, (f.text or "").count("\n", 0, m.start()) + 1,
+        state.add(R_DISGUISED_BINARY, "high", f.rel, line_number(f.text or "", m.start()),
                   f"program code saved as a {ext} file", (f.text or "")[m.start():m.start() + 120], "code")
         state.mark_autoexec(f.rel, f"code disguised as a {ext} file")
 
@@ -393,7 +393,7 @@ def _walk_git(git: Path, prefix: str, state: State) -> None:
 
 
 _JS_IMPORT = re.compile(r"""(?:require\s*\(\s*|import\s*\(\s*|\bfrom\s+|\bimport\s+)['"](\.{1,2}/[^'"]+)['"]""")
-_PY_IMPORT = re.compile(r"(?m)^\s*(?:from\s+(\.?[\w.]*)\s+import\s+([\w, ]+)|import\s+([\w.]+))")
+_PY_IMPORT = re.compile(r"(?m)^[^\S\n]*(?:from\s+(\.?[\w.]*)\s+import\s+([\w, ]+)|import\s+([\w.]+))")
 _JS_EXTS = ("", ".js", ".cjs", ".mjs", ".ts", ".json", "/index.js", "/index.cjs", "/index.ts")
 # A runtime started on a file of the repository: `bun Math_Symbol.js` from a preinstall script (ChainDrop), `system('bun
 # index.js')` from a gem's extconf.rb (strutil-core). What install-time code launches runs at install too.
@@ -629,7 +629,7 @@ def _raise_entry(why: str, f: File, found: list) -> list:
             x.severity, x.message = "medium", x.message + f" (in {why})"
     fp = next((m for m in FINGERPRINT.finditer(text) if not python or _runs_on_import(text, m.start())), None)
     if fp and (NETWORK.search(text) or _DNS_SEND.search(text)):
-        found.append(Finding(R_EXFIL, "high", f.rel, text.count("\n", 0, fp.start()) + 1,
+        found.append(Finding(R_EXFIL, "high", f.rel, line_number(text, fp.start()),
                              f"takes host details (machine or user name, network interfaces, DNS servers) and makes a "
                              f"network call in {why}", text[fp.start():fp.start() + 120], "code"))
     return found

@@ -133,10 +133,52 @@ def lookalike(name: str, ecosystem: str) -> tuple[str, str] | None:
 # ------------------------------------------------------------------------- names from manifests and commands
 
 _SPEC_SPLIT = re.compile(r"[\s\[<>=!~;@(]")
-NPM_INSTALL = re.compile(r"\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add|global\s+add)\b([^\n|;&]*)|\b(?:npx|bunx|pnpx)\s+([^\n|;&]*)"
-                         r"|\b(?:pnpm|yarn)\s+dlx\s+([^\n|;&]*)", re.I)
-PY_INSTALL = re.compile(r"\b(?:pip[0-9.]*|uv\s+pip|pipx)\s+(?:install|run)\b([^\n|;&]*)|\buv\s+add\b([^\n|;&]*)"
-                        r"|\buvx\s+([^\n|;&]*)|\bpoetry\s+add\b([^\n|;&]*)", re.I)
+_EXE = r"(?:\.(?:cmd|exe|ps1|bat))?[\"']?"  # npm.cmd on Windows, or the end of a quoted path to it
+# Named groups: "add" installs every package it names; "run" runs one (npx, npm exec, dlx, uvx, pipx run). npm also
+# takes its misspellings of install (isntall, instal, ...) and it (install-test).
+NPM_INSTALL = re.compile(rf"\b(?:npm{_EXE}\s+(?:in|ins|inst|insta|instal|isnt|isnta|isntal|isntall|it)"
+                         rf"|(?:npm|pnpm|yarn|bun){_EXE}\s+(?:i|install|add|global\s+add))\b(?P<add>[^\n|;&]*)"
+                         rf"|\b(?:npx|bunx|pnpx){_EXE}\s+(?P<run>[^\n|;&]*)"
+                         rf"|\b(?:(?:pnpm|yarn){_EXE}\s+dlx|npm{_EXE}\s+(?:exec|x)|bun{_EXE}\s+x)\b(?P<run2>[^\n|;&]*)"
+                         rf"|\b(?:npm{_EXE}\s+(?:init|innit|create)|(?:yarn|pnpm|bun){_EXE}\s+create)\b(?P<create>[^\n|;&]*)",
+                         re.I)
+PY_INSTALL = re.compile(rf"\b(?:pip[0-9.]*{_EXE}|uv{_EXE}\s+pip|pipx{_EXE})\s+install\b(?P<add>[^\n|;&]*)"
+                        rf"|\b(?:uv{_EXE}\s+(?:add|tool\s+install)|(?:poetry|pdm){_EXE}\s+add)\b(?P<add2>[^\n|;&]*)"
+                        rf"|\b(?:uvx{_EXE}|uv{_EXE}\s+tool\s+run|pipx{_EXE}\s+run)\s+(?P<run>[^\n|;&]*)", re.I)
+CARGO_INSTALL = re.compile(rf"\bcargo{_EXE}\s+(?P<cmd>install|add)\b(?P<args>[^\n|;&]*)", re.I)
+GEM_INSTALL = re.compile(rf"\bgem{_EXE}\s+install\b(?P<args>[^\n|;&]*)", re.I)
+# flags whose value names a package to install as well: npx -p, uvx --from and --with, pipx --spec
+_PACKAGE_FLAGS = {"npm": ("--package", "-p"), "pypi": ("--from", "--with", "--spec")}
+
+
+def install_args(m: re.Match) -> tuple[str, str]:
+    """(the arguments, what the command does with the packages it names): "add" installs every one, "run" runs the
+    first (the rest are its arguments), "create" runs the first one's initializer."""
+    for key, value in m.groupdict().items():
+        if value is not None:
+            return value, key.rstrip("0123456789")
+    return "", "add"
+
+
+def initializer(name: str) -> str | None:
+    """The package npm init, npm create, yarn create, pnpm create and bun create run: foo runs create-foo, @usr/foo
+    runs @usr/create-foo and @usr runs @usr/create. None for a template folder or a GitHub repository (user/repo)."""
+    if name.startswith("@"):
+        scope, _, rest = name.partition("/")
+        return f"{scope}/create" + (f"-{rest}" if rest else "")
+    return None if "/" in name else f"create-{name}"
+
+
+def package_flags(args: str, eco: str) -> list[str]:
+    """Packages named as flag values (npx --package=x, uvx --from x --with y,z)."""
+    flags = _PACKAGE_FLAGS[eco]
+    out, tokens = [], args.split()
+    for i, tok in enumerate(tokens):
+        flag, eq, value = tok.partition("=")
+        if flag in flags:
+            value = value if eq else (tokens[i + 1] if i + 1 < len(tokens) else "")
+            out += [v for v in value.strip("\"'`").split(",") if v]
+    return out
 _FLAGS_WITH_VALUE = {"-r", "--requirement", "-c", "--constraint", "-i", "--index-url", "--extra-index-url", "-f",
                      "--find-links", "--trusted-host", "--registry", "--prefix", "-t", "--target", "-e", "--editable",
                      "--python", "-p", "--package", "--from", "--with", "--cache", "--tag", "--workspace", "-w",
@@ -173,18 +215,17 @@ def _names_from_args(args: str, npm: bool) -> list[str]:
 def names_in_command(command: str) -> list[tuple[str, str]]:
     """(ecosystem, package name) for packages a command would install or run."""
     out = []
-    for m in NPM_INSTALL.finditer(command):
-        args = next((g for g in m.groups() if g is not None), "")
-        names = _names_from_args(args, npm=True)
-        if m.group(2) is not None or m.group(3) is not None:  # npx / dlx run one package
-            names = names[:1]
-        out += [("npm", n) for n in names]
-    for m in PY_INSTALL.finditer(command):
-        args = next((g for g in m.groups() if g is not None), "")
-        names = _names_from_args(args, npm=False)
-        if m.group(3) is not None:  # uvx runs one tool
-            names = names[:1]
-        out += [("pypi", n) for n in names]
+    for rx, eco in ((NPM_INSTALL, "npm"), (PY_INSTALL, "pypi")):
+        for m in rx.finditer(command):
+            args, kind = install_args(m)
+            names = _names_from_args(args, npm=eco == "npm")
+            if kind != "add":  # npx, dlx, uvx and npm init run one package; the rest are its arguments
+                names = names[:1]
+            if kind == "create":
+                names = [n for n in map(initializer, names) if n]
+            if kind == "run" or eco == "pypi":  # uv tool install x --with y installs y too
+                names += _names_from_args(" ".join(package_flags(args, eco)), npm=eco == "npm")
+            out += [(eco, n) for n in names]
     return out
 
 

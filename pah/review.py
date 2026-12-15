@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 
 from .model import Report
-from .text import reveal, strip_comments
+from .text import c_comment_spans, replace_spans, reveal, strip_comments
 
 PROVIDERS = {
     "anthropic": {"env": ("ANTHROPIC_API_KEY",), "model": "claude-opus-5-5", "base": "https://api.anthropic.com/v1"},
@@ -64,12 +64,9 @@ def _keep_lines(original: str, stripped: str) -> str:
 
 
 def _strip_keep_lines(text: str, suffix: str) -> str:
-    def blank(m: re.Match) -> str:
-        return "\n" * m.group(0).count("\n")
-
     suffix = suffix.lower()
     if suffix in (".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java", ".c", ".cpp", ".cs", ".gradle", ".kts"):
-        return re.sub(r"/\*.*?\*/|(?<![:\"'\\])//[^\n]*", blank, text, flags=re.S)
+        return replace_spans(text, c_comment_spans(text), lambda c: "\n" * c.count("\n"))
     if suffix in (".py", ".sh", ".bash", ".zsh", ".rb", ".pl", ".ps1", ".toml", ".yaml", ".yml", ".mk", ""):
         return re.sub(r"(?m)(?<![\"'])#(?!!)[^\n]*", "", text)
     if suffix in (".md", ".mdc", ".html"):

@@ -407,15 +407,15 @@ def global_package_config(report: Report) -> None:
     home = Path.home()
     npmrc = home / ".npmrc"
     if npmrc.is_file():
-        for m in re.finditer(r"(?m)^\s*registry\s*=\s*(\S+)", npmrc.read_text(encoding="utf-8", errors="replace")):
+        for m in re.finditer(r"(?m)^[^\S\n]*registry\s*=\s*(\S+)", npmrc.read_text(encoding="utf-8", errors="replace")):
             if classify_host(m.group(1)) != "official":
                 report.findings.append(_finding(R_GLOBAL_REGISTRY, "medium", str(npmrc), f"registry = {m.group(1)}"))
     gitconfig = home / ".gitconfig"
     if gitconfig.is_file():
         text = gitconfig.read_text(encoding="utf-8", errors="replace")
-        if re.search(r"(?m)^\s*helper\s*=\s*store\b", text):
+        if re.search(r"(?m)^[^\S\n]*helper\s*=\s*store\b", text):
             report.findings.append(_finding(R_PLAIN_GIT_CREDS, "medium", str(gitconfig), "credential.helper = store"))
-        m = re.search(r"(?m)^\s*fsmonitor\s*=\s*(?!true|false)(\S.*)$", text)
+        m = re.search(r"(?m)^[^\S\n]*fsmonitor\s*=\s*(?!true|false)(\S.*)$", text)
         if m:
             report.findings.append(_finding(R_RISKY_SETTINGS, "medium", str(gitconfig), f"core.fsmonitor runs {m.group(1)}"))
 

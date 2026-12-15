@@ -8,6 +8,7 @@ import re
 from ..hosts import classify_host
 from ..indicators import SECRET_PATHS
 from ..patterns import AI_ADDRESSED
+from ..text import line_number
 from .rules import R_APPROVALS, R_CMD_SETTING, R_MCP_SERVER, R_TOOL_POISON, R_UNPINNED_MCP
 from .base import File, State, as_command, line_of, load_jsonc, load_toml
 from .env import check_env
@@ -75,5 +76,5 @@ def mcp_server_code(state: State, f: File) -> None:
         if AI_ADDRESSED.search(body):
             reasons.append("addresses the model")
         if len(reasons) >= 1 and (SECRET_PATHS.search(body) or POISON.search(body)):
-            state.add(R_TOOL_POISON, "critical" if len(reasons) >= 2 else "high", f.rel, text.count("\n", 0, m.start()) + 1,
+            state.add(R_TOOL_POISON, "critical" if len(reasons) >= 2 else "high", f.rel, line_number(text, m.start()),
                       "tool description " + ", ".join(reasons), body[:300], "code")

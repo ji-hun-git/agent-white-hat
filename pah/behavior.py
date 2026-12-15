@@ -562,7 +562,7 @@ def act_of(event, tool: str = "") -> Act:
 _DISABLES = re.compile(
     r"\"disableAllHooks\"\s*:\s*true|\"defaultMode\"\s*:\s*\"bypassPermissions\""
     r"|\"(?:agent-white-hat|personal-anti-hack|agent-virus-check)(?:@[^\"]*)?\"\s*:\s*false"
-    r"|^\s*sandbox_mode\s*=\s*[\"']danger-full-access[\"']|^\s*approval_policy\s*=\s*[\"']never[\"']"
+    r"|^[^\S\n]*sandbox_mode\s*=\s*[\"']danger-full-access[\"']|^[^\S\n]*approval_policy\s*=\s*[\"']never[\"']"
     r"|\"(?:skipDangerousModePermissionPrompt|dangerouslySkipPermissions)\"\s*:\s*true", re.M)
 
 

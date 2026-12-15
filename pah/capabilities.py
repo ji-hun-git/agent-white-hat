@@ -77,7 +77,7 @@ def _install_time(rel: str, text: str) -> str | None:
     if name == "package.json":
         try:
             scripts = json.loads(text).get("scripts") or {}
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):
             return None
         hooks = [f"{k}: {v}" for k, v in scripts.items() if k in LIFECYCLE and isinstance(v, str)]
         return "; ".join(hooks) if hooks else None
@@ -85,7 +85,7 @@ def _install_time(rel: str, text: str) -> str | None:
         return "setup.py runs when the package is built or installed from source"
     if name == "binding.gyp" and "<!" in text:
         return "binding.gyp runs commands while the package is built"
-    if name.endswith(".pth") and re.search(r"(?m)^\s*import\s", text):
+    if name.endswith(".pth") and re.search(r"(?m)^[^\S\n]*import\s", text):
         return ".pth file with an import line, run at every Python start"
     if name in ("sitecustomize.py", "usercustomize.py"):
         return f"{name} runs at every Python start"
@@ -109,7 +109,7 @@ def dependencies(rel: str, text: str | None) -> set[str]:
     if name == "package.json":
         try:
             data = json.loads(text)
-        except ValueError:
+        except (ValueError, RecursionError):
             return set()
         return {k for sec in DEPENDENCY_SECTIONS for k in (data.get(sec) or {}) if isinstance(data.get(sec), dict)}
     if name == "cargo.toml":
@@ -122,7 +122,7 @@ def dependencies(rel: str, text: str | None) -> set[str]:
                 out.add(s.split("=", 1)[0].strip())
         return out
     if re.match(r"requirements[^/]*\.txt$", name):
-        return {m.group(1).lower() for m in re.finditer(r"(?m)^\s*([A-Za-z0-9][A-Za-z0-9._-]*)", text)}
+        return {m.group(1).lower() for m in re.finditer(r"(?m)^[^\S\n]*([A-Za-z0-9][A-Za-z0-9._-]*)", text)}
     if name.endswith(".gemspec"):
         return set(re.findall(r"add_(?:runtime_)?dependency\s*\(?\s*['\"]([^'\"]+)['\"]", text))
     return set()

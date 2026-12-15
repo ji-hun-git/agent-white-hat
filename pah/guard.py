@@ -477,13 +477,22 @@ def _judge_instructions(decision: Decision, norm: str, name: str, content: str, 
         before = target.read_text(encoding="utf-8", errors="replace") if target.stat().st_size <= INSTRUCTIONS_LIMIT else ""
     except (OSError, ValueError):
         before = ""
+    # When the change repeats lines the file has (an Edit's context, a rewrite of the whole file), its findings of a
+    # kind the file already had are the user's. The lines it adds are then scanned again on their own, the repeated
+    # ones blanked out: the scan reports a kind of finding once for a stretch of text, so a second risky instruction
+    # of a kind the file already has (a pipe from another host, credentials sent somewhere else) shows only there.
+    had = {" ".join(line.split()) for line in before.splitlines()}
+    lines = content.splitlines()
+    repeats = any(line.strip() and " ".join(line.split()) in had for line in lines)
+    fresh = "\n".join("" if " ".join(line.split()) in had else line for line in lines) if repeats else ""
+    sides = [("new", content), ("old", before if repeats else ""), ("add", fresh if fresh.strip() else "")]
     folder = Path(tempfile.mkdtemp(prefix="pah-instructions-"))
     try:
-        for side, text in (("new", content), ("old", before)):
+        for side, text in sides:
             if text:
                 (folder / side / name).parent.mkdir(parents=True, exist_ok=True)
                 (folder / side / name).write_text(text, encoding="utf-8", errors="replace")
-        entry = _scan_isolated(folder, 10.0, keep=200)
+        entry = _scan_isolated(folder, 10.0, keep=500)
     except OSError as err:
         entry = _not_scanned(f"could not run ({err.__class__.__name__})")
     finally:
@@ -492,12 +501,14 @@ def _judge_instructions(decision: Decision, norm: str, name: str, content: str, 
         decision.stricter("ask", f"{lead} this change could not be checked: {entry.get('summary', '')}")
         return
     found = entry.get("top", [])
-    known = {(t["rule"], t["message"]) for t in found if t["path"].startswith("old/")}
-    # Hidden text is judged for every file below; here, what the instructions would make later sessions do.
-    added = [t for t in found if t["path"].startswith("new/") and (t["rule"], t["message"]) not in known
+    known = {(t["rule"], t["message"]) for t in found if t["path"].startswith("old/")}  # empty unless lines repeat
+    # Hidden text is judged for every file below; here, what the instructions would make later sessions do: a kind of
+    # finding the file did not have, or any finding on the lines the change adds.
+    added = [t for t in found if (t["path"].startswith("add/") or t["path"].startswith("new/")
+                                  and (t["rule"], t["message"]) not in known)
              and rank(t["severity"]) >= rank("medium") and not t["rule"].startswith("PAH-T")]
     if added:
-        what = "; ".join(f"{t['message']} ({t['rule']})" for t in added[:3])
+        what = "; ".join(list(dict.fromkeys(f"{t['message']} ({t['rule']})" for t in added))[:3])
         decision.stricter("deny" if any(t["severity"] == "critical" for t in added) else "ask",
                           f"{lead} this change tells them to do something risky: {what}")
 
