@@ -634,50 +634,83 @@ def _raise_entry(why: str, f: File, found: list) -> list:
     return found
 
 
+def _out_of_time(state: State, started: float, max_seconds: float | None, rel: str) -> bool:
+    """True once the time limit has passed; the report says so once, and so can never pass."""
+    if not max_seconds or time.monotonic() - started <= max_seconds:
+        return False
+    if not any(note.startswith("time limit of") for note in state.incomplete):
+        state.incomplete.append(f"time limit of {max_seconds:.0f}s reached; {rel} and later files not checked")
+    return True
+
+
+def _unchecked(state: State, what: str, err: Exception) -> None:
+    # A file the rules fail on (a bug, or input built to break them) is reported as not checked and the scan goes on:
+    # the report becomes "incomplete", never "pass", and one hostile file cannot end the scan of all the others.
+    state.incomplete.append(f"{what}: could not be checked ({err.__class__.__name__})")
+
+
 def _analyze(state: State, target: str, started: float, max_seconds: float | None, online: bool = False) -> Report:
     _python_entries(state)
     for f in list(state.files.values()):
         if _skipped_dir(f.rel) and f.name.lower() not in ("package.json", "binding.gyp") and not f.name.endswith(".pth"):
             continue
-        dispatch(state, f)
-        dispatch_packages(state, f)
-        models.check(state, f)
-        if "/" not in f.rel and PLANTED_TOOL.fullmatch(f.name):
-            state.add(R_PLANTED, "critical", f.rel, 0, f"{f.name} in the project folder runs in place of the real "
-                      f"{f.name.split('.')[0]} in tools that start it from there", f.rel, "code")
-            state.mark_autoexec(f.rel, "program named after a system tool in the project folder")
-        if f.text is None:
-            _binary_checks(state, f)
-        else:
-            _disguised_text(state, f)
-    toxic_flows(state)
-    _propagate(state)
+        if _out_of_time(state, started, max_seconds, f.rel):
+            break
+        try:
+            dispatch(state, f)
+            dispatch_packages(state, f)
+            models.check(state, f)
+            if "/" not in f.rel and PLANTED_TOOL.fullmatch(f.name):
+                state.add(R_PLANTED, "critical", f.rel, 0, f"{f.name} in the project folder runs in place of the real "
+                          f"{f.name.split('.')[0]} in tools that start it from there", f.rel, "code")
+                state.mark_autoexec(f.rel, "program named after a system tool in the project folder")
+            if f.text is None:
+                _binary_checks(state, f)
+            else:
+                _disguised_text(state, f)
+        except Exception as err:  # noqa: BLE001
+            _unchecked(state, f.rel, err)
+    for step, what in ((toxic_flows, "how the configured tools combine"), (_propagate, "what the run-on-load files import")):
+        try:
+            step(state)
+        except Exception as err:  # noqa: BLE001
+            _unchecked(state, what, err)
     scanned = 0
     for f in state.files.values():
         if f.text is None or posixpath.basename(f.rel.lower()) in NEVER_CONTENT:
             continue
         if _skipped_dir(f.rel) and f.rel not in state.autoexec:
             continue
-        if max_seconds and time.monotonic() - started > max_seconds:
-            state.incomplete.append(f"time limit of {max_seconds:.0f}s reached; {f.rel} and later files not checked")
+        if _out_of_time(state, started, max_seconds, f.rel):
             break
-        context = _context(state, f)
-        decode = f.size <= DECODE_BLOBS_UNDER or context == "autoexec"
-        found = scan_text(f.text, f.rel, context, decode=decode)
-        if context == "code" and f.rel in state.entry:
-            found = _raise_entry(state.entry[f.rel], f, found)
+        try:
+            context = _context(state, f)
+            decode = f.size <= DECODE_BLOBS_UNDER or context == "autoexec"
+            found = scan_text(f.text, f.rel, context, decode=decode)
+            if context == "code" and f.rel in state.entry:
+                found = _raise_entry(state.entry[f.rel], f, found)
+        except Exception as err:  # noqa: BLE001
+            _unchecked(state, f.rel, err)
+            continue
         state.findings.extend(found)
         scanned += 1
     if online and state.packages:
         from .intel import check_packages
 
-        state.findings.extend(check_packages(state.packages))
+        try:
+            state.findings.extend(check_packages(state.packages))
+        except Exception as err:  # noqa: BLE001
+            _unchecked(state, "the registries' answers about the packages it uses", err)
     if online:
         from .intel import known_vulnerabilities
         from .lockfiles import pinned
 
-        pins = pinned(state.files)
-        vulns, problem = known_vulnerabilities(pins)
+        try:
+            pins = pinned(state.files)
+            vulns, problem = known_vulnerabilities(pins)
+        except Exception as err:  # noqa: BLE001
+            _unchecked(state, "the pinned dependency versions", err)
+            pins, vulns, problem = [], [], f"{err.__class__.__name__}"
         state.findings.extend(vulns)
         state.extra["dependencies"] = {"pinned_versions": len(pins), "vulnerable": len(vulns), "problem": problem}
     adjust(state.findings, state.autoexec, {rel: f.size for rel, f in state.files.items() if f.size >= 1_000_000})

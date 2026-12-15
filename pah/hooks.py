@@ -1,19 +1,74 @@
 """Claude Code hooks: PreToolUse (guard), PostToolUse (scan new clones) and SessionStart (scan and watch).
 
 Protocol: JSON on stdin, JSON on stdout, exit 0. See https://code.claude.com/docs/en/hooks.
+
+A pre-tool check that fails or cannot finish in time does not let the step through unchecked: it asks the user
+(PAH_ON_ERROR=ask, the default), or blocks it (deny), or, with PAH_ON_ERROR=allow, lets it run as versions before 0.6
+did. Each event has a deadline under the timeout hooks/hooks.json gives it (PAH_HOOK_SECONDS overrides it), so the
+answer is the guard's, not whatever the agent does when a hook times out.
 """
 from __future__ import annotations
 
 import json
 import os
 import sys
+import threading
 from pathlib import Path
 
 from .guard import (Decision, check_command, check_fetch, check_read, check_write, clone_destination, is_trusted,
-                    project_root, repo_verdict)
+                    project_root, repo_verdict, stop_children)
 
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}  # Claude Code on Windows runs commands through either
+DEADLINES = {"pre": 50.0, "post": 110.0, "session-start": 50.0}  # hooks/hooks.json: 60, 120 and 60 seconds
+CHECK_THREAD = "pah-check"
+
+
+def on_error() -> str:
+    """What a pre-tool check that fails or runs out of time answers: ask (the default), deny, or allow."""
+    mode = os.environ.get("PAH_ON_ERROR", "ask").strip().lower()
+    return mode if mode in ("ask", "deny", "allow") else "ask"
+
+
+def deadline(event: str) -> float:
+    try:
+        return max(1.0, float(os.environ["PAH_HOOK_SECONDS"]))
+    except (KeyError, ValueError):
+        return DEADLINES.get(event, 50.0)
+
+
+def within(fn, seconds: float) -> tuple[bool, object, BaseException | None]:
+    """(finished, result, error) of fn, given at most `seconds`. A check still running then is left behind: the hook
+    answers without it, and main() ends the process instead of waiting (a regular expression stuck on hostile input
+    holds the interpreter lock; that case is why repository scans run in a child process, see guard.py)."""
+    box: dict = {}
+
+    def work() -> None:
+        try:
+            box["out"] = fn()
+        except BaseException as err:  # noqa: BLE001 - reported as a check that could not be made
+            box["err"] = err
+
+    worker = threading.Thread(target=work, name=CHECK_THREAD, daemon=True)
+    worker.start()
+    worker.join(seconds)
+    if worker.is_alive():
+        return False, None, None
+    return True, box.get("out"), box.get("err")
+
+
+UNCHECKED_HELP = ("Approve it only if you expected it. If this keeps happening, please report the error; "
+                  "PAH_ON_ERROR=allow lets unchecked steps run in the meantime.")
+
+
+def _unchecked(event: str, why: str) -> dict:
+    text = f"agent-white-hat could not check this step: {why}"
+    mode = on_error()
+    if event == "pre" and mode != "allow":
+        return {"systemMessage": text,
+                "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": mode,
+                                       "permissionDecisionReason": f"{text}. {UNCHECKED_HELP}"[:2000]}}
+    return {"systemMessage": f"agent-white-hat hook error ({event}): {why}"}
 
 
 def _pre(data: dict) -> dict | None:
@@ -154,39 +209,59 @@ def _session_start(data: dict) -> dict | None:
     return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(notes)}}
 
 
-def run(event: str, raw: str) -> tuple[str, int]:
+def run(event: str, raw: str, seconds: float | None = None) -> tuple[str, int]:
     try:
         data = json.loads(raw or "{}")
     except ValueError:
         return "", 0
-    try:
-        handler = {"pre": _pre, "post": _post, "session-start": _session_start}[event]
-        out = handler(data)
-    except Exception as err:  # a crashing guard must say so, not fail silently
-        return json.dumps({"systemMessage": f"agent-white-hat hook error ({event}): {err.__class__.__name__}: {err}"}), 0
+    handler = {"pre": _pre, "post": _post, "session-start": _session_start}.get(event)
+    if handler is None or not isinstance(data, dict):
+        return "", 0
+    limit = deadline(event) if seconds is None else seconds
+    finished, out, err = within(lambda: handler(data), limit)
+    if not finished:
+        out = _unchecked(event, f"it did not finish within {limit:.0f} seconds")
+    elif err is not None:  # a crashing guard must say so, and must not wave the step through
+        out = _unchecked(event, f"{err.__class__.__name__}: {err}")
     return (json.dumps(out) if out else ""), 0
+
+
+def _other_agent(event: str, agent: str, raw: str) -> tuple[str, int, str]:
+    """The pre-tool check, and the output check where the agent has a post-tool hook, answered in that agent's
+    protocol. A failed or unfinished pre-tool check answers as PAH_ON_ERROR says (agents that cannot ask block)."""
+    from .agents import respond, run_post, run_pre
+
+    limit = deadline(event)
+    finished, result, exc = within(lambda: run_pre(agent, raw) if event == "pre" else run_post(agent, raw), limit)
+    if finished and exc is None:
+        return result  # type: ignore[return-value]
+    why = f"it did not finish within {limit:.0f} seconds" if not finished else f"{exc.__class__.__name__}: {exc}"
+    mode = on_error()
+    if event == "pre" and mode != "allow":
+        out, code, err = respond(agent, mode, f"agent-white-hat could not check this step: {why}. {UNCHECKED_HELP}")
+    else:
+        out, code, err = respond(agent, "defer", "") if event == "pre" else ("", 0, "")
+    return out, code, "\n".join(x for x in (err, f"agent-white-hat hook error: {why}") if x)
+
+
+def _finish(out: str, code: int, err: str = "") -> int:
+    if out:
+        sys.stdout.write(out)
+    if err:
+        sys.stderr.write(err + "\n")
+    if any(t.name == CHECK_THREAD and t.is_alive() for t in threading.enumerate()):
+        # the answer is given; a check still running past its deadline is not waited for
+        stop_children()
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    return code
 
 
 def main(event: str, agent: str = "claude") -> int:
     raw = sys.stdin.read()
     if agent != "claude":
-        # Other agents: the pre-tool check, and the output check where the agent has a post-tool hook, answered in that
-        # agent's protocol. A crash never blocks the agent.
-        from .agents import respond, run_post, run_pre
-
         if event not in ("pre", "post"):
             return 0
-        try:
-            out, code, err = run_pre(agent, raw) if event == "pre" else run_post(agent, raw)
-        except Exception as exc:
-            out, code, err = respond(agent, "defer", "") if event == "pre" else ("", 0, "")
-            err = f"agent-white-hat hook error: {exc.__class__.__name__}: {exc}"
-        if out:
-            sys.stdout.write(out)
-        if err:
-            sys.stderr.write(err + "\n")
-        return code
-    out, code = run(event, raw)
-    if out:
-        sys.stdout.write(out)
-    return code
+        return _finish(*_other_agent(event, agent, raw))
+    return _finish(*run(event, raw))

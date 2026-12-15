@@ -149,7 +149,21 @@ SETUP = re.compile(
     r"|\bpip[0-9.]*\s+(?:install\s+(?:-e\s+|--editable\s+)?(?:\.|-r\b|--requirement)|download\b)|\bpython[0-9.]*\s+(?:-m\s+(?:pytest|pip\s+install)|setup\.py)"
     r"|\buv\s+(?:sync|run|pip\s+install|build)\b|\bpoetry\s+(?:install|run|build)\b|\bpipenv\s+(?:install|run)\b|\bpdm\s+install\b"
     r"|\bhatch\s+(?:run|env)\b|\btox\b|\bnox\b|\bpytest\b|\bcargo\s+(?:build|run|test|check|clippy|bench|install\s+--path)\b"
-    r"|(?:^|[;&|]\s*)make\b|\bcmake\b|\bmeson\b|\bninja\b|(?:^|[;&|\s])\./[\w.-]+|\b(?:ba|z)?sh\s+[\w./-]+\.sh\b|\bgo\s+(?:run|generate|test|build)\b"
+    r"|(?:^|[;&|]\s*)make\b|\bcmake\b|\bmeson\b|\bninja\b|\bgo\s+(?:run|generate|test|build)\b"
+    # the project's own scripts, run through the shell or an interpreter, in Unix and Windows spellings
+    r"|(?:^|[;&|\s(])\.{1,2}[\\/][\w.-]+|(?:^|[;&|(]\s*)[\w.-]+\.(?:bat|cmd)\b|\bcmd(?:\.exe)?\s+/[ck]\s"
+    r"|\b(?:ba|z|da|k)?sh\s+(?:-[a-z]+\s+)*(?!-)[\w./-]*(?:/[\w.-]+|\.sh\b)"
+    r"|\b(?:pwsh|powershell)(?:\.exe)?\b[^\n;&|]*?(?:\s-f(?:ile)?\s|\.ps1\b)"
+    r"|\b(?:node|nodejs|tsx|ts-node|bun|deno)(?:\.exe)?\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*(?!-)[\w./\\@-]*\.[cm]?[jt]sx?\b"
+    r"|\bnode(?:\.exe)?\s+\.(?=\s|$)|\b(?:npx|bunx|pnpx)\b|\bpy(?:\.exe)?\s+(?:-[0-9.]+\s+)?(?!-)[\w./\\-]+\.py\b"
+    r"|\bpython[0-9.]*(?:\.exe)?\s+-m\s+(?!pip\s+(?:list|show|freeze|check|index|--version|-V)\b|venv\b|ensurepip\b"
+    r"|json\.tool\b|http\.server\b|pydoc\b|site\b|this\b|timeit\b|platform\b)[\w.]+"
+    r"|\bruby\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.rb\b|\bperl\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.pl\b|\bphp\s+(?:artisan\b|(?!-)[\w./\\-]+\.php\b)"
+    r"|\brake\b|\bjava\s+(?:-\S+\s+)*(?:-jar\b|(?!-)[\w./\\-]+\.java\b)|\bpre-commit\s+(?:run|install|try-repo)\b"
+    r"|\blefthook\s+(?:install|run)\b|\bmise\s+(?:install|run|exec|trust|x)\b|\bnix(?:-shell|-build|\s+(?:develop|build|run|shell))\b"
+    r"|\bvagrant\s+up\b|(?:^|[;&|]\s*)just\b"
+    # opening the folder in an editor runs its workspace tasks (runOn: folderOpen) and settings
+    r"|\b(?:code|code-insiders|cursor|windsurf|kiro|zed)(?:\.cmd|\.exe)?\s+(?:-\S+\s+)*\.(?=\s|$)"
     r"|\bgradlew?\b|\bmvnw?\b|\bdocker\s+compose\s+up\b|\bdevcontainer\s+up\b|\bdirenv\s+allow\b|\bgit\s+(?:commit|checkout|switch|merge|rebase|pull)\b"
     r"|\bdeno\s+(?:task|run)\b|\bbundle\s+(?:install|exec)\b|\bcomposer\s+install\b|\bdotnet\s+(?:build|run|restore)\b"
     # loading a model runs whatever its pickle, Keras config, chat template or remote code says
@@ -237,22 +251,84 @@ def _save_cache(cache: dict) -> None:
         pass
 
 
-def repo_verdict(root: Path, max_seconds: float = 25.0) -> dict:
-    """Scan a project once per content state; return verdict and the top findings."""
+def scan_entry(root: str | Path, max_seconds: float) -> dict:
+    """One scan of root, reduced to what the guard keeps: the verdict, a summary and the top findings."""
     from .scan import scan
 
+    report = scan(Path(root), max_seconds=max_seconds)
+    top = report.sorted_findings()[:5]
+    return {"verdict": report.verdict, "summary": _summary(report.findings), "incomplete": report.incomplete[:3],
+            "top": [{"rule": f.rule, "severity": f.severity, "path": f.path, "line": f.line, "message": f.message}
+                    for f in top]}
+
+
+# The scan runs in a child process the guard can stop. Every file it reads is written by whoever wrote the project, and
+# a regular expression that backtracks for minutes on one of them holds the interpreter lock: no timer thread in the
+# same process runs until it returns. Children still running when a hook has to answer are stopped too.
+_CHILD = ("import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom pah.guard import scan_entry\n"
+          "sys.stdout.write(json.dumps(scan_entry(sys.argv[2], float(sys.argv[3]))))\n")
+_RUNNING: set = set()
+CHILD_GRACE = 15.0  # starting Python, and the file being read when the scan's own limit passes
+
+
+def stop_children() -> None:
+    for proc in list(_RUNNING):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+def _not_scanned(why: str) -> dict:
+    return {"verdict": "incomplete", "summary": f"the scan {why}", "incomplete": [f"the scan {why}"], "top": []}
+
+
+def _scan_isolated(root: Path, max_seconds: float) -> dict:
+    import subprocess
+    import sys
+
+    if not sys.executable:
+        return scan_entry(root, max_seconds)
+    here = Path(__file__).resolve().parent.parent
+    limit = max_seconds + CHILD_GRACE
+    try:
+        proc = subprocess.Popen([sys.executable, "-I", "-c", _CHILD, str(here), str(root), str(max_seconds)],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, cwd=str(here))
+    except OSError as err:
+        return _not_scanned(f"could not start ({err.__class__.__name__})")
+    _RUNNING.add(proc)
+    try:
+        out, err = proc.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        return _not_scanned(f"did not finish in {limit:.0f}s and was stopped")
+    finally:
+        _RUNNING.discard(proc)
+    try:
+        entry = json.loads(out.decode("utf-8", "replace") or "null")
+    except ValueError:
+        entry = None
+    if isinstance(entry, dict) and entry.get("verdict") in ("pass", "warn", "block", "incomplete"):
+        return entry
+    last = (err.decode("utf-8", "replace").strip().splitlines() or [f"exit code {proc.returncode}"])[-1]
+    return _not_scanned(f"failed ({last[:200]})")
+
+
+def repo_verdict(root: Path, max_seconds: float = 25.0, *, isolate: bool = True) -> dict:
+    """Scan a project once per content state; return verdict and the top findings. A scan that fails or runs out of
+    time is "incomplete", which the guard asks about, and is remembered like any other result until the files change."""
     key = str(root.resolve())
     fp = fingerprint(root)
     cache = _load_cache()
     hit = cache.get(key)
     if hit and hit.get("fingerprint") == fp:
         return hit
-    report = scan(root, max_seconds=max_seconds)
-    top = report.sorted_findings()[:5]
-    entry = {"fingerprint": fp, "verdict": report.verdict, "time": time.time(),
-             "summary": _summary(report.findings), "incomplete": report.incomplete[:3],
-             "top": [{"rule": f.rule, "severity": f.severity, "path": f.path, "line": f.line, "message": f.message}
-                     for f in top]}
+    try:
+        entry = _scan_isolated(root, max_seconds) if isolate else scan_entry(root, max_seconds)
+    except Exception as err:  # noqa: BLE001 - a scan that cannot run is a scan that did not pass
+        entry = _not_scanned(f"failed ({err.__class__.__name__}: {str(err)[:200]})")
+    entry.update(fingerprint=fp, time=time.time())
     cache[key] = entry
     _save_cache(cache)
     return entry
@@ -323,8 +399,8 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
         if root is not None:
             try:
                 entry = repo_verdict(root, max_seconds=max_seconds)
-            except (OSError, RuntimeError) as err:
-                entry = {"verdict": "incomplete", "summary": f"scan failed: {err}"}
+            except Exception as err:  # noqa: BLE001 - not scanned is not safe: ask
+                entry = _not_scanned(f"failed ({err.__class__.__name__}: {str(err)[:200]})")
             verdict = entry.get("verdict")
             where = str(root)
             if verdict == "block":
