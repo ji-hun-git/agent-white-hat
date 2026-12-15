@@ -2,7 +2,7 @@
  "kind": "appsec-heldout-round1",
  "drawn": "2026-11-25",
  "seed": "pah-appsec-heldout-round1-2026-11-25",
- "code_at_draw": "9869c265a1a79828bc710ea125caad25c0f80cbb",
+ "code_at_draw": "623e0c6ec9ff81ddee9155a0912cb7cc4cbf1595",
  "code_hash_at_draw": "6973d10cd5db",
  "development_set": [
   "nextjs/saas-starter",

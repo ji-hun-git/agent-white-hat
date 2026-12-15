@@ -2,7 +2,7 @@
  "kind": "appsec-heldout-round2",
  "drawn": "2026-11-25",
  "seed": "pah-appsec-heldout-round2-2026-11-25",
- "code_at_draw": "167affb2293ca87c30de3285fc94cfb742dfb90c",
+ "code_at_draw": "9f182850d454b952209257c64a1fa65488d514c5",
  "code_hash_at_draw": "f34af971e581",
  "development_set": [
   "Aftab48/verified-learning",

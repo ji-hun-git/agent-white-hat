@@ -26,13 +26,13 @@ The protocol, fixed in bench/fixtures/independent-sample.json before the first d
 - `run --baseline COMMIT` also judges every sample with the rules as they were at an earlier commit (exported from
   git and imported as pah_baseline beside the current code), so two versions are compared on the same samples:
   bench/stats.py tests the samples only one of them catches or flags with an exact McNemar test per set. Round two
-  (bench/fixtures/independent-sample-round2.json, kind independent-round2) ran with --baseline 71e982b, the code
+  (bench/fixtures/independent-sample-round2.json, kind independent-round2) ran with --baseline 146c2ce, the code
   round one measured.
 - Round three (bench/fixtures/independent-sample-round3.json, kind independent-round3) was drawn at the dataset's
   newest commit before any rule changed after round two, with --exclude naming both earlier samples: it leaves out
   every package of rounds one and two, so the sets round one took whole hold only the packages added to the dataset
   since, and a set with none is left out. The newest commit was still 72c723b, so round three has no agent skills,
-  IDE extensions or hijacked PyPI releases and cannot measure fixes for them. It runs with --baseline 3c92edf, the
+  IDE extensions or hijacked PyPI releases and cannot measure fixes for them. It runs with --baseline 7b506ae, the
   code round two measured (code
   78f01b944b91), and bench/stats.py analyses it as it did round two: per set an exact McNemar test on the samples only
   one version catches or flags, Holm-adjusted across the sets, and the same test over all malicious samples and over

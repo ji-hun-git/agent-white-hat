@@ -77,7 +77,7 @@ among its 13 rewrites; 549 unit tests pass. None of the changes above has been m
 three's numbers below are for the code before them.
 
 **`pah appsec`, measured on apps it had never seen: not yet precise enough to trust alone.** Round one of a held-out
-evaluation (bench/appsec_eval.py, docs/appsec-eval.md), pre-registered at eb4e8d8 before the run: 34 apps pinned at
+evaluation (bench/appsec_eval.py, docs/appsec-eval.md), pre-registered at bd12292 before the run: 34 apps pinned at
 their commits (9 built to be vulnerable, 10 well-built open-source apps, and 15 Lovable-generated Supabase apps drawn
 in a seeded order from a GitHub code search), an answer key of 68 documented vulnerabilities written from the
 vulnerable apps' own documentation by a reviewer that did not write the rules, one run, and every one of the 249
@@ -172,7 +172,7 @@ the same verdicts as before.
 on: a random draw of 1,423 malicious samples from Datadog's malicious software packages dataset (npm and PyPI packages
 published to attack, agent skills, IDE extensions and hijacked releases of real packages) and the latest release of
 1,000 of the most-downloaded PyPI and npm packages. The sample and protocol were committed before the first download
-(71e982b). Every file was unpacked and scanned in memory, through the new `pah.scan.scan_files`, and nothing was
+(146c2ce). Every file was unpacked and scanned in memory, through the new `pah.scan.scan_files`, and nothing was
 written to disk or run. It caught 56% of the npm and 66% of the PyPI packages published to attack, 37% of the agent
 skills, 23% of the IDE extensions, and 88% and 82% of the hijacked npm and PyPI releases; it flagged 10.9% of the
 popular packages and blocked 3.3%. TrapRepo's 76 of 76 measures how well the rules cover the techniques they were
@@ -197,8 +197,8 @@ bare IP or a look-alike host), and a file with a secret-looking name uploaded an
 both drills and the 30 popular repositories give the same verdicts as before.
 
 **What the held-out test taught.** Round one's false alarms and misses, studied only on samples that round two does
-not measure, led to the fixes below. Round two is a fresh draw committed before its download (f36ee66). It judged
-every sample with both these rules and round one's (`bench/independent.py run --baseline 71e982b`), and
+not measure, led to the fixes below. Round two is a fresh draw committed before its download (407207a). It judged
+every sample with both these rules and round one's (`bench/independent.py run --baseline 146c2ce`), and
 `bench/stats.py` tests the difference set by set with an exact McNemar test, Holm-adjusted, an analysis fixed before
 the download. Its results close this entry.
 
@@ -259,12 +259,12 @@ on the same samples.
 500 npm and 500 PyPI packages published to attack, 100 hijacked npm releases and 1,000 popular packages, none of them
 in rounds one or two. The dataset's newest commit is still 72c723b, so with nothing added since round one, the agent
 skills, IDE extensions and hijacked PyPI releases are used up and round three cannot measure fixes for them. It will
-run against the code round two measured (`--baseline 3c92edf`), with round two's analysis; this time the description
+run against the code round two measured (`--baseline 7b506ae`), with round two's analysis; this time the description
 of what changed is fixed before the download too. `bench/independent.py plan --exclude` takes several earlier
 samples, and leaves their packages out of the sets taken whole unless `--split` halves them.
 
 **What round two taught.** Round two's misses and false alarms were studied only after round three was drawn and
-pushed (f3b41d8), and led to the fixes below; round three measures them. Each principle is pinned by a test in
+pushed (92698ae), and led to the fixes below; round three measures them. Each principle is pinned by a test in
 tests/test_heldout_lessons.py with inputs written for it. Malicious samples were looked at in memory and by shape
 only (strings emptied, hosts removed): one diagnostic file that held redacted lines was blocked by the antivirus, which
 means it touched disk, and was deleted.

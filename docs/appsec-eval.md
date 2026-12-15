@@ -45,7 +45,7 @@ made because of it are measured on a fresh draw, and these 34 apps join the deve
 
 ## Results (round one, 2026-11-25)
 
-One run of the code pre-registered at `eb4e8d8` (code hash in the results file): 34 apps, 7,845 files, 93 seconds in
+One run of the code pre-registered at `bd12292` (code hash in the results file): 34 apps, 7,845 files, 93 seconds in
 all (median 1.1 seconds per app, longest 19). 249 findings at medium or above, every one labeled.
 
 **It is not yet precise enough to trust on its own.** About one finding in five is a real hole.

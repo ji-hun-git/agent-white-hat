@@ -3,7 +3,7 @@
  "date": "2026-11-25",
  "platform": "win32",
  "code": "6973d10cd5db",
- "commit": "eb4e8d8e2bed060730c32a5c6a28f8e135911122",
+ "commit": "bd122925336f512418e7de7afa0051c2ec438206",
  "apps": [
   {
    "stratum": "vulnerable",
