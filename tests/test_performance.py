@@ -172,6 +172,18 @@ class Hostile(unittest.TestCase):
         self.assertLess(timed(appsec.USE_CLIENT.match, "/" * 80 + "\nx"), 1)
         self.assertTrue(appsec.USE_CLIENT.match("/" * 80 + "\n/* a */ 'use client'"))
 
+    def test_app_patterns(self):
+        # `pah appsec` reads whole files with these: a long a.b.c... chain, or a name made of `$code` repeated, was
+        # tried from each of its parts (2 s for 2,000 characters, minutes for a minified bundle).
+        for rx, text in ((appsec.LOOP_JS, "a." * 50_000), (appsec.LOOP_JS, "$a" * 50_000),
+                         (appsec.LOOP_JS, "x.map(" + " " * 100_000), (appsec.WEAK_JS, "$code" * 20_000),
+                         (appsec.WEAK_JS, "code" * 25_000), (appsec.WEAK_PY, "code" * 25_000)):
+            with self.subTest(pattern=rx.pattern[:30], text=text[:12]):
+                self.assertLess(timed(lambda rx=rx, text=text: list(rx.finditer(text))), 1)
+        self.assertEqual(appsec.WEAK_JS.search("const resetCode = Math.random()").group(1), "resetCode")
+        self.assertEqual(appsec.WEAK_PY.search("pin = random.randint(0, 9999)").group(1), "pin")
+        self.assertEqual(appsec.LOOP_JS.search("x?.items.forEach(item => go(item))").group(1), "items")
+
 
 if __name__ == "__main__":
     unittest.main()

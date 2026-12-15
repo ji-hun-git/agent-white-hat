@@ -83,15 +83,15 @@ found input that made the guard slow. A write of 100,000 spaces or blank lines t
 the run from each of its positions, and patterns that skip spaces at a line start crossed newlines. Each finding
 counted the lines before it from the start of the file, so a 1 MB `.npmrc` took 3 s, a README of inline commands 10 s
 and a skill 27 s; a 6 MB `yarn.lock` took 25 s and a 40,000-line `go.sum` 58 s. An unclosed `/*` or `<!--` was
-searched to the end of the file once for each opener, and a file that opened with a line of 60 slashes stopped
-`pah appsec`. JSON nested 100,000 deep raised RecursionError past the handlers. Each of these now grows in step with
+searched to the end of the file once for each opener, a file that opened with a line of 60 slashes stopped
+`pah appsec`, and so did a minified bundle with long `a.b.c` chains or names like `$code$code`. JSON nested 100,000 deep raised RecursionError past the handlers. Each of these now grows in step with
 its input (0.05 s for that `yarn.lock`), and the tests check that it stays so. A hook answers an ordinary step in about
 0.2 s; scanning a 2 MB code file an agent writes takes 12 to 15 s, within the hook's deadline.
 
 *Tested on this release:* TrapRepo catches 78 of 78 malicious repositories (the symlink case needs privileges on
 Windows and was skipped) and flags 0 of 42 benign ones; the attack drill makes 1,230 decisions with none unexpected;
 77 of 77 attack chains are stopped and 0 of 72 ordinary runs; the fuzzer's 362 mutants all hold, with no false alarm
-among its 13 rewrites; 568 unit tests pass. None of the changes above has been measured on a held-out draw: round
+among its 13 rewrites; 569 unit tests pass. None of the changes above has been measured on a held-out draw: round
 three's numbers below are for the code before them.
 
 **`pah appsec`, measured on apps it had never seen: not yet precise enough to trust alone.** Round one of a held-out

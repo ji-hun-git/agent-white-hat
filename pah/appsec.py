@@ -445,9 +445,12 @@ JS_DECL = re.compile(r"(?:const|let|var)\s+(\{[^{};]{0,400}\}|\[[^\[\];]{0,200}\
                      r"\s*([^;\n]{1,400})")
 PY_ASSIGN = re.compile(r"^[ \t]*([A-Za-z_][\w]*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?::\s*[^=\n]{1,60})?=(?!=)\s*([^\n]{1,400})$",
                        re.M)
-LOOP_JS = re.compile(r"([\w$]+)(?:\.[\w$]+)*\.(?:map|forEach|flatMap|filter|some|every|find)\(\s*(?:async\s*)?\(?\s*"
+# A chain starts where no name or `name.` comes before it, so a long a.b.c... is read once and not again from each
+# of its names (quadratic, and minutes on a minified file).
+_CHAIN = r"(?<![\w$])(?<![\w$]\.)([\w$]+)(?:\.[\w$]+)*"
+LOOP_JS = re.compile(_CHAIN + r"\.(?:map|forEach|flatMap|filter|some|every|find)\(\s*(?:async\s*)?(?:\(\s*)?"
                      r"(?:\{([^}]{1,200})\}|([\w$]+))"
-                     r"|([\w$]+)(?:\.[\w$]+)*\.reduce\(\s*(?:async\s*)?\(\s*[\w$]+\s*,\s*([\w$]+)"
+                     r"|" + _CHAIN + r"\.reduce\(\s*(?:async\s*)?\(\s*[\w$]+\s*,\s*([\w$]+)"
                      r"|for\s*\(\s*(?:const|let|var)\s+(?:\{([^}]{1,200})\}|([\w$]+))\s+of\s+([\w$]+)")
 LOOP_PY = re.compile(r"\bfor\s+([\w, ]+?)\s+in\s+([\w.]+)")
 LOOKUP_CALL = re.compile(r"(?:^|\.)(?:find\w*|get\w*|select\w*|fetch\w*|query|retrieve\w*|load\w*|lookup\w*|first|one|"
@@ -2095,9 +2098,11 @@ LIMIT = re.compile(r"(?i)rate_?limit|ratelimit|limiter|throttl|slowapi|attempt|\
                    r"max_?attempts|retry_?count|\baxes\b|too many|\b429\b|brute")
 MANAGED = re.compile(r"(?i)supabase\.auth\.verifyOtp|auth\.verifyOtp|signInWithOtp|clerk|firebase|cognito|auth0|"
                      r"verificationChecks|verify\.v2|lucia|better-auth|next-auth|authjs")
-WEAK_JS = re.compile(r"(?i)\b([\w$]*(?:code|otp|pin|token|secret|password|passcode|nonce|reset|invite|salt|apikey|"
-                     r"api_key)[\w$]*)\s*[:=](?![=>])\s*[^;\n]{0,160}?Math\.random\s*\(\s*\)")
-WEAK_PY = re.compile(r"(?i)\b(\w*(?:code|otp|pin|token|secret|password|passcode|nonce|reset|invite|salt)\w*)\s*=(?!=)"
+# The name is read once, from its start, and the lookahead finds the word in it: `[\w$]*word[\w$]*` tried every
+# split of a long name, from every `$` in it (2 s for 2,000 characters of `$code`).
+WEAK_JS = re.compile(r"(?i)(?<![\w$])(?=[\w$]*?(?:code|otp|pin|token|secret|password|passcode|nonce|reset|invite|salt|"
+                     r"apikey|api_key))([\w$]+)\s*[:=](?![=>])\s*[^;\n]{0,160}?Math\.random\s*\(\s*\)")
+WEAK_PY = re.compile(r"(?i)\b(?=\w*?(?:code|otp|pin|token|secret|password|passcode|nonce|reset|invite|salt))(\w+)\s*=(?!=)"
                      r"\s*[^\n]{0,160}?\brandom\.(?:randint|randrange|choice|choices|random|sample|getrandbits)\s*\(")
 
 
