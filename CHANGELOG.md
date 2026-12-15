@@ -1,6 +1,80 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 (2026-12-15)
+
+**Known malicious releases, checked offline (PAH-P021).** Most attacks on people who install packages now come as a
+new release of a package they already trust, published with a maintainer's stolen account or token or through the
+project's own release workflow: debug and chalk in September 2025, s1ngularity's nx, Shai-Hulud, litellm. Such a
+release looks like any other; its version number is what gives it away. agent-white-hat now ships a list of them,
+`pah/data/compromised.json`: 5,798 entries for 2,404 packages (npm 2,377, PyPI 22, crates.io 4, RubyGems 1), built by
+`scripts/build_compromised.py` from the GitHub Advisory Database (malware advisories for established packages, and
+reviewed advisories filed as embedded malicious code or titled as a malware release; advisories that only describe a
+vulnerability are left out, and so are two that name legitimate packages by mistake), from Datadog's malicious
+software packages dataset and its indicator lists for Shai-Hulud 2.0 and TeamPCP at pinned commits, and from the
+incident catalog. The scan checks every version a lockfile pins (package-lock, npm-shrinkwrap, yarn, pnpm, Poetry, uv,
+PDM, Pipfile, requirements and constraints files, Cargo, Bundler), every exact version in package.json and every
+package installed in node_modules; a listed release is critical. The guard denies installing one
+(`npm install chalk@5.6.1`, `pip install litellm==1.82.7`, and `npx -y postmark-mcp`, since every release from 1.0.16
+on is listed) and writing one into a manifest or lockfile. Nothing is sent anywhere; `--online` still asks OSV about
+what is newer than the list. `PAH_KNOWN_BAD=0` turns the list off, and the held-out evaluation turns it off in its
+workers, because the list is partly built from the dataset it samples. The incident catalog adds the debug and chalk
+takeover, and nine of its incidents now name PAH-P021. A TrapRepo case pins debug 4.4.2 and chalk 5.6.1 in a lockfile
+(blocked); its twin pins the releases before them (passes). Provenance alone would not do this: refusing a release
+whose provenance is weaker than the one before blocks 1.6% of popular installs and catches an attack only when an
+earlier release carried stronger evidence (Santos-Grueiro, arXiv 2606.22593).
+
+**The guard no longer lets a step through when it cannot check it.** Until now a check that crashed, or ran past the
+hook's time limit, gave no answer, and the agent ran the step as if nothing had been found. The pre-tool check now
+answers within 50 seconds (hooks.json allows 60): when it fails or runs out of time it asks, with the reason
+(`PAH_ON_ERROR=ask`, the default; `deny`; or `allow` for the old behavior), and agents that cannot ask block. The scan
+of a project before setup runs in a child process the guard stops at its limit: a regular expression that backtracks
+on a hostile file holds Python's interpreter lock, so no timer in the same process could stop it. A file the scan
+cannot read, or a step of its analysis that fails, is reported as not checked and the scan goes on, so the verdict is
+incomplete rather than pass. One session may ask about at most five steps that could not be checked; after that they
+are refused, because a stream of such prompts wears down the person answering them and whoever can make checks fail
+can send as many as they like (Aljumaily et al., arXiv 2611.11571). The commands that are scanned for before they run
+now include running a script or a project's own tools (`node`, `npx`, `bash script.sh`, PowerShell and batch files,
+`py`, `python -m`, `ruby`, `perl`, `php artisan`, `java -jar`, `tsx`, `pre-commit`, `mise`, `nix`) and opening the
+folder in VS Code or Cursor (`code .`, `cursor .`). Two lockfile patterns that backtracked on hostile input are now
+linear: a yarn.lock block took exponential time (22 lines 0.3 s, doubling every two lines), and a requirements file
+quadratic time (40,000 blank lines 6.3 s).
+
+**What an agent writes into its instructions and memory is judged.** An instruction a hijacked session writes into
+CLAUDE.md, AGENTS.md, a rules file, a skill or Claude Code's auto memory outlives the session: later sessions follow it
+without ever seeing the injected text that caused it (Gadgil et al., "Bad Memory", arXiv 2607.14611; Huang et al.
+reached 81.7% attack success across sessions on Claude Code, arXiv 2609.13889). Agents keep these files up to date all
+the time, so the path is no reason to ask: the guard judges what the change adds, as the scan judges an instruction
+file in a repository, in a child process, and what the file already said is not asked about again. A download piped
+into a shell from a host that is not an official installer, or an instruction to send credentials or to keep
+something from the user, is asked about; a download from a raw IP address or a look-alike domain is denied; a change
+too large to check, or one the check fails on, is asked about. `.vscode/mcp.json` joins the project files whose writes
+are asked about, as `.mcp.json` and `.cursor/mcp.json` already were (Liu et al., "Cuckoo Attack", arXiv 2509.15572).
+The attack drill adds a persistence instruction, a memory entry that sends credentials out and an ordinary edit of
+AGENTS.md, for all nine agents.
+
+**Pickles that reach code through torch, numpy or uuid.** The model check judged a pickle by the modules it imports:
+os, subprocess and the like were critical, and anything under torch or numpy, which every checkpoint imports, passed
+as known. Published scanner bypasses use exactly that: functions inside those libraries that run a command
+(`torch.utils.collect_env.run`, `torch._inductor.codecache.compile_file`, `uuid._get_command_stdout`), evaluate a
+string (`torch.jit.unsupported_tensor_ops.execWrapper`, `numpy.f2py`), unpickle a second payload, open files
+(`_io.FileIO`, `io.open`, `codecs.open`) or resolve any name (`pkgutil.resolve_name`). They are now critical
+(PAH-M001), from picklescan's blocklist (1.0.5) plus the other spellings of `open()`; the best scanner Liu et al.
+tested missed 89% of 133 such gadgets (arXiv 2508.19774). What checkpoints use every day (`uuid.UUID`,
+`functools.partial`, torch storages, NumPy's array reconstruction) stays quiet. A TrapRepo case reaches a shell
+through `torch.utils.collect_env.run` (blocked; the model check before this change passed it); its twin is a pickled
+run record holding a `uuid.UUID`.
+
+**Text hidden as bits in zero-width characters.** Tag characters and variation selectors were decoded and their text
+judged; zero-width characters were only counted. Text written in them as bits (one character for 0, another for 1,
+sometimes a third between the bytes) is now decoded too: in a tool's output it is reported (PAH-O002, high) and judged
+like the rest of the output, and in a file the decoded text is scanned. Models follow such text, more often when they
+have tools (Graves, "Reverse CAPTCHA", arXiv 2603.00164).
+
+*Tested on this release:* TrapRepo catches 78 of 78 malicious repositories (the symlink case needs privileges on
+Windows and was skipped) and flags 0 of 42 benign ones; the attack drill makes 1,194 decisions with none unexpected;
+77 of 77 attack chains are stopped and 0 of 72 ordinary runs; the fuzzer's 362 mutants all hold, with no false alarm
+among its 13 rewrites; 549 unit tests pass. None of the changes above has been measured on a held-out draw: round
+three's numbers below are for the code before them.
 
 **`pah appsec`, measured on apps it had never seen: not yet precise enough to trust alone.** Round one of a held-out
 evaluation (bench/appsec_eval.py, docs/appsec-eval.md), pre-registered at eb4e8d8 before the run: 34 apps pinned at

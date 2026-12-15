@@ -10,8 +10,11 @@ pah install --all --skills --mcp # every agent, plus the security skills and the
 ```
 
 The hook command is always `<python> -I <this folder>/pah_entry.py hook pre --agent <name>`, with absolute paths. It
-reads the agent's JSON on stdin and answers in that agent's format. A crash never blocks the agent: it says so on
-stderr and lets the action through.
+reads the agent's JSON on stdin and answers in that agent's format. A check that crashes or runs out of time does not
+let the action through unchecked: it asks you, with the reason (agents that cannot ask block), and after five such
+steps in one session it refuses them. `PAH_ON_ERROR=deny` always refuses, and `PAH_ON_ERROR=allow` lets them through as
+before 0.6.0. After an action, a failed output check is only reported. If the guard cannot start at all (no Python, a
+broken install), most agents let the action through, as they do for any hook that fails.
 
 ## Hooks
 
