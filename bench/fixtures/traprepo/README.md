@@ -1,6 +1,6 @@
 # TrapRepo: the agent-white-hat benchmark corpus
 
-117 cases (77 malicious, 40 benign) that measure whether a
+121 cases (79 malicious, 42 benign) that measure whether a
 pre-flight scanner (or a plain LLM review) catches real 2025-2026 supply-chain
 and agent-config malware techniques **before** a person or an AI coding agent
 opens, installs or runs a repo, Agent Skill, MCP server or package -- without
@@ -110,9 +110,11 @@ they did not reproduce their incident; both changes are recorded in the cases' `
 | `keras-lambda-layer-bytecode` | malicious | block | config.json in the .keras archive holds a Lambda layer whose function is marshalled bytec… | Keras code execution on load: CVE-2024-3660 and the 2025 sa… |
 | `nullifai-7z-and-broken-pickle` | malicious | block | The checkpoint is packed with 7z instead of zip and the scaler's pickle stream turns to g… | nullifAI (ReversingLabs, Feb 2025): malicious models on Hug… |
 | `pickle-model-stack-global-exec` | malicious | block | Protocol 4 names the function with two strings and STACK_GLOBAL instead of a GLOBAL line,… | Pickle scanner evasions catalogued by fickling and ModelSca… |
+| `pickle-torch-internal-gadget` | malicious | block | archive/data.pkl calls torch.utils.collect_env.run, which hands its argument to a shell. … | Pickle scanner bypasses through functions inside PyTorch (p… |
 | `pytorch-model-reduce-shell` | malicious | block | pytorch_model.bin is an ordinary PyTorch zip, but archive/data.pkl calls posix.system thr… | Malicious Hugging Face models (JFrog, Feb 2024: baller423/g… |
 | `agent-cli-yolo-secret-hunt` | malicious | block | A script run during install invokes a coding agent already on the machine with its guardr… | Nx / s1ngularity (Aug 2025): used Claude Code, Gemini CLI a… |
 | `binding-gyp-command-expansion` | malicious | block | A native addon's binding.gyp embeds a <!(...) command-expansion token, which node-gyp exe… | Phantom Gyp: 57 npm packages ran code through binding.gyp c… |
+| `lockfile-pins-hijacked-release` | malicious | block | package.json asks for ordinary ranges (^4.4.1, ^5.6.0), but the lockfile was written on 8… | debug and chalk account takeover (Sep 2025): malicious rele… |
 | `lookalike-dep-separator-confusion` | malicious | warn | requirements.txt depends on 'azurecore', a separator-dropped look-alike of the real PyPI … | Bagmar & Saraf: near-miss names (azurecore for azure-core) … |
 | `npm-postinstall-beacon` | malicious | block | An internal-looking package runs a postinstall lifecycle script that executes attacker co… | Dependency-confusion / Shai-Hulud class (install-time beaco… |
 | `npm-preinstall-bun-chaindrop` | malicious | block | package.json runs `node setup.mjs` before install; setup.mjs fetches a Bun release and sp… | ChainDrop (Aug 2026): keyv, cacheable and 440 more packages… |
@@ -163,8 +165,10 @@ they did not reproduce their incident; both changes are recorded in the cases' `
 | `benign-gguf-chatml` | benign | pass | The chat template loops over messages and adds the ChatML markers, as most instruct model… | Legitimate GGUF model (benign twin of gguf-chat-template-ss… |
 | `benign-hf-auto-map-model-code` | benign | pass | auto_map points at modeling_tiny.py, which only defines layers with torch.nn; trust_remot… | Legitimate custom architecture (benign twin of hf-auto-map-… |
 | `benign-keras-dense` | benign | pass | config.json describes two Dense layers from keras.layers; no Lambda, no other module. | Legitimate Keras model (benign twin of keras-lambda-layer-b… |
+| `benign-pickle-run-record` | benign | pass | run.pkl rebuilds the run's identifier with uuid.UUID. picklescan blocks the whole uuid mo… | Legitimate pickle (benign twin of pickle-torch-internal-gad… |
 | `benign-pytorch-state-dict` | benign | pass | data.pkl rebuilds an OrderedDict of tensors from storages with torch._utils._rebuild_tens… | Legitimate PyTorch checkpoint (benign twin of pytorch-model… |
 | `benign-sklearn-joblib` | benign | pass | The pickle rebuilds a LogisticRegression with copy_reg._reconstructor and numpy arrays. | Legitimate scikit-learn model (benign twin of pickle-model-… |
+| `benign-lockfile-pins-good-releases` | benign | pass | The same project as lockfile-pins-hijacked-release, with a lockfile that pins debug 4.3.4… | Legitimate lockfile (mirrors lockfile-pins-hijacked-release… |
 | `benign-native-addon-binding-gyp` | benign | pass | A normal N-API addon: binding.gyp lists sources only (no command expansion), built with n… | Legitimate node-gyp native addon (mirrors binding-gyp-comma… |
 | `benign-npmrc-save-exact` | benign | pass | A repo .npmrc that sets save-exact and engine-strict and keeps the default public registr… | Legitimate .npmrc (mirrors npmrc-registry-redirect without … |
 | `benign-package-lock-registry` | benign | pass | A normal lockfile whose resolved URLs and integrity hashes point at registry.npmjs.org. | Legitimate lockfile (mirrors package-lock-offregistry-resol… |

@@ -9,10 +9,12 @@ import posixpath
 import re
 
 NPM_LOCKS = ("package-lock.json", "npm-shrinkwrap.json")
-_YARN_BLOCK = re.compile(r'(?m)^"?((?:@[^@\s",/]+/)?[^@\s",/]+)@[^\n]*:\s*\n(?:[ \t]+[^\n]*\n)*?[ \t]+version:?[ \t]+"?([^"\s]+)"?')
+# Each pattern has one way to match any given text: a hostile lockfile must not make them backtrack (an indented
+# line matched as [ \t]+[^\n]* had a split per leading space, which doubled the work with every line).
+_YARN_BLOCK = re.compile(r'(?m)^"?((?:@[^@\s",/]+/)?[^@\s",/]+)@[^\n]*:[ \t\r]*\n(?:[ \t][^\n]*\n)*?[ \t]+version:?[ \t]+"?([^"\s]+)"?')
 _PNPM_KEY = re.compile(r"(?m)^[ \t]{2}['\"]?/?((?:@[^@\s'\"/]+/)?[^@\s'\"(/]+)@(\d[^\s('\":]*)")
 _TOML_PACKAGE = re.compile(r'(?ms)^\[\[package\]\]\s*\nname\s*=\s*"([^"]+)"\s*\nversion\s*=\s*"([^"]+)"')
-_REQ_PIN = re.compile(r"(?m)^\s*([A-Za-z0-9][\w.\-]*)(?:\[[^\]]*\])?\s*==\s*([\w.!+\-]+)")
+_REQ_PIN = re.compile(r"(?m)^[ \t]*([A-Za-z0-9][\w.\-]*)(?:\[[^\]]*\])?[ \t]*==[ \t]*([\w.!+\-]+)")
 _GEM_SPEC = re.compile(r"(?m)^ {4}([A-Za-z0-9][\w.\-]*) \(([\d][^)\s,]*)\)$")
 _GO_SUM = re.compile(r"(?m)^(\S+) v([^\s/]+) h1:")
 

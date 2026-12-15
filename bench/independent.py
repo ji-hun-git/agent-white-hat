@@ -49,6 +49,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import posixpath
 import random
 import re
@@ -402,8 +403,16 @@ def baseline_package(commit: str, dest: Path) -> str:
     return sha
 
 
+def _start_worker(path: str | None) -> None:
+    """Worker initializer. It switches off the bundled list of known malicious releases (pah/compromised.py), which is
+    built partly from the Datadog dataset these samples come from: a sample counts as caught only when the rules being
+    measured catch it, not because it pins one of its own infected siblings that the list happens to name."""
+    os.environ["PAH_KNOWN_BAD"] = "0"
+    _use_baseline(path)
+
+
 def _use_baseline(path: str | None) -> None:
-    """Worker initializer: import the exported baseline package, when there is one."""
+    """Import the exported baseline package, when there is one."""
     global BASELINE_SCAN
     if path:
         sys.path.insert(0, path)
@@ -500,7 +509,7 @@ def cmd_run(args) -> int:
     print(f"{len(done)} done before, {len(todo)} to go, {args.workers} worker processes; progress in {progress}"
           + (f"; baseline rules at {baseline[:12]}" if baseline else ""), flush=True)
     started = time.monotonic()
-    with ProcessPoolExecutor(max_workers=args.workers, initializer=_use_baseline, initargs=(baseline_dir,)) as pool, \
+    with ProcessPoolExecutor(max_workers=args.workers, initializer=_start_worker, initargs=(baseline_dir,)) as pool, \
             progress.open("a", encoding="utf-8") as log:
         futures = {pool.submit(_work, s): s for s in todo}
         for n, fut in enumerate(as_completed(futures), 1):

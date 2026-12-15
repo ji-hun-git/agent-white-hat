@@ -251,12 +251,12 @@ def _save_cache(cache: dict) -> None:
         pass
 
 
-def scan_entry(root: str | Path, max_seconds: float) -> dict:
+def scan_entry(root: str | Path, max_seconds: float, keep: int = 5) -> dict:
     """One scan of root, reduced to what the guard keeps: the verdict, a summary and the top findings."""
     from .scan import scan
 
     report = scan(Path(root), max_seconds=max_seconds)
-    top = report.sorted_findings()[:5]
+    top = report.sorted_findings()[:keep]
     return {"verdict": report.verdict, "summary": _summary(report.findings), "incomplete": report.incomplete[:3],
             "top": [{"rule": f.rule, "severity": f.severity, "path": f.path, "line": f.line, "message": f.message}
                     for f in top]}
@@ -266,7 +266,7 @@ def scan_entry(root: str | Path, max_seconds: float) -> dict:
 # a regular expression that backtracks for minutes on one of them holds the interpreter lock: no timer thread in the
 # same process runs until it returns. Children still running when a hook has to answer are stopped too.
 _CHILD = ("import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom pah.guard import scan_entry\n"
-          "sys.stdout.write(json.dumps(scan_entry(sys.argv[2], float(sys.argv[3]))))\n")
+          "sys.stdout.write(json.dumps(scan_entry(sys.argv[2], float(sys.argv[3]), int(sys.argv[4]))))\n")
 _RUNNING: set = set()
 CHILD_GRACE = 15.0  # starting Python, and the file being read when the scan's own limit passes
 
@@ -283,16 +283,16 @@ def _not_scanned(why: str) -> dict:
     return {"verdict": "incomplete", "summary": f"the scan {why}", "incomplete": [f"the scan {why}"], "top": []}
 
 
-def _scan_isolated(root: Path, max_seconds: float) -> dict:
+def _scan_isolated(root: Path, max_seconds: float, keep: int = 5) -> dict:
     import subprocess
     import sys
 
     if not sys.executable:
-        return scan_entry(root, max_seconds)
+        return scan_entry(root, max_seconds, keep)
     here = Path(__file__).resolve().parent.parent
     limit = max_seconds + CHILD_GRACE
     try:
-        proc = subprocess.Popen([sys.executable, "-I", "-c", _CHILD, str(here), str(root), str(max_seconds)],
+        proc = subprocess.Popen([sys.executable, "-I", "-c", _CHILD, str(here), str(root), str(max_seconds), str(keep)],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, cwd=str(here))
     except OSError as err:
         return _not_scanned(f"could not start ({err.__class__.__name__})")
@@ -377,6 +377,12 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
         if hit:
             findings.append(Finding(R_LOOKALIKE, lookalike_severity(hit[1], "command"), "(command)", 0,
                                     f"{name} ({eco}) {hit[1]} from {hit[0]}", command[:200], "agent"))
+    from .compromised import findings as known_bad
+    from .shields import installs
+
+    # a known malicious release, named by its version or (when every release from some version on is listed) not
+    findings.extend(known_bad([(eco, name, version, "(command)", 0) for text in texts
+                               for eco, name, version in installs(text)], "agent"))
     if os.environ.get("PAH_ONLINE") == "1":
         from .intel import check_packages
 
@@ -434,7 +440,66 @@ PROJECT_AGENT_FILES = re.compile(
     r"|(?:^|[\\/])\.codex[\\/]config\.toml$|(?:^|[\\/])\.gemini[\\/]settings\.json$|(?:^|[\\/])\.vscode[\\/](?:tasks|settings)\.json$"
     r"|(?:^|[\\/])\.devcontainer[\\/]|(?:^|[\\/])\.envrc$|(?:^|[\\/])\.codex[\\/]hooks\.json$|(?:^|[\\/])\.agents[\\/]hooks\.json$"
     r"|(?:^|[\\/])\.github[\\/]hooks[\\/]|(?:^|[\\/])\.kiro[\\/]hooks[\\/]|(?:^|[\\/])\.devin[\\/](?:hooks\.v1|config)\.json$"
-    r"|(?:^|[\\/])\.clinerules[\\/]hooks[\\/]|(?:^|[\\/])\.(?:opencode|amp)[\\/]plugins[\\/]", re.I)
+    r"|(?:^|[\\/])\.clinerules[\\/]hooks[\\/]|(?:^|[\\/])\.(?:opencode|amp)[\\/]plugins[\\/]|(?:^|[\\/])\.vscode[\\/]mcp\.json$", re.I)
+
+# Files an agent reads into every later session: a project's instruction files (CLAUDE.md, AGENTS.md, rules, skills)
+# and Claude Code's auto memory. An instruction a hijacked session writes there outlives it, and later sessions follow
+# it without ever seeing the injected text that caused it ("Bad Memory", arXiv 2607.14611; PMPA, arXiv 2609.13889).
+# Agents keep these files up to date all the time, so the path is no reason to ask: the content is judged, as the scan
+# judges an instruction file in a repository, in a child process the guard can stop.
+INSTRUCTIONS_LIMIT = 512 * 1024
+
+
+def instruction_name(path: str) -> str | None:
+    """The shortest tail of path that the scan reads as an instruction file agents load automatically."""
+    from .surfaces.instructions import AUTO_LOADED
+
+    parts = [p for p in re.split(r"[\\/]+", path) if p]
+    for i in range(len(parts) - 1, max(-1, len(parts) - 9), -1):
+        tail = "/".join(parts[i:])
+        if AUTO_LOADED.search(tail):
+            return tail
+    return None
+
+
+def _judge_instructions(decision: Decision, norm: str, name: str, content: str, cwd: str = "") -> None:
+    import shutil
+    import tempfile
+
+    from .model import rank
+
+    lead = f"agent-white-hat: {norm} is read into every later session of the agent, and"
+    if len(content) > INSTRUCTIONS_LIMIT:
+        decision.stricter("ask", f"{lead} this change is too large to check ({len(content) // 1024:,} KB)")
+        return
+    target = Path(norm) if Path(norm).is_absolute() or not cwd else Path(cwd) / norm
+    try:  # what the file already says is the user's, not this change's: only what the change adds is judged
+        before = target.read_text(encoding="utf-8", errors="replace") if target.stat().st_size <= INSTRUCTIONS_LIMIT else ""
+    except (OSError, ValueError):
+        before = ""
+    folder = Path(tempfile.mkdtemp(prefix="pah-instructions-"))
+    try:
+        for side, text in (("new", content), ("old", before)):
+            if text:
+                (folder / side / name).parent.mkdir(parents=True, exist_ok=True)
+                (folder / side / name).write_text(text, encoding="utf-8", errors="replace")
+        entry = _scan_isolated(folder, 10.0, keep=200)
+    except OSError as err:
+        entry = _not_scanned(f"could not run ({err.__class__.__name__})")
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+    if entry.get("verdict") == "incomplete":
+        decision.stricter("ask", f"{lead} this change could not be checked: {entry.get('summary', '')}")
+        return
+    found = entry.get("top", [])
+    known = {(t["rule"], t["message"]) for t in found if t["path"].startswith("old/")}
+    # Hidden text is judged for every file below; here, what the instructions would make later sessions do.
+    added = [t for t in found if t["path"].startswith("new/") and (t["rule"], t["message"]) not in known
+             and rank(t["severity"]) >= rank("medium") and not t["rule"].startswith("PAH-T")]
+    if added:
+        what = "; ".join(f"{t['message']} ({t['rule']})" for t in added[:3])
+        decision.stricter("deny" if any(t["severity"] == "critical" for t in added) else "ask",
+                          f"{lead} this change tells them to do something risky: {what}")
 
 
 def check_write(path: str, content: str | None = None, cwd: str = "") -> Decision:
@@ -463,6 +528,16 @@ def check_write(path: str, content: str | None = None, cwd: str = "") -> Decisio
         if switched_off:  # tamper protection: only the user turns off hooks, permission prompts or this guard
             decision.stricter("deny", f"agent-white-hat: this change switches off hooks, permission prompts or the guard "
                                       f"({switched_off}). Only the user should do that, by editing {norm} themselves.")
+    name = instruction_name(norm) if content else None
+    if name:
+        _judge_instructions(decision, norm, name, content, cwd)
+    if content:
+        from .compromised import findings as known_bad, manifest_pins
+
+        listed = known_bad(manifest_pins(norm, content[:2_000_000]), "agent")
+        if listed:  # a manifest or lockfile the agent writes may not pin a known malicious release
+            decision.findings = listed
+            decision.stricter("deny", "agent-white-hat: " + _summary(listed))
     if content:
         from .model import rank
         from .patterns import scan_text
@@ -471,7 +546,7 @@ def check_write(path: str, content: str | None = None, cwd: str = "") -> Decisio
                                       else "code", decode=False)
                  if f.rule in ("PAH-T001", "PAH-T002", "PAH-T003", "PAH-T005", "PAH-T006") and rank(f.severity) >= rank("high")]
         if found:
-            decision.findings = found
+            decision.findings = decision.findings + found
             decision.stricter("deny", "agent-white-hat: the content hides text or code: " + _summary(found))
     return _shields(decision, "write", path=norm, content=content or "")
 

@@ -47,6 +47,35 @@ class HookFailsClosed(unittest.TestCase):
         self.addCleanup(patcher.stop)
         for name in ("PAH_ON_ERROR", "PAH_HOOK_SECONDS", "PAH_ASK_FALLBACK"):
             os.environ.pop(name, None)
+        budget = mock.patch.object(hooks, "BUDGET_FILE", Path(tempfile.mkdtemp(prefix="pah-test-budget-")) / "u.json")
+        budget.start()
+        self.addCleanup(budget.stop)
+
+    def test_a_session_asks_about_a_few_unchecked_steps_then_refuses(self):
+        def payload(session: str) -> str:
+            return json.dumps({"session_id": session, "tool_name": "Bash", "tool_input": {"command": "git status"},
+                               "cwd": str(ROOT)})
+
+        with mock.patch.object(hooks, "check_command", side_effect=ValueError("boom")):
+            answers = [decision(hooks.run("pre", payload("s1"))[0]) for _ in range(hooks.ASK_BUDGET + 2)]
+            other = decision(hooks.run("pre", payload("s2"))[0])
+            reason = json.loads(hooks.run("pre", payload("s1"))[0])["hookSpecificOutput"]["permissionDecisionReason"]
+            os.environ["PAH_ON_ERROR"] = "allow"
+            allowed = decision(hooks.run("pre", payload("s1"))[0])
+        self.assertEqual(answers, ["ask"] * hooks.ASK_BUDGET + ["deny", "deny"])
+        self.assertEqual(other, "ask")  # another session has its own budget
+        self.assertIn("Start a new session", reason)
+        self.assertIsNone(allowed)  # the user's own choice still stands
+
+    def test_counting_never_breaks_the_answer(self):
+        hooks.BUDGET_FILE.parent.mkdir(parents=True, exist_ok=True)
+        hooks.BUDGET_FILE.write_text("[not json", encoding="utf-8")
+        with mock.patch.object(hooks, "check_command", side_effect=ValueError("boom")):
+            self.assertEqual(decision(hooks.run("pre", BASH)[0]), "ask")
+        with mock.patch.object(hooks, "BUDGET_FILE", Path(tempfile.mkdtemp()) / "missing-dir" / "x" / "u.json"), \
+                mock.patch("pathlib.Path.write_text", side_effect=OSError("read-only")), \
+                mock.patch.object(hooks, "check_command", side_effect=ValueError("boom")):
+            self.assertEqual(decision(hooks.run("pre", BASH)[0]), "ask")
 
     def test_a_crash_asks(self):
         with mock.patch.object(hooks, "check_command", side_effect=RecursionError("boom")):

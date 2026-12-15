@@ -78,6 +78,29 @@ def _emoji_like(ch: str) -> bool:
             0x203C, 0x2049, 0x2122, 0x2139, 0x3030, 0x303D, 0x3297, 0x3299, 0x20E3, 0x200D) or ch in "#*0123456789")
 
 
+ZERO_WIDTH_RUN = re.compile("[\u200B\u200C\u200D\u2060-\u2064\uFEFF]{48,8192}")
+
+
+def decode_zero_width(run: str) -> str:
+    """Text hidden as bits in zero-width characters, one character for 0 and another for 1 (a third or fourth one, if
+    any, separating the bytes). Models decode it ("Reverse CAPTCHA", arXiv 2603.00164). Empty when the run does not
+    spell text: a run of only one character, or bits that are mostly not printable."""
+    symbols = sorted(set(run))
+    best = ""
+    if not 2 <= len(symbols) <= 4:
+        return best
+    for zero in symbols:
+        for one in symbols:
+            bits = "".join("1" if c == one else "0" for c in run if c in (zero, one)) if zero != one else ""
+            if len(bits) < 48 or len(bits) % 8:
+                continue
+            text = bytes(int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)).decode("utf-8", errors="replace")
+            printable = sum(" " <= c <= "~" or c in "\n\t" for c in text)
+            if printable >= 0.9 * len(text) and printable > len(best):
+                best = text
+    return best
+
+
 def decode_tags(run: str) -> str:
     return "".join(chr(ord(c) - 0xE0000) for c in run if 0xE0020 <= ord(c) <= 0xE007E)
 
@@ -149,7 +172,10 @@ def invisible(text: str) -> list[dict]:
             continue  # joiners, non-joiners and break hints that Persian, Indic, Sinhala, Lao or Mongolian text needs
         zero.append(pos)
     if zero:
-        found.append({"kind": "zero-width", "pos": zero[0], "count": len(zero), "decoded": "", "positions": zero[:200]})
+        hidden = " ".join(filter(None, (decode_zero_width(m.group()) for m in ZERO_WIDTH_RUN.finditer(text)))) \
+            if len(zero) >= 48 else ""
+        found.append({"kind": "zero-width", "pos": zero[0], "count": len(zero), "decoded": hidden,
+                      "positions": zero[:200]})
     fillers = [m.start() for m in FILLERS.finditer(text)]
     if fillers:
         found.append({"kind": "filler", "pos": fillers[0], "count": len(fillers), "decoded": ""})

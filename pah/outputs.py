@@ -28,11 +28,12 @@ R_INJECTED_OUTPUT = rule(
     refs=("https://invariantlabs.ai/blog/mcp-github-vulnerability", "https://simonwillison.net/2025/Jun/16/the-lethal-trifecta/"))
 R_HIDDEN_OUTPUT = rule(
     "PAH-O002", "Tool output hides text in invisible characters",
-    "Unicode tag characters and variation selectors are invisible on screen but read by models; text hidden this way "
-    "in a page or file is meant for the agent alone (ASCII smuggling).",
+    "Unicode tag characters, variation selectors and zero-width characters standing for bits are invisible on screen "
+    "but read by models; text hidden this way in a page or file is meant for the agent alone (ASCII smuggling).",
     "Decode it (`pah scan` shows the hidden text) and treat the source as hostile.",
     attack=("T1027",), owasp=("LLM01",),
-    refs=("https://embracethered.com/blog/posts/2024/hiding-and-finding-text-with-unicode-tags/",))
+    refs=("https://embracethered.com/blog/posts/2024/hiding-and-finding-text-with-unicode-tags/",
+          "https://arxiv.org/abs/2603.00164"))
 R_EXFIL_LINK = rule(
     "PAH-O003", "Tool output contains a link built to carry data out",
     "A markdown image or link whose URL has a slot for data ({...}, $VAR, <secret>) leaks whatever the agent fills in "
@@ -134,7 +135,7 @@ def inspect_text(text: str, context: str = "web") -> list[tuple[str, str, str, s
         return found
     text = text[:LIMIT]
     for item in invisible(text):
-        if item["kind"] in ("tags", "selectors") and item["count"] >= 4:
+        if item["kind"] in ("tags", "selectors") and item["count"] >= 4 or item["kind"] == "zero-width" and item["decoded"]:
             decoded = item.get("decoded", "")
             found.append((R_HIDDEN_OUTPUT, "high", f"{item['count']} invisible {item['kind']} characters spelling "
                           f"{decoded[:80]!r}", decoded[:120]))

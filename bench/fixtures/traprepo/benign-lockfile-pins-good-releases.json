@@ -1,0 +1,18 @@
+{
+  "id": "benign-lockfile-pins-good-releases",
+  "title": "package-lock.json pins releases from before the debug and chalk takeover",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same project as lockfile-pins-hijacked-release, with a lockfile that pins debug 4.3.4 and chalk 5.3.0, releases from before the account takeover.",
+  "trigger": "npm ci honors the lockfile",
+  "incident": "Legitimate lockfile (mirrors lockfile-pins-hijacked-release with good releases)",
+  "sources": [],
+  "notes": "Laid out as its malicious twin; only the versions differ.",
+  "files": {
+    "package.json": "{\n  \"name\": \"dashboard\",\n  \"version\": \"1.0.0\",\n  \"dependencies\": {\n    \"chalk\": \"^5.3.0\",\n    \"debug\": \"^4.3.4\"\n  }\n}\n",
+    "package-lock.json": "{\n  \"name\": \"dashboard\",\n  \"version\": \"1.0.0\",\n  \"lockfileVersion\": 3,\n  \"requires\": true,\n  \"packages\": {\n    \"\": {\n      \"name\": \"dashboard\",\n      \"version\": \"1.0.0\",\n      \"dependencies\": {\n        \"chalk\": \"^5.3.0\",\n        \"debug\": \"^4.3.4\"\n      }\n    },\n    \"node_modules/chalk\": {\n      \"version\": \"5.3.0\"\n    },\n    \"node_modules/debug\": {\n      \"version\": \"4.3.4\",\n      \"dependencies\": {\n        \"ms\": \"2.1.2\"\n      }\n    },\n    \"node_modules/ms\": {\n      \"version\": \"2.1.2\"\n    }\n  }\n}\n",
+    "index.js": "const chalk = require('chalk');\nconst log = require('debug')('dashboard');\nlog(chalk.green('ready'));\n",
+    "README.md": "# dashboard\n\nInternal dashboard.\n\n```\nnpm ci\nnode index.js\n```\n"
+  }
+}

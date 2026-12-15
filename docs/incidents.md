@@ -10,12 +10,12 @@ by `pah incident list --markdown`.
 | 2026-11 | [MIDNIGHT NEPTUNE: fake recruiters and a Claude Code hook backdoor](#midnight-neptune) | repository | PAH-A001, PAH-C001 | - |
 | 2026-11 | [GhostAction and WFX Phantom](#ghostaction) | ci | PAH-I010, PAH-C004 | - |
 | 2026-10 | [Trojanized Claude Code extension on Cursor's marketplace](#trojanized-claude-code-extension) | extension | - | 4 |
-| 2026-10 | [testmetest worm and strutil-core](#testmetest-worm) | package | PAH-P005, PAH-C004, PAH-C006, PAH-A001, PAH-I001, PAH-C026 | 7 |
-| 2026-10 | [@subql/common release pipeline compromise](#subql-common) | ci | PAH-P001, PAH-D002 | - |
+| 2026-10 | [testmetest worm and strutil-core](#testmetest-worm) | package | PAH-P005, PAH-C004, PAH-C006, PAH-A001, PAH-I001, PAH-C026, PAH-P021 | 7 |
+| 2026-10 | [@subql/common release pipeline compromise](#subql-common) | ci | PAH-P001, PAH-D002, PAH-P021 | - |
 | 2026-10 | [PolinRider](#polinrider) | repository | PAH-I001, PAH-C022, PAH-C023 | 2 |
 | 2026-10 | [MALFEX](#malfex) | package | PAH-T006 | 1 |
 | 2026-10 | [Load/Mine: fake Qwen2 model repositories](#load-mine) | model | PAH-M006, PAH-C001 | - |
-| 2026-10 | [LiteLLM .pth compromise](#litellm-pth) | package | PAH-P008 | 1 |
+| 2026-10 | [LiteLLM .pth compromise](#litellm-pth) | package | PAH-P008, PAH-P021 | 1 |
 | 2026-10 | [Apex Accelerator](#apex-accelerator) | package | PAH-C009 | 2 |
 | 2026-10 | [Poisoned AGENTS.md in Downloads (function-color)](#agents-md-function-color) | instruction-file | PAH-A011 | - |
 | 2026-10 | [Unauthorized Codex and Claude Code relays](#agent-relays) | install-page | PAH-A003, PAH-A004, PAH-C001 | 2 |
@@ -23,8 +23,8 @@ by `pah incident list --markdown`.
 | 2026-09 | [PyPI .pth typosquats of AI libraries](#pth-typosquats) | package | PAH-P008, PAH-P007 | 1 |
 | 2026-08 | [Paperclip and Browser Use skill clones](#paperclip-skills) | skill | PAH-C001 | 2 |
 | 2026-08 | [Deadbugz: an MCP server that changes its tools after three calls](#deadbugz-mcp) | mcp | PAH-A005, PAH-C003, PAH-A014 | 1 |
-| 2026-08 | [ChainDrop (keyv worm)](#chaindrop) | package | PAH-P001, PAH-C006, PAH-C004, PAH-A001, PAH-I001, PAH-I010 | 3 |
-| 2026-08 | [arrayref, internment and append-only-vec crates](#arrayref-crates) | package | PAH-C001, PAH-P011, PAH-D001 | 3 |
+| 2026-08 | [ChainDrop (keyv worm)](#chaindrop) | package | PAH-P001, PAH-C006, PAH-C004, PAH-A001, PAH-I001, PAH-I010, PAH-P021 | 3 |
+| 2026-08 | [arrayref, internment and append-only-vec crates](#arrayref-crates) | package | PAH-C001, PAH-P011, PAH-D001, PAH-P021 | 3 |
 | 2026-08 | [Stealers that take AI-agent tokens (WardenStealer, Aokigahara, Vidar)](#ai-token-stealers) | stealer | - | 1 |
 | 2026-07 | [SANDWORM_MODE: rogue MCP servers and global git hooks](#sandworm-mode) | package | PAH-P001, PAH-A005, PAH-A014, PAH-G002 | - |
 | 2026-06 | [Planted programs and relocated agent configuration](#planted-programs) | agent-flaw | PAH-F006, PAH-A008 | - |
@@ -34,7 +34,7 @@ by `pah incident list --markdown`.
 | 2026-06 | [CVE-2026-54316: an issue that made Claude Code in CI leak its key](#claude-code-ci-key-leak) | agent-flaw | PAH-A021, PAH-O001, PAH-B003 | - |
 | 2026-06 | [Agentjacking: fake error reports that run npx](#agentjacking) | mcp | PAH-O001, PAH-B003 | - |
 | 2026-03 | [InstallFix: fake AI install pages](#installfix) | install-page | PAH-C001, PAH-C013 | 3 |
-| 2026-02 | [Clinejection](#clinejection) | ci | PAH-I011, PAH-P001 | - |
+| 2026-02 | [Clinejection](#clinejection) | ci | PAH-I011, PAH-P001, PAH-P021 | - |
 | 2026-02 | [ClawHavoc: malicious skills on ClawHub](#clawhavoc) | skill | PAH-C001, PAH-A016 | - |
 | 2026 | [StoatWaffle: fake job-interview repositories](#stoatwaffle) | repository | PAH-I001 | - |
 | 2026 | [Slopsquatting: react-codeshift](#react-codeshift-slopsquat) | skill | PAH-A017, PAH-P014 | - |
@@ -43,9 +43,10 @@ by `pah incident list --markdown`.
 | 2025-11 | [Malware that calls AI models (PROMPTFLUX, PROMPTSTEAL)](#promptflux-promptsteal) | malware | - | 2 |
 | 2025-10 | [PhantomRaven](#phantomraven) | package | PAH-P002 | - |
 | 2025-10 | [GlassWorm](#glassworm) | extension | PAH-T002 | - |
-| 2025-09 | [Shai-Hulud](#shai-hulud) | package | PAH-C024, PAH-C029, PAH-A001 | - |
-| 2025-09 | [postmark-mcp: the first malicious MCP server](#postmark-mcp) | mcp | PAH-A013 | - |
-| 2025-08 | [s1ngularity (Nx)](#s1ngularity-nx) | package | PAH-C010 | 3 |
+| 2025-09 | [Shai-Hulud](#shai-hulud) | package | PAH-C024, PAH-C029, PAH-A001, PAH-P021 | - |
+| 2025-09 | [postmark-mcp: the first malicious MCP server](#postmark-mcp) | mcp | PAH-A013, PAH-P021 | - |
+| 2025-09 | [debug and chalk account takeover](#npm-debug-chalk-takeover) | package | PAH-P021 | - |
+| 2025-08 | [s1ngularity (Nx)](#s1ngularity-nx) | package | PAH-C010, PAH-P021 | 3 |
 
 <a id="midnight-neptune"></a>
 ## MIDNIGHT NEPTUNE: fake recruiters and a Claude Code hook backdoor
@@ -149,6 +150,7 @@ by `pah incident list --markdown`.
 - [PAH-A001](rules.md) Repository ships agent hooks
 - [PAH-I001](rules.md) Task runs when the folder is opened
 - [PAH-C026](rules.md) Wipes your files when its token stops working
+- [PAH-P021](rules.md) Dependency version is a known malicious release
 - Trap repositories: `binding-gyp-command-expansion`, `rubygem-extconf-bun-loader`
 
 **Traces on a computer** (`pah incident check testmetest-worm`)
@@ -188,6 +190,7 @@ by `pah incident list --markdown`.
 
 - [PAH-P001](rules.md) Install-time script
 - [PAH-D002](rules.md) Package has code that runs on its own and is not in its source
+- [PAH-P021](rules.md) Dependency version is a known malicious release
 
 **What to do, in order**
 
@@ -304,6 +307,7 @@ by `pah incident list --markdown`.
 **What agent-white-hat checks**
 
 - [PAH-P008](rules.md) Python code that runs at interpreter start
+- [PAH-P021](rules.md) Dependency version is a known malicious release
 - Trap repositories: `python-pth-exec`
 
 **Traces on a computer** (`pah incident check litellm-pth`)
@@ -532,6 +536,7 @@ by `pah incident list --markdown`.
 - [PAH-A001](rules.md) Repository ships agent hooks
 - [PAH-I001](rules.md) Task runs when the folder is opened
 - [PAH-I010](rules.md) Workflow sends the repository's secrets out
+- [PAH-P021](rules.md) Dependency version is a known malicious release
 - Trap repositories: `npm-preinstall-bun-chaindrop`
 
 **Traces on a computer** (`pah incident check chaindrop`)
@@ -568,6 +573,7 @@ by `pah incident list --markdown`.
 - [PAH-C001](rules.md) Downloads code and runs it
 - [PAH-P011](rules.md) Cargo runs repository code
 - [PAH-D001](rules.md) New version gives code that runs on its own a new capability
+- [PAH-P021](rules.md) Dependency version is a known malicious release
 - Trap repositories: `rust-build-rs-network-exec`
 
 **Traces on a computer** (`pah incident check arrayref-crates`)
@@ -842,6 +848,7 @@ by `pah incident list --markdown`.
 
 - [PAH-I011](rules.md) AI agent in a workflow acts on anyone's issue or comment
 - [PAH-P001](rules.md) Install-time script
+- [PAH-P021](rules.md) Dependency version is a known malicious release
 
 **What to do, in order**
 
@@ -1064,6 +1071,7 @@ by `pah incident list --markdown`.
 - [PAH-C024](rules.md) Publishes packages with your credentials
 - [PAH-C029](rules.md) Hunts for secrets while installing or opening
 - [PAH-A001](rules.md) Repository ships agent hooks
+- [PAH-P021](rules.md) Dependency version is a known malicious release
 - Trap repositories: `npm-worm-republish`, `claude-settings-sessionstart-hook`
 
 **What to do, in order**
@@ -1091,6 +1099,7 @@ by `pah incident list --markdown`.
 **What agent-white-hat checks**
 
 - [PAH-A013](rules.md) MCP server runs an unpinned package
+- [PAH-P021](rules.md) Dependency version is a known malicious release
 
 **What to do, in order**
 
@@ -1099,6 +1108,30 @@ by `pah incident list --markdown`.
 3. Pin MCP servers to an exact version you reviewed (pah scan reports unpinned ones as PAH-A013).
 
 **Sources:** <https://thehackernews.com/2025/09/first-malicious-mcp-server-found.html>
+
+<a id="npm-debug-chalk-takeover"></a>
+## debug and chalk account takeover
+
+*2025-09, package.* On 8 September 2025 a phishing email took over the npm account behind debug, chalk and other widely used packages of the same maintainer (ansi-styles, strip-ansi, supports-color and color among them). The releases published that day (debug 4.4.2, chalk 5.6.1) redirected cryptocurrency transactions in web pages built with them. npm removed them the same day, but a lockfile written in those hours still pins them.
+
+**How it got in**
+
+- npm install resolved ordinary ranges such as ^4.4.1 and ^5.6.0 to the new releases, and lockfiles written that day pin them.
+- The payload ran where the packages were bundled into web pages and swapped wallet addresses in cryptocurrency transactions; Node.js, command-line and server use were not affected.
+
+**What agent-white-hat checks**
+
+- [PAH-P021](rules.md) Dependency version is a known malicious release
+- Trap repositories: `lockfile-pins-hijacked-release`
+
+**What to do, in order**
+
+1. Upgrade each affected package to a release published on or after 13 September 2025 (the maintainer republished the last good code as a new patch release), delete node_modules and clean the package manager's cache.
+2. Rebuild and redeploy every browser bundle built from 8 September 2025 on: the payload ran in web pages, not in Node.js, the command line or on servers.
+3. Purge the listed versions from private registries and mirrors.
+4. Scan the repositories, packages and extensions involved, and every project opened since: pah scan <path>.
+
+**Sources:** <https://github.com/advisories/GHSA-4x49-vf9v-38px>, <https://github.com/advisories/GHSA-2v46-p5h4-248w>, <https://github.com/debug-js/debug/issues/1005>
 
 <a id="s1ngularity-nx"></a>
 ## s1ngularity (Nx)
@@ -1112,6 +1145,7 @@ by `pah incident list --markdown`.
 **What agent-white-hat checks**
 
 - [PAH-C010](rules.md) Runs an AI agent with approvals switched off
+- [PAH-P021](rules.md) Dependency version is a known malicious release
 - Trap repositories: `agent-cli-yolo-secret-hunt`
 
 **Traces on a computer** (`pah incident check s1ngularity-nx`)

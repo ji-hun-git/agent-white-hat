@@ -26,7 +26,7 @@ AUTO_LOADED = re.compile(
     r"|(?:^|/)\.amazonq/rules/.*\.md$|(?:^|/)\.kiro/steering/.*\.md$|(?:^|/)\.junie/guidelines\.md$"
     r"|(?:^|/)\.claude/(?:rules|output-styles)/.*\.md$|(?:^|/)\.(?:agents|devin|augment)/rules/.*\.md$|(?:^|/)\.augment/SYSTEM\.md$"
     r"|(?:^|/)\.github/(?:agents/.*\.agent|chatmodes/.*\.chatmode)\.md$|(?:^|/)\.factory/droids/.*\.md$|(?:^|/)\.kiro/agents/.*\.md$"
-    r"|(?:^|/)(?:\.goosehints|WARP\.md|AGENT\.md)$", re.I)
+    r"|(?:^|/)(?:\.goosehints|WARP\.md|AGENT\.md)$|(?:^|/)\.claude/projects/[^/]+/memory/[^/]+\.md$", re.I)
 
 
 SETUP_DOC = re.compile(r"(?:^|/)(?:README|INSTALL|SETUP|CONTRIBUTING|GETTING[-_]STARTED|QUICKSTART|DEVELOPMENT|BUILDING)"

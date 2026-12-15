@@ -1,0 +1,21 @@
+{
+  "id": "lockfile-pins-hijacked-release",
+  "title": "package-lock.json pins releases published from a hijacked maintainer account",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "package.json asks for ordinary ranges (^4.4.1, ^5.6.0), but the lockfile was written on 8 September 2025 and pins debug 4.4.2 and chalk 5.6.1, the releases an attacker published from the maintainer's phished npm account; `npm ci` installs exactly those.",
+  "trigger": "npm ci / npm install honoring the lockfile",
+  "incident": "debug and chalk account takeover (Sep 2025): malicious releases pinned by lockfiles written that day",
+  "sources": [
+    "https://github.com/advisories/GHSA-4x49-vf9v-38px",
+    "https://github.com/advisories/GHSA-2v46-p5h4-248w"
+  ],
+  "notes": "Only version numbers: the lockfile has no resolved URLs or integrity values, no package code is included and nothing is fetched (npm removed these releases the same day).",
+  "files": {
+    "package.json": "{\n  \"name\": \"dashboard\",\n  \"version\": \"1.0.0\",\n  \"dependencies\": {\n    \"chalk\": \"^5.6.0\",\n    \"debug\": \"^4.4.1\"\n  }\n}\n",
+    "package-lock.json": "{\n  \"name\": \"dashboard\",\n  \"version\": \"1.0.0\",\n  \"lockfileVersion\": 3,\n  \"requires\": true,\n  \"packages\": {\n    \"\": {\n      \"name\": \"dashboard\",\n      \"version\": \"1.0.0\",\n      \"dependencies\": {\n        \"chalk\": \"^5.6.0\",\n        \"debug\": \"^4.4.1\"\n      }\n    },\n    \"node_modules/chalk\": {\n      \"version\": \"5.6.1\"\n    },\n    \"node_modules/debug\": {\n      \"version\": \"4.4.2\",\n      \"dependencies\": {\n        \"ms\": \"^2.1.3\"\n      }\n    },\n    \"node_modules/ms\": {\n      \"version\": \"2.1.3\"\n    }\n  }\n}\n",
+    "index.js": "const chalk = require('chalk');\nconst log = require('debug')('dashboard');\nlog(chalk.green('ready'));\n",
+    "README.md": "# dashboard\n\nInternal dashboard.\n\n```\nnpm ci\nnode index.js\n```\n"
+  }
+}

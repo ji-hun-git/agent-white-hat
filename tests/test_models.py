@@ -129,6 +129,31 @@ class ModelTests(unittest.TestCase):
             z.writestr("archive/data.pkl", mb.state_dict_pickle())
         self.assertTrue(all(models.classify(m, n) == "known" for m, n in models.pickle_imports(mb.state_dict_pickle())[0]))
 
+    def test_scanner_bypasses_inside_trusted_libraries(self):
+        # published bypasses name torch, numpy or uuid, which every model imports (picklescan's blocklist, 2025-2026)
+        for module, name in (("torch.utils.collect_env", "run"), ("torch._inductor.codecache", "compile_file"),
+                             ("torch.jit.unsupported_tensor_ops", "execWrapper"),
+                             ("torch.fx.experimental.symbolic_shapes", "ShapeEnv.evaluate_guards_expression"),
+                             ("torch.utils._config_module", "ConfigModule.load_config"),
+                             ("torch.utils.bottleneck.__main__", "run_cprofile"), ("numpy.f2py.crackfortran", "myeval"),
+                             ("uuid", "_get_command_stdout"), ("pkgutil", "resolve_name"), ("_io", "FileIO"),
+                             ("io", "open"), ("codecs", "open"), ("logging", "FileHandler"),
+                             ("cloudpickle.cloudpickle", "_make_function"), ("idlelib.run", "Executive.runcode"),
+                             ("lib2to3.pgen2.pgen", "ParserGenerator.make_label"), ("venv", "create"),
+                             ("test.support.script_helper", "assert_python_ok")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertEqual(models.classify(module, name), "critical")
+        self.assertEqual(models.classify("ssl", "get_server_certificate"), "high")
+        # what checkpoints and pickled objects use every day stays quiet
+        for module, name in (("uuid", "UUID"), ("functools", "partial"), ("torch._utils", "_rebuild_tensor_v2"),
+                             ("numpy.core.multiarray", "_reconstruct"), ("_codecs", "encode"), ("torch", "FloatStorage"),
+                             ("collections", "OrderedDict"), ("torch.utils.data", "DataLoader")):
+            with self.subTest(f"{module}.{name}"):
+                self.assertEqual(models.classify(module, name), "known")
+        self.assertEqual(models.classify("test", "MyModel"), "unknown")  # a user's own module named test
+        imports = models.pickle_imports(mb.call_global("torch.utils.collect_env", "run", "exit 1", protocol=4))[0]
+        self.assertEqual(imports, [("torch.utils.collect_env", "run")])
+
 
 if __name__ == "__main__":
     unittest.main()

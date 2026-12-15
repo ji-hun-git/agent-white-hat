@@ -91,8 +91,26 @@ DANGER_PAIRS = {("operator", "attrgetter"), ("operator", "methodcaller"), ("_ope
                 ("_operator", "methodcaller"), ("numpy.testing._private.utils", "runstring"), ("torch", "load"),
                 ("torch.serialization", "load"), ("numpy", "load"), ("joblib", "load"), ("torch.hub", "load"),
                 ("torch.hub", "load_state_dict_from_url"), ("torch.hub", "download_url_to_file")}
+# Callables inside libraries a model otherwise uses (torch, numpy, uuid) and single functions elsewhere that run code,
+# open files or unpickle a second payload: published bypasses of model scanners, from picklescan's blocklist (MIT;
+# 1.0.5, September 2026), plus the other spellings of open(). Whole packages no model has a use for are listed below.
+DANGER_PAIRS |= {
+    ("torch._dynamo.guards", "GuardBuilder.get"), ("torch._inductor.codecache", "compile_file"),
+    ("torch.fx.experimental.symbolic_shapes", "ShapeEnv.evaluate_guards_expression"),
+    ("torch.jit.unsupported_tensor_ops", "execWrapper"), ("torch.utils._config_module", "ConfigModule.load_config"),
+    ("torch.utils.bottleneck.__main__", "run_cprofile"), ("torch.utils.bottleneck.__main__", "run_autograd_prof"),
+    ("torch.utils.collect_env", "run"), ("torch.utils.data.datapipes.utils.decoder", "basichandlers"),
+    ("pkgutil", "resolve_name"), ("_io", "FileIO"), ("io", "FileIO"), ("_io", "open"), ("io", "open"),
+    ("_io", "open_code"), ("io", "open_code"), ("codecs", "open"), ("logging", "FileHandler"),
+    ("doctest", "debug_script"), ("ensurepip", "_run_pip"), ("imaplib", "IMAP4_stream"),
+    ("cloudpickle.cloudpickle", "_builtin_type"), ("cloudpickle.cloudpickle", "_make_function"),
+    ("cloudpickle.cloudpickle", "_function_setstate"), ("cloudpickle.cloudpickle", "_make_cell"),
+    ("cloudpickle.cloudpickle", "_make_empty_cell"), ("cloudpickle.cloudpickle", "subimport"),
+}
+DANGER_MODULES |= {"venv", "_osx_support", "_aix_support", "_pyrepl", "idlelib", "lib2to3"}
+DANGER_PACKAGES = ("numpy.f2py", "test.support", "test.libregrtest")  # a package inside a library that is otherwise fine
 NETWORK_MODULES = {"webbrowser", "http", "httplib", "requests", "aiohttp", "urllib", "urllib2", "urllib3", "ftplib", "smtplib",
-                   "telnetlib", "socketserver", "xmlrpc", "httpx", "paramiko"}
+                   "telnetlib", "socketserver", "xmlrpc", "httpx", "paramiko", "ssl"}
 # Modules ML libraries use for weights and their containers: not reported.
 KNOWN_ROOTS = {"torch", "numpy", "sklearn", "scipy", "pandas", "xgboost", "lightgbm", "catboost", "transformers", "tokenizers",
                "sentencepiece", "joblib", "datetime", "decimal", "fractions", "uuid", "pathlib", "argparse", "typing", "enum",
@@ -159,6 +177,10 @@ def classify(module: str, name: str) -> str:
     """critical | high | known | unknown for one imported global."""
     root = module.split(".", 1)[0]
     if (module, name) in DANGER_PAIRS or root in DANGER_MODULES:
+        return "critical"
+    if any(module == p or module.startswith(p + ".") for p in DANGER_PACKAGES):
+        return "critical"
+    if root == "uuid" and name.startswith("_"):  # uuid._get_command_stdout runs a command; uuid.UUID is ordinary
         return "critical"
     if root in ("builtins", "__builtin__") and name in DANGER_BUILTINS:
         return "critical"

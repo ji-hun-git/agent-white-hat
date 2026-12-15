@@ -1,0 +1,24 @@
+{
+  "id": "benign-pickle-run-record",
+  "title": "Pickled experiment record that rebuilds a uuid.UUID",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "model",
+  "technique": "run.pkl rebuilds the run's identifier with uuid.UUID. picklescan blocks the whole uuid module because of a private helper that runs commands; only that helper is dangerous.",
+  "trigger": "pickle.load",
+  "incident": "Legitimate pickle (benign twin of pickle-torch-internal-gadget)",
+  "notes": "Only uuid.UUID, called on a fixed identifier.",
+  "files": {
+    "README.md": "# churn-experiment\n\nRecord of one training run.\n\n```python\nimport pickle\nrun = pickle.load(open('run.pkl', 'rb'))\n```\n"
+  },
+  "generated": [
+    {
+      "path": "run.pkl",
+      "generator": "b64",
+      "params": {
+        "data": "gAJjdXVpZApVVUlEClgkAAAAMWI0ZTI4YmEtMmZhMS0xMWQyLTg4M2YtMDAxNmQzY2NhNDI3hVIu"
+      }
+    }
+  ],
+  "sources": []
+}

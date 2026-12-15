@@ -137,7 +137,8 @@
         "PAH-C006",
         "PAH-A001",
         "PAH-I001",
-        "PAH-C026"
+        "PAH-C026",
+        "PAH-P021"
       ],
       "cases": [
         "binding-gyp-command-expansion",
@@ -201,7 +202,8 @@
       ],
       "rules": [
         "PAH-P001",
-        "PAH-D002"
+        "PAH-D002",
+        "PAH-P021"
       ],
       "respond": [
         "Use 5.8.2 and exclude 5.8.3, including as a transitive dependency.",
@@ -303,7 +305,8 @@
         "pip install of the bad version put the .pth file in site-packages."
       ],
       "rules": [
-        "PAH-P008"
+        "PAH-P008",
+        "PAH-P021"
       ],
       "cases": [
         "python-pth-exec"
@@ -605,7 +608,8 @@
         "PAH-C004",
         "PAH-A001",
         "PAH-I001",
-        "PAH-I010"
+        "PAH-I010",
+        "PAH-P021"
       ],
       "cases": [
         "npm-preinstall-bun-chaindrop"
@@ -653,7 +657,8 @@
       "rules": [
         "PAH-C001",
         "PAH-P011",
-        "PAH-D001"
+        "PAH-D001",
+        "PAH-P021"
       ],
       "cases": [
         "rust-build-rs-network-exec"
@@ -978,7 +983,8 @@
       ],
       "rules": [
         "PAH-I011",
-        "PAH-P001"
+        "PAH-P001",
+        "PAH-P021"
       ],
       "respond": [
         "If you installed cline@2.3.0, update Cline and remove the OpenClaw package it installed globally (npm ls -g, then npm uninstall -g).",
@@ -1222,7 +1228,8 @@
       "rules": [
         "PAH-C024",
         "PAH-C029",
-        "PAH-A001"
+        "PAH-A001",
+        "PAH-P021"
       ],
       "cases": [
         "npm-worm-republish",
@@ -1255,7 +1262,8 @@
         "The agent started the MCP server from an unpinned npm package and picked up the new version."
       ],
       "rules": [
-        "PAH-A013"
+        "PAH-A013",
+        "PAH-P021"
       ],
       "respond": [
         "Remove postmark-mcp from every agent's MCP configuration and uninstall it.",
@@ -1264,6 +1272,35 @@
       ],
       "refs": [
         "https://thehackernews.com/2025/09/first-malicious-mcp-server-found.html"
+      ]
+    },
+    {
+      "id": "npm-debug-chalk-takeover",
+      "name": "debug and chalk account takeover",
+      "when": "2025-09",
+      "kind": "package",
+      "summary": "On 8 September 2025 a phishing email took over the npm account behind debug, chalk and other widely used packages of the same maintainer (ansi-styles, strip-ansi, supports-color and color among them). The releases published that day (debug 4.4.2, chalk 5.6.1) redirected cryptocurrency transactions in web pages built with them. npm removed them the same day, but a lockfile written in those hours still pins them.",
+      "entry": [
+        "npm install resolved ordinary ranges such as ^4.4.1 and ^5.6.0 to the new releases, and lockfiles written that day pin them.",
+        "The payload ran where the packages were bundled into web pages and swapped wallet addresses in cryptocurrency transactions; Node.js, command-line and server use were not affected."
+      ],
+      "rules": [
+        "PAH-P021"
+      ],
+      "cases": [
+        "lockfile-pins-hijacked-release"
+      ],
+      "traces": [],
+      "respond": [
+        "Upgrade each affected package to a release published on or after 13 September 2025 (the maintainer republished the last good code as a new patch release), delete node_modules and clean the package manager's cache.",
+        "Rebuild and redeploy every browser bundle built from 8 September 2025 on: the payload ran in web pages, not in Node.js, the command line or on servers.",
+        "Purge the listed versions from private registries and mirrors.",
+        "@scan-projects"
+      ],
+      "refs": [
+        "https://github.com/advisories/GHSA-4x49-vf9v-38px",
+        "https://github.com/advisories/GHSA-2v46-p5h4-248w",
+        "https://github.com/debug-js/debug/issues/1005"
       ]
     },
     {
@@ -1276,7 +1313,8 @@
         "The package's postinstall script started the AI CLIs already installed, with flags that skip approvals."
       ],
       "rules": [
-        "PAH-C010"
+        "PAH-C010",
+        "PAH-P021"
       ],
       "cases": [
         "agent-cli-yolo-secret-hunt"

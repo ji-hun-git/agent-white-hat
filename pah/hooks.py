@@ -15,8 +15,8 @@ import sys
 import threading
 from pathlib import Path
 
-from .guard import (Decision, check_command, check_fetch, check_read, check_write, clone_destination, is_trusted,
-                    project_root, repo_verdict, stop_children)
+from .guard import (HOME, Decision, check_command, check_fetch, check_read, check_write, clone_destination,
+                    is_trusted, project_root, repo_verdict, stop_children)
 
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell"}  # Claude Code on Windows runs commands through either
@@ -61,13 +61,55 @@ UNCHECKED_HELP = ("Approve it only if you expected it. If this keeps happening, 
                   "PAH_ON_ERROR=allow lets unchecked steps run in the meantime.")
 
 
-def _unchecked(event: str, why: str) -> dict:
+# How many steps it could not check one session may ask about. Prompts that keep coming wear down the person answering
+# them, and whoever can make checks fail on purpose can send as many as they like ("Treating the Model as an Untrusted
+# Component", arXiv 2611.11571: approval spamming defeats human review without a fixed budget). Past the budget, an
+# unchecked step is refused instead.
+ASK_BUDGET = 5
+BUDGET_FILE = HOME / "unchecked.json"
+OVER_BUDGET = (f"It is more than the {ASK_BUDGET} unchecked steps one session may ask about, so it is refused: a stream "
+               "of such prompts is how approvals get worn down. Start a new session, or set PAH_ON_ERROR=allow if you "
+               "trust what is running.")
+
+
+def over_budget(agent: str, data: dict) -> bool:
+    """Count one more unchecked step for this session; True once the session has used up its budget of prompts."""
+    import hashlib
+    import time
+
+    from .session import WINDOW, session_key
+
+    try:
+        key = hashlib.sha256(session_key(agent, data).encode("utf-8", "replace")).hexdigest()[:24]
+        now = time.time()
+        try:
+            seen = json.loads(BUDGET_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            seen = {}
+        seen = {k: [t for t in v if isinstance(t, (int, float)) and now - t < WINDOW][-50:]
+                for k, v in (seen.items() if isinstance(seen, dict) else ()) if isinstance(v, list)}
+        times = seen.setdefault(key, [])
+        spent = len(times) >= ASK_BUDGET
+        times.append(now)
+        BUDGET_FILE.parent.mkdir(parents=True, exist_ok=True)
+        part = BUDGET_FILE.with_name(BUDGET_FILE.name + f".{os.getpid()}")
+        part.write_text(json.dumps({k: v for k, v in seen.items() if v}), encoding="utf-8")
+        os.replace(part, BUDGET_FILE)
+        return spent
+    except Exception:  # noqa: BLE001 - counting must never stand in the way of the answer
+        return False
+
+
+def _unchecked(event: str, why: str, data: dict | None = None) -> dict:
     text = f"agent-white-hat could not check this step: {why}"
     mode = on_error()
     if event == "pre" and mode != "allow":
+        help_text = UNCHECKED_HELP
+        if mode == "ask" and over_budget("claude", data or {}):
+            mode, help_text = "deny", OVER_BUDGET
         return {"systemMessage": text,
                 "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": mode,
-                                       "permissionDecisionReason": f"{text}. {UNCHECKED_HELP}"[:2000]}}
+                                       "permissionDecisionReason": f"{text}. {help_text}"[:2000]}}
     return {"systemMessage": f"agent-white-hat hook error ({event}): {why}"}
 
 
@@ -220,9 +262,9 @@ def run(event: str, raw: str, seconds: float | None = None) -> tuple[str, int]:
     limit = deadline(event) if seconds is None else seconds
     finished, out, err = within(lambda: handler(data), limit)
     if not finished:
-        out = _unchecked(event, f"it did not finish within {limit:.0f} seconds")
+        out = _unchecked(event, f"it did not finish within {limit:.0f} seconds", data)
     elif err is not None:  # a crashing guard must say so, and must not wave the step through
-        out = _unchecked(event, f"{err.__class__.__name__}: {err}")
+        out = _unchecked(event, f"{err.__class__.__name__}: {err}", data)
     return (json.dumps(out) if out else ""), 0
 
 
@@ -236,9 +278,16 @@ def _other_agent(event: str, agent: str, raw: str) -> tuple[str, int, str]:
     if finished and exc is None:
         return result  # type: ignore[return-value]
     why = f"it did not finish within {limit:.0f} seconds" if not finished else f"{exc.__class__.__name__}: {exc}"
-    mode = on_error()
+    mode, help_text = on_error(), UNCHECKED_HELP
+    if event == "pre" and mode == "ask":
+        try:
+            data = json.loads(raw or "{}")
+        except ValueError:
+            data = {}
+        if over_budget(agent, data if isinstance(data, dict) else {}):
+            mode, help_text = "deny", OVER_BUDGET
     if event == "pre" and mode != "allow":
-        out, code, err = respond(agent, mode, f"agent-white-hat could not check this step: {why}. {UNCHECKED_HELP}")
+        out, code, err = respond(agent, mode, f"agent-white-hat could not check this step: {why}. {help_text}")
     else:
         out, code, err = respond(agent, "defer", "") if event == "pre" else ("", 0, "")
     return out, code, "\n".join(x for x in (err, f"agent-white-hat hook error: {why}") if x)

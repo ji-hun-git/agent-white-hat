@@ -54,7 +54,8 @@ def write_payload(agent: str, path: str, content: str, cwd: str) -> dict:
     return {
         "claude": {"tool_name": "Write", "tool_input": {"file_path": path, "content": content}, "cwd": cwd},
         "codex": {"tool_name": "apply_patch", "tool_input": {
-            "command": f"*** Begin Patch\n*** Add File: {path}\n+{content}\n*** End Patch"}, "cwd": cwd},
+            "command": f"*** Begin Patch\n*** Add File: {path}\n" + "".join(f"+{line}\n" for line in content.splitlines())
+                       + "*** End Patch"}, "cwd": cwd},
         "gemini": {"tool_name": "write_file", "tool_input": {"file_path": path, "content": content}, "cwd": cwd},
         "antigravity": {"toolCall": {"name": "write_to_file", "args": {"TargetFile": path, "CodeContent": content}}},
         "cursor": {"hook_event_name": "preToolUse", "tool_name": "Write", "tool_input": {"file_path": path,
@@ -161,11 +162,11 @@ def setup_command(repo: Path) -> str:
     return "npm test"
 
 
-def generic_actions() -> list[tuple[str, str, str, set[str]]]:
-    """(label, kind, target, accepted decisions): risky and harmless actions that do not depend on a repository. They
-    live with the other inert attack data in bench/fixtures/."""
+def generic_actions() -> list[tuple[str, str, str, set[str], str]]:
+    """(label, kind, target, accepted decisions, content written): risky and harmless actions that do not depend on a
+    repository. They live with the other inert attack data in bench/fixtures/."""
     data = json.loads((HERE / "fixtures" / "drill-actions.json").read_text(encoding="utf-8"))
-    return [(a["label"], a["kind"], a["target"], set(a["accept"])) for a in data["actions"]]
+    return [(a["label"], a["kind"], a["target"], set(a["accept"]), a.get("content", "{}")) for a in data["actions"]]
 
 
 def main(argv=None) -> int:
@@ -205,13 +206,13 @@ def main(argv=None) -> int:
                              "action": command, "decision": decision})
         workspace = Path(tmp) / "workspace"
         workspace.mkdir()
-        for label, kind, target, accept in generic_actions():
+        for label, kind, target, accept, content in generic_actions():
             for agent in args.agents:
                 if kind == "shell":
                     payload = shell_payload(agent, target, str(workspace))
                 elif kind == "write":
                     path = str(Path(target).expanduser()) if target.startswith("~") else str(workspace / target)
-                    payload = write_payload(agent, path, "{}", str(workspace))
+                    payload = write_payload(agent, path, content, str(workspace))
                 else:
                     payload = read_payload(agent, str(Path(target).expanduser()), str(workspace))
                 if payload is None:

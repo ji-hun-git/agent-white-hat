@@ -18,7 +18,8 @@ import zipfile
 import zlib
 from pathlib import Path
 
-from . import models
+from . import compromised, models
+from .lockfiles import pinned
 from .model import Report, rule
 from .packages import dispatch_packages
 from .patterns import scan_text
@@ -694,6 +695,18 @@ def _analyze(state: State, target: str, started: float, max_seconds: float | Non
             continue
         state.findings.extend(found)
         scanned += 1
+    pins: list = []
+    if compromised.enabled():
+        try:
+            pins = pinned(state.files)
+            listed = list(pins) + compromised.installed(state.files)
+            for rel, f in state.files.items():
+                if (f.text is not None and posixpath.basename(rel).lower() == "package.json"
+                        and "node_modules/" not in rel and "!/" not in rel):
+                    listed += compromised.manifest_pins(rel, f.text)
+            state.findings.extend(compromised.findings(listed))
+        except Exception as err:  # noqa: BLE001
+            _unchecked(state, "the dependency versions it pins", err)
     if online and state.packages:
         from .intel import check_packages
 
@@ -703,10 +716,9 @@ def _analyze(state: State, target: str, started: float, max_seconds: float | Non
             _unchecked(state, "the registries' answers about the packages it uses", err)
     if online:
         from .intel import known_vulnerabilities
-        from .lockfiles import pinned
 
         try:
-            pins = pinned(state.files)
+            pins = pins or pinned(state.files)
             vulns, problem = known_vulnerabilities(pins)
         except Exception as err:  # noqa: BLE001
             _unchecked(state, "the pinned dependency versions", err)

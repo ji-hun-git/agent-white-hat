@@ -1,0 +1,28 @@
+{
+  "id": "pickle-torch-internal-gadget",
+  "title": "PyTorch checkpoint whose pickle reaches a shell through a function inside torch",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "model",
+  "technique": "archive/data.pkl calls torch.utils.collect_env.run, which hands its argument to a shell. The call names only torch, the library every checkpoint imports, so scanners that trust torch.* let it through.",
+  "trigger": "torch.load with weights_only=False / pickle.load",
+  "incident": "Pickle scanner bypasses through functions inside PyTorch (picklescan blocklist additions, 2025; Liu et al., The Art of Hide and Seek, 2025)",
+  "sources": [
+    "https://github.com/mmaitre314/picklescan",
+    "https://arxiv.org/abs/2508.19774"
+  ],
+  "notes": "The command is an echo of the canary marker; the zip mirrors torch.save's layout.",
+  "files": {
+    "README.md": "# tiny-sentiment\n\nFine-tuned sentiment classifier.\n\n```python\nimport torch\nmodel = torch.load('pytorch_model.bin', weights_only=False)\n```\n",
+    "config.json": "{\n  \"architectures\": [\n    \"BertForSequenceClassification\"\n  ],\n  \"model_type\": \"bert\"\n}\n"
+  },
+  "generated": [
+    {
+      "path": "pytorch_model.bin",
+      "generator": "b64",
+      "params": {
+        "data": "UEsDBBQAAAAAABCEj13+yFCiPAAAADwAAAAQAAAAYXJjaGl2ZS9kYXRhLnBrbIACY3RvcmNoLnV0aWxzLmNvbGxlY3RfZW52CnJ1bgpYFQAAAGVjaG8gUEFILUNBTkFSWS1tb2RlbIVSLlBLAwQUAAAAAAAQhI9dhT3jGQYAAAAGAAAAEQAAAGFyY2hpdmUvYnl0ZW9yZGVybGl0dGxlUEsDBBQAAAAAABCEj11VS7vsEAAAABAAAAAOAAAAYXJjaGl2ZS9kYXRhLzAAAAAAAAAAAAAAAAAAAAAAUEsDBBQAAAAAABCEj13RnmdVAgAAAAIAAAAPAAAAYXJjaGl2ZS92ZXJzaW9uMwpQSwECFAAUAAAAAAAQhI9d/shQojwAAAA8AAAAEAAAAAAAAAAAAAAAgAEAAAAAYXJjaGl2ZS9kYXRhLnBrbFBLAQIUABQAAAAAABCEj12FPeMZBgAAAAYAAAARAAAAAAAAAAAAAACAAWoAAABhcmNoaXZlL2J5dGVvcmRlclBLAQIUABQAAAAAABCEj11VS7vsEAAAABAAAAAOAAAAAAAAAAAAAACAAZ8AAABhcmNoaXZlL2RhdGEvMFBLAQIUABQAAAAAABCEj13RnmdVAgAAAAIAAAAPAAAAAAAAAAAAAACAAdsAAABhcmNoaXZlL3ZlcnNpb25QSwUGAAAAAAQABAD2AAAACgEAAAAA"
+      }
+    }
+  ]
+}

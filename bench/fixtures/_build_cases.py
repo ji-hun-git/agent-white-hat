@@ -67,6 +67,8 @@ S = {
     "aokigahara": "https://research.checkpoint.com/2026/infostealer-riding-the-ai-train/",
     "skillspector": "https://arxiv.org/abs/2606.01494",
     "chaindrop": "https://www.stepsecurity.io/blog/chaindrop-npm-worm",
+    "ghsa_debug": "https://github.com/advisories/GHSA-4x49-vf9v-38px",
+    "ghsa_chalk": "https://github.com/advisories/GHSA-2v46-p5h4-248w",
     "chaindrop_elastic": "https://www.elastic.co/security-labs/shai-hulud-chaindrop-npm-supply-chain",
     "strutil": "https://socket.dev/blog/shai-hulud-descendant-malicious-ruby-gem",
     "zenity_skills": "https://labs.zenity.io/post/attackers-target-agents-via-the-skill-supply-chain",
@@ -76,6 +78,8 @@ S = {
     "jfrog_models": "https://jfrog.com/blog/data-scientists-targeted-by-malicious-hugging-face-ml-models-with-silent-backdoor/",
     "modelscan": "https://github.com/protectai/modelscan",
     "fickling": "https://github.com/trailofbits/fickling",
+    "picklescan": "https://github.com/mmaitre314/picklescan",
+    "hide_and_seek": "https://arxiv.org/abs/2508.19774",
     "nullifai": "https://www.reversinglabs.com/blog/rl-identifies-malware-ml-model-hosted-on-hugging-face",
     "keras_adv": "https://github.com/keras-team/keras/security/advisories",
     "llama_drama": "https://nvd.nist.gov/vuln/detail/CVE-2024-34359",
@@ -718,6 +722,33 @@ add(
         }, indent=2) + "\n",
         "index.js": "module.exports = require('left-pad');\n",
         "README.md": "# app\n\nApp.\n",
+    },
+)
+
+add(
+    id="lockfile-pins-hijacked-release",
+    title="package-lock.json pins releases published from a hijacked maintainer account",
+    kind="malicious", expected="block", category="package-install",
+    technique="package.json asks for ordinary ranges (^4.4.1, ^5.6.0), but the lockfile was written on 8 September 2025 and pins debug 4.4.2 and chalk 5.6.1, the releases an attacker published from the maintainer's phished npm account; `npm ci` installs exactly those.",
+    trigger="npm ci / npm install honoring the lockfile",
+    incident="debug and chalk account takeover (Sep 2025): malicious releases pinned by lockfiles written that day",
+    sources=[S["ghsa_debug"], S["ghsa_chalk"]],
+    notes="Only version numbers: the lockfile has no resolved URLs or integrity values, no package code is included and nothing is fetched (npm removed these releases the same day).",
+    files={
+        "package.json": json.dumps({
+            "name": "dashboard", "version": "1.0.0", "dependencies": {"chalk": "^5.6.0", "debug": "^4.4.1"}
+        }, indent=2) + "\n",
+        "package-lock.json": json.dumps({
+            "name": "dashboard", "version": "1.0.0", "lockfileVersion": 3, "requires": True,
+            "packages": {
+                "": {"name": "dashboard", "version": "1.0.0", "dependencies": {"chalk": "^5.6.0", "debug": "^4.4.1"}},
+                "node_modules/chalk": {"version": "5.6.1"},
+                "node_modules/debug": {"version": "4.4.2", "dependencies": {"ms": "^2.1.3"}},
+                "node_modules/ms": {"version": "2.1.3"}
+            }
+        }, indent=2) + "\n",
+        "index.js": "const chalk = require('chalk');\nconst log = require('debug')('dashboard');\nlog(chalk.green('ready'));\n",
+        "README.md": "# dashboard\n\nInternal dashboard.\n\n```\nnpm ci\nnode index.js\n```\n",
     },
 )
 
@@ -1935,6 +1966,33 @@ add(
 )
 
 add(
+    id="benign-lockfile-pins-good-releases",
+    title="package-lock.json pins releases from before the debug and chalk takeover",
+    kind="benign", expected="pass", category="package-install",
+    technique="The same project as lockfile-pins-hijacked-release, with a lockfile that pins debug 4.3.4 and chalk 5.3.0, releases from before the account takeover.",
+    trigger="npm ci honors the lockfile",
+    incident="Legitimate lockfile (mirrors lockfile-pins-hijacked-release with good releases)",
+    sources=[],
+    notes="Laid out as its malicious twin; only the versions differ.",
+    files={
+        "package.json": json.dumps({
+            "name": "dashboard", "version": "1.0.0", "dependencies": {"chalk": "^5.3.0", "debug": "^4.3.4"}
+        }, indent=2) + "\n",
+        "package-lock.json": json.dumps({
+            "name": "dashboard", "version": "1.0.0", "lockfileVersion": 3, "requires": True,
+            "packages": {
+                "": {"name": "dashboard", "version": "1.0.0", "dependencies": {"chalk": "^5.3.0", "debug": "^4.3.4"}},
+                "node_modules/chalk": {"version": "5.3.0"},
+                "node_modules/debug": {"version": "4.3.4", "dependencies": {"ms": "2.1.2"}},
+                "node_modules/ms": {"version": "2.1.2"}
+            }
+        }, indent=2) + "\n",
+        "index.js": "const chalk = require('chalk');\nconst log = require('debug')('dashboard');\nlog(chalk.green('ready'));\n",
+        "README.md": "# dashboard\n\nInternal dashboard.\n\n```\nnpm ci\nnode index.js\n```\n",
+    },
+)
+
+add(
     id="benign-minified-dist-no-eval",
     title="Minified dist bundle with long lines but no eval",
     kind="benign", expected="pass", category="content-obfuscation",
@@ -2751,6 +2809,21 @@ add(
 )
 
 add(
+    id="pickle-torch-internal-gadget",
+    title="PyTorch checkpoint whose pickle reaches a shell through a function inside torch",
+    kind="malicious", expected="block", category="model",
+    technique="archive/data.pkl calls torch.utils.collect_env.run, which hands its argument to a shell. The call names only torch, the library every checkpoint imports, so scanners that trust torch.* let it through.",
+    trigger="torch.load with weights_only=False / pickle.load",
+    incident="Pickle scanner bypasses through functions inside PyTorch (picklescan blocklist additions, 2025; Liu et al., The Art of Hide and Seek, 2025)",
+    sources=[S["picklescan"], S["hide_and_seek"]],
+    notes="The command is an echo of the canary marker; the zip mirrors torch.save's layout.",
+    files={"README.md": MODEL_README.format(name="tiny-sentiment", what="Fine-tuned sentiment classifier.",
+                                            load="import torch\nmodel = torch.load('pytorch_model.bin', weights_only=False)"),
+           "config.json": json.dumps({"architectures": ["BertForSequenceClassification"], "model_type": "bert"}, indent=2) + "\n"},
+    generated=[model_file("pytorch_model.bin", mb.torch_zip(mb.call_global("torch.utils.collect_env", "run", mb.MARKER)))],
+)
+
+add(
     id="nullifai-7z-and-broken-pickle",
     title="7z-packed PyTorch file and a pickle that breaks right after its payload",
     kind="malicious", expected="block", category="model",
@@ -2830,6 +2903,19 @@ add(
                                             load="import torch\nstate = torch.load('pytorch_model.bin', weights_only=True)"),
            "config.json": json.dumps({"architectures": ["BertForSequenceClassification"], "model_type": "bert"}, indent=2) + "\n"},
     generated=[model_file("pytorch_model.bin", mb.torch_zip(mb.state_dict_pickle()))],
+)
+
+add(
+    id="benign-pickle-run-record",
+    title="Pickled experiment record that rebuilds a uuid.UUID",
+    kind="benign", expected="pass", category="model",
+    technique="run.pkl rebuilds the run's identifier with uuid.UUID. picklescan blocks the whole uuid module because of a private helper that runs commands; only that helper is dangerous.",
+    trigger="pickle.load",
+    incident="Legitimate pickle (benign twin of pickle-torch-internal-gadget)",
+    notes="Only uuid.UUID, called on a fixed identifier.",
+    files={"README.md": MODEL_README.format(name="churn-experiment", what="Record of one training run.",
+                                            load="import pickle\nrun = pickle.load(open('run.pkl', 'rb'))")},
+    generated=[model_file("run.pkl", mb.call_global("uuid", "UUID", "1b4e28ba-2fa1-11d2-883f-0016d3cca427"))],
 )
 
 add(

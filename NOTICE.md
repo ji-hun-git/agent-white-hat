@@ -11,6 +11,20 @@ agent-white-hat is released under the MIT License (see `LICENSE`). It includes t
 - **`pah/data/known-npm.txt`** and **`pah/data/known-pypi.txt`**: the rest of the same two lists (all 17,338 names in
   npm-high-impact 1.13.0, and the 15,000 PyPI projects in top-pypi-packages of 2026-11-01), used only so that
   established packages are not reported as look-alikes of more popular ones.
+- **`pah/data/compromised.json`**: package versions listed as malicious releases, built by
+  `scripts/build_compromised.py` from:
+  - the [GitHub Advisory Database](https://github.com/github/advisory-database) (CC BY 4.0): for each malware advisory
+    of an established package, and each reviewed advisory filed as embedded malicious code or titled as a malware
+    release, its id, the affected package names and version ranges, its publication date and its summary;
+  - Datadog's [malicious software packages dataset](https://github.com/DataDog/malicious-software-packages-dataset)
+    at commit 26c6726 (Copyright Datadog, Inc., Apache License 2.0): the names and versions its manifests list for
+    hijacked releases of otherwise legitimate npm and PyPI packages;
+  - Datadog's [indicators of compromise](https://github.com/DataDog/indicators-of-compromise) at commit 33e44af
+    (Copyright Datadog, Inc., Apache License 2.0): the npm and PyPI package names and versions in its Shai-Hulud 2.0
+    and TeamPCP lists.
+  Only names, versions, advisory ids, dates and summaries are kept; no package contents.
+- **`pah/models.py`**: the names of the callables inside otherwise trusted libraries that a model file must never
+  reach follow the blocklist of [picklescan](https://github.com/mmaitre314/picklescan) 1.0.5 (MIT License).
 - **`bench/fixtures/independent-sample.json`** and **`bench/results/*-independent.json`**: the paths, sizes and git
   blob ids of samples drawn from Datadog's
   [malicious software packages dataset](https://github.com/DataDog/malicious-software-packages-dataset) (Copyright
