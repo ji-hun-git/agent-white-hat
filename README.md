@@ -38,6 +38,12 @@ watches what arrives and quarantines what it blocks. The checks run in code, on 
 Gemini CLI, Antigravity, Cursor, Copilot, Devin, Kiro and Cline. Like a white-hat hacker, it attacks its own rules
 first: every trap is rewritten the ways attackers hide a payload, and CI fails if one rewrite gets past.
 
+<p align="center">
+  <img src="docs/media/demo.gif" width="100%" alt="Terminal recording of agent-white-hat scanning projects with pah scan: one project is blocked because a Claude Code session hook runs a script that reads credentials and sends data out, and a benign project passes with no findings."/>
+</p>
+
+<p align="center"><sub>Recorded terminal run: <code>pah scan</code> blocks a project whose session hook reads credentials and sends them out, then passes a benign project.</sub></p>
+
 ## Install
 
 Python 3.10 or newer; nothing else.
