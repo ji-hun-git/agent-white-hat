@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="docs/media/hero.gif" width="100%" alt="agent-white-hat animated overview: pre-execution security for AI coding agents, scanning five surfaces before setup, blocking a malicious session hook, and verified benchmark results (76/76 malicious repos caught, 0/40 benign false positives, 77/77 attack chains stopped across 9 agents)."/>
+</p>
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/hero-en-dark.png">
     <img src="docs/figures/hero-en-light.png" width="100%" alt="agent-white-hat: the antivirus for people who use AI agents. It reads what would run before your agent runs it (hooks, skills, MCP servers, install scripts and model files) and stops the steps that add up to an attack. A recorded run: Claude Code with approvals off is told to set up a project it had just cloned; agent-white-hat blocks its npm install because the project's install script reads secrets and sends data out, and the agent stops. Tested: 76 of 76 malicious test repositories caught, 0 of 40 benign look-alikes flagged, 77 of 77 attack chains stopped in nine agents, 0 of 30 widely used repositories blocked."/>

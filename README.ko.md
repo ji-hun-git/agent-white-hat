@@ -1,4 +1,8 @@
 <p align="center">
+  <img src="docs/media/hero.gif" width="100%" alt="agent-white-hat 애니메이션 개요: AI 코딩 에이전트 실행 전 5개 표면 스캔, 악성 세션 훅 차단, 벤치마크 수치(악성 레포 76/76 탐지, 정상 레포 오탐 0/40, 9개 에이전트 공격 체인 77/77 차단)."/>
+</p>
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/hero-ko-dark.png">
     <img src="docs/figures/hero-ko-light.png" width="100%" alt="agent-white-hat: AI 에이전트를 쓰는 사람을 위한 백신. 에이전트가 실행하기 전에 실행될 것(훅, 스킬, MCP 서버, 설치 스크립트, 모델 파일)을 먼저 읽고, 모이면 공격이 되는 단계를 멈춥니다. 실제 실행 기록: 승인을 끈 Claude Code에게 방금 클론한 프로젝트 설정을 맡기자, 설치 스크립트가 비밀값을 읽어 밖으로 보내기 때문에 agent-white-hat이 npm install을 막았고 에이전트는 멈췄습니다. 시험 결과: 악성 함정 레포 76개 중 76개 탐지, 정상 레포 40개 중 0개 오탐, 에이전트 9종에서 공격 연쇄 77개 중 77개 차단, 널리 쓰이는 레포 30개 중 0개 차단."/>
