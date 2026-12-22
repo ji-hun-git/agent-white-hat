@@ -680,3 +680,21 @@ Other public repositories by the same author:
 - [ethical-research](https://github.com/ji-hun-git/ethical-research): a research-integrity assistant, benchmarked with a three-vendor LLM judge jury.
 - [how-to-use-ai](https://github.com/ji-hun-git/how-to-use-ai): an evidence-based guide to using AI, with tested Agent Skills and prompt evals.
 - [universe-25-simulation](https://github.com/ji-hun-git/universe-25-simulation): an agent-based simulation of Calhoun's Universe 25, with preregistered play-detector validation.
+
+## Citation and project docs
+
+If you use `agent-white-hat` in research or security engineering evaluations, cite it using [`CITATION.cff`](CITATION.cff):
+
+```bibtex
+@software{chae2026agentwhitehat,
+  author  = {Chae, Jihun},
+  title   = {agent-white-hat: a local shield for people who let AI agents open, install and run code},
+  year    = {2026},
+  version = {0.6.0},
+  url     = {https://github.com/ji-hun-git/agent-white-hat}
+}
+```
+
+- Release history: [CHANGELOG.md](CHANGELOG.md)
+- Contributing guidelines: [CONTRIBUTING.md](CONTRIBUTING.md)
+- Vulnerability reporting and threat scope: [SECURITY.md](SECURITY.md)
