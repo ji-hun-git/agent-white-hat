@@ -638,3 +638,21 @@ Vite. **통과 26, 경고 4, 차단 0.** 경고는 모두 에이전트에게 설
 MIT, © 2026 Jihun Chae. 다른 곳에서 가져온 데이터는 [NOTICE.md](NOTICE.md)에 있습니다. 연구에 쓰신다면
 [CITATION.cff](CITATION.cff)를 참고하세요. 변경 내역은 [CHANGELOG.md](CHANGELOG.md)에 있고, 오탐·우회 사례·코드 기여는
 [CONTRIBUTING.md](CONTRIBUTING.md)를 참고하세요.
+
+## 인용 및 프로젝트 문서
+
+연구나 보안 평가에서 `agent-white-hat`을 인용할 때는 [`CITATION.cff`](CITATION.cff) 메타데이터를 참고하세요.
+
+```bibtex
+@software{chae2026agentwhitehat,
+  author  = {Chae, Jihun},
+  title   = {agent-white-hat: a local shield for people who let AI agents open, install and run code},
+  year    = {2026},
+  version = {0.6.0},
+  url     = {https://github.com/ji-hun-git/agent-white-hat}
+}
+```
+
+- 변경 이력: [CHANGELOG.md](CHANGELOG.md)
+- 기여 안내: [CONTRIBUTING.md](CONTRIBUTING.md)
+- 보안 제보 및 위협 모델 범위: [SECURITY.md](SECURITY.md)
