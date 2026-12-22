@@ -18,6 +18,13 @@ import zipfile
 import zlib
 from pathlib import Path
 
+try:  # Python 3.14 reads zstd-compressed zip members itself and raises its own error class for a damaged stream
+    from compression.zstd import ZstdError as _ZstdError
+except ImportError:  # Python 3.10 to 3.13: zipfile refuses zstd members with NotImplementedError instead
+    _ZstdError = None
+_UNREADABLE_MEMBER = (NotImplementedError, RuntimeError, zlib.error, EOFError, ValueError) + \
+    ((_ZstdError,) if _ZstdError is not None else ())
+
 from . import compromised, models
 from .lockfiles import pinned
 from .model import Report, rule
@@ -232,7 +239,7 @@ def _archive_members(state: State, f: File, depth: int) -> list[File]:
                         continue
                     try:
                         data = z.read(info)
-                    except (NotImplementedError, RuntimeError, zlib.error, EOFError, ValueError) as err:
+                    except _UNREADABLE_MEMBER as err:
                         # a compression method Python cannot read (zstd, deflate64) or a damaged stream: one member
                         # left unscanned and said so, not the whole scan stopped (round three's tensorstore sdist)
                         state.incomplete.append(f"{f.rel}!/{name}: could not be read ({err.__class__.__name__})")
