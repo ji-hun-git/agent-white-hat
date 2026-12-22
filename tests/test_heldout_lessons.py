@@ -268,7 +268,11 @@ class RoundThreeTests(unittest.TestCase):
         central = data.find(b"PK\x01\x02")
         data[central + 10:central + 12] = (93).to_bytes(2, "little")
         report = scan({"setup.py": "from setuptools import setup\nsetup(name='demo')\n", "data/bundle.zip": bytes(data)})
-        self.assertTrue(any("could not be read (NotImplementedError)" in note for note in report.incomplete))
+        # Python 3.10 to 3.13 refuse the zstd member with NotImplementedError; 3.14 reads zstd itself and fails with
+        # ZstdError. Either way that member is named as unread.
+        unread = [note for note in report.incomplete if note.startswith("data/bundle.zip!/inner/hello.py: could not be read (")]
+        self.assertEqual(len(unread), 1, report.incomplete)
+        self.assertIn(unread[0].rsplit("(", 1)[1], ("NotImplementedError)", "ZstdError)"))
 
 
 class CommandTests(unittest.TestCase):

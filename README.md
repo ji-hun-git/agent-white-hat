@@ -661,3 +661,12 @@ list of known malicious releases.
 MIT, © 2026 Jihun Chae. Data from others is listed in [NOTICE.md](NOTICE.md). If you use it in research, see
 [CITATION.cff](CITATION.cff). Changes are in [CHANGELOG.md](CHANGELOG.md); false positives, bypasses and code are
 welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Related repositories
+
+Other public repositories by the same author:
+
+- [ai-agent-building-kit](https://github.com/ji-hun-git/ai-agent-building-kit): a dependency-free agent harness with an eval gate (`pass^k`) and a red-team benchmark on real models.
+- [ethical-research](https://github.com/ji-hun-git/ethical-research): a research-integrity assistant, benchmarked with a three-vendor LLM judge jury.
+- [how-to-use-ai](https://github.com/ji-hun-git/how-to-use-ai): an evidence-based guide to using AI, with tested Agent Skills and prompt evals.
+- [universe-25-simulation](https://github.com/ji-hun-git/universe-25-simulation): an agent-based simulation of Calhoun's Universe 25, with preregistered play-detector validation.
