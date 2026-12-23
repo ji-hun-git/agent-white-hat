@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+from functools import lru_cache
 
 from .lazyre import lazy
 
@@ -34,6 +35,48 @@ def looked_up(p: str) -> str:
     return _PREFIX.sub(lambda m: "/usr/local/bin" if " bin" in m.group() else "/usr/local", p)
 
 
+_HERE: list[tuple[str, str]] = []  # (as the agent names it, as it really is) of the folder this step runs in, when these differ
+
+
+def set_here(cwd: str) -> None:
+    """A folder may have two names: behind a link (/home on some Linux systems), in a short Windows spelling (RUNNER~1). An agent uses
+    one in this step and the other in the next, and both must mean the same file."""
+    _HERE.clear()
+    if not cwd:
+        return
+    given = cwd.replace("\\", "/").rstrip("/")
+    try:
+        real = os.path.realpath(cwd).replace("\\", "/").rstrip("/")
+    except (OSError, ValueError):
+        return
+    if given and real and os.path.normcase(given) != os.path.normcase(real):
+        _HERE.append((given, real))
+
+
+def _starts(path: str, folder: str) -> bool:
+    return os.path.normcase(path + "/").startswith(os.path.normcase(folder + "/"))
+
+
+@lru_cache(maxsize=16)
+def _real_home(home: str) -> str:
+    try:
+        return os.path.realpath(home).replace("\\", "/").rstrip("/")
+    except (OSError, ValueError):
+        return home
+
+
+def one_name(path: str) -> str:
+    """The path with the folder of this step under its real name and the home folder under the name the system gives it."""
+    for given, real in _HERE:
+        if _starts(path, given):
+            path = real + path[len(given):]
+    home = os.path.expanduser("~").replace("\\", "/").rstrip("/")
+    real = _real_home(home)
+    if len(real) > 3 and real != home and _starts(path, real):
+        path = home + path[len(real):]
+    return path
+
+
 def tidy(path: str, cwd: str = "") -> str:
     """One spelling for a path as somebody typed it, relative ones taken from cwd: `$HOME/.ssh/../.aws` is `~/.aws`."""
     p = path.strip().strip("\"'").replace("\\", "/")
@@ -43,6 +86,8 @@ def tidy(path: str, cwd: str = "") -> str:
         p = p[4:]
     if p[:5].lower() == "file:":
         p = re.sub(r"(?i)^file:(?://(?:localhost)?(?=/))?", "", p)
+    if p[:1] == "/" or p[1:2] == ":":
+        p = one_name(p)
     p = _TEMP_NAMES.sub("/tmp", p)
     p = _APPDATA.sub(lambda m: "~/AppData/" + ("Local" if m.group(1) else "Roaming"), p)
     if p.startswith("/private/"):  # macOS: /tmp, /var and /etc are links to these

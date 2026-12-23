@@ -897,10 +897,23 @@ def check_write(path: str, content: str | None = None, cwd: str = "", changed: t
     """changed: a list of dependencies before and after an edit, where the edit itself shows only a piece of it."""
     paths = written_paths(path, cwd) if path else [""]
     decision = _check_write(paths[0], content, cwd, changed)
-    for other in paths[1:]:  # what stands behind a link; the content was judged above
-        beyond = _check_write(other, None, cwd)
-        decision.stricter(beyond.action, beyond.reason + (f" ({paths[0]} leads there)" if beyond.reason else ""))
+    for other in paths[1:]:  # what stands behind a link
+        beyond = _check_write(other, content, os.path.realpath(cwd) if cwd else cwd, changed)
+        if not _same_place(paths[0], other, cwd):
+            decision.stricter(beyond.action, beyond.reason + (f" ({paths[0]} leads there)" if beyond.reason else ""))
+        elif beyond.action != decision.action:
+            decision.stricter(beyond.action, beyond.reason)
     return decision
+
+
+def _same_place(path: str, real: str, cwd: str) -> bool:
+    """The whole project, or the home folder, lies behind a link or has a second spelling; no link stands inside it."""
+    for folder in (cwd, os.path.expanduser("~")):
+        folder = os.path.normpath(folder).rstrip("\\/") if folder else ""
+        if folder and os.path.normcase(path).startswith(os.path.normcase(folder + os.sep)) and os.path.normcase(
+                plain_path(os.path.realpath(folder)).rstrip("\\/") + path[len(folder):]) == os.path.normcase(real):
+            return True
+    return False
 
 
 def _only_aliases_added(norm: str, content: str, changed: tuple[str, str] | None) -> bool:

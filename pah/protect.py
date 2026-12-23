@@ -68,7 +68,8 @@ def locations(home: Path | None = None) -> dict[str, list[Path]]:
         seen, keep = set(), []
         for p in paths:
             try:
-                key = p.resolve()
+                st = p.stat()  # not its name: on macOS and Windows code and Code are one folder
+                key = (st.st_dev, st.st_ino) if st.st_ino else p.resolve()
             except OSError:
                 continue
             if p.is_dir() and key not in seen:

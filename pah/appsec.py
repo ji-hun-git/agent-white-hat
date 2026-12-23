@@ -1887,7 +1887,7 @@ def _idor(h: Handler, project: Project, out: Out, helpers=None) -> None:
             continue  # seen.delete(id) is a Set's own
         if not found or m.start() and re.search(r"(?:\bdef|\bfunction)\s+$", body[max(0, m.start() - 12):m.start()]):
             continue
-        if helpers is not None and helpers.by_name(re.sub(r"\s*\($", "", m.group()), text):
+        if helpers is not None and helpers.by_name(m.group().removesuffix("(").rstrip(), text):
             continue  # that function is read as a part of this route: pah/handed.py
         what, changes = found
         args = [a for a in _split_args(_call_args(text, h.start + m.end() - 1)) if not re.fullmatch(r"\s*(?:\w+\s*=\s*)?(?:self\.)?(?:db|db_?session|session|conn\w*|tx|pool|engine)\s*", a)]

@@ -367,7 +367,7 @@ class Act:
 
 
 def _norm_path(path: str, cwd: str) -> str:
-    from .places import on_disk
+    from .places import on_disk, one_name
 
     path = _strip(path)
     if not path:
@@ -382,7 +382,7 @@ def _norm_path(path: str, cwd: str) -> str:
         path = re.sub(r"^/private(?=/(?:tmp|var|etc)(?:/|$))", "", path)
     if not re.match(r"^(?:/|[A-Za-z]:/)", path):
         path = posixpath.join((cwd or os.getcwd()).replace("\\", "/"), path)
-    path = posixpath.normpath(path)
+    path = one_name(posixpath.normpath(path))
     return path.lower() if os.name == "nt" or re.match(r"^[A-Za-z]:/", path) else path
 
 
@@ -717,7 +717,7 @@ def _segment(act: Act, seg: str, prog: str, rest: str, cwd: str, whole: str) -> 
         sends = _client_sends(prog, seg, rest, whole)
     elif prog in INTERPRETERS and re.search(r"(?:^|\s)(?:-c|-e|-r|eval|-Command)\b", rest) and CODE_SEND.search(rest):
         sends = seg_urls or ["(inline code)"]
-    elif DNS_SEND.match(prog) and (carries(rest, whole, known) or re.search(r"[A-Za-z0-9+/=_-]{40,}\.", rest)):
+    elif DNS_SEND.match(prog) and (carries(rest, whole, known) or re.search(r"[A-Za-z0-9+/=_-]{40}\.", rest)):
         sends = ["(DNS lookup carrying data)"]
     elif prog == "git" and re.match(r"push\b", rest):
         args = [_strip(t) for t in rest.split()[1:] if not t.startswith("-")]

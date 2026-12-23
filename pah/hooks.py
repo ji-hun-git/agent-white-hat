@@ -17,6 +17,7 @@ from pathlib import Path
 
 from .guard import (HOME, after_edit, check_command, check_fetch, check_read, check_write, clone_destination,
                     is_trusted, project_root, repo_verdict, stop_children)
+from .places import set_here
 
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash", "PowerShell", "Monitor"}  # Claude Code on Windows runs commands through either
@@ -270,7 +271,12 @@ def run(event: str, raw: str, seconds: float | None = None) -> tuple[str, int]:
         out = _unchecked(event, "the hook's input is not a JSON object", {})
         return (json.dumps(out) if out else ""), 0
     limit = deadline(event) if seconds is None else seconds
-    finished, out, err = within(lambda: handler(data), limit)
+
+    def judged():
+        set_here(data["cwd"] if isinstance(data.get("cwd"), str) else "")
+        return handler(data)
+
+    finished, out, err = within(judged, limit)
     if not finished:
         out = _unchecked(event, f"it did not finish within {limit:.0f} seconds", data)
     elif err is not None:  # a crashing guard must say so, and must not wave the step through

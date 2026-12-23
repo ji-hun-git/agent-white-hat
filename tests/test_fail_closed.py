@@ -149,7 +149,7 @@ class ScanKeepsGoing(unittest.TestCase):
 
     def test_the_time_limit_covers_every_pass(self):
         with Folder({f"f{i}.js": "let a = 1;\n" for i in range(30)}) as root:
-            report = scan(root, max_seconds=1e-9)
+            report = scan(root, max_seconds=-1)  # over before it began: the clock of Python 3.10 on Windows stands still for 16 ms
         self.assertEqual(report.verdict, "incomplete")
         self.assertEqual(sum(n.startswith("time limit of") for n in report.incomplete), 1)
 

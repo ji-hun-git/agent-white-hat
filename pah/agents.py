@@ -28,6 +28,8 @@ import os
 import re
 from dataclasses import dataclass
 
+from .places import set_here
+
 AGENTS = ("claude", "codex", "gemini", "antigravity", "cursor", "copilot", "devin", "kiro", "cline")
 NO_ASK = {"codex", "gemini", "devin", "kiro", "cline"}
 
@@ -354,6 +356,7 @@ def normalize(agent: str, data: dict) -> ToolEvent:
     if not cwd:
         roots = data.get("workspace_roots") or data.get("workspaceRoots") or data.get("workspacePaths") or []
         cwd = str(roots[0]) if isinstance(roots, list) and roots else os.getcwd()
+    set_here(cwd)
     if agent == "cursor" and isinstance(data.get("command"), str) and "tool_name" not in data:
         return ToolEvent("shell", command=data["command"], cwd=cwd)  # beforeShellExecution
     if agent == "cursor" and ("mcp_server_name" in data or data.get("hook_event_name") == "beforeMCPExecution"):

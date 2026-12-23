@@ -97,6 +97,9 @@ documents, where far more is read now (everything-claude-code: 92 s, 64 s with 0
 **No file stops the check.** Some patterns took minutes or never ended on text made for it, among them the word lists for PHP, Perl, Ruby and Vim: `copy` and 8,000 spaces in a PHP file took nearly nine minutes. They
 were rewritten, and CI tries every pattern on hostile text. A check that stops early says so, and the result is INCOMPLETE and never PASS. `--max-seconds` holds for one very large file as well.
 
+**One folder, two names.** Behind a link (`/home` is `/var/home` on some Linux systems) or in a short Windows spelling (`RUNNER~1`), a file written under one name and started under the
+other was taken for two files, so a thief planted in a trusted project went unnoticed. Both names mean one file now. On macOS and Windows `pah sweep` no longer goes through `code` and `Code` as if they were two folders.
+
 **Also.** Archives, wheels, `.deb`, `.mcpb` and `.dxt` can be the target of a scan and are opened by content, not by name. zip members that Python 3.14 cannot decompress no longer stop a
 scan. `pah log start` begins the protection log on a computer whose shields are older than the log. The guard asks when a well-known key goes to a host that is not its service. TOML settings are read on Python 3.10
 too. Two scans of the same folder always give the same result; before, a cache could mix up two files now and then.

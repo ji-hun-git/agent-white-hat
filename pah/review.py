@@ -205,11 +205,11 @@ def call(provider: str, model: str, system: str, user: str, schema: dict | None 
 
 def parse_json(text: str) -> dict | None:
     text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
-    m = re.search(r"\{.*\}", text, re.S)
-    if not m:
+    begin, end = text.find("{"), text.rfind("}")
+    if begin < 0 or end < begin:
         return None
     try:
-        data = json.loads(m.group(0))
+        data = json.loads(text[begin:end + 1])
     except ValueError:
         return None
     return data if isinstance(data, dict) else None

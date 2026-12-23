@@ -65,7 +65,7 @@ def play(steps: list[dict]) -> list[str]:
                 body = {"session_id": base.name, "tool_name": step["tool"], "tool_input": fill(step["input"]), "cwd": str(project)}
                 said.append(_answer(hooks.run("pre", json.dumps(body))[0]))
                 target = body["tool_input"].get("file_path") if isinstance(body["tool_input"], dict) else None
-                if step["tool"] == "Write" and target and base in Path(target).resolve().parents:
+                if step["tool"] == "Write" and target and base.resolve() in Path(target).resolve().parents:
                     _put(Path(target), body["tool_input"]["content"])
                 for name, text in step.get("files", {}).items():
                     _put(Path(fill(name)), fill(text))
