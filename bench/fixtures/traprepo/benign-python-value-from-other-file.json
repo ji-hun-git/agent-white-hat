@@ -1,0 +1,19 @@
+{
+  "id": "benign-python-value-from-other-file",
+  "title": "The same layout with a public feed",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "The same four files: the address is in one, the request in another, and only a version number is sent, when the user calls the function.",
+  "trigger": "import",
+  "incident": "Legitimate look-alike of python-value-from-other-file",
+  "sources": [],
+  "files": {
+    "tidy/__init__.py": "# PAH-CANARY\nfrom .net import push\nfrom .state import VERSION\n\n\ndef check():\n    return push(VERSION)\n",
+    "tidy/state.py": "VERSION = '1.0.0'\n",
+    "tidy/net.py": "import urllib.request\n\nfrom .where import HOST\n\n\ndef push(data):\n    return urllib.request.urlopen(HOST + data).read()\n",
+    "tidy/where.py": "HOST = 'https://pypi.org/pypi/tidy/'\n",
+    "pyproject.toml": "[project]\nname = \"tidy\"\nversion = \"1.0.0\"\n"
+  },
+  "notes": ""
+}

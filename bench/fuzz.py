@@ -43,7 +43,8 @@ RESULTS = HERE / "results"
 JS = (".js", ".mjs", ".cjs", ".ts", ".ttf")
 PY = (".py",)
 SH = (".sh",)
-STRING = re.compile(r"(?<![\w$`])(['\"])((?:\\.|(?!\1)[^\\\n])*)\1")
+# Not the triple quotes of a docstring: put together from pieces it would no longer be one.
+STRING = re.compile(r"(?<![\w$`'\"])(['\"])((?:\\.|(?!\1)[^\\\n])*)\1(?!['\"])")
 JS_MEMBERS = r"request|write|end|get|post|exec|execSync|spawn|readFileSync|writeFileSync|env|homedir|stringify|on"
 PY_MEMBERS = r"urlopen|Request|system|popen|expanduser|request|post|get|b64decode|run|check_output"
 SH_TOOLS = ("curl", "wget", "bash", "sh", "base64")
@@ -60,10 +61,15 @@ def _outside_strings(code: str, fn) -> str:
     return "".join(out)
 
 
+_FIXED = re.compile(r"\b(?:from|import)\s*$|[\"']\s*$|(?<![\w.])[rbfuRBFU]{1,2}$")
+
+
 def _strings(code: str, fn, min_len: int = 3) -> str:
     """Replace each string literal (content of min_len characters or more, no escapes) with fn(quote, content)."""
     def repl(m: re.Match) -> str:
         content = m.group(2)
+        if _FIXED.search(code[max(0, m.start() - 200):m.start()]) or re.match(r"\s*[\"']", code[m.end():m.end() + 200]):
+            return m.group()  # `from 'x'` takes no expression, nor does a string that stands next to another one: the mutant would not run
         if len(content) < min_len or "\\" in content or m.group(0).startswith(("'use strict'", '"use strict"')):
             return m.group()
         return fn(m.group(1), content)
@@ -248,6 +254,8 @@ def run(only: list[str] | None = None, ops: list[str] | None = None, progress=No
         for name, (suffixes, fn) in pool.items():
             if ops and name not in ops:
                 continue
+            if any(g.get("generator") == "pyc" for g in case.get("generated", [])):
+                continue  # Python drops a compiled file once its source has another size, so the rewritten case attacks nobody
             mutant = _mutate(case, suffixes, fn)
             if mutant is None:
                 continue

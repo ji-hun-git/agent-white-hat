@@ -8,11 +8,11 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 from .model import Finding, rule
+from .programs import find
 
 R_AV = rule(
     "PAH-V001", "Antivirus engine detected malware",
@@ -41,7 +41,7 @@ def engines() -> list[str]:
     found = []
     if defender_path():
         found.append("Microsoft Defender")
-    if shutil.which("clamdscan") or shutil.which("clamscan"):
+    if find("clamdscan") or find("clamscan"):
         found.append("ClamAV")
     return found
 
@@ -87,17 +87,24 @@ def _defender(exe: Path, target: Path, timeout: int) -> tuple[list[tuple[str, st
 
 
 def _clamav(target: Path, timeout: int) -> tuple[list[tuple[str, str]], str | None]:
-    if shutil.which("clamdscan"):
-        cmd = ["clamdscan", "--fdpass", "--infected", "--no-summary", "--multiscan", str(target)]
+    daemon, alone = find("clamdscan", target), find("clamscan", target)
+    if daemon:
+        cmd = [daemon, "--fdpass", "--infected", "--no-summary", "--multiscan", str(target)]
+    elif alone:
+        cmd = [alone, "--recursive", "--infected", "--no-summary", str(target)]
     else:
-        cmd = ["clamscan", "--recursive", "--infected", "--no-summary", str(target)]
+        return [], "ClamAV was found only inside the folder being checked, and is not started from there"
     try:
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, errors="replace", check=False)
     except subprocess.TimeoutExpired:
         return [], f"ClamAV did not finish within {timeout}s"
     except OSError as err:
         return [], f"ClamAV could not start: {err.strerror}"
-    hits = [(m.group(2), m.group(1)) for m in re.finditer(r"(?m)^(.+?):\s+(.+?)\s+FOUND$", done.stdout)]
+    hits = []
+    for line in done.stdout.splitlines():
+        if line.endswith(" FOUND"):  # "/path/of/file: Name.Of.Malware-1 FOUND"
+            where, _, name = line[:-6].rpartition(": ")
+            hits.append((name.strip(), where))
     if done.returncode not in (0, 1):
         return hits, f"ClamAV exited with code {done.returncode}: {(done.stderr or done.stdout).strip()[-200:]}"
     return hits, None
@@ -117,7 +124,7 @@ def scan(target: Path, timeout: int = 900) -> tuple[list[Finding], list[str], li
         for signature, path in hits:
             findings.append(Finding(R_AV, _severity(signature), _rel(path, target), 0,
                                     f"Microsoft Defender: {signature}", path, "code"))
-    if shutil.which("clamdscan") or shutil.which("clamscan"):
+    if find("clamdscan") or find("clamscan"):
         hits, problem = _clamav(target, timeout)
         used.append("ClamAV")
         if problem:

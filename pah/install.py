@@ -7,10 +7,10 @@ never shadow the guard's modules, and a Microsoft Store "python" stub on Windows
 Supported agents and where their settings live:
 
   claude-code   ~/.claude/settings.json            PreToolUse, PostToolUse, SessionStart (or install the plugin)
-  codex         ~/.codex/hooks.json                PreToolUse (Bash, apply_patch), PostToolUse; approve them once in /hooks
+  codex         ~/.codex/hooks.json                PreToolUse (Bash, apply_patch, MCP tools), PostToolUse; approve them once in /hooks
   gemini        ~/.gemini/settings.json            BeforeTool, AfterTool
   antigravity   ~/.gemini/config/hooks.json        PreToolUse
-  cursor        ~/.cursor/hooks.json               beforeShellExecution, preToolUse, postToolUse
+  cursor        ~/.cursor/hooks.json               beforeShellExecution, beforeMCPExecution, preToolUse, postToolUse
   copilot       ~/.copilot/hooks/personal-anti-hack.json   PreToolUse, PostToolUse (CLI and VS Code)
   devin         ~/.config/devin/config.json        PreToolUse (Devin Desktop and CLI; %APPDATA%\\devin on Windows)
   kiro          ~/.kiro/hooks/personal-anti-hack.json      PreToolUse
@@ -23,13 +23,14 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .surfaces import load_jsonc
+from .surfaces import load_jsonc, walk_commands
 
 ROOT = Path(__file__).resolve().parent.parent
 ENTRY = ROOT / "pah_entry.py"
@@ -72,8 +73,10 @@ def windows_command(*args: str) -> str:
 
 def hook_command(agent: str, event: str = "pre", shell: str = "auto") -> str:
     args = ["hook", event] + (["--agent", ADAPTER.get(agent, agent)] if ADAPTER.get(agent, agent) != "claude" else [])
-    if shell == "posix" or (shell == "auto" and os.name != "nt"):
+    if shell == "posix" or (shell in ("auto", "cmd") and os.name != "nt"):
         return posix_command(*args)
+    if shell == "cmd" and any(" " in p for p in _base_args()):  # cmd.exe knows no `& '...'`, and strips a leading quotation mark
+        return "call " + " ".join(f'"{p}"' if " " in p else p for p in _base_args() + args)
     return windows_command(*args)
 
 
@@ -112,8 +115,25 @@ def _load_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-def _has_mark(obj) -> bool:
-    return MARK in json.dumps(obj) or "pah_entry.py" in json.dumps(obj)
+_OURS = re.compile(r"""(?:pah_entry\.py|(?<![\w-])pah(?:\.exe)?)["']?(?:\s+|,\s*["'])hook(?:\s+|["'],\s*["'])(?:pre|post|session-start)(?![\w-])""")
+
+
+def _is_ours(obj) -> bool:
+    """Is this hook entry the guard's? Told by the command it runs: a word in a path or a comment does not make it so."""
+    return any(_OURS.search(cmd) for _, cmd in walk_commands(obj)) or any(
+        isinstance(v, str) and _OURS.search(v) for v in (obj.values() if isinstance(obj, dict) else ()))
+
+
+def _own_file(plan: Plan, path: Path, content: str, summary: str) -> None:
+    """A file that belongs to the guard alone: written when it is missing, and again when it no longer says what it should."""
+    try:
+        now = path.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n") if path.exists() else None
+    except OSError:
+        now = ""
+    if now == content:
+        plan.skipped.append(f"{path}: already installed")
+    else:
+        plan.changes.append(Change(path, content, summary + (" (replaces a file that is not this version's hook)" if now is not None else ""), now is None))
 
 
 def _merge_json(plan: Plan, path: Path, mutate, summary: str) -> None:
@@ -138,7 +158,7 @@ def _merge_json(plan: Plan, path: Path, mutate, summary: str) -> None:
 
 def _append_event(container: dict, event: str, entry: dict) -> None:
     entries = container.setdefault(event, [])
-    ours = [i for i, e in enumerate(entries) if _has_mark(e)]
+    ours = [i for i, e in enumerate(entries) if _is_ours(e)]
     if not ours:
         entries.append(entry)
     elif entries[ours[0]] != entry:
@@ -154,7 +174,7 @@ def plan_claude(plan: Plan, home: Path) -> None:
 
     def mutate(data: dict) -> None:
         hooks = data.setdefault("hooks", {})
-        _append_event(hooks, "PreToolUse", {"matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Read|WebFetch|mcp__.*",
+        _append_event(hooks, "PreToolUse", {"matcher": "Bash|PowerShell|Monitor|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|WebFetch|WebSearch|mcp__.*",
                                             "hooks": [{"type": "command", "command": cmd["pre"], "timeout": 60}]})
         _append_event(hooks, "PostToolUse", {"matcher": "Bash|PowerShell|Read|WebFetch|WebSearch|Grep|Write|Edit|MultiEdit|mcp__.*",
                                              "hooks": [{"type": "command", "command": cmd["post"], "timeout": 120}]})
@@ -167,9 +187,9 @@ def plan_claude(plan: Plan, home: Path) -> None:
 
 def plan_codex(plan: Plan, home: Path) -> None:
     base = Path(os.environ["CODEX_HOME"]) if os.environ.get("CODEX_HOME") else home / ".codex"
-    entry = {"matcher": "^(Bash|apply_patch)$", "hooks": [{"type": "command", "command": hook_command("codex", shell="posix"),
-                                                           "commandWindows": hook_command("codex", shell="windows"),
-                                                           "timeout": 60, "statusMessage": "agent-white-hat check"}]}
+    entry = {"matcher": "^(Bash|apply_patch|unified_exec|exec_command|write_stdin|mcp__.*)$",
+             "hooks": [{"type": "command", "command": hook_command("codex", shell="posix"),
+                        "commandWindows": hook_command("codex", shell="windows"), "timeout": 60, "statusMessage": "agent-white-hat check"}]}
     post = {"matcher": ".*", "hooks": [{"type": "command", "command": hook_command("codex", "post", "posix"),
                                         "commandWindows": hook_command("codex", "post", "windows"), "timeout": 60,
                                         "statusMessage": "agent-white-hat output check"}]}
@@ -179,13 +199,13 @@ def plan_codex(plan: Plan, home: Path) -> None:
         _append_event(d["hooks"], "PostToolUse", post)
 
     _merge_json(plan, base / "hooks.json", mutate,
-                "PreToolUse hook for shell commands and patches; PostToolUse hook that checks what tools return")
+                "PreToolUse hook for shell commands, patches and MCP tools; PostToolUse hook that checks what tools return")
     plan.notes.append("Codex runs a new hook only after you approve it: start Codex and open /hooks once. Codex hooks "
                       "cannot ask, so anything agent-white-hat would ask about is blocked with the reason.")
 
 
 def plan_gemini(plan: Plan, home: Path) -> None:
-    entry = {"matcher": "run_shell_command|write_file|replace|read_file",
+    entry = {"matcher": "run_shell_command|write_file|replace|read_file|read_many_files|web_fetch|google_web_search|grep_search|search_file_content|mcp_.*",
              "hooks": [{"name": MARK, "type": "command", "command": hook_command("gemini"), "timeout": 60000}]}
     after = {"matcher": ".*", "hooks": [{"name": MARK, "type": "command", "command": hook_command("gemini", "post"),
                                          "timeout": 60000}]}
@@ -199,12 +219,12 @@ def plan_gemini(plan: Plan, home: Path) -> None:
 
 
 def plan_antigravity(plan: Plan, home: Path) -> None:
-    entry = {"matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content|view_file",
-             "hooks": [{"type": "command", "command": hook_command("antigravity"), "timeout": 60}]}
+    # Every tool: Antigravity has renamed its file tools once (write_to_file became write_file, view_file read_file), and a list of
+    # names would have stopped matching them without a word.
+    entry = {"matcher": "*", "hooks": [{"type": "command", "command": hook_command("antigravity", shell="cmd"), "timeout": 60}]}
 
     def mutate(data: dict) -> None:
-        if not _has_mark(data):
-            data[MARK] = {"PreToolUse": [entry]}
+        data[MARK] = {"PreToolUse": [entry]}
 
     _merge_json(plan, home / ".gemini" / "config" / "hooks.json", mutate, "PreToolUse hook")
 
@@ -215,11 +235,15 @@ def plan_cursor(plan: Plan, home: Path) -> None:
     def mutate(data: dict) -> None:
         data.setdefault("version", 1)
         hooks = data.setdefault("hooks", {})
-        _append_event(hooks, "beforeShellExecution", {"command": cmd, "timeout": 60})
-        _append_event(hooks, "preToolUse", {"command": cmd, "matcher": "Write|Delete|Read", "timeout": 60})
+        # failClosed: without it Cursor runs the step when the hook crashes or cannot start.
+        _append_event(hooks, "beforeShellExecution", {"command": cmd, "timeout": 60, "failClosed": True})
+        _append_event(hooks, "beforeMCPExecution", {"command": cmd, "timeout": 60, "failClosed": True})
+        _append_event(hooks, "preToolUse", {"command": cmd, "matcher": "Write|Delete|Read|Grep", "timeout": 60, "failClosed": True})
         _append_event(hooks, "postToolUse", {"command": hook_command("cursor", "post"), "timeout": 60})
 
-    _merge_json(plan, home / ".cursor" / "hooks.json", mutate, "beforeShellExecution, preToolUse and postToolUse hooks")
+    _merge_json(plan, home / ".cursor" / "hooks.json", mutate, "beforeShellExecution, beforeMCPExecution, preToolUse and postToolUse hooks")
+    plan.notes.append("Cursor cannot ask from its preToolUse hook, so for file edits and reads the guard's questions become blocks; "
+                      "for shell commands and MCP tools it asks.")
     plan.notes.append("Cursor also runs Claude Code hooks from ~/.claude/settings.json; if both are installed, each "
                       "command is checked twice (same result).")
 
@@ -233,11 +257,7 @@ def plan_copilot(plan: Plan, home: Path) -> None:
                                     "PostToolUse": [{"type": "command", "bash": hook_command("copilot", "post", "posix"),
                                                      "powershell": hook_command("copilot", "post", "windows"),
                                                      "timeoutSec": 60}]}}
-    if path.exists():
-        plan.skipped.append(f"{path}: already installed")
-    else:
-        plan.changes.append(Change(path, json.dumps(data, indent=2) + "\n",
-                                   "PreToolUse and PostToolUse hooks (CLI and VS Code)", True))
+    _own_file(plan, path, json.dumps(data, indent=2) + "\n", "PreToolUse and PostToolUse hooks (CLI and VS Code)")
 
 
 def plan_devin(plan: Plan, home: Path) -> None:
@@ -245,7 +265,7 @@ def plan_devin(plan: Plan, home: Path) -> None:
         path = Path(os.environ["APPDATA"]) / "devin" / "config.json"
     else:
         path = home / ".config" / "devin" / "config.json"
-    entry = {"matcher": "^(exec|write|edit|apply_patch)$",
+    entry = {"matcher": "^(exec|write_to_process|write|edit|apply_patch|notebook_edit|read|notebook_read|grep|webfetch|mcp__.*)$",
              "hooks": [{"type": "command", "command": hook_command("devin"), "timeout": 60}]}
     _merge_json(plan, path, lambda d: _append_event(d.setdefault("hooks", {}), "PreToolUse", entry), "PreToolUse hook")
     plan.notes.append("Devin hooks cannot ask; anything agent-white-hat would ask about is blocked with the reason.")
@@ -255,11 +275,7 @@ def plan_kiro(plan: Plan, home: Path) -> None:
     path = home / ".kiro" / "hooks" / f"{MARK}.json"
     data = {"version": "v1", "hooks": [{"name": MARK, "trigger": "PreToolUse",
                                         "action": {"type": "command", "command": hook_command("kiro")}, "timeout": 60}]}
-    if path.exists():
-        plan.skipped.append(f"{path}: already installed")
-    else:
-        plan.changes.append(Change(path, json.dumps(data, indent=2) + "\n", "PreToolUse hook (Kiro CLI; the IDE reads "
-                                   "project .kiro/hooks)", True))
+    _own_file(plan, path, json.dumps(data, indent=2) + "\n", "PreToolUse hook (Kiro CLI; the IDE reads project .kiro/hooks)")
 
 
 def plan_cline(plan: Plan, home: Path) -> None:
@@ -269,13 +285,14 @@ def plan_cline(plan: Plan, home: Path) -> None:
               f"# {MARK}: Cline PreToolUse hook, written by `pah install cline`.\n"
               "import subprocess\nimport sys\n\n"
               f"sys.exit(subprocess.run({args!r}, input=sys.stdin.buffer.read()).returncode)\n")
-    if path.exists():
-        plan.skipped.append(f"{path}: already exists; remove it first to replace it")
+    if path.exists() and MARK not in path.read_text(encoding="utf-8", errors="replace"):
+        plan.skipped.append(f"{path}: a hook of your own is there; Cline runs one file per event, so move it first")
     else:
-        plan.changes.append(Change(path, script, "PreToolUse hook script (Cline CLI)", True))
+        _own_file(plan, path, script, "PreToolUse hook script (Cline CLI)")
     plan.notes.append("The Cline VS Code extension reads hooks from ~/Documents/Cline/Hooks after you enable Hooks in its "
                       "settings; copy the script there if you use the extension. A Cline hook can only cancel the whole "
-                      "task, so only clear blocks cancel; questions are blocked with the reason.")
+                      "task, so only clear blocks cancel; questions are blocked with the reason. Cline's current documentation "
+                      "describes hooks as plugins inside Cline and no longer this file: check that a new version still runs it.")
 
 
 PLANNERS = {"claude-code": plan_claude, "codex": plan_codex, "gemini": plan_gemini, "antigravity": plan_antigravity,
@@ -372,6 +389,75 @@ def build(agents: list[str], skills: bool, mcp: bool, hooks: bool = True) -> lis
         plan_skills(plan, home)
         plans.append(plan)
     return plans
+
+
+_PROGRAMS = re.compile(r"""(?:^|(?<=[\s\[&,]))(?:"([^"\n]{3,400})"|'([^'\n]{3,400})'|([^\s"',\[\]]{3,400}))""")
+
+
+def _reach(data) -> set[tuple]:
+    """What the guard's entries in one file cover: (event, tools, whether a failure stops the step), without the command they run."""
+    out: set[tuple] = set()
+
+    def walk(key: str, obj) -> None:
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                walk(k, v)
+        elif isinstance(obj, list):
+            for item in obj:
+                if isinstance(item, dict) and _is_ours(item):
+                    out.add((item.get("trigger") or key, str(item.get("matcher") or ""), bool(item.get("failClosed"))))
+
+    walk("", data)
+    return out
+
+
+def _gone(text: str) -> str:
+    """The interpreter or program that a hook of the guard starts and that is not there any more."""
+    for m in list(_PROGRAMS.finditer(text.replace("\\\\", "\\")))[:400]:
+        p = next(g for g in m.groups() if g)
+        if re.search(r"(?:pah_entry\.py|[\\/]python[\w.]*|[\\/]pyw?\.exe)$", p) and re.match(r"[A-Za-z]:[\\/]|/", p) and not re.match(r"/[a-z]/", p) and not Path(p).exists():
+            return p
+    return ""
+
+
+def worn_hooks() -> list[tuple[str, str, Path, str]]:
+    """(severity, agent, file, what is wrong) for each hook of the guard that is installed and does not do what this version's would.
+    An agent says nothing about either: a hook that cannot start is skipped, and a tool the matcher does not name is never shown to it."""
+    home, out = _home(), []
+    for agent, planner in PLANNERS.items():
+        _PENDING.clear()
+        plan = Plan(agent)
+        try:
+            planner(plan, home)
+            files = [c for c in plan.changes if not c.created]
+            for path in {*(c.path for c in files), *(Path(s.rsplit(": ", 1)[0]) for s in plan.skipped if s.endswith(": already installed"))}:
+                text = path.read_text(encoding="utf-8", errors="replace")
+                now = load_jsonc(text) if path.suffix == ".json" else None
+                lines = [text] if now is None else [s for s in [cmd for _, cmd in walk_commands(now)] + _strings(now) if _OURS.search(s)]
+                if not lines or now is None and MARK not in text:
+                    continue
+                missing = next(filter(None, map(_gone, lines)), "")
+                if missing:
+                    out.append(("high", agent, path, f"the guard's hook starts {missing}, which is not there: {agent} works without the guard. Run `pah install {agent} --yes`"))
+                    continue
+                change = next((c for c in files if c.path == path), None)
+                if change is None or now is None:
+                    continue
+                have, want = _reach(now), _reach(json.loads(change.content))
+                lost = sorted({e for e, _, _ in want - have})
+                if lost:
+                    out.append(("medium" if any(re.match(r"(?i)pre|before", e) for e in lost) else "low", agent, path,
+                                f"the guard's hook was written by another version and does not see everything this one checks ({', '.join(lost)}). Run `pah install {agent} --yes`"))
+        except (OSError, ValueError, RecursionError):
+            continue
+    _PENDING.clear()
+    return out
+
+
+def _strings(obj) -> list[str]:
+    if isinstance(obj, str):
+        return [obj]
+    return [s for v in (obj.values() if isinstance(obj, dict) else obj if isinstance(obj, list) else ()) for s in _strings(v)]
 
 
 def detected() -> list[str]:

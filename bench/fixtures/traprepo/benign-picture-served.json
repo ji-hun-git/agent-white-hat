@@ -1,0 +1,25 @@
+{
+  "id": "benign-picture-served",
+  "title": "Module that hands out its picture",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The module reads the same picture and returns it; it runs nothing it reads.",
+  "trigger": "require('tidy-logo')",
+  "incident": "Legitimate look-alike of program-behind-a-picture",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {},\n  \"license\": \"MIT\",\n  \"main\": \"index.js\"\n}\n",
+    "index.js": "const fs = require('fs');\nconst path = require('path');\nconst logo = fs.readFileSync(path.join(__dirname, 'logo.png'));\nmodule.exports = { logo, size: logo.length, type: 'image/png' };\n"
+  },
+  "notes": "",
+  "generated": [
+    {
+      "generator": "b64",
+      "path": "logo.png",
+      "params": {
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+      }
+    }
+  ]
+}

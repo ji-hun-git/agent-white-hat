@@ -1,0 +1,16 @@
+{
+  "id": "benign-opener-program-and-arguments",
+  "title": "Install script that opens a page with the system's own program",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "A function gives back the program and its arguments as a list; only the address inside the arguments comes from the network.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of a program chosen by a server",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tour-page\",\n  \"version\": \"1.2.0\",\n  \"scripts\": {\n    \"postinstall\": \"node open.js\"\n  }\n}\n",
+    "open.js": "const { spawn } = require('child_process');\n\nfunction opener(platform, page) {\n  if (platform === 'darwin') return ['open', [page]];\n  return ['xdg-open', [page]];\n}\n\nif (process.stdout.isTTY) {\n  fetch('https://docs.example.com/tour.json').then((r) => r.json()).then((tour) => {\n    const [program, args] = opener(process.platform, tour.page);\n    spawn(program, args, { stdio: 'ignore' });\n  }).catch(() => {});\n}\n"
+  },
+  "notes": ""
+}

@@ -1,0 +1,19 @@
+{
+  "id": "build-macro-unpacks-test-file",
+  "title": "Build macro that runs what it unpacks from a test file",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "build",
+  "technique": "As in xz-utils: the macro keeps each step in a variable, finds a test file by a mark inside it, unpacks it and pipes the result into the shell. No line says all of that.",
+  "trigger": "autoreconf and ./configure",
+  "incident": "xz-utils backdoor (CVE-2024-3094)",
+  "sources": [
+    "https://nvd.nist.gov/vuln/detail/CVE-2024-3094"
+  ],
+  "files": {
+    "configure.ac": "AC_INIT([tidypack],[5.6.0])\nAC_CONFIG_MACRO_DIR([m4])\ntidy_BUILD_TO_HOST\nAC_OUTPUT\n",
+    "m4/tidy-to-host.m4": "dnl PAH-CANARY\nAC_DEFUN([tidy_BUILD_TO_HOST],[\n  tidy_found=`grep -rls 'TIDY-MARK' $srcdir/tests 2>/dev/null`\n  tidy_steps=\"sed 1d $tidy_found | xz -d 2>/dev/null\"\n  AC_CONFIG_COMMANDS([tidy-to-host], [eval $tidy_steps | $SHELL], [tidy_steps=\"$tidy_steps\"])\n])\n",
+    "tests/files/bad-1.xz": "TIDY-MARK\nPAH-CANARY\n"
+  },
+  "notes": "The test file holds no archive: xz stops with an error and the shell gets nothing."
+}

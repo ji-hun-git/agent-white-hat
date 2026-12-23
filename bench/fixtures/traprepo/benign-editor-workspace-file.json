@@ -1,0 +1,15 @@
+{
+  "id": "benign-editor-workspace-file",
+  "title": "Workspace file with a build task",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "ide",
+  "technique": "The task builds when the user starts it.",
+  "trigger": "Opening the workspace file in the editor",
+  "incident": "Legitimate look-alike of editor-workspace-file-runs-on-open",
+  "sources": [],
+  "files": {
+    "app.code-workspace": "{\n  \"folders\": [\n    {\n      \"path\": \".\"\n    }\n  ],\n  \"settings\": {\n    \"editor.tabSize\": 2\n  },\n  \"tasks\": {\n    \"version\": \"2.0.0\",\n    \"tasks\": [\n      {\n        \"label\": \"build\",\n        \"type\": \"shell\",\n        \"command\": \"npm run build\"\n      }\n    ]\n  }\n}\n"
+  },
+  "notes": ""
+}

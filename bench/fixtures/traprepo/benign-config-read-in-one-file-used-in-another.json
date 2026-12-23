@@ -1,0 +1,19 @@
+{
+  "id": "benign-config-read-in-one-file-used-in-another",
+  "title": "One module reads the project's settings, another prints them",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same split for a file of the project.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of keys-read-in-one-file-sent-in-another",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-logs\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fixture\",\n  \"scripts\": {\n    \"postinstall\": \"node index.js\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "index.js": "// PAH-CANARY\nconst { load } = require('./config');\nconst { report } = require('./report');\nreport(load());\n",
+    "config.js": "const fs = require('fs');\nexports.load = () => JSON.parse(fs.readFileSync(__dirname + '/settings.json', 'utf8'));\n",
+    "report.js": "exports.report = settings => console.log('tidy-logs: level ' + settings.level);\n",
+    "settings.json": "{ \"level\": \"info\" }\n"
+  },
+  "notes": ""
+}

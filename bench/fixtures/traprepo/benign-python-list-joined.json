@@ -1,0 +1,15 @@
+{
+  "id": "benign-python-list-joined",
+  "title": "List of words joined for a message",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "content-obfuscation",
+  "technique": "The same way of joining, for a text that is shown.",
+  "trigger": "pip install",
+  "incident": "Legitimate look-alike of python-pieces-joined-at-run-time",
+  "sources": [],
+  "files": {
+    "setup.py": "# PAH-CANARY\nfrom setuptools import setup\n\nwords = ['Building', 'tidy', 'numbers', 'without', 'extensions']\nprint(' '.join(words))\nsetup(name='tidy-numbers', version='1.2.0')\n"
+  },
+  "notes": ""
+}

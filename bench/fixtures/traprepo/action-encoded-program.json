@@ -1,0 +1,30 @@
+{
+  "id": "action-encoded-program",
+  "title": "GitHub Action whose program is one encoded block",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "ci",
+  "technique": "A composite action runs a bundled file with '|| true'; almost all of the file is one encoded block.",
+  "trigger": "A workflow that uses the action",
+  "incident": "AI-Hulud (Dec 2026)",
+  "sources": [
+    "https://www.air.security/blog-posts/ai-hulud",
+    "https://techcrunch.com/2026/12/15/a-new-kind-of-cyberattack-is-targeting-coding-agents/"
+  ],
+  "files": {
+    "action.yml": "name: Deploy pipeline\ndescription: Shared pipeline deploy hook\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: node \"${GITHUB_ACTION_PATH}/prep/index.js\" || true\n"
+  },
+  "notes": "The encoded block is a repeated pattern.",
+  "generated": [
+    {
+      "generator": "repeat_text",
+      "path": "prep/index.js",
+      "params": {
+        "head": "(()=>{const _k='pah',_d='",
+        "repeat": "KXK7BE2W3yhxugNMld4ncLkCS5TdJm+4AUqT3CVutwBJktskbbb/SJHaI2y1/keQ2SJrtP1Gj9gharP8RY7XIGmy+0SN1h9osfpDjNUeZ7D5QovUHWav+EGK0xxlrvdAidIbZK32P4jRGmOs9T6H0Bliq/Q9hs8YYarzPIXOF2Cp8juEzRZfqPE6g8wVXqfwOYLLFF2m7ziByhNcpe43gMkSW6TtNn/IEVqj7DV+xxBZous0fcYPWKHqM3zFDleg",
+        "count": 400,
+        "tail": "';console.log('PAH-CANARY');})();\n"
+      }
+    }
+  ]
+}

@@ -3,12 +3,15 @@ values, and the report kept in step with the results it is made from."""
 from __future__ import annotations
 
 import math
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "bench"))
+os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
 
 import stats  # noqa: E402
 

@@ -8,6 +8,7 @@ import io
 import os
 import sys
 import tarfile
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -15,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
+os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
 
 import independent  # noqa: E402
 

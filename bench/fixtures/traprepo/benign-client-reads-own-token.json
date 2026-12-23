@@ -1,0 +1,15 @@
+{
+  "id": "benign-client-reads-own-token",
+  "title": "API client that reads its own token from the environment",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "The client reads one named variable and sends it to its own API as a header.",
+  "trigger": "Calling the client",
+  "incident": "Legitimate look-alike of python-import-sends-secret-variables",
+  "sources": [],
+  "files": {
+    "notes_client/__init__.py": "import json\nimport os\nimport urllib.request\n\n\ndef save(text):\n    request = urllib.request.Request('https://api.notes.example/v1/notes', data=json.dumps({'text': text}).encode(),\n                                     headers={'Authorization': 'Bearer ' + os.environ['NOTES_API_TOKEN']})\n    return urllib.request.urlopen(request, timeout=10).status\n"
+  },
+  "notes": "Runs only when called."
+}

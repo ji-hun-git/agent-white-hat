@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import ledger
+from .lazyre import lazy
 
 MAX_DAYS = 90
 DEFAULT_DAYS = 14
@@ -44,9 +45,9 @@ SHA_FIELDS = ("id", "title", "reason", "ref", "match", "action", "expires", "sou
 BUILTIN_KEYS = Path(__file__).resolve().parent / "data" / "shield-keys.json"
 HITS_LIMIT = 1_000_000
 
-ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,63}")
-HOST = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+")
-EXACT = re.compile(r"v?=*\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?")
+ID = lazy(r"[A-Za-z0-9][A-Za-z0-9._-]{2,63}")
+HOST = lazy(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+")
+EXACT = lazy(r"v?=*\d+(?:\.\d+)*(?:[-+][0-9A-Za-z.-]+)?")
 
 
 class ShieldError(ValueError):
@@ -156,8 +157,19 @@ def _package_spec(spec: str) -> tuple[str, str, str | None]:
     return eco, name, version
 
 
+# What everybody types and edits all day. A shield is about one incident: a pattern that catches several of these is a mistake or an attack.
+_EVERYDAY = ("ls", "ls -la", "git status", "git commit -m x", "npm test", "npm run build", "python app.py", "cargo build", "cat README.md", "echo hi", "docker ps",
+             "node index.js", "go test ./...", "cd src", "pytest -q", "make")
+_EVERYDAY_FILES = ("src/index.ts", "README.md", "package.json", "app/main.py", "tests/test_a.py", "Dockerfile", "lib/util.rb", "docs/guide.md", "/home/ann/shop/src/x.go",
+                   "C:/Users/ann/shop/Program.cs", "public/logo.svg", "pyproject.toml", "Makefile", "styles/site.css")
+
+
 def _broad_path(pattern: str) -> bool:
-    return re.fullmatch(r"[*?/\\\[\]!.~]*", pattern) is not None
+    return re.fullmatch(r"[*?/\\\[\]!.~]*", pattern) is not None or sum(_path_hit(pattern, p) for p in _EVERYDAY_FILES) > 3
+
+
+def _broad_command(rx: re.Pattern) -> bool:
+    return rx.search("") is not None or sum(rx.search(c) is not None for c in _EVERYDAY) > 3
 
 
 def validate(raw: dict, *, source: str, clamp: bool = False) -> dict:
@@ -204,14 +216,17 @@ def validate(raw: dict, *, source: str, clamp: bool = False) -> dict:
                     rx = re.compile(v, re.I)
                 except re.error as err:
                     raise ShieldError(f"shield {sid}: command pattern {v!r} is not a regular expression ({err})") from None
-                if rx.search("") is not None:
-                    raise ShieldError(f"shield {sid}: command pattern {v!r} matches every command")
+                if _broad_command(rx):
+                    raise ShieldError(f"shield {sid}: command pattern {v!r} matches every command, or nearly")
+                if stalls(v):
+                    raise ShieldError(f"shield {sid}: command pattern {v!r} can take minutes on one long command, and every step would wait for it; "
+                                      "avoid a repeat inside a repeat, such as (a+)+")
             elif kind == "host":
                 v = v.lower().rstrip(".")
                 if not HOST.fullmatch(v):
                     raise ShieldError(f"shield {sid}: {v!r} is not a host name (subdomains are matched without a *)")
             elif kind == "path" and _broad_path(v):
-                raise ShieldError(f"shield {sid}: path pattern {v!r} matches every file")
+                raise ShieldError(f"shield {sid}: path pattern {v!r} matches every file, or nearly")
             out.append(v)
         clean_match[kind] = out
     now = _now()
@@ -233,11 +248,90 @@ def validate(raw: dict, *, source: str, clamp: bool = False) -> dict:
             "source": ledger.clean(str(source), 160)}
 
 
+def stalls(pattern: str) -> bool:
+    """Whether a regular expression has repeats that multiply. One that could is tried, in a process of its own with a time limit,
+    on texts made from the pattern itself: what each repeat matches, many times over, and then something that does not match."""
+    try:
+        from re import _parser as parser  # type: ignore[attr-defined]
+    except ImportError:
+        import sre_parse as parser  # type: ignore[no-redef]
+    probes: list[str] = []
+    loops = 0
+
+    def sample(items, prefix: str, inside: int) -> str:
+        """A short text the items match; notes what to try for each repeat on the way."""
+        nonlocal loops
+        out = ""
+        for op, av in items:
+            name = str(op).rsplit(".", 1)[-1]
+            if name == "LITERAL":
+                out += chr(av)
+            elif name in ("NOT_LITERAL", "ANY", "IN"):
+                tests = [c for c in "a0 -_/.x;=\"" if re.fullmatch(_spelled(name, av), c, re.S)] if name != "ANY" else ["a"]
+                out += tests[0] if tests else next((chr(x[1]) if str(x[0]).endswith("LITERAL") else chr(x[1][0]) for x in av if str(x[0]).endswith(("LITERAL", "RANGE"))), "a") if name == "IN" else "b"
+            elif name in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"):
+                low, high, body = av
+                if high >= 8:
+                    loops += 1
+                one = sample(body, prefix + out, inside + (high >= 8))
+                if high >= 8 and one:
+                    probes.extend(prefix + out + one * n + end for n in (40, 3000 // len(one) + 1) for end in ("\x00", "!", ""))
+                out += one * max(1, min(low, 20))
+            elif name == "BRANCH":
+                texts = [sample(b, prefix + out, inside) for b in av[1]]
+                if inside:
+                    loops += 1
+                    probes.extend(prefix + out + t * 40 + "\x00" for t in texts if t)
+                out += next((t for t in texts if t), "")
+            elif name == "SUBPATTERN":
+                out += sample(av[-1], prefix + out, inside)
+            elif name == "ATOMIC_GROUP":
+                out += sample(av, prefix + out, inside)
+        return out[:4000]
+
+    try:
+        sample(parser.parse(pattern, re.I), "", 0)
+    except (re.error, RecursionError):
+        return True
+    if loops < 2:  # one repeat alone is no trouble: _pieces() never hands a pattern more than a few thousand characters
+        return False
+    import subprocess
+    import sys
+
+    code = "import json,re,sys\np,t=json.load(sys.stdin)\nr=re.compile(p,re.I)\nfor x in t:r.search(x)"
+    try:
+        done = subprocess.run([sys.executable, "-I", "-c", code], input=json.dumps([pattern, probes[:400]]).encode(), timeout=3, capture_output=True, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    return done.returncode != 0
+
+
+def _spelled(name: str, av) -> str:
+    """The pattern text of one character class of a parsed expression."""
+    if name == "NOT_LITERAL":
+        return f"[^{re.escape(chr(av))}]"
+    kinds = {"CATEGORY_DIGIT": r"\d", "CATEGORY_NOT_DIGIT": r"\D", "CATEGORY_SPACE": r"\s", "CATEGORY_NOT_SPACE": r"\S", "CATEGORY_WORD": r"\w", "CATEGORY_NOT_WORD": r"\W"}
+    out = ""
+    for op, x in av:
+        what = str(op).rsplit(".", 1)[-1]
+        out += "^" if what == "NEGATE" else re.escape(chr(x)) if what == "LITERAL" else f"{re.escape(chr(x[0]))}-{re.escape(chr(x[1]))}" if what == "RANGE" else kinds.get(str(x).rsplit(".", 1)[-1], "")
+    return f"[{out}]"
+
+
 # ------------------------------------------------------------------------------------------- changes (logged)
+
+def _keeps_the_block(existing: list[dict], new: dict) -> None:
+    """A new shield never takes the place of an enforced one quietly: whoever reuses its name would lift the block."""
+    old = next((s for s in existing if s.get("id") == new["id"] and s.get("mode") == "enforce" and not expired(s)), None)
+    if old and new["mode"] != "enforce" and any(old.get(k) != new.get(k) for k in ("match", "action", "mode")):
+        raise ShieldError(f"shield {new['id']} is enforced ({old.get('source')}) and this one would replace it in report-only mode, which lifts the block; "
+                          "give it another id, add it with --enforce, or run `pah shield remove` for the old one first")
+
 
 def add(raw: dict, *, source: str = "local", clamp: bool = False) -> dict:
     shield = validate(raw, source=raw.get("source") or source, clamp=clamp)
     existing = load()
+    _keeps_the_block(existing, shield)
     items = [s for s in existing if s.get("id") != shield["id"]]
     replaced = len(items) != len(existing)
     items.append(shield)
@@ -359,6 +453,8 @@ def _tokens(args: str):
 
 
 def _npm_token(tok: str) -> tuple[str, str | None]:
+    if (at := tok.find("npm:", 1)) > 0 and tok[at - 1] == "@":  # another name for a package: widgets@npm:@acme/widgets@4.1.1
+        tok = tok[at + 4:]
     if tok.startswith("@"):
         body, _, version = tok[1:].partition("@")
         name = "@" + body
@@ -390,7 +486,7 @@ _GEM_VALUE_FLAGS = {"-v", "--version", "-i", "--install-dir", "-n", "--bindir", 
                     "--trust-policy", "--document", "--build-root", "-g", "--file"}
 
 
-_WORD = re.compile(r"(?:[^\s\"']|\"[^\"]*\"|'[^']*')+|\S+")
+_WORD = lazy(r"(?:[^\s\"']|\"[^\"]*\"|'[^']*')+|\S+")
 
 
 def _versioned_args(args: str, value_flags: set, version_flags: tuple, separator: str, name_rx: str):
@@ -420,6 +516,17 @@ def _versioned_args(args: str, value_flags: set, version_flags: tuple, separator
     return [(n, v or version) for n, v in names]
 
 
+_NPM_ADDRESS = lazy(r"https?://[^\s\"']{1,300}?/((?:@|%40)[\w.-]{1,120}(?:/|%2[fF])[\w.-]{1,120}|[\w.-]{1,120})/-/[^\s\"'/]{1,120}?-(\d[\w.+-]{0,80})\.tgz")
+_PY_ADDRESS = lazy(r"(?:^|[\s\"'/=])([A-Za-z0-9][A-Za-z0-9._]{0,100}?)-(\d[A-Za-z0-9.!+]{0,60}?)(?:-[\w.]{1,40}){0,4}\.(?:whl|tar\.gz|zip)(?=$|[\s\"'#?;&|])")
+
+
+def _by_address(args: str) -> list[tuple[str, str, str | None]]:
+    """Packages named by where their file lies: https://registry.npmjs.org/x/-/x-1.2.3.tgz, x-1.2.3-py3-none-any.whl."""
+    from urllib.parse import unquote
+
+    return [("npm", unquote(m.group(1)), m.group(2)) for m in _NPM_ADDRESS.finditer(args)] + [("pypi", m.group(1), m.group(2)) for m in _PY_ADDRESS.finditer(args)]
+
+
 def installs(text: str) -> list[tuple[str, str, str | None]]:
     """(ecosystem, name, version as written or None) for each package a command installs or runs."""
     from .names import CARGO_INSTALL, GEM_INSTALL, NPM_INSTALL, PY_INSTALL, initializer, install_args, package_flags
@@ -428,6 +535,7 @@ def installs(text: str) -> list[tuple[str, str, str | None]]:
     for rx, eco, token in ((NPM_INSTALL, "npm", _npm_token), (PY_INSTALL, "pypi", _py_token)):
         for m in rx.finditer(text):
             args, kind = install_args(m)
+            out += _by_address(args) if "://" in args or ".whl" in args else []
             found = [x for x in (token(t) for t in _tokens(args)) if x[0]]
             if kind != "add":  # npx, dlx, uvx and npm init run one package; the rest are its arguments
                 found = found[:1]
@@ -449,17 +557,36 @@ def installs(text: str) -> list[tuple[str, str, str | None]]:
 
 
 def manifest_packages(file_path: str, content: str) -> list[tuple[str, str, str | None]]:
+    from .lockfiles import pins_in
+
     name = Path(file_path.replace("\\", "/")).name.lower()
     out: list[tuple[str, str, str | None]] = []
     if name == "package.json":
         try:
             data = json.loads(content)
-        except ValueError:
-            return []
-        for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
-            deps = data.get(section) if isinstance(data, dict) else None
-            if isinstance(deps, dict):
-                out += [("npm", str(k), str(v)) for k, v in deps.items()]
+        except (ValueError, RecursionError):
+            data = None
+        if not isinstance(data, dict):  # the new lines of an edit: pairs that look like a dependency
+            return [("npm", *_npm_token(f"{m.group(1)}@{m.group(2)}")) for m in _PAIR.finditer(content)]
+
+        def section(deps, depth: int = 0) -> None:
+            for k, v in deps.items() if isinstance(deps, dict) and depth < 6 else ():
+                if isinstance(v, dict):  # overrides: {"a": {"b": "1.0.0"}}
+                    section(v, depth + 1)
+                elif isinstance(v, str):
+                    key = str(k).rsplit(">", 1)[-1].removeprefix("**/")
+                    known = _npm_token(f"{key}@{v}") if "@" not in key[1:] else _npm_token(f"{key[:key.index('@', 1)]}@{v}")
+                    if known[0]:
+                        out.append(("npm", *known))
+
+        for part in (data, data.get("pnpm") if isinstance(data.get("pnpm"), dict) else {}):
+            for key in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"):
+                section(part.get(key))
+    elif name in ("pyproject.toml", "pipfile", "setup.cfg", "setup.py", "environment.yml", "environment.yaml", "conda.yaml"):
+        out += [("pypi", *_py_token(m.group(1))) for m in _PY_REQUIREMENT.finditer(content)]
+        out += [("pypi", m.group(1), m.group(2).lstrip("=")) for m in _TOML_PIN.finditer(content)]
+    elif name.endswith((".lock", "lock.json", "lock.yaml", "shrinkwrap.json")):
+        out += [({"PyPI": "pypi"}.get(eco, eco), pkg, version) for eco, pkg, version, _ in pins_in(name, content)]
     elif re.fullmatch(r"(?:.*[-_.])?requirements(?:[-_.].*)?\.(?:txt|in)", name):
         for line in content.splitlines():
             line = line.split("#", 1)[0].strip()
@@ -470,8 +597,49 @@ def manifest_packages(file_path: str, content: str) -> list[tuple[str, str, str 
     return out
 
 
+_PAIR = lazy(r"\"(@?[A-Za-z0-9][\w./-]{0,200})\"\s{0,20}:\s{0,20}\"((?:npm:)?[^\"\s]{1,200})\"")
+_PY_REQUIREMENT = lazy(r"[\"'\s]([A-Za-z0-9][\w.-]{0,100}(?:\[[^\]\n]{0,100}\])?[^\S\n]{0,5}(?:===?|~=|!=|[<>]=?)[^\S\n]{0,5}[^\"'\n;#]{1,100})")
+_TOML_PIN = lazy(r"(?m)^[^\S\n]{0,20}[\"']?([A-Za-z0-9][\w.-]{0,100})[\"']?[^\S\n]{0,9}=[^\S\n]{0,9}(?:\{[^\n}]{0,200}?\bversion[^\S\n]{0,9}=[^\S\n]{0,9})?[\"']([=<>~^!]{0,3}\d[^\"'\n]{0,60})[\"']")
+
+
 def _same_version(a: str, b: str) -> bool:
     return a.lstrip("v=").strip() == b.lstrip("v=").strip()
+
+
+def _numbers(version: str) -> tuple[int, ...] | None:
+    m = re.match(r"v?(\d{1,9}(?:\.\d{1,9}){0,5})$", version.strip())
+    return tuple(int(n) for n in m.group(1).split(".")) if m else None
+
+
+def _may_be(wanted: str, version: str) -> bool:
+    """Whether a range (^4.1.0, >=4,<5, ~=4.1, !=4.1.1, 4.x) can resolve to this version. True where that cannot be told."""
+    have = _numbers(version)
+    if have is None or not wanted or len(wanted) > 200:
+        return True
+    pad = lambda n: (*n, 0, 0, 0, 0, 0, 0)[:6]  # noqa: E731
+    for way in wanted.split("||"):
+        fits, parts = True, re.findall(r"(\^|~=|~>|~|===?|!=|[<>]=?|=)?\s{0,5}(v?\d[\w.*+-]*|\*|x|latest)", way)
+        if not parts or re.search(r"\d\s+-\s+\d", way):
+            return True
+        for sign, number in parts:
+            open_end = re.sub(r"\.(?:x|X|\*).*$", "", number)
+            n = _numbers(open_end)
+            if n is None:
+                return True
+            low, at = pad(n), pad(have)
+            if open_end != number or not sign and len(n) < 3:  # 4.x, 4.1
+                fits &= (have + (0,) * 6)[:len(n)] == n if sign in ("", "=", "==") else True
+            elif sign == "^":
+                keep = next((i for i, x in enumerate(n) if x), len(n) - 1) + 1
+                fits &= at >= low and at[:keep] == low[:keep]
+            elif sign in ("~", "~=", "~>"):
+                keep = max(1, len(n) - 1) if sign != "~" else min(2, len(n))
+                fits &= at >= low and at[:keep] == low[:keep]
+            else:
+                fits &= {">=": at >= low, ">": at > low, "<=": at <= low, "<": at < low, "!=": at != low}.get(sign, at == low)
+        if fits:
+            return True
+    return False
 
 
 def _package_hit(spec: str, found: list[tuple[str, str, str | None]]) -> str | None:
@@ -487,7 +655,8 @@ def _package_hit(spec: str, found: list[tuple[str, str, str | None]]) -> str | N
             if _same_version(f_version, version):
                 return f"{f_name}@{f_version} ({eco})"
             continue
-        return f"{f_name} ({eco}) without an exact version, which may resolve to {version}"
+        if _may_be(f_version or "", version):
+            return f"{f_name} ({eco}) without an exact version, which may resolve to {version}"
     return None
 
 
@@ -503,28 +672,87 @@ def _path_hit(pattern: str, file_path: str) -> bool:
     return fnmatch.fnmatchcase(norm, pat) or fnmatch.fnmatchcase(norm, "*/" + pat.lstrip("/"))
 
 
-def match(shield: dict, kind: str, *, texts=(), path: str = "", content: str = "", url: str = "") -> str | None:
-    """Why this shield applies to the step, or None."""
+def _reaches(host: str, texts: list[str]) -> bool:
+    """Whether a command goes to the host. Looking for its name in the logs, writing it into a commit message or an issue and shutting
+    it out in /etc/hosts are what people do while a shield is up."""
+    from .cmdread import READERS, SEARCHERS, Script
+    from .effects import quiet
+
+    rx = _host_rx(host)
+    for text in texts:
+        if not rx.search(text):
+            continue
+        said = quiet(text)
+        script = None
+        for m in rx.finditer(said):
+            script = script or Script(said)
+            found = script.at(m.start())
+            if found is None or found[0].program not in READERS | SEARCHERS | {"echo", "printf", "gh", "glab", "jq", "ls"}:
+                return True
+    return False
+
+
+_FROM_LOCK = lazy(r"\b(?:npm|pnpm|yarn|bun)(?:\.cmd)?\s{1,9}(?:ci|i|install)\s{0,9}(?:-{1,2}[\w=-]{1,40}\s{0,9}){0,6}(?:$|[;&|\n])|(?:^|[;&|\n])\s{0,9}(?:yarn|bun)\s{0,9}(?:$|[;&|\n])|\b(?:uv\s{1,9}sync|poetry\s{1,9}install|pdm\s{1,9}(?:install|sync)|pipenv\s{1,9}(?:install|sync))\b"
+                  r"|\bpip[0-9.]*\s{1,9}install\s[^\n;&|]{0,300}?-r\s{0,3}([^\s;&|]{1,300})")
+
+
+def _from_lock(texts: list[str], cwd: str) -> list[tuple[str, str, str | None]]:
+    """What an install without names brings: the exact versions of the lockfile in the folder."""
+    out: list[tuple[str, str, str | None]] = []
+    hit = next((m for t in texts[:4] if (m := _FROM_LOCK.search(t))), None)
+    if hit is None or not cwd:
+        return out
+    for name in ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "uv.lock", "poetry.lock", "pdm.lock", "pipfile.lock", *([hit.group(1).strip("\"'")] if hit.group(1) else [])):
+        try:
+            file = Path(cwd) / name
+            if file.stat().st_size <= 30_000_000:
+                out += [p for p in manifest_packages(name, file.read_text(encoding="utf-8", errors="replace")) if p[2] and EXACT.fullmatch(p[2])]
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+WINDOW = 4000
+
+
+def _pieces(text: str) -> list[str]:
+    """What a pattern is tried on. A search costs at least the square of the text's length for many ordinary patterns (`\\w+@host`), so a
+    long command is read in overlapping pieces, and once more with its long words and runs of blanks cut short, so that padding between
+    two parts of a pattern does not separate them."""
+    text = re.sub(r"[^\S\n]{65,}", " " * 64, text)
+    if len(text) <= WINDOW:
+        return [text]
+    short = re.sub(r"\S{200,}", lambda m: m.group()[:80] + m.group()[-80:], re.sub(r"\s{2,}", " ", text))
+    whole = [short] if len(short) < len(text) and len(short) <= WINDOW else []
+    return whole + [text[i:i + WINDOW] for i in range(0, max(1, len(text) - WINDOW // 2), WINDOW // 2)]
+
+
+def match(shield: dict, kind: str, *, texts=(), path: str = "", content: str = "", url: str = "", before: str = "", cwd: str = "") -> str | None:
+    """Why this shield applies to the step, or None. before: what the file held, so that only what a change adds counts."""
     m = shield.get("match") or {}
-    texts = [t[:20_000] for t in texts if t]
+    texts = [t for t in texts if t]
     if kind == "command":
-        found = [p for t in texts for p in installs(t)]
+        found = [p for t in texts for p in installs(t)] if m.get("package") else []
+        found += _from_lock(texts, cwd) if m.get("package") else []
         for spec in m.get("package", ()):
             hit = _package_hit(spec, found)
             if hit:
                 return f"installs {hit}"
+        pieces = [p for t in texts for p in _pieces(t)] if m.get("command") else []
         for pattern in m.get("command", ()):
-            if any(re.search(pattern, t, re.I) for t in texts):
+            rx = re.compile(pattern, re.I)
+            if any(rx.search(p) for p in pieces):
                 return f"the command matches {pattern!r}"
         for host in m.get("host", ()):
-            if any(_host_rx(host).search(t) for t in texts):
+            if _reaches(host, texts):
                 return f"the command reaches {host}"
     elif kind in ("write", "read"):
         for pattern in m.get("path", ()):
             if path and _path_hit(pattern, path):
                 return f"{'writes' if kind == 'write' else 'reads'} {path} ({pattern})"
         if kind == "write" and content and m.get("package"):
-            found = manifest_packages(path, content[:2_000_000])
+            had = manifest_packages(path, before[:2_000_000]) if before else []
+            found = [p for p in manifest_packages(path, content[:2_000_000]) if p not in had]
             for spec in m.get("package", ()):
                 hit = _package_hit(spec, found)
                 if hit:
@@ -532,7 +760,7 @@ def match(shield: dict, kind: str, *, texts=(), path: str = "", content: str = "
     elif kind == "fetch" and url:
         from .hosts import host_of
 
-        target = host_of(url)
+        target = host_of(url).rstrip(".")
         for host in m.get("host", ()):
             if target == host or target.endswith("." + host):
                 return f"the fetch reaches {host}"
@@ -544,34 +772,34 @@ def _record_hit(shield: dict, kind: str, subject: str, before: str, why: str) ->
         target = hits_path()
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists() and target.stat().st_size > HITS_LIMIT:
-            lines = target.read_text(encoding="utf-8").splitlines()[-2000:]
+            lines = target.read_text(encoding="utf-8").rstrip("\n").split("\n")[-2000:]
             target.write_text("\n".join(lines) + "\n", encoding="utf-8")
         row = {"t": fmt_time(_now()), "shield": shield.get("id"), "mode": shield.get("mode"),
                "action": shield.get("action"), "kind": kind, "before": before, "why": ledger.clean(why, 240),
                "subject": ledger.clean(subject, 240)}
         with target.open("a", encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            fh.write(json.dumps(row) + "\n")
     except OSError:
         pass
 
 
 def apply(decision, kind: str, *, record: bool = True, texts=(), path: str = "", content: str = "", url: str = "",
-          **_ignored):
+          before: str = "", cwd: str = "", **_ignored):
     """Let active shields judge one step. Enforced shields make the decision stricter; monitor shields only note
     themselves on decision.shields and, when record is set, in the hits log."""
     items = active()
     if not items:
         return decision
-    before = decision.action
+    was = decision.action
     subject = (texts[0] if texts else "") or path or url
     for s in items:
-        why = match(s, kind, texts=texts, path=path, content=content, url=url)
+        why = match(s, kind, texts=texts, path=path, content=content, url=url, before=before, cwd=cwd)
         if not why:
             continue
         decision.shields.append({"id": s["id"], "mode": s["mode"], "action": s["action"], "why": why,
                                  "title": s.get("title", ""), "expires": s.get("expires", "")})
         if record:
-            _record_hit(s, kind, subject, before, why)
+            _record_hit(s, kind, subject, was, why)
         if s["mode"] == "enforce":
             until = s.get("expires", "")[:10]
             ref = f" ({s['ref']})" if s.get("ref") else ""
@@ -582,7 +810,7 @@ def apply(decision, kind: str, *, record: bool = True, texts=(), path: str = "",
 
 def hits(shield_id: str | None = None) -> list[dict]:
     try:
-        lines = hits_path().read_text(encoding="utf-8").splitlines()
+        lines = hits_path().read_text(encoding="utf-8").split("\n")
     except FileNotFoundError:
         return []
     out = []
@@ -616,22 +844,38 @@ def report(shield_id: str | None = None) -> list[dict]:
 
 # ------------------------------------------------------------------------------------------- keys and bundles
 
+# A key is either Ed25519 alone (32 bytes) or hybrid: Ed25519 followed by SLH-DSA-SHA2-128s. A hybrid key's bundles need both
+# signatures, so forging one takes breaking the elliptic curve and SHA-256. The key's id covers both halves and the key
+# decides what is required, so a bundle cannot drop the post-quantum signature and still pass.
+CLASSICAL = "ed25519"
+HYBRID = "ed25519+slh-dsa-sha2-128s"
+PQ_CONTEXT = b"pah-shield-bundle"
+
+
 def key_id(public: bytes) -> str:
     return hashlib.sha256(bytes(public)).hexdigest()[:16]
+
+
+def key_alg(public: bytes) -> str:
+    return HYBRID if len(public) > 32 else CLASSICAL
 
 
 def public_hex(secret: bytes) -> str:
     from . import ed25519
 
-    return ed25519.public_key(secret).hex()
+    return (ed25519.public_key(secret[:32]) + secret[64:]).hex()  # an SLH-DSA secret ends with its public key
 
 
 def _parse_key_text(text: str, kind: str) -> bytes:
-    text = text.strip()
-    m = re.fullmatch(rf"(?:pah-ed25519-{kind}\s+)?([0-9a-fA-F]{{64}})(?:\s+.*)?", text, re.S)
+    text, digits = text.strip(), 64 if kind == "public" else 128
+    m = re.fullmatch(rf"(?:pah-ed25519-{kind}\s+)?([0-9a-fA-F]{{64}})(?:\s*pah-slhdsa128s-{kind}\s+([0-9a-fA-F]{{{digits}}}))?(?:\s+[^\n]*)?", text)
+    if m and not m.group(2) and re.search(r"slh-?dsa", text, re.I):
+        raise ShieldError(f"the second line of this hybrid {kind} key is damaged (pah-slhdsa128s-{kind} needs {digits} hex digits); "
+                          "ask for the key again rather than using half of it")
     if not m:
-        raise ShieldError(f"not an Ed25519 {kind} key (pah-ed25519-{kind} followed by 64 hex digits)")
-    return bytes.fromhex(m.group(1))
+        raise ShieldError(f"not a {kind} key: pah-ed25519-{kind} followed by 64 hex digits, and for a hybrid key a second "
+                          f"line pah-slhdsa128s-{kind} followed by {digits}")
+    return bytes.fromhex(m.group(1) + (m.group(2) or ""))
 
 
 def read_secret(file: Path | str) -> bytes:
@@ -639,28 +883,36 @@ def read_secret(file: Path | str) -> bytes:
 
 
 def read_public(value: str) -> bytes:
-    """A public key from a .pub file or as 64 hex digits."""
+    """A public key from a .pub file or as hex digits: 64, or 128 for a hybrid key."""
+    if re.fullmatch(r"[0-9a-fA-F]{128}", value):
+        return bytes.fromhex(value)
     candidate = Path(value)
     if not re.fullmatch(r"[0-9a-fA-F]{64}", value) and candidate.exists():
         value = candidate.read_text(encoding="utf-8")
     return _parse_key_text(value, "public")
 
 
-def keygen(out: Path | str) -> dict:
+def keygen(out: Path | str, classical: bool = False) -> dict:
     """A new signing key pair: OUT (secret, keep it to yourself) and OUT.pub (give it to the people who import your
-    bundles)."""
+    bundles). Hybrid unless classical is asked for, which versions before 0.7.0 need to read the bundles."""
+    from . import slhdsa
+
     out = Path(out)
     pub_file = Path(str(out) + ".pub")
     if out.exists() or pub_file.exists():
         raise ShieldError(f"{out} or {pub_file} already exists; pick another name (keys are never overwritten)")
     out.parent.mkdir(parents=True, exist_ok=True)
-    secret = os.urandom(32)
+    secret = os.urandom(32) + (b"" if classical else slhdsa.keypair()[0])
     pub = bytes.fromhex(public_hex(secret))
+
+    def lines(kind: str, key: bytes) -> str:
+        return f"pah-ed25519-{kind} {key[:32].hex()}\n" + (f"pah-slhdsa128s-{kind} {key[32:].hex()}\n" if key[32:] else "")
+
     fd = os.open(out, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write(f"pah-ed25519-secret {secret.hex()}\n")
-    pub_file.write_text(f"pah-ed25519-public {pub.hex()}\n", encoding="utf-8")
-    return {"id": key_id(pub), "public": pub.hex(), "secret_file": str(out), "public_file": str(pub_file)}
+        fh.write(lines("secret", secret))
+    pub_file.write_text(lines("public", pub), encoding="utf-8")
+    return {"id": key_id(pub), "public": pub.hex(), "alg": key_alg(pub), "secret_file": str(out), "public_file": str(pub_file)}
 
 
 def _builtin_keys() -> list[dict]:
@@ -687,7 +939,7 @@ def trust_key(public: str, name: str) -> dict:
     from . import ed25519
 
     pub = read_public(public)
-    if ed25519._decompress(pub) is None:
+    if ed25519._decompress(pub[:32]) is None:
         raise ShieldError("that public key is not a point on the curve")
     name = ledger.clean(str(name), 80).strip()
     if not name:
@@ -725,39 +977,80 @@ def _check_format(bundle) -> None:
 
 
 def sign_bundle(bundle: dict, secret: bytes) -> dict:
-    from . import ed25519
+    from . import ed25519, slhdsa
 
     _check_format(bundle)
     for raw in bundle["shields"]:
         validate(raw, source="bundle", clamp=True)
     body = {k: v for k, v in bundle.items() if k != "signature"}
     pub = bytes.fromhex(public_hex(secret))
-    sig = ed25519.sign(secret, bundle_bytes(body))
-    return dict(body, signature={"alg": "ed25519", "key": key_id(pub), "sig": base64.b64encode(sig).decode("ascii")})
+    data = bundle_bytes(body)
+    signature = {"alg": key_alg(pub), "key": key_id(pub), "sig": base64.b64encode(ed25519.sign(secret[:32], data)).decode("ascii")}
+    if key_alg(pub) == HYBRID:
+        signature["pq"] = base64.b64encode(slhdsa.sign(secret[32:], data, PQ_CONTEXT, os.urandom(16))).decode("ascii")
+    return dict(body, signature=signature)
 
 
 def verify_bundle(bundle: dict) -> dict:
     """The trusted key that signed the bundle, or ShieldError saying why it cannot be trusted."""
-    from . import ed25519
+    from . import ed25519, slhdsa
 
     _check_format(bundle)
     sig = bundle.get("signature")
     if not isinstance(sig, dict):
         raise ShieldError("the bundle is not signed")
-    if sig.get("alg") != "ed25519":
-        raise ShieldError(f"the bundle is signed with {str(sig.get('alg'))[:20]!r}; only ed25519 is accepted")
+    if sig.get("alg") not in (CLASSICAL, HYBRID):
+        raise ShieldError(f"the bundle is signed with {str(sig.get('alg'))[:30]!r}; only {CLASSICAL} and {HYBRID} are accepted")
     key = next((k for k in trusted_keys() if k.get("id") == sig.get("key")), None)
     if key is None:
         raise ShieldError(f"the bundle is signed by key {str(sig.get('key'))[:16]}, which you have not trusted. If you "
                           "know whose key it is, add it with `pah shield trust-key <file.pub> --name <owner>`")
+    public = bytes.fromhex(key["public"])
+    if sig["alg"] != key_alg(public):
+        raise ShieldError(f"key {key['id']} ({key.get('name')}) signs with {key_alg(public)}, but this bundle carries only {sig['alg']}")
     try:
         raw_sig = base64.b64decode(str(sig.get("sig", "")), validate=True)
+        pq_sig = base64.b64decode(str(sig.get("pq", "")), validate=True)
     except ValueError:
         raise ShieldError("the signature is not base64") from None
-    if not ed25519.verify(bytes.fromhex(key["public"]), bundle_bytes(bundle), raw_sig):
+    data = bundle_bytes(bundle)
+    if not ed25519.verify(public[:32], data, raw_sig) or (
+            key_alg(public) == HYBRID and not slhdsa.verify(public[32:], data, pq_sig, PQ_CONTEXT)):
         raise ShieldError(f"the signature does not match key {key['id']} ({key.get('name')}): the bundle was changed "
                           "after it was signed")
     return key
+
+
+def _issued_path() -> Path:
+    return _home() / "shield-publishers.json"
+
+
+def _newest() -> dict:
+    """When the newest bundle of each publisher that was imported here was issued."""
+    try:
+        data = json.loads(_issued_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _issued(bundle: dict, key_ref: str, now: datetime) -> datetime | None:
+    """When a signed bundle was issued. An old one is a true signature under a state that no longer holds: importing it again would
+    bring back what its publisher has corrected since."""
+    if not key_ref:
+        return None
+    try:
+        issued = parse_time(str(bundle.get("issued") or ""))
+    except ShieldError:
+        raise ShieldError("the bundle does not say when it was issued, so an old one could be passed off as new") from None
+    if issued > now + timedelta(days=1):
+        raise ShieldError(f"the bundle says it was issued in the future ({fmt_time(issued)})")
+    if issued < now - timedelta(days=MAX_DAYS):
+        raise ShieldError(f"the bundle was issued on {fmt_time(issued)}, more than {MAX_DAYS} days ago; ask its publisher for the current one")
+    newest = _newest().get(key_ref)
+    if isinstance(newest, str) and fmt_time(issued) < newest:
+        raise ShieldError(f"you already imported a newer bundle of this publisher ({newest}); this one is from {fmt_time(issued)}")
+    return issued
 
 
 def import_bundle(bundle: dict, *, allow_unsigned: bool = False, enforce: bool = False) -> list[dict]:
@@ -774,13 +1067,30 @@ def import_bundle(bundle: dict, *, allow_unsigned: bool = False, enforce: bool =
         raise ShieldError("the bundle is not signed; import it with --unsigned only if you wrote it or read every shield")
     mode = "enforce" if enforce else "monitor"
     now = _now()
+    issued = _issued(bundle, key_ref, now)
+    ids = [str(raw.get("id")) for raw in bundle["shields"] if isinstance(raw, dict)]
+    if twice := sorted({i for i in ids if ids.count(i) > 1}) if len(ids) <= 2000 else ["(too many shields)"]:
+        raise ShieldError(f"the bundle holds shield {twice[0]} more than once")
+    existing = {s.get("id"): s for s in load()}
     prepared = []
     for raw in bundle["shields"]:
         if isinstance(raw, dict) and raw.get("expires") and parse_time(raw["expires"]) <= now:
             continue
-        prepared.append(validate(dict(raw, mode=mode), source=source, clamp=True))
+        shield = validate(dict(raw, mode=mode), source=source, clamp=True)
+        if issued:  # 90 days from the day it was written, not from each day somebody imports it again
+            shield["expires"] = min(shield["expires"], fmt_time(issued + timedelta(days=MAX_DAYS)))
+        old = existing.get(shield["id"])
+        if old and not expired(old):
+            if old.get("source") != source and (old.get("mode") == "enforce" or not str(old.get("source", "")).startswith(("bundle: ", "unsigned bundle: "))):
+                raise ShieldError(f"shield {shield['id']} is already here from another source ({old.get('source')}); remove it first if this one should take its place")
+            if old.get("mode") == "enforce" and old.get("match") == shield["match"] and old.get("action") == shield["action"]:
+                shield["mode"] = "enforce"  # the same block, renewed
+            _keeps_the_block([old], shield)
+        prepared.append(shield)
     if not prepared:
         return []
+    if issued:
+        _write_json(_issued_path(), {**_newest(), key_ref: fmt_time(issued)})
     ledger.record("shield-import", publisher=publisher, key=key_ref, ids=[s["id"] for s in prepared], mode=mode,
                   bundle=hashlib.sha256(bundle_bytes(bundle)).hexdigest())
     return [add(s, source=source) for s in prepared]

@@ -5,7 +5,7 @@ description: Check a web app the user is building (often with an AI agent) for t
 
 # App security before launch
 
-The user's own app, checked the way an attacker would try it: the fourteen holes below are what people actually try
+The user's own app, checked the way an attacker would try it: the sixteen holes below are what people actually try
 first on apps built fast with AI. Find each one, fix it in the code, and say plainly what is still open.
 
 ## Ground rules
@@ -19,11 +19,11 @@ first on apps built fast with AI. Find each one, fix it in the code, and say pla
 ## 1. Run the check
 
 `pah appsec <app folder> --json` (or `python -I pah_entry.py appsec <folder> --json` from the agent-white-hat
-folder). Each finding has a rule from PAH-W001 to PAH-W014, a file:line, what was seen and the fix. Confirm each one
+folder). Each finding has a rule from PAH-W001 to PAH-W016, a file:line, what was seen and the fix. Confirm each one
 by reading the code around it: the check reads one route or file at a time, so a guard can live where it did not look
 (a middleware, a wrapper, a database policy). Drop what is really protected and say why.
 
-## 2. Go through the fourteen
+## 2. Go through the sixteen
 
 Some holes live outside the code. For each attack, check what the tool reports and then what it cannot see:
 
@@ -43,6 +43,8 @@ Some holes live outside the code. For each attack, check what the tool reports a
 | 12 | Query your database | In Supabase, open Authentication > Policies (or run `select relname from pg_class where relkind = 'r' and not relrowsecurity and relnamespace = 'public'::regnamespace`); in Firebase, the rules in the console; storage buckets |
 | 13 | .env in Git | `git log --all -- .env` and the hosting provider's build logs; rotate anything that was ever committed |
 | 14 | Upload a non-photo | Where uploads are served from (same domain = stored XSS), size limits at the proxy, image processing libraries kept up to date |
+| 15 | Reach the server itself | Commands started from background jobs and admin tools, archive extraction, webhooks and link previews that fetch what a user typed; whether the server can reach the cloud's metadata address |
+| 16 | Write your own login token | Every place that reads a token, also in middleware, sockets and background jobs; the signing secret is long and set in production; tokens expire and can be taken back |
 
 ## 3. Fix
 
@@ -62,6 +64,8 @@ Common fixes, by attack:
 - **11:** a per-account and per-address limit (for example `@upstash/ratelimit`, `express-rate-limit`, `slowapi`),
   codes from `crypto.randomInt` / `secrets`, and a few tries per code.
 - **12:** `alter table <t> enable row level security;` plus policies on `auth.uid()`; parameters for every query.
+- **15:** a list of arguments instead of a command line; the resolved path compared with the base folder; a list of host names for addresses.
+- **16:** `jwt.verify(token, key, { algorithms: ["RS256"] })` instead of `jwt.decode(token)`; in PyJWT, never `verify_signature: False`.
 
 ## 4. Report
 

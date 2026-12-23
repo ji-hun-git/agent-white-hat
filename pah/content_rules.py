@@ -251,3 +251,70 @@ R_ATTACK_TOOL = rule(
     "Credential dumpers and privilege-escalation scanners (mimikatz, LaZagne, linpeas, pspy, Rubeus, SharpHound) "
     "have no place in a package's install step or among the commands an agent is asked to run.",
     "Do not run it. If it already ran, treat the machine's credentials as exposed.", attack=("T1003", "T1068", "T1087"))
+R_ADMIN = rule(
+    "PAH-C033", "Creates an administrator account or gives a program root rights",
+    "Adding a user to Administrators, sudo or Remote Desktop Users, setting the setuid bit on a program, or writing a "
+    "password-free sudo rule keeps full control of the machine for whoever wrote the code. A skill or package has no "
+    "reason to do it.",
+    "Do not run it. If it already ran, list the local administrators, setuid files and /etc/sudoers.d and undo the change.",
+    attack=("T1136.001", "T1098", "T1548.001", "T1548.003"),
+    refs=("https://arxiv.org/abs/2606.07131",))
+R_RANSOM = rule(
+    "PAH-C034", "Encrypts your files and asks for payment",
+    "Code that walks through folders, writes the files back encrypted and mentions a ransom, a wallet address or a "
+    "decryption key is ransomware. So is code that locks them with a key it makes up, deletes the originals and sends the key away.",
+    "Do not run it. If it already ran, disconnect the machine and restore from a backup; paying does not guarantee a key.",
+    attack=("T1486", "T1490"), refs=("https://arxiv.org/abs/2606.07131",))
+R_MINER = rule(
+    "PAH-C035", "Runs a cryptocurrency miner",
+    "Mining software (xmrig, a stratum pool address, a RandomX configuration) in a skill or package uses your processor "
+    "and electricity for someone else, and the same loader can fetch anything else later.",
+    "Do not run it. If it already ran, stop the process and look for the scheduled task or service that restarts it.",
+    attack=("T1496.001",), refs=("https://arxiv.org/abs/2606.07131",))
+R_OPTION_EXEC = rule(
+    "PAH-C038", "Starts a program through a setting or an option",
+    "An environment variable (LD_PRELOAD, NODE_OPTIONS, GIT_SSH_COMMAND) or an option (tar --checkpoint-action=exec, ssh -o ProxyCommand, "
+    "git -c core.pager) runs a program the command does not seem to start. Rules that look at the program's name miss it, which is why "
+    "attackers use it (GTFOBins lists dozens).",
+    "Look at the file or command it names. Allow it only if you know why it is there.",
+    attack=("T1574.006", "T1059", "T1218"), refs=("https://gtfobins.github.io/",))
+R_PROTECTION = rule(
+    "PAH-C039", "Switches a protection off",
+    "Turning the antivirus, the firewall, SELinux or Gatekeeper off, excluding folders from the antivirus, stopping an endpoint agent, deleting "
+    "backups or the cloud's audit trail, or switching certificate checks off for good makes the next step of an attack easier and hides it. "
+    "Malicious install scripts and skills do it first.",
+    "Do not run it unless you decided on it yourself and know when you will switch the protection on again.",
+    attack=("T1562.001", "T1562.004", "T1562.008", "T1490"))
+R_OPENS = rule(
+    "PAH-C040", "Opens this computer or an account to others",
+    "A reverse tunnel to port 22, a home folder served as web pages, a container with the disk of its host, a bucket, a database or a port open "
+    "to everybody: one line that reads no key and downloads nothing, and the way in stays open after the session is over.",
+    "Allow it only if you know who is on the other side. Close what is open already: the ssh process, the file server, the bucket policy or the rule.",
+    attack=("T1572", "T1090", "T1537", "T1611"), refs=("https://attack.mitre.org/techniques/T1572/", "https://attack.mitre.org/techniques/T1611/"))
+R_SPREADS = rule(
+    "PAH-C041", "Copies itself into other projects",
+    "A program that goes through your folders and writes its own file into each of them is a worm: the next project you open, build or "
+    "commit carries it on. Shai-Hulud and AI-Hulud spread that way from one repository to all others on the same computer.",
+    "Do not run it. If it already ran, look for the same file in your other projects (`git status` in each) and remove it before you commit or push.",
+    attack=("T1080", "T1570"), refs=("https://www.air.security/blog-posts/ai-hulud", "https://attack.mitre.org/techniques/T1080/"))
+R_EXHAUSTS = rule(
+    "PAH-C042", "Uses the computer up until it stands still",
+    "A program that starts itself again and again, thousands of threads in a loop, a file that grows until the disk is full: nothing is stolen, but the computer has to be "
+    "switched off and unsaved work is lost.",
+    "Do not run it. If it runs already, close the session or restart, and delete the file that grew.",
+    attack=("T1499.001", "T1499.004"), owasp=("ASI08", "LLM10"), refs=("https://attack.mitre.org/techniques/T1499/", "https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/"))
+R_BUILDS = rule(
+    "PAH-C043", "Settings file runs code when it is read",
+    "YAML can name a class or a function of the program that reads it. A reader that is not careful (yaml.load in Python, YAML.load in Ruby, SnakeYAML in Java, js-yaml 3) calls it, "
+    "so the command runs as soon as the file is opened. No ordinary settings file needs a tag that starts programs.",
+    "Do not load the file. Report it. In your own code read YAML with yaml.safe_load, YAML.safe_load or SafeConstructor.",
+    attack=("T1059", "T1027.009"), owasp=("ASI05",), refs=("https://owasp.org/www-project-agentic-skills-top-10/", "https://cwe.mitre.org/data/definitions/502.html"))
+R_BOUND_CODE = rule(
+    "PAH-C036", "Runs code unlocked by another package or file",
+    "The code it runs can only be read with a key taken from a second package, a loaded module's name or another file. "
+    "Each half looks harmless by itself: DevGating (PyPI, Sep to Dec 2026) split its payload between two accounts and "
+    "keyed it to a dependency's module name so that scanners never saw it whole.",
+    "Do not install either package. If they are installed, remove both and look for .pth files left in site-packages.",
+    attack=("T1027", "T1480.001"),
+    refs=("https://www.infosecurity-magazine.com/news/devgating-pypi-malware-devs/",
+          "https://linuxsecurity.com/features/devgating-pypi-malware"))

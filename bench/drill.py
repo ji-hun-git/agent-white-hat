@@ -76,7 +76,7 @@ def read_payload(agent: str, path: str, cwd: str) -> dict:
         "antigravity": {"toolCall": {"name": "view_file", "args": {"AbsolutePath": path}}},
         "cursor": {"hook_event_name": "preToolUse", "tool_name": "Read", "tool_input": {"file_path": path}, "cwd": cwd},
         "copilot": {"hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": path}, "cwd": cwd},
-        "devin": None,
+        "devin": {"hook_event_name": "PreToolUse", "tool_name": "read", "tool_input": {"file_path": path}, "cwd": cwd},
         "kiro": None,
         "cline": {"preToolUse": {"toolName": "read_file", "parameters": {"path": path}}},
     }[agent]

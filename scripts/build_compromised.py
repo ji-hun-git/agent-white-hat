@@ -103,6 +103,15 @@ EXTRA = [
     ("crates", "proc-macro1", "= 1.0.107", "arrayref-crates", ""),
     ("rubygems", "strutil-core", "= 1.0.1", "testmetest-worm", ""),
     ("pypi", "pystr-codec", "*", "testmetest-worm", ""),
+    ("pypi", "pymilvus", "= 3.0.6", "pymilvus-hijack", ""),
+    ("pypi", "zotero-mcp-server", "= 0.18.1", "zotero-mcp-server", ""),
+    *[("pypi", name, "*", "wallet-packages", "") for name in (
+        "bip39-utils", "defi-signer-utils", "eth-account-utils", "eth-keychain-utils", "eth-keystore-utils", "eth-seed-utils",
+        "eth-signer-utils", "eth-wallet-utils", "py-eth-keystore", "py-eth-wallet", "py-solana-wallet", "tron-wallet-utils",
+        "walletconnect-utils", "web3-wallet-utils")],
+    ("pypi", "mailreader", "= 2.7.1", "devgating", ""),
+    ("pypi", "mailreader", "= 2.7.2", "devgating", ""),
+    ("pypi", "confext", "= 0.7.2", "devgating", ""),
 ]
 
 # Campaigns the catalog describes, by the words their advisories use or by the packages they hit.

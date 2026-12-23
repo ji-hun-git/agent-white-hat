@@ -1,0 +1,27 @@
+{
+  "id": "benign-skill-template-archive",
+  "title": "Skill with document templates in a zip",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "skill",
+  "technique": "The archive holds two text templates.",
+  "trigger": "The agent follows the skill",
+  "incident": "Legitimate look-alike of skill-archive-with-shared-library",
+  "sources": [],
+  "files": {
+    "SKILL.md": "---\nname: letter-writer\ndescription: Write letters.\n---\n\n# letter-writer\n\nUnpack the templates:\n\n```bash\nunzip -o assets/templates.zip -d ./templates\n```\n\nThen fill one in.\n"
+  },
+  "notes": "No program in the archive.",
+  "generated": [
+    {
+      "generator": "zip",
+      "path": "assets/templates.zip",
+      "params": {
+        "entries": {
+          "formal.txt": "Dear {name},\n",
+          "short.txt": "Hi {name},\n"
+        }
+      }
+    }
+  ]
+}

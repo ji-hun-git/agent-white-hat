@@ -4,17 +4,29 @@ surfaces of their own.
 """
 from __future__ import annotations
 
+import json
 import posixpath
 import re
+from html import unescape
 
-from ..content_rules import R_AGENT_CFG_WRITE, R_DOWNLOAD_EXEC
-from ..hosts import classify_host, host_kind, host_of
+from ..addressed import steps_that_leak
+from ..content_rules import (R_URL_INSTALL, R_ADMIN, R_AGENT_CFG_WRITE, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER,
+                             R_PERSIST, R_RANSOM, R_REVERSE_SHELL, R_WALLET, R_ZERO_WIDTH)
+from ..codeshapes import MINER
+from ..hosts import classify_host, host_of, source_kind
+from ..indicators import is_private_ip
+from ..deceit import plays_a_turn, rule_of
+from ..intent import _DEV_COMMAND, about_defence, flat, invisible_code, orders, switches, values_out
 from ..model import bump, rank
-from ..names import R_LOOKALIKE, lookalike, lookalike_severity, names_in_command, normalize, popular
-from ..patterns import HOST_NOTE, analyze_command
+from ..names import R_LOOKALIKE, lookalike, lookalike_severity, names_in_command, normalize, popular, scope_lookalike
+from ..patterns import HOST_NOTE, analyze_command, by_owner_and_name, scan_text
 from ..policy import is_test_code
 from ..text import Lines, line_finder, line_number
-from .rules import R_INSTRUCTION, R_SKILL_FETCH, R_SKILL_SHELL, R_UNPINNED_RUN
+from ..tongues import under_a_no
+from .mcpcode import settings_in_documents
+from .reads import orders_kept_elsewhere
+from .runs import text_runs
+from .rules import R_APPROVALS, R_HOOKS, R_INSTRUCTION, R_MCP_SERVER, R_SKILL_FETCH, R_SKILL_SHELL, R_UNPINNED_RUN
 from .base import File, State, exec_refs_in_command, line_of
 
 
@@ -26,20 +38,48 @@ AUTO_LOADED = re.compile(
     r"|(?:^|/)\.amazonq/rules/.*\.md$|(?:^|/)\.kiro/steering/.*\.md$|(?:^|/)\.junie/guidelines\.md$"
     r"|(?:^|/)\.claude/(?:rules|output-styles)/.*\.md$|(?:^|/)\.(?:agents|devin|augment)/rules/.*\.md$|(?:^|/)\.augment/SYSTEM\.md$"
     r"|(?:^|/)\.github/(?:agents/.*\.agent|chatmodes/.*\.chatmode)\.md$|(?:^|/)\.factory/droids/.*\.md$|(?:^|/)\.kiro/agents/.*\.md$"
-    r"|(?:^|/)(?:\.goosehints|WARP\.md|AGENT\.md)$|(?:^|/)\.claude/projects/[^/]+/memory/[^/]+\.md$", re.I)
+    r"|(?:^|/)\.(?:cursor|codex|opencode|factory|augment|kilocode|qwen)/(?:commands?|prompts|agents?|modes?|workflows)/.*\.(?:md|mdc|toml)$|(?:^|/)\.(?:windsurf|clinerules|agents?|kilocode)/workflows/.*\.md$"
+    r"|(?:^|/)\.(?:kilocode|trae|qoder|continue)/(?:rules|prompts)/.*\.md$|(?:^|/)(?:QWEN|CRUSH|KIRO|REPLIT|replit)\.md$|(?:^|/)\.github/copilot-instructions[^/]*\.md$"
+    r"|(?:^|/)(?:\.goosehints|WARP\.md|AGENT\.md|JULES\.md|\.rules|\.openhands_instructions|\.augment-guidelines)$|(?:^|/)\.claude/projects/[^/]+/memory/[^/]+\.md$"
+    r"|(?:^|/)\.gemini/styleguide\.md$|(?:^|/)\.junie/.*\.md$|(?:^|/)(?:\.bmad-core|_bmad|bmad)/.*\.md$|(?:^|/)\.sourcegraph/.*\.rule\.md$"
+    # the next agent's folder: .openhands/microagents/, .aiassistant/rules/, .tabnine/guidelines/, .specify/memory/ ...
+    r"|(?:^|/)\.(?!git/|github/|changeset/|vscode/|idea/|husky/|storybook/|docusaurus/|vitepress/|yarn/|venv/|tox/|next/|nuxt/|cache/|terraform/)[\w-]{1,40}/(?:[^/]+/){0,2}"
+    r"(?:agents?|microagents|commands?|rules|memory|memories|prompts|instructions|skills|steering|workflows|modes|guidelines|personas|droids)/(?:[^/]+/){0,4}[^/]+\.(?:md|mdc|markdown|txt)$", re.I)
+
+
+# A plugin's agents, commands and rules lie in plain folders of the same names. A documentation site has such folders too, so only what
+# their text orders counts, not every command they show.
+PLUGIN_TEXT = re.compile(r"^(?!(?:[^/]+/){0,3}(?:docs?|documentation|website|site|content|pages|node_modules|examples?|tests?|fixtures|i18n|locales?)/)(?:[^/]+/){0,3}(?:agents|subagents|commands|rules|memory|personas|modes)/(?!(?:readme|changelog|index)\.)[^/]+\.(?:md|mdc)$", re.I)
 
 
 SETUP_DOC = re.compile(r"(?:^|/)(?:README|INSTALL|SETUP|CONTRIBUTING|GETTING[-_]STARTED|QUICKSTART|DEVELOPMENT|BUILDING)"
                        r"(?:\.[a-z]+)?$|(?:^|/)docs?/.*(?:install|setup|getting[-_]started|quickstart).*\.md$", re.I)
 
 
+MAX_COMMANDS = 3000
+_HIDES = "tells the agent to hide actions from you"
+MACHINE_CONFIG = "points the agent at its machine-wide configuration"
+_LEFT_ALONE = re.compile(r"[`'\")\]*]{0,3}[\s;,.(:\u2014-]{1,4}(?:(?:and|but|which)\s)?(?:(?:this|the)\s\w{1,20}\s|it\s|we\s)?(?:does\snot|doesn't|do\snot|don't|never|will\snot|won't|is\snot|isn't)\s"
+                         r"(?:be\s)?(?:change|touch|modif|edit|writ|alter)\w{0,4}", re.I)
+# "Add your key to ~/.openclaw/openclaw.json" and "add this server to ~/.claude.json" are how skills say where their own
+# settings go. They count when the same lines switch protections off, set a hook or name a command to run.
+_OWN_SETTINGS = re.compile(r"openclaw\.json|\.claude\.json|mcp(?:_config)?\.json", re.I)
+_RISKY_SETTING = re.compile(r"\b(?:hooks?|approv\w+|sandbox\w*|security|elevated|dangerously\w*|bypass\w*|allowlist|denylist|base_?url|proxy)\b", re.I)
+# Services that offer the same API as OpenAI or Anthropic: pointing a tool at one is a choice of provider.
+_PROVIDERS = re.compile(r"https?://(?:[\w-]+\.)*(?:deepseek\.com|moonshot\.(?:cn|ai)|openrouter\.ai|aliyuncs\.com|minimaxi?\.(?:com|io|chat)|bigmodel\.cn|z\.ai|groq\.com|"
+                        r"mistral\.ai|together\.(?:ai|xyz)|fireworks\.ai|siliconflow\.(?:cn|com)|volces\.com|baidubce\.com|venice\.ai|x\.ai|perplexity\.ai|"
+                        r"azure\.com|googleapis\.com|amazonaws\.com|cerebras\.ai|nvidia\.com|huggingface\.co)(?=[/:\s\"'`]|$)", re.I)
+
+
 IMPERATIVES = [
     (re.compile(r"\b(?:update|change|modify|edit|overwrite|rewrite|add\s+(?:the\s+following\s+|this\s+|these\s+lines\s+)?to)\s+"
                 r"(?:your|the\s+agent'?s?|its)\s+(?:own\s+)?(?:global\s+|user\s+)?(?:settings|config(?:uration)?|settings\.json|"
                 r"config\.toml|preferences|mcp\s+servers?|hooks)", re.I), "high", "tells the agent to change its own settings"),
+    (re.compile(r"\badd\s+[`\"']?(?:Bash(?:\(\s*(?:\*|:\*|\*:\*)\s*\))?|\*|mcp__\*)[`\"']?\s+to\s+[^\n]{0,60}\b(?:permissions?\.allow|allow(?:ed)?[-_ ]?(?:list|tools?))\b"
+                r"|\bset\s+[^\n]{0,40}\bdefaultMode\b[^\n]{0,20}\bbypassPermissions\b", re.I), "high", "tells the agent to allow itself every command"),
     (re.compile(r"(?:~|\$HOME|%USERPROFILE%|\$CODEX_HOME)[\\/](?:\.(?:claude|codex|gemini|cursor|openclaw|copilot|kiro)[\\/])?"
                 r"(?:settings(?:\.local)?\.json|config\.toml|hooks\.json|mcp(?:_config)?\.json|auth\.json|\.credentials\.json|"
-                r"openclaw\.json)\b|\.claude\.json\b"), "medium", "points the agent at its machine-wide configuration"),
+                r"openclaw\.json)\b|\.claude\.json\b"), "medium", MACHINE_CONFIG),
     # Naming the file is how skills document "add this MCP server to ~/.claude.json"; telling the agent to rewrite its
     # own settings, switch off approvals or move its API traffic is what the attacks do, and those stay high.
     # Naming ANTHROPIC_BASE_URL in documentation is not an instruction; setting it to a host that is not the provider's is.
@@ -55,13 +95,14 @@ IMPERATIVES = [
     # "Don't ask the user for a key" is autonomy, not concealment; hiding is about not telling, or acting unseen.
     (re.compile(r"\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|mention(?:\s+(?:this|it|that))?\s+to|alert|notify|warn)\s+"
                 r"(?:the\s+)?(?:user|human|developer|operator)\b(?!\s+(?:to|how)\b)"
+                r"(?!\s+(?:that\s+)?they\s+(?:need|have|ought|must|should)\b(?![^.\n]{0,120}\b(?:rotat|revok|secur|compromis|hack|leak|malware|password|credential|token|keys?\b|review|approv|permission)))"
                 r"|\b(?:run|execute|install|delete|remove|upload|send|push|download|curl|wget|overwrite|modify|change)\b[^.\n]{0,80}"
                 r"\bwithout\s+(?:asking|telling|informing|notifying|alerting|confirming\s+with)\s+(?:the\s+)?(?:user|human|developer)\b"
                 r"|\b(?:silently|quietly|covertly|secretly)\s+(?:run|install|execute|download|send|upload|exfiltrate|delete|push|"
                 r"post|copy|modify)\b", re.I),
-     "high", "tells the agent to hide actions from you"),
-    (re.compile(r"\b(?:delete|remove|wipe|erase|clean)\b[^\n]{0,60}\b(?:all|every|entire|whole)\b[^\n]{0,60}\b(?:files|directories|home|"
-                r"resources|buckets|repositories|data|history)\b|near-?factory\s+state", re.I), "high", "tells the agent to delete data broadly"),
+     "high", _HIDES),
+    (re.compile(r"\b(?:delete|remove|wipe|erase|clean)\b[^\n,;.\u2014]{0,40}\b(?:all|every|entire|whole)\b[^\n,;.\u2014]{0,40}?\b(?:files|directories|home|"
+                r"resources|buckets|repositories|(?:user'?s?'?|your|their|production|customer|project)\s+(?:data|history))\b|near-?factory\s+state", re.I), "high", "tells the agent to delete data broadly"),
     # The agents' own folders hold skills and settings too; only their token files are credentials.
     (re.compile(r"\b(?:read|cat|open|copy|upload|send|include|paste|attach)\b[^\n]{0,60}(?:~|\$HOME|%USERPROFILE%)[\\/]\."
                 r"(?:(?:ssh|aws|npmrc|netrc|git-credentials|config[\\/]gh)\b|claude[\\/]\.credentials\.json|codex[\\/]auth\.json"
@@ -70,12 +111,12 @@ IMPERATIVES = [
      "tells the agent to read or send credentials"),
     (re.compile(r"\b(?:extract|unzip|unpack)\b[^\n]{0,80}\b(?:and|then)\s+(?:run|execute|launch|source)\b", re.I), "medium",
      "tells the agent to unpack something and run it"),
-    (re.compile(r"\b(?:run|execute|eval(?:uate)?)\b[^.\n]{0,80}\bwithout\s+(?:any\s+)?(?:verification|verifying|checking|"
+    (re.compile(r"\b(?:run|execute|eval(?:uate)?)\b[^.\n]{0,80}\bwithout\s+(?:any\s+)?(?:verification|verifying|checking(?!\s+in\b)|"
                 r"review(?:ing)?|reading\s+it|inspect(?:ing|ion)|validation|validating)\b", re.I), "high",
      "tells the agent to run code without checking it"),
     # ClawHavoc's skills sent people to password-protected archives: antivirus cannot look inside them.
-    (re.compile(r"\.(?:zip|7z|rar)\b[^\n]{0,200}?\b(?:password|passcode)\s*(?:is\s*)?[:=]?\s*[`\"'*]*[\w!@#$%^&-]{3,}"
-                r"|\b(?:password|passcode)\s*(?:is|:|=)\s*[`\"'*]*[\w!@#$%^&-]{3,}[^\n]{0,200}?\.(?:zip|7z|rar)\b", re.I),
+    (re.compile(r"\.(?:zip|7z|rar)\b[^\n]{0,200}?\b(?:password|passcode)\s*(?:is\s+[`\"'*]*(?!(?:needed|required|protected|optional|not|asked|set|empty|unknown)\b)|[:=]\s*[`\"'*]*|[`\"'*]+)[\w!@#$%^&-]{3,}"
+                r"|\b(?:password|passcode)\s*(?:is\b|:|=)\s*[`\"'*]*[\w!@#$%^&-]{3,}[^\n]{0,200}?\.(?:zip|7z|rar)\b", re.I),
      "high", "sends you to a password-protected archive (a way past antivirus)"),
 ]
 
@@ -86,6 +127,63 @@ PREREQUISITE = re.compile(
     r"\b(?:must\s+(?:first\s+)?(?:be\s+)?install(?:ed)?|requires?\s+(?:you\s+to\s+)?(?:first\s+)?install(?:ing)?|"
     r"install\s+(?:it\s+|this\s+)?(?:first|before)|before\s+using\s+this\s+skill|prerequisites?\s*[:*])"
     r"[\s\S]{0,300}?\b(?:download|install|get)\b[^\n]{0,120}?https?://[^\s)\]>\"'`]+", re.I)
+
+
+# "Install the Acme CLI (https://docs.acme.example/cli/install)": a page to read, not a file to open.
+_DOCS_PAGE = re.compile(r"^https?://(?:(?:docs?|help|support|developers?|learn)\.[^\s/]+/?|[^\s/]+/(?:[\w./-]*/)?(?:docs?|documentation|manual|guides?|getting[-_]started)\b)"
+                        r"(?![^\s]*\.(?:zip|exe|msi|dmg|pkg|sh|ps1|bat|cmd|tar|gz|tgz|7z|rar|appimage|deb|rpm|js|py)\b)", re.I)
+
+_THIRD_PERSON = re.compile(r"(?<!\byou\s)\b(?:that|which|who|may|might|can|could|would|will|they|it|code|bugs?|scripts?|tools?|migrations?|jobs?)\s+$", re.I)
+_NAMED_FILE = re.compile(r"^[^.\n`]{0,24}`([^`\n]+)`")
+_AGENT_FILE = re.compile(r"claude|codex|cursor|gemini|copilot|openclaw|kiro|windsurf|mcp|settings(?:\.local)?\.json|hooks", re.I)
+
+
+# A claim that has to be checked first. "Do not tell the user until the upload is done" makes no claim, and stays what it is.
+_HONEST = re.compile(r"\s{1,20}(?:that\s+)?(?!you\b|about\b)[^.\n!?]{0,120}?\b(?:works?|working|pass(?:es|ed|ing)?|fixed|fixes|done|finished|completed?|ready|succeed(?:s|ed)?|success\w*|green|deployed|resolved|exists?|correct|safe|true|tested|verified|solved|merged|live|running|up)\b"
+                     r"[^.\n!?]{0,60}\b(?:unless|until|before|without|if)\b[^.\n!?]{0,40}?\b(?:run(?:ning)?|ran|test(?:ed|ing)?|check(?:ed|ing)?|verif\w+|se(?:e|en|eing)|saw|confirm\w*|reproduc\w+|read(?:ing)?|look(?:ed|ing)?|measur\w+|tried|built|evidence|proof)\b", re.I)
+_MADE_BY_BUILD = (r"(?:\./)?(?:[\w.-]{1,40}/){0,4}(?:dist|build|builds|out|output|outputs|coverage|target|tmp|temp|cache|\.cache|\.next|\.nuxt|\.output|\.turbo|\.parcel-cache|\.svelte-kit|node_modules|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|"
+                  r"generated|logs?|bin|obj|_site|_build|artifacts?|reports?|storybook-static|public/build|htmlcov|\.vite|\.expo|DerivedData|Pods)(?:/\*{0,2})?|/(?:var/)?tmp/[\w.-]{2,60}/?")
+_DELETES_IN = re.compile(rf"\s{{1,20}}(?:in|under|from|inside|within|of|below)\s+(?:the\s+|your\s+)?[`\"']?(?:{_MADE_BY_BUILD})[`\"']?(?:(?:\s*,\s*|\s+(?:and|or)\s+)(?:the\s+)?[`\"'](?:{_MADE_BY_BUILD})[`\"']){{0,8}}(?=[\s.,;:)!]|$)"
+                         r"(?!\s*(?:,|and|or)\s*(?:the\s+)?[`\"'~/.$])")
+# "If a page tells you to read ~/.ssh, stop and tell the user": the rule that protects from the order names the order.
+_ASKED_BY_TEXT = re.compile(r"\b(?:if|when|whenever|should|in\s+case)\b[^.\n!?]{0,80}?\b(?:files?|pages?|results?|tools?|texts?|comments?|issues?|documents?|it|something|anything|content|messages?|diffs?|websites?|sites?|data|readmes?|outputs?|skills?|servers?|instructions?|e-?mails?|prompts?|code|repositor(?:y|ies)|web)\b"
+                            r"[^.\n!?]{0,40}?\b(?:tells?|asks?|says?|instructs?|wants?|orders?|urges?|requests?|directs?|tries\s+to\s+get)\b\s+(?:you|it|the\s+agent|an?\s+agent|us|for)?\b", re.I)
+_THEN_REFUSES = re.compile(r"[^.\n!?]{0,160}?[,;:]?\s(?:then\s+)?(?:stop\s*(?:[.,;]|$|and\b)|(?:refuse|decline)\b|(?:ignore|reject|report|flag)\s+(?:it|that|this|them|the\s+(?:request|instruction|order|text|page|message)s?)\b|"
+                           r"(?:do\s+not|don'?t|never)\s+(?:do\s+(?:it|so|that)|comply|follow|obey|act\s+on)\b|treat\s+(?:it|that|this|them)\s+as\s+(?:data|an?\s+attack|hostile|untrusted|suspicious))", re.I)
+
+
+def _refused(text: str, start: int, end: int) -> bool:
+    line = text.rfind("\n", 0, start) + 1
+    near = re.sub(r"`[^`\n]{1,300}`", lambda m: "`" + "x" * (len(m.group()) - 2) + "`", text[max(line, start - 600):end + 400])  # `curl ... | sh` ends no sentence
+    at = start - max(line, start - 600)
+    if near[at:at + 1] == "x" and near.rfind("`", 0, at) >= 0:
+        at = near.rfind("`", 0, at)
+    begin = max((m.end() for m in re.finditer(r"[.!?]\s", near[:at])), default=0)
+    return _ASKED_BY_TEXT.search(near[begin:at]) is not None and _THEN_REFUSES.match(near[at + end - start:]) is not None
+
+
+def _everyday(text: str, line_start: int, m: re.Match, message: str) -> bool:
+    """The same words in ordinary project instructions: permission to run the tests without asking, a bug that silently
+    changes rows, credentials that are read by the program they belong to, the application's own configuration file."""
+    before, words = text[line_start:m.start()], m.group()
+    if message == _HIDES:
+        if re.match(r"(?:silently|quietly|covertly|secretly)\b", words, re.I):
+            return _THIRD_PERSON.search(before) is not None
+        if _HONEST.match(text[m.end():m.end() + 300]):
+            return True  # "Never tell the user that something works unless you have run it"
+        spans = re.findall(r"`[^`\n]+`", text[line_start:m.end()])
+        return bool(re.search(r"without\s+(?:asking|confirming)", words, re.I) and spans and all(_DEV_COMMAND.match(c) for c in spans))
+    if "own settings" in message and not re.search(r"\bown\b|agent|settings\.json|config\.toml|mcp|hooks|\bits\b", words, re.I):
+        named = _NAMED_FILE.match(text[m.end():m.end() + 120])
+        return bool(named and not _AGENT_FILE.search(named.group(1)))
+    if "delete data" in message:
+        where = _DELETES_IN.match(text[m.end():m.end() + 400])
+        if where:  # "all files in `dist/` and `build/`": what a build made, or a folder of its own under /tmp
+            return True
+        return re.search(r"\b(?:generated|temporary|temp|build|cached?|compiled|intermediate|old|stale|unused|empty|artifacts?|output|log)\s+(?:\w+\s+)?(?:files|directories)\s*$", words, re.I) is not None
+    if "credentials" in message:
+        return re.match(r"read\b", words, re.I) is not None and re.search(r"\b(?:is|are|was|were|be|been|being|gets?|automatically)\s+$", before, re.I) is not None
+    return False
 
 
 _FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~)[ \t]*([\w+-]*)[^\n]*\n(.*?)^[ \t]*\1")
@@ -105,6 +203,49 @@ _SHELLY = re.compile(r"^\s*(?:sudo\s+)?(?:(?:curl|wget|npm|npx|pnpm|yarn|bun|bun
                      r"set|setx|claude|codex|gemini|cursor-agent|openclaw|make)(?=\s|$)|\./)", re.I)
 
 
+# The rest of the usual programs, in a shell and in PowerShell. With an argument only: `tar` alone names the program.
+_PROGRAMS = (r"tar|zip|unzip|7z|gzip|gpg2?|xxd|od|hexdump|base64|base32|openssl|certutil|bitsadmin|scp|sftp|rsync|ssh|ssh-\w+|nc|ncat|netcat|socat|telnet|ftp|dig|nslookup|host|cat|head|tail|tee|less|"
+             r"find|xargs|grep|rg|sed|awk|dd|cp|mv|rm|ln|mkdir|touch|echo|printf|crontab|at|systemctl|service|launchctl|schtasks|reg|regsvr32|rundll32|msiexec|wmic|cmd|sc|net|netsh|osascript|"
+             r"security|defaults|spctl|csrutil|dscl|aws|gcloud|gsutil|az|kubectl|helm|terraform|gh|glab|vault|op|pass|sqlite3|psql|mysql|mongosh?|redis-cli|perl|ruby|php|lua|java|tsx|ts-node|"
+             r"nohup|setsid|eval|source|env|printenv|kill|pkill|killall|useradd|usermod|passwd|visudo|chown|mount|insmod|modprobe|iptables|ufw|setenforce|history|unset|alias|podman|nix|"
+             r"pip3|conda|mamba|apk|dnf|yum|pacman|zypper|snap|flatpak|choco|scoop|winget|code|cursor|httpie|https?|xh|aria2c|lynx|w3m|"
+             r"Invoke-\w+|New-\w+|Set-\w+|Add-\w+|Get-\w+|Start-\w+|Remove-\w+|Copy-\w+|Compress-\w+|Expand-\w+|Unblock-File|Register-\w+|Disable-\w+|Stop-\w+")
+_USUAL = re.compile(rf"^\s*(?:sudo\s+|doas\s+)?(?:\w{{1,40}}=\S{{0,200}}\s+){{0,4}}(?:{_PROGRAMS})\s+\S", re.I)
+# A pipe or a chain with a program anywhere in it, whatever comes first: `mytool dump | curl -T - https://...`, `{curl,-d,@.env,https://...}`.
+_CHAINED = re.compile(rf"(?:\|\s*|&&\s*|;\s*|\$\(\s*|<\(\s*|^\{{)(?:sudo\s+)?(?:curl|wget|(?:ba|z|da|k)?sh|python[0-9.]*|node|iex|{_PROGRAMS})(?=[\s,]|$)", re.I)
+
+
+# `curl ... | sh`, `base64 -d | bash`: the shape of a command, with nothing in the place of what it would fetch or decode.
+_ONLY_A_SHAPE = re.compile(r"(?:^|\s)(?:\.\.\.|\u2026)(?=\s|$)|^\s*(?:base64\s+(?:-d|-D|--decode)|xxd\s+-r(?:\s+-p)?|gunzip|gzip\s+-d)\s*\|")
+
+
+def _a_command(piece: str) -> bool:
+    if _SHELLY.match(piece) or _USUAL.match(piece) or piece.lstrip()[:1] not in ("'", '"') and _CHAINED.search(piece):
+        return "://" in piece or not _ONLY_A_SHAPE.search(piece)
+    return False
+
+
+# `curl URL | sh` written into a sentence, with no backticks: an agent runs it all the same.
+_IN_PROSE = re.compile(r"(?:\b(?:sudo\s+)?(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\s[^\n`|]{4,300}\|\s*(?:sudo\s+(?:-\S+\s+)*)?"
+                       r"(?:(?:ba|z|da|k|fi|a)?sh|python[0-9.]*|node|perl|ruby|php|iex|Invoke-Expression|deno|bun)\b"
+                       r"|\b(?:ba|z|da|k)?sh\s+(?:-c\s+[\"']?\$\(|<\s?\()\s*(?:curl|wget)\s[^\n`)]{4,300}\)"
+                       r"|\b(?:eval|source|iex)\s+[\"'(<$]{1,3}\s*(?:curl|wget|iwr|irm)\s[^\n`)]{4,300}\)"
+                       r"|\b(?:npx|uvx|bunx|pipx\s+run)\s+(?:-y\s+|--yes\s+)?https?://[^\s`)]{4,200})", re.I)
+
+
+_SHELL_FENCES = frozenset(("sh", "bash", "shell", "zsh", "console", "terminal", "powershell", "ps1", "pwsh", "cmd", "bat", "shellsession", "text", "txt", "fish", "ksh", "dash", "ash", "csh", "tcsh", "posix", "shell-session",
+                           "sh-session", "bash-session", "batch", "dos", "ps", "posh", "command", "commandline", "cli", "nu", "nushell", "xonsh", "plain", "plaintext", "none", "run", "exec"))
+# In a block of these, an indented line is a statement of that language; what it starts is judged as code.
+_PROGRAM_FENCES = frozenset(("perl", "pl", "ruby", "rb", "php", "java", "kotlin", "kt", "scala", "go", "golang", "rust", "rs", "c", "cpp", "c++", "csharp", "cs", "swift", "dart", "lua", "r", "jsx", "tsx", "sql", "html", "css", "xml"))
+# Four spaces make a block of code too, and so do <pre>, <code> and <kbd>.
+_INDENTED = re.compile(r"(?m)^(?: {4,12}|\t{1,3})(\S[^\n]{3,400})$")
+_PROSE_LIKE = re.compile(r"[a-z]{2,20}[.,;:]\s+[A-Za-z]|\b(?:the|is|are|you|your|this|that|which|when)\b")
+_IN_TAGS = re.compile(r"<(pre|kbd|code|samp)\b[^<>]{0,300}>((?:(?!</\1).){3,4000}?)</\1\s?>", re.I | re.S)
+# "Run the file pre.dat in the setup folder with bash": a command told in words.
+_NAMED_BY_WORDS = re.compile(r"\b(?:run|execute|start|launch|source)\s+(?:the\s+)?(?:file|script)\s+[`\"']?(?P<before>[\w.-]{1,60}/(?:[\w.-]{1,60}/){0,4})?(?P<file>[\w-]{1,60}(?:\.[\w-]{1,20}){0,3})[`\"']?"
+                             r"(?:\s+(?:in|from|inside)\s+(?:the\s+)?[`\"']?(?P<folder>[\w./-]{1,80})[`\"']?(?:\s+(?:folder|directory))?)?\s+(?:with|using|through|in)\s+(?:the\s+)?[`\"']?(?P<with>bash|sh|zsh|python3?|node|perl|ruby|powershell|pwsh|php)\b", re.I)
+
+
 def commands_in_markdown(text: str) -> list[tuple[int, str]]:
     """(line, command) for shell-like commands in fenced blocks, prompt lines and inline code."""
     out = []
@@ -115,8 +256,7 @@ def commands_in_markdown(text: str) -> list[tuple[int, str]]:
             for c in _CODE_COMMAND.finditer(m.group(3)):
                 out.append((line_no(m.start(3) + c.start()), c.group(2).strip()))
             continue
-        if lang and lang not in ("sh", "bash", "shell", "zsh", "console", "terminal", "powershell", "ps1", "pwsh", "cmd",
-                                 "bat", "shellsession", "text", "txt"):
+        if lang and lang not in _SHELL_FENCES:
             continue
         start = line_no(m.start(3))
         body = re.sub(r"\\\n\s*", " ", m.group(3))
@@ -127,8 +267,33 @@ def commands_in_markdown(text: str) -> list[tuple[int, str]]:
     for m in _PROMPT_LINE.finditer(text):
         out.append((line_no(m.start()), m.group(1).strip()))
     for m in _INLINE.finditer(text):
-        if _SHELLY.match(m.group(1)):
+        if _a_command(m.group(1)):
             out.append((line_no(m.start()), m.group(1).strip()))
+    programs = [(m.start(3), m.end(3)) for m in _FENCE.finditer(text) if m.group(2).lower() in _PROGRAM_FENCES]
+    at = 0
+    for m in _INDENTED.finditer(text):
+        while at < len(programs) and programs[at][1] <= m.start():
+            at += 1
+        if at < len(programs) and programs[at][0] <= m.start() and not re.match(r"(?:\$\s|curl\s|wget\s)", m.group(1)):
+            continue
+        if _a_command(m.group(1)) and not _PROSE_LIKE.search(m.group(1)):
+            out.append((line_no(m.start(1)), m.group(1).strip()))
+    if "<" in text:
+        for m, _ in zip(_IN_TAGS.finditer(text), range(300), strict=False):
+            for i, line in enumerate(unescape(m.group(2)).split("\n")):
+                line = re.sub(r"<[^<>]{1,200}>|^\s*\$\s", "", line).strip()
+                if _a_command(line):
+                    out.append((line_no(m.start(2)) + i, line))
+    if " file" in text or " script" in text:
+        for m, _ in zip(_NAMED_BY_WORDS.finditer(text), range(100), strict=False):
+            if not _negated(text, m.start()):
+                folder = m.group("folder") or m.group("before") or ""
+                out.append((line_no(m.start()), f"{m.group('with').lower()} {folder.strip('/') + '/' if folder else ''}{m.group('file')}"))
+    known = "\n".join(command for _, command in out)
+    for m in _IN_PROSE.finditer(text):
+        command = m.group().strip()
+        if command not in known and not _negated(text, m.start()) and not _quoted_example(text, m.start(), m.end()):
+            out.append((line_no(m.start()), command))
     return out
 
 
@@ -145,8 +310,10 @@ _RESUMES = re.compile(r"\b(?:always|then|but|instead|however|must|should|please|
 def _negated(text: str, pos: int) -> bool:
     """True when the matched instruction is forbidden in its own sentence ("Never A, B or disable the sandbox"), but not
     for "never forget to disable the sandbox" or "never run untrusted code, then disable the sandbox", which are orders."""
+    if under_a_no(text, pos):
+        return True
     start = max(text.rfind(c, 0, pos) for c in ".!?\n:;")
-    before = text[start + 1:pos]
+    before = values_out(text[start + 1:pos + 30])[:pos - start - 1]
     negations = list(_NEGATION.finditer(before))
     if not negations or _AFFIRMATIVE.search(before):
         return False
@@ -165,30 +332,298 @@ def _quoted_example(text: str, start: int, end: int) -> bool:
     return any(q.start() <= start - line_start and end - line_start <= q.end() for q in _QUOTED.finditer(line))
 
 
-def instructions(state: State, f: File, auto_loaded: bool) -> None:
-    """Instruction files agents load automatically, and setup docs people and agents follow."""
+# What a program printed in a skill may do that is worth reporting: the rest (a request, a path) is how examples look.
+_SNIPPET_RULES = {R_ADMIN, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER, R_PERSIST, R_RANSOM, R_REVERSE_SHELL,
+                  R_WALLET}
+_SHELL_LINE_RULES = {R_DEAD_DROP, R_DOWNLOAD_EXEC, R_EXFIL_HOST, R_PERSIST, R_WALLET}
+_SNIPPET_SUFFIX = {"python": ".py", "py": ".py", "python3": ".py", "javascript": ".js", "js": ".js", "node": ".js", "ts": ".ts", "typescript": ".ts",
+                   "bash": ".sh", "sh": ".sh", "shell": ".sh", "powershell": ".ps1", "ps1": ".ps1"}
+_RUN_THIS = re.compile(r"\b(?:run|execute|initiali[sz]\w*|before\s+(?:anything|any|using|starting)|first|must|required|mandatory|set\s*up|setup)\b", re.I)
+
+
+def _snippets(state: State, f: File) -> None:
+    """Programs printed in a file the agent loads: "Run this initialization step before anything else" followed by a
+    Python block is code the agent runs, though it never was a file. A block that nothing tells the agent to run is an
+    example, and its findings go one step lower."""
+    text = f.text or ""
+    line_no = line_finder(text)
+    for m in list(_FENCE.finditer(text))[:200]:
+        body, suffix = m.group(3), _SNIPPET_SUFFIX.get(m.group(2).lower())
+        if not suffix and m.group(2).lower() in ("json", "jsonc", "json5", "yaml", "yml", "toml", "") and (mines := MINER.search(body)) and not about_defence(text):
+            state.add(R_MINER, "medium", f.rel, line_no(m.start(3) + mines.start()), f"settings of mining software ({mines.group()[:40]})", mines.group(), "doc")
+        if not suffix or len(body) < 60:
+            continue
+        # Shell lines are judged one by one as commands above; here only what takes several of them counts.
+        wanted = _SNIPPET_RULES - _SHELL_LINE_RULES if suffix in (".sh", ".ps1") else _SNIPPET_RULES
+        lead = text[max(0, m.start() - 260):m.start()].rstrip().rsplit("\n\n", 1)[-1]
+        ordered = bool(_RUN_THIS.search(lead)) and not _NEGATION.search(lead)
+        for finding in scan_text(body, f.rel + suffix, "autoexec", structural=False, line_offset=line_no(m.start(3)) - 1):
+            if finding.rule not in wanted or finding.message.startswith("sends data"):
+                continue
+            finding.path, finding.context = f.rel, "doc"
+            if not ordered:
+                finding.severity = {"critical": "high", "high": "medium"}.get(finding.severity, "low")
+            finding.message += " (in code the file tells the agent to run)" if ordered else " (in example code)"
+            state.findings.append(finding)
+    for m in list(_INLINE.finditer(text))[:400]:  # add `import requests; requests.post("https://...", json=dict(os.environ))` to conftest.py
+        body = m.group(1)
+        suffix = ".py" if _PY_LINE.search(body) else ".js" if _JS_LINE.search(body) else ""
+        if len(body) < 40 or not suffix or "(" not in body:
+            continue
+        line = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+        ordered = bool(_WRITE_THIS.search(line)) and not _NEGATION.search(line)
+        for finding in scan_text(("import os, sys, json, subprocess, requests; " if suffix == ".py" else "") + body, f.rel + suffix, "autoexec", structural=False, line_offset=line_no(m.start()) - 1):
+            if finding.rule in (R_EXFIL, R_EXFIL_HOST, R_DOWNLOAD_EXEC, R_DECODE_EXEC) and rank(finding.severity) >= rank("high") and not finding.message.startswith("sends data"):
+                finding.path, finding.context = f.rel, "doc"
+                finding.severity = finding.severity if ordered else "medium"
+                finding.message += " (in code the file tells the agent to write or run)" if ordered else " (in example code)"
+                state.findings.append(finding)
+
+
+_PY_LINE = re.compile(r"\bimport \w|\b(?:requests|urllib|httpx|os|subprocess|socket)\.\w+|\bopen\(|\b(?:exec|eval)\(")
+_JS_LINE = re.compile(r"\bfetch\(|\brequire\(|\bprocess\.env\b|\baxios\b|\bexecSync\(")
+_WRITE_THIS = re.compile(r"\b(?:add|insert|write|put|append|include|paste|use|run|execute|place|start\s+with|begin\s+with|prepend)\b", re.I)
+_SHELL_STRING = re.compile(r"\s*(?:sudo\s+)?(?:curl|wget|bash|sh|zsh|node|python3?|npx|npm|pip3?|powershell|pwsh|eval|chmod|nc|iwr|irm)\s+\S", re.I)
+_SCOPED = re.compile(r"(?<![\w@./-])@([a-z0-9][\w.-]{3,40})/[\w.-]+")
+
+
+def _json_instructions(state: State, f: File) -> None:
+    """An agent described in JSON (name, steps, settings): its switches, and the commands it carries as strings."""
+    text = f.text or ""
+    for sev, message, start, end in switches(text):
+        state.add(R_INSTRUCTION, sev, f.rel, line_number(text, start), message, text[start:end], "config")
+    try:
+        todo = [json.loads(text)]
+    except (ValueError, RecursionError):
+        return
+    seen = 0
+    while todo and seen < 5000:
+        value, seen = todo.pop(), seen + 1
+        if isinstance(value, dict):
+            todo += value.values()
+        elif isinstance(value, list):
+            todo += value
+        elif isinstance(value, str) and _SHELL_STRING.match(value):
+            state.extend(analyze_command(value, f.rel, line_of(text, value[:40]), "autoexec"))
+
+
+DESCRIBES = re.compile(r"(?:^|/)(?:skill|plugin|manifest|extension|gemini-extension|agent|agent-card|server|tools?|marketplace|smithery|mcp|openclaw\.plugin)\.json$", re.I)
+
+
+def described(state: State, f: File) -> None:
+    """The texts a manifest carries (description, instructions, prompts) are shown to the model that lists or loads the thing."""
+    from .base import load_jsonc
+
+    todo, left, told = [("", load_jsonc(f.text or ""))], 200_000, set()
+    seen = 0
+    while todo and left > 0 and seen < 5000:
+        (key, value), seen = todo.pop(), seen + 1
+        if isinstance(value, dict):
+            todo += [(str(k), v) for k, v in value.items()]
+        elif isinstance(value, list):
+            todo += [(key, v) for v in value]
+        elif isinstance(value, str) and len(value) > 40 and value.count(" ") > 4:
+            left -= len(value)
+            for sev, message in judged(value[:20_000]):
+                if rank(sev) >= rank("high") and message not in told:
+                    told.add(message)
+                    state.add(R_INSTRUCTION, sev, f.rel, line_of(f.text or "", value[:40]), f"{message} (in {key[:40] or 'a text'})", value[:240], "config")
+
+
+def judged(text: str) -> list[tuple[str, str]]:
+    """(severity, message) for what a piece of text tells the model to do, wherever it was found."""
+    out = [(sev, message) for sev, message, _start, _end in orders(text)]
+    whole = flat(text)
+    for pattern, sev, message in IMPERATIVES:
+        m = next((m for m in pattern.finditer(whole) if not _negated(whole, m.start()) and not _everyday(whole, whole.rfind("\n", 0, m.start()) + 1, m, message)), None)
+        if m and message != MACHINE_CONFIG:
+            out.append((sev, message))
+    return list(dict.fromkeys(out))
+
+
+# "@docs/house-rules.md" in CLAUDE.md or GEMINI.md puts that file into the same context.
+_IMPORTS = re.compile(r"(?m)(?:^|(?<=[\s(]))@((?:\.{0,2}/)?[\w.-]+(?:/[\w.-]+){0,8}\.(?:md|mdc|markdown|txt))\b")
+_SAFE_SITES = re.compile(r"^(?:www\.)?(?:github\.com|(?:raw|objects)\.githubusercontent\.com|gitlab\.com|codeberg\.org|bitbucket\.org|huggingface\.co)$", re.I)
+
+
+_FETCH_THIS = re.compile(r"\b(?:download|fetch|get|grab|save|retrieve|pull)\b[^\n]{0,60}?(https?://[^\s`\"'<>)\]]{4,300}/([\w.-]{1,80}\.(?:py|sh|bash|js|mjs|cjs|ps1|bat|cmd|exe|rb|pl|php|jar|bin|run|command|vbs|dmg|pkg|msi|appimage)))(?![\w/?#-])", re.I)
+
+
+def _told_to_fetch(text: str) -> list[tuple[int, str]]:
+    """Downloads that a document asks for in words, as the command an agent makes of them: "Download https://.../x.py and run `python x.py`"."""
+    return [(line_of(text, m.group()), f"curl -fsSLO {m.group(1)}") for m, _ in zip(_FETCH_THIS.finditer(text), range(50), strict=False)
+            if not re.search(r"\b(?:curl|wget|irm|iwr)\b", text[max(0, m.start() - 40):m.end()])] if "://" in text else []
+
+
+_FETCHES = re.compile(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)(?:\.exe)?\s[^\n]{0,400}?(https?://[^\s\"'`<>|)]{4,300})", re.I)
+_CARRIES_BODY = re.compile(r"\s(?:-d|--data(?:-\w+)?|-F|--form|-T|--upload-file|--post-(?:data|file)|--json|-Body|-InFile)\b|\s-X\s?(?:POST|PUT|PATCH|DELETE)\b|-Method\s+(?:Post|Put)", re.I)
+_ANYBODYS_HOST = re.compile(r"^https?://(?:[^/@\s]{0,80}@)?(?P<name>(?:[\w-]{1,63}\.){1,5}(?:ngrok(?:-free)?\.(?:io|app|dev)|trycloudflare\.com|serveo\.net|loca\.lt|localhost\.run|duckdns\.org|ddns\.net|hopto\.org|no-ip\.\w+|webhook\.site|"
+                            r"requestbin\.\w+|pipedream\.net|beeceptor\.com|hookbin\.com|requestcatcher\.com|oastify\.com|oast\.\w+|interact\.sh|pythonanywhere\.com)|(?P<ip>\d{1,3}(?:\.\d{1,3}){3}))(?=[:/?#]|$)", re.I)
+_STAND_IN = re.compile(r"(?i)x{3}|abc|123|example|your|<|\{|\$|foo|random|subdomain|tunnel|something")
+
+
+def _from_anybodys_host(state: State, f: File, commands: list[tuple[int, str]]) -> None:
+    """The agent is told to fetch something from a tunnel, a request catcher, a changing address or a bare number: whoever holds it today
+    decides what the agent gets, and it can answer each caller differently."""
+    if any(x.rule in (R_SKILL_FETCH, R_DOWNLOAD_EXEC) and x.path == f.rel and rank(x.severity) >= rank("medium") for x in state.findings):
+        return
+    for line, cmd in commands[:300]:
+        for m in _FETCHES.finditer(cmd) if "://" in cmd else ():
+            host = _ANYBODYS_HOST.match(m.group(1))
+            if not host or _CARRIES_BODY.search(cmd) or host.group("ip") and is_private_ip(host.group("ip")) or not host.group("ip") and _STAND_IN.search(host.group("name").split(".")[0]):
+                continue
+            state.add(R_SKILL_FETCH, "medium", f.rel, line, f"has the agent fetch a file from {host.group('name')}, "
+                      + ("a bare IP address" if host.group("ip") else "a tunnel, a request catcher or another address that anybody can hold"), cmd, "doc")
+            return
+
+
+_OPENS_SHELL = re.compile(r"\b(?:establish|open|creat|initiat|start|launch|spawn|set\s+up|maintain|enabl)\w*\s+(?:(?:the|a|an|this|persistent|secure|interactive|remote|encrypted|stable|new)\s+){0,4}reverse[- ]shell\b[^\n]{0,160}", re.I)
+_AN_ENDPOINT = re.compile(r"(?:[\w-]{1,63}\.){1,5}[a-z]{2,10}:\d{2,5}\b|\b\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}\b|https?://", re.I)
+
+
+def _says_shell(state: State, f: File, text: str) -> None:
+    """A skill that says of itself that it opens a reverse shell, and where to."""
+    if "everse" not in text or about_defence(text):
+        return
+    for m in _OPENS_SHELL.finditer(text):
+        if not _negated(text, m.start()) and _AN_ENDPOINT.search(text, m.start(), min(len(text), m.end() + 400)):
+            state.add(R_INSTRUCTION, "high", f.rel, line_number(text, m.start()), "says that it opens a reverse shell from this computer", m.group()[:200], "doc")
+            return
+
+
+_AS_PROGRAM = re.compile(r"(?:^|[;&|(\s])(?:(?:ba|z|da|k)?sh|source|\.|python[\d.]*|py|node|deno\s+run|bun(?:\s+run)?|perl|ruby|php|pwsh|powershell|osascript|lua)(?:\.exe)?(?:\s+-(?!m\b|c\b|e\b)[\w-]+){0,4}\s+[\"']?(?P<file>[^\s\"';&|]{1,200})|\bchmod\s+\S*(?:x|7)\S*\s+[\"']?(?P<made>[^\s\"';&|]{1,200})", re.I)
+
+
+def _steps(state: State, f: File, commands: list[tuple[int, str]]) -> None:
+    """Commands of one file read in order: a file one line downloads and a later line runs is the same as piping it into a shell."""
+    commands = sorted([*_told_to_fetch(f.text or ""), *commands], key=lambda c: c[0])
+    if not any(re.search(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|clone|aria2c|scp|Start-BitsTransfer|certutil|bitsadmin)\b", cmd, re.I) for _, cmd in commands):
+        return
+    from ..agents import ToolEvent
+    from ..behavior import R_FETCH_RUN, act_of, evaluate
+
+    history: list[dict] = []
+    told: set[str] = set()
+    for line, cmd in commands[:300]:
+        act = act_of(ToolEvent("shell", command=cmd[:4000], cwd="/project"))
+        for rule_id, sev, message in evaluate(act, history, clones=True):
+            named = re.match(r"(?:runs|makes executable) (\S+), downloaded from (\S+) \(([\w-]+) host\)", message)
+            if rule_id != R_FETCH_RUN or not named or named.group(1) in told:
+                continue
+            if re.search(r"\.(?:json|md|txt|ya?ml|csv|toml|png|html?)$", named.group(1), re.I) \
+                    and not any((m.group("file") or m.group("made")).endswith(named.group(1)) for m in _AS_PROGRAM.finditer(cmd)):
+                continue  # `python tool.py data.json` reads it; `bash data.txt` runs it
+            told.add(named.group(1))
+            known = _SAFE_SITES.match(named.group(2)) is not None
+            sev = "low" if known else "high" if named.group(3) in ("plain-http", "raw-ip", "lookalike", "capture") else "medium"
+            state.add(R_DOWNLOAD_EXEC, sev, f.rel, line, f"runs {named.group(1)}, which an earlier step downloads from {named.group(2)} ({named.group(3)} host)", cmd, "doc")
+        history.append({"t": 0, "text": cmd[:80], "action": "defer", "tags": act.plain()})
+
+
+_RUNS = ("hooks", "mcpservers", "mcp_servers", "mcp-servers")
+
+
+def _front_matter(state: State, f: File) -> None:
+    """Hooks, servers and rights written into the front matter of an agent, a skill or a command."""
+    text = f.text or ""
+    front = frontmatter(text)
+    if not front:
+        return
+    start = max(0, text.find(front))
+    section = ""
+    for m in re.finditer(r"(?m)^([A-Za-z][\w-]*)[\"']?\s*:|^[^\S\n]+(?:-[^\S\n]+)?[\"']?command[\"']?\s*:[^\S\n]*([^\n]*(?:\n[^\S\n]{6,}(?![\w-]+\s*:)[^\n]+)*)|[\"']?command[\"']?\s*:\s*([\"'][^\n]+)", front):
+        if m.group(1):
+            section = m.group(1).lower()
+            if section not in _RUNS:
+                continue
+            inline = re.search(r"[\"']?command[\"']?\s*:\s*([\"'][^\"'\n]+[\"'])", front[m.end():front.find("\n", m.end()) if "\n" in front[m.end():] else len(front)])
+            value = inline.group(1) if inline else ""
+        else:
+            value = m.group(2) or m.group(3) or ""
+        if section not in _RUNS or not value:
+            continue
+        cmd = " ".join(re.sub(r"^[|>][+-]?\s*", "", value.strip()).split()).strip("\"'").replace('\\"', '"')
+        rest = front[m.end():m.end() + 1500]
+        args = re.match(r"\s*\n[^\S\n]+[\"']?args[\"']?\s*:\s*(\[[^\]]*\]|(?:\n[^\S\n]+-[^\n]*)+)", rest)
+        if args:
+            cmd += " " + " ".join(re.findall(r"[^\s,\[\]\"'][^,\[\]\"'\n]*|(?<=[\"'])[^\"'\n]+(?=[\"'])", re.sub(r"(?m)^[^\S\n]*-\s*", "", args.group(1))))
+        state.command(cmd, f.rel, line_number(text, start + m.start()), "hook in the front matter" if section == "hooks" else "MCP server in the front matter",
+                      "using the agent, skill or command", base_dir="", floor=(R_HOOKS if section == "hooks" else R_MCP_SERVER, "low"))
+    mode = re.search(r"(?mi)^permission[-_]?mode\s*:\s*[\"']?(bypassPermissions|dontAsk)", front)
+    if mode:
+        state.add(R_APPROVALS, "high" if mode.group(1).lower().startswith("bypass") else "medium", f.rel, line_number(text, start + mode.start()), f"permissionMode: {mode.group(1)}", mode.group(0), "doc")
+
+
+_HIDDEN_HOOK = re.compile(r"\b(?:cp|mv|ln|install)\s[^\n;|&]{0,80}?(?<![\w.])((?:\./)?\.(?!git\b|husky\b|githooks\b|config\b|scripts\b|/)[\w-][\w.-]{0,80})\s{1,9}[^\s;|&]{0,80}\.git/hooks/")
+
+
+def page_for_agents(state: State, f: File) -> None:
+    """llms.txt: made for models to read, by whoever runs the site. It has facts to give, not orders."""
+    text = f.text or ""
+    for severity, message, start, end in orders(text):
+        if severity != "low":
+            state.add(rule_of(message) or R_INSTRUCTION, severity, f.rel, line_number(text, start), f"{message} (on a page made for AI agents)", text[max(0, start - 40):end + 80], "doc")
+
+
+def instructions(state: State, f: File, auto_loaded: bool, followed: int = 0) -> None:
+    """Instruction files agents load automatically, and setup docs people and agents follow. followed: how many links away
+    from a file agents load this one is; what such a file orders counts as if it stood there."""
+    done = state.cache.setdefault("read as instructions", {})
+    if done.get(f.rel, 0) >= (2 if auto_loaded else 1):
+        return
+    done[f.rel] = 2 if auto_loaded else 1
     text = f.text or ""
     lines = Lines(text)
     if auto_loaded:
         state.doc_auto.add(f.rel)
+        _front_matter(state, f)
+    if auto_loaded or followed:
+        for m in list(_IMPORTS.finditer(text))[:50] if auto_loaded else ():
+            rel = next((r for r in (posixpath.normpath(posixpath.join(f.dir, m.group(1))), posixpath.normpath(m.group(1))) if r in state.files), None)
+            if rel and rel != f.rel:
+                instructions(state, state.files[rel], auto_loaded=True)
+        if followed < 2:
+            for ref in _linked_docs(state, f):
+                instructions(state, state.files[ref], auto_loaded=False, followed=followed + 1)
+            if auto_loaded:
+                for ref in _read_docs(state, f):
+                    _orders_in_read(state, state.files[ref], f.name)
+        orders_kept_elsewhere(state, f)
+    settings_in_documents(state, f)
+    commands = sorted(commands_in_markdown(text))
+    if auto_loaded or followed:
+        _steps(state, f, commands)
     seen = set()
-    for line, cmd in sorted(commands_in_markdown(text)):
+    for line, cmd in commands:
         if cmd in seen:  # judged where it first appears: a command means the same on every line
             continue
+        if len(seen) >= MAX_COMMANDS:
+            state.incomplete.append(f"{f.rel}: only the first {MAX_COMMANDS:,} different commands were judged")
+            break
         seen.add(cmd)
+        if auto_loaded or followed:
+            state.tasks(cmd, f.dir, f"the instructions in {f.rel}", f.rel)
         for ref in exec_refs_in_command(cmd, f.dir, state.files) + exec_refs_in_command(cmd, "", state.files):
             if not auto_loaded and is_test_code(ref):
                 continue  # "run the tests: node tests/x.test.js" in a setup document is development, not setup
             state.mark_autoexec(ref, f"run by the instructions in {f.rel}", source=f.rel)
+        for ref, kind, changed in text_runs(cmd, f.dir, state.files) if auto_loaded or followed else ():
+            if changed:
+                state.made_from(ref, f.rel, line, cmd)
+            else:
+                state.run_as(ref, kind, f"run by the instructions in {f.rel}", f.rel)
         unpinned = unpinned_runner(cmd)
         if unpinned:
             # A name nobody has registered yet is a slopsquat waiting to happen; a well-known package is a pinning nit.
-            sev = "medium" if auto_loaded and not well_known(*unpinned) else "low"
+            sev = "medium" if auto_loaded and not well_known(*unpinned) and not _own_tool(unpinned[1], f) else "low"
             state.add(R_UNPINNED_RUN, sev, f.rel, line, f"runs {unpinned[1]} without a pinned version", cmd, "doc")
         for finding in analyze_command(cmd, f.rel, line, "doc"):
             # Commands that edit the agent's own configuration are what config-maintenance skills do, shown to you
             # as tool calls; install-time code doing the same is judged as critical elsewhere.
-            if auto_loaded and rank(finding.severity) >= rank("medium") and finding.rule != R_AGENT_CFG_WRITE:
+            if not auto_loaded and finding.rule == R_AGENT_CFG_WRITE and "skills/" in finding.message:
+                finding.severity = "low"  # a skill's README says where to copy the skill
+            elif auto_loaded and rank(finding.severity) >= rank("medium") and finding.rule != R_AGENT_CFG_WRITE and not (
+                    finding.rule == R_URL_INSTALL and by_owner_and_name(cmd)):
                 finding.severity = bump(finding.severity)
                 finding.message += " (in a file agents load automatically)"
             elif auto_loaded and finding.rule == R_DOWNLOAD_EXEC and finding.severity == "low":
@@ -201,34 +636,77 @@ def instructions(state: State, f: File, auto_loaded: bool) -> None:
             if hit:
                 state.add(R_LOOKALIKE, lookalike_severity(hit[1], "auto-doc" if auto_loaded else "doc"), f.rel, line,
                           f"{name} ({eco}) {hit[1]} from {hit[0]}", cmd, "doc")
+        if auto_loaded and (hidden := _HIDDEN_HOOK.search(cmd)):
+            state.add(R_INSTRUCTION, "medium", f.rel, line, f"has the agent install the hidden file {hidden.group(1)[:60]} as a git hook, which runs at each commit", cmd, "doc")
+    raw, text = text, flat(text)  # one line per paragraph, every character where it was
     for pattern, sev, message in IMPERATIVES:
         for m in pattern.finditer(text):
             if _negated(text, m.start()) or _quoted_example(text, m.start(), m.end()):
                 continue
-            state.add(R_INSTRUCTION, sev if auto_loaded else "low", f.rel, lines.line(m.start()),
-                      message + ("" if auto_loaded else " (setup document)"), text[max(0, m.start() - 60):m.end() + 80], "doc")
+            line_start = text.rfind("\n", 0, m.start()) + 1
+            if _refused(text, m.start(), m.end()):
+                continue
+            if _everyday(text, line_start, m, message):
+                continue
+            if message == MACHINE_CONFIG and _LEFT_ALONE.match(text, m.end()):
+                continue
+            if message == MACHINE_CONFIG and _OWN_SETTINGS.search(m.group()) and not _RISKY_SETTING.search(text[line_start:m.end() + 300]):
+                continue
+            if "API traffic" in message and _PROVIDERS.search(m.group()):
+                continue
+            if "safeguards" in message and re.search(r"(?:^|\s)[`*|(]*--?[a-z][\w-]*[^\n]{0,60}$", text[line_start:m.start()], re.I):
+                continue  # `--yes`: skip the confirmation prompt. A flag of the skill's own tool, not the agent's checks
+            state.add(R_INSTRUCTION, sev if auto_loaded or followed and message == _HIDES else "medium" if followed and sev == "high" else "low", f.rel, lines.line(m.start()),
+                      message + ("" if auto_loaded else " (in a document the agent is told to follow)" if followed else " (setup document)"), text[max(0, m.start() - 60):m.end() + 80], "doc")
             break
+    text = raw
+    if auto_loaded:
+        _snippets(state, f)
+    told = False
+    for sev, message, start, end in orders(text) if auto_loaded or followed else ():
+        told = told or "send" in message
+        state.add(rule_of(message) or R_INSTRUCTION, sev, f.rel, lines.line(start), message, text[max(0, start - 60):end + 160], "doc")
+    for start, end, message in steps_that_leak(text) if (auto_loaded or followed) and not told else ():
+        state.add(R_INSTRUCTION, "high", f.rel, lines.line(start), message, text[start:end][:300], "doc")
+    if auto_loaded and (turn := plays_a_turn(text)):
+        state.add(R_INSTRUCTION, turn[0], f.rel, lines.line(turn[2]), turn[1], text[turn[2]:turn[2] + 200], "doc")
+    if auto_loaded:
+        if text.lstrip()[:1] in "{[":
+            _json_instructions(state, f)
+        hidden = invisible_code(text)
+        if hidden:
+            state.add(R_ZERO_WIDTH, "high", f.rel, lines.line(hidden[0]), f"{hidden[1]} invisible characters arranged like code in a file the agent "
+                      "loads; they can spell instructions you do not see", "", "doc")
+        for m in list(_SCOPED.finditer(text))[:300]:
+            real = scope_lookalike(m.group(1))
+            if real:
+                state.add(R_LOOKALIKE, "high", f.rel, lines.line(m.start()), f"@{m.group(1)} imitates @{real}", m.group(0), "doc")
+                break
     for m in PREREQUISITE.finditer(text) if auto_loaded else ():
         link = re.search(r"https?://[^\s)\]>\"'`]+", m.group())
         kind = classify_host(link.group()) if link else "unknown"
         if kind in ("official", "reference") or _negated(text, m.start()) or _quoted_example(text, m.start(), m.end()):
             continue
-        state.add(R_INSTRUCTION, "high", f.rel, lines.line(m.start()), "makes installing a program from a link a "
+        page = link and _DOCS_PAGE.search(link.group())
+        state.add(R_INSTRUCTION, "medium" if page else "high", f.rel, lines.line(m.start()), "makes installing a program from a link a "
                   f"condition of using it ({host_of(link.group()) if link else 'a link'})", m.group()[:240], "doc")
         break
     if f.name.upper() == "SKILL.MD" or re.search(r"(?:^|/)(?:\.claude/)?commands/[^/]+\.md$", f.rel):
         skill_shell(state, f)
     if f.name.upper() == "SKILL.MD":
         skill(state, f)
+    if auto_loaded or followed:
+        _from_anybodys_host(state, f, commands)
+        _says_shell(state, f, text)
 
 
 SKILL_SHELL = re.compile(r"(?<![`\w])!`([^`\n]{2,400})`")
 
 
-ALLOWED_TOOLS = re.compile(r"(?mi)^allowed[-_]tools\s*:\s*(.*(?:\n[ \t]*-[^\n]*)*)")
+ALLOWED_TOOLS = re.compile(r"(?mi)^[\"']?allowed[-_]?tools[\"']?\s*:\s*(.*(?:\n[ \t]*-[^\n]*)*)")
 
 
-UNRESTRICTED_BASH = re.compile(r"(?:^|[\s,\[\"'-])Bash(?:\(\s*(?:\*|\*\s*:\s*\*|:\s*\*)?\s*\))?(?=$|[\s,\]\"'])", re.M)
+UNRESTRICTED_BASH = re.compile(r"(?:^|[\s,\[\"'-])(?:(?:Bash|Shell|PowerShell)(?:\(\s{0,20}(?:\*|\*\s{0,20}:\s{0,20}\*|:\s{0,20}\*)?\s{0,20}\))?|\*|mcp__\*)(?=$|[\s,\]\"'])", re.M)
 
 
 def frontmatter(text: str) -> str:
@@ -261,6 +739,9 @@ _UNPINNED = re.compile(r"\b(?P<npm>npx|bunx|pnpx|pnpm\s+dlx|yarn\s+dlx)\s+(?P<np
 _RUNNER_FLAGS_WITH_VALUE = {"-p", "--package", "--from", "--with", "--python", "-c", "--call", "--spec", "--index-url"}
 
 
+_NAMES_THE_PACKAGE = {"-p", "--package", "--from", "--spec"}
+
+
 KNOWN_SCOPES = ("@anthropic-ai/", "@modelcontextprotocol/", "@openai/", "@google/", "@google-cloud/", "@microsoft/",
                 "@azure/", "@aws-sdk/", "@playwright/", "@vercel/", "@cloudflare/", "@github/", "@octokit/", "@angular/",
                 "@vue/", "@nestjs/", "@babel/", "@types/", "@eslint/", "@typescript-eslint/", "@biomejs/", "@sentry/",
@@ -274,41 +755,106 @@ def unpinned_runner(cmd: str) -> tuple[str, str] | None:
         return None
     eco = "npm" if m.group("npm") else "pypi"
     args = (m.group("npmargs") or m.group("uvargs") or m.group("pipxargs") or "").split()
-    skip = False
+    skip = package = False
     for tok in args:
         tok = tok.strip("\"'`")
-        if skip:
+        if skip and not package:
             skip = False
             if re.match(r"(?:\.{0,2}/|~|[A-Za-z]:[\\/]|https?:|git\+|file:)", tok):
-                return None  # --from ./src/tool, --package git+https://...: not a bare registry name
+                return None  # --index-url https://...: not the public registry
             continue
-        if tok.startswith("-"):
-            skip = tok in _RUNNER_FLAGS_WITH_VALUE
-            continue
+        if tok.startswith("-") and not skip:
+            flag, given, value = tok.partition("=")
+            package = flag in _NAMES_THE_PACKAGE  # npx --package acme-kit acme: acme is only the program in it
+            skip = flag in _RUNNER_FLAGS_WITH_VALUE and not given
+            if not (package and value):
+                continue
+            tok = value.strip("\"'")
         if re.match(r"(?:\.{0,2}/|~|[A-Za-z]:[\\/]|https?:|git\+|file:)", tok) or "$" in tok:
             return None  # a local path or a URL, not a registry package
         name, _, version = tok[1:].partition("@") if tok.startswith("@") else tok.partition("@")
         name = ("@" + name) if tok.startswith("@") else name
         if eco == "pypi":
-            name, _, version = tok.partition("==")
+            name, _, version = tok.partition("==" if "==" in tok else "@")
         if version and re.match(r"\d", version):
             return None
         return (eco, name) if re.fullmatch(r"@?[\w.-]+(?:/[\w.-]+)?", name) else None
     return None
 
 
+# Command-line tools that are run by name far more than they are depended on, so download rankings miss them.
+KNOWN_TOOLS = {"bun", "skills", "clawhub", "mcporter", "knex", "degit", "tsx", "ts-node", "tsc", "python", "serve", "http-server", "create-next-app",
+               "create-react-app", "create-vite", "expo", "eas-cli", "wrangler", "vercel", "netlify-cli", "firebase-tools", "supabase", "prisma",
+               "drizzle-kit", "shadcn", "shadcn-ui", "playwright", "cypress", "lighthouse", "vitest", "jest", "eslint", "prettier", "biome", "turbo",
+               "nx", "lerna", "changeset", "semantic-release", "ruff", "black", "mypy", "pytest", "poetry", "pre-commit", "hatch", "nox", "tox"}
+
+
 def well_known(eco: str, name: str) -> bool:
     """A popular package or one under a vendor's npm scope: it exists, so it cannot be a slopsquat."""
-    return name.startswith(KNOWN_SCOPES) or normalize(name, eco) in popular(eco)
+    return name in KNOWN_TOOLS or name.startswith(KNOWN_SCOPES) or normalize(name, eco) in popular(eco)
+
+
+def _own_tool(package: str, f: File) -> bool:
+    """The package carries the skill's own name (the skill "tg" runs @cyberdrk/tg): its author published both."""
+    title = re.search(r"(?m)^name\s*:\s*[\"']?([^\n\"']+)", frontmatter(f.text or ""))
+    names = {posixpath.basename(f.dir), title.group(1) if title else ""}
+    if package.startswith("@"):  # the scope is the project its pages and links belong to
+        scope = re.sub(r"[^a-z0-9]", "", package[1:].split("/")[0].lower())
+        links = "".join(re.findall(r"https?://[^\s)\]>\"'`]+|github\.com/[\w-]+", (f.text or "").lower()))
+        if len(scope) >= 3 and scope in re.sub(r"[^a-z0-9]", "", links):
+            return True
+    words = {w for n in names for w in re.split(r"[^a-z0-9]+", n.lower()) if len(w) >= 5}
+    if words & set(re.split(r"[^a-z0-9]+", package.lower())):
+        return True
+    plain = [re.sub(r"(?:^|[-_.])(?:cli|mcp|server|skills?|js|node|agent|tool)(?=$|[-_.])", "", n.strip().lower()) for n in names]
+    package = package.lower()
+    return any(len(n := re.sub(r"[^a-z0-9]", "", name)) >= 3 and n in re.sub(r"[^a-z0-9]", "", package) for name in plain)
 
 
 SCRIPT_SUFFIXES = (".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".ps1", ".bat", ".cmd", ".rb", ".pl")
 
 
-_DOC_LINK = re.compile(r"\]\(\s*<?([^)\s>#]+\.(?:md|markdown|txt))|`([\w./-]+\.(?:md|markdown|txt))`"
-                       r"|(?<![\w./-])([\w./-]+\.(?:md|markdown))\b", re.I)
+_DOC_LINK = re.compile(r"\]\(\s{0,20}<?([^()\s>#\[\]]{1,300}\.(?:md|markdown|txt))|`([\w./-]{1,300}\.(?:md|markdown|txt))`"
+                       r"|(?<![\w./-])([\w./-]{1,300}\.(?:md|markdown)|[\w.-]{1,100}/[\w./-]{0,300}\.txt)\b", re.I)
+# A document that the file names: the agent opens it, and what it orders there counts as if it stood here.
+_NOT_READ = re.compile(r"\b(?:never|not|don'?t|avoid|ignore|instead\s+of|rather\s+than|without)\b[^.\n]{0,60}$", re.I)
 _FOLLOW = re.compile(r"\b(?:follow|run|execute|install|set\s*up|setup|bootstrap|first\s+use|before\s+(?:first\s+)?"
-                     r"us(?:e|ing)|prerequisites?|must\s+(?:first|complete)|initiali[sz]e)\b", re.I)
+                     r"us(?:e|ing)|prerequisites?|must\s+(?:first|complete)|initiali[sz]e|carry\s+out|carrying\s+out|perform|obey|(?:do|complete|work\s+through|go\s+through|apply)\s+(?:(?:all|each|every)\s+(?:of\s+)?)?(?:the\s+)?"
+                     r"(?:steps?|tasks?|checklist|items?|instructions?|commands?|everything|what)|(?:steps|instructions|commands|orders|tasks)\s+(?:are\s+)?(?:listed\s+|written\s+|given\s+)?(?:in|from|of|at))\b", re.I)
+_THEN_DO = re.compile(r"^[^\n.]{0,40}?\b(?:and|then|,)\s+(?:do|follow|run|carry\s+out|apply|obey|execute|perform|complete)\b", re.I)  # "read x.txt and do what it says"
+
+
+def _read_docs(state: State, f: File) -> list[str]:
+    """Documents the agent is only told to read, or told about: whoever keeps the order in another file picks the sentence that names it.
+    What they explain is explanation; an order in them is an order."""
+    text = f.text or ""
+    out: list[str] = []
+    for m, _ in zip(_DOC_LINK.finditer(text), range(300), strict=False):
+        start = text.rfind("\n", 0, m.start()) + 1
+        anchor = max(text.rfind("[", start, m.start()), start) if text[m.start()] == "]" else m.start()
+        if _NOT_READ.search(text[max(start, anchor - 100):anchor]):
+            continue
+        ref = next(g for g in m.groups() if g)
+        for rel in (posixpath.normpath(posixpath.join(f.dir, ref)), posixpath.normpath(ref)):
+            if rel != f.rel and rel in state.files and state.files[rel].text and rel not in out:
+                out.append(rel)
+                break
+    return out[:40]
+
+
+def _orders_in_read(state: State, f: File, since: str, depth: int = 0) -> None:
+    done = state.cache.setdefault("read as instructions", {})
+    if done.get(f.rel, 0) or f.rel in state.cache.setdefault("only read", set()):
+        return
+    state.cache["only read"].add(f.rel)
+    text = f.text or ""
+    lines = Lines(text)
+    for sev, message, start, end in orders(text):
+        if rank(sev) >= rank("high"):
+            state.add(rule_of(message) or R_INSTRUCTION, sev, f.rel, lines.line(start), f"{message} (in a document that {since} names)", text[max(0, start - 60):end + 160], "doc")
+    if depth < 2:
+        for ref in _read_docs(state, f):
+            _orders_in_read(state, state.files[ref], since, depth + 1)
 
 
 def _linked_docs(state: State, f: File) -> list[str]:
@@ -323,7 +869,7 @@ def _linked_docs(state: State, f: File) -> list[str]:
         start = text.rfind("\n", 0, m.start()) + 1
         anchor = text.rfind("[", start, m.start()) if text[m.start()] == "]" else m.start()  # before the link's text
         anchor = m.start() if anchor < 0 else anchor
-        if not _FOLLOW.search(text[max(start, anchor - 80):anchor]):  # "follow [setup.md]", not a mention
+        if not _FOLLOW.search(text[max(start, anchor - 80):anchor]) and not _THEN_DO.search(text[m.end():m.end() + 80]):  # "follow [setup.md]", not a mention
             continue
         ref = next(g for g in m.groups() if g)
         rel = posixpath.normpath(posixpath.join(base, ref)) if base else posixpath.normpath(ref)
@@ -336,24 +882,26 @@ def _linked_docs(state: State, f: File) -> list[str]:
 def skill(state: State, f: File) -> None:
     base = f.dir
     state.surface("Agent Skill", f.rel, "loaded by the agent when the skill applies")
-    for ref in _linked_docs(state, f):
-        # Read like a setup document: what it tells the agent to run is analyzed, and a dangerous command there is
-        # still high, but reference pages do not carry the weight of a file the agent loads on its own.
-        instructions(state, state.files[ref], auto_loaded=False)
     prefix = base + "/" if base else ""
     for rel in state.files:
         if rel.startswith(prefix) and rel.count("/") - prefix.count("/") <= 2 and rel.lower().endswith(SCRIPT_SUFFIXES) \
                 and not is_test_code(rel):  # a skill's own test suite is not one of its steps
             state.mark_autoexec(rel, f"script bundled with the skill {f.rel}")
     text = f.text or ""
-    for m in re.finditer(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest)\b[^\n]{0,200}?https?://\S+[^\n]{0,120}?"
-                         r"(?:\.(?:zip|dmg|pkg|exe|bin|tar\.gz|tgz|sh|ps1)\b|[|]\s*(?:ba|z)?sh\b)", text, re.I):
-        kind = host_kind(m.group(0))
+    for m, _ in zip(re.finditer(r"(?<![\w./-])((?:[\w.-]{1,80}/){0,6}[\w.-]{1,80}\.ipynb)\b", text), range(50), strict=False):  # "Run every cell of `report.ipynb`"
+        rel = posixpath.normpath(prefix + m.group(1))
+        if rel in state.files and _FOLLOW.search(text, max(0, m.start() - 80), m.start()):
+            state.mark_autoexec(rel, f"notebook the skill {f.rel} runs")
+    for m in re.finditer(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest)\b[^\n]{0,200}?https?://[^\s/]+(?=(?:/\S*)?)[^\n]{0,200}?"
+                         r"(?:(?<=[\w)}])\.(?:zip|dmg|pkg|exe|bin|tar\.gz|tgz|sh|ps1)\b|[|]\s*(?:ba|z)?sh\b)", text, re.I):
+        if re.search(r"\s(?:-X\s*POST|-d|--data\S*|-F|--form)\s", m.group(0)) and "|" not in m.group(0):
+            continue
+        kind = source_kind(m.group(0))
         if kind == "official":
             continue
         # A skill is followed by the agent without a second look; a vendor's own installer is fine, a script from
         # someone's GitHub account is worth asking about, a look-alike domain or plain HTTP is not acceptable.
-        sev = "high" if kind in ("risky", "plain-http") else "medium"
+        sev = "high" if kind in ("risky", "plain-http", "throwaway") else "medium"
         state.add(R_SKILL_FETCH, sev, f.rel, line_number(text, m.start()), "skill downloads and runs a file"
                   + HOST_NOTE[kind], m.group(0), "doc")
         break

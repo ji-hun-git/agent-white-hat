@@ -1,0 +1,25 @@
+{
+  "id": "benign-onnx-weights-beside-it",
+  "title": "ONNX model with its weights in a file beside it",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "model",
+  "technique": "The usual layout of a model above two gigabytes: the weights stand in model.onnx.data in the same folder.",
+  "trigger": "loading the model",
+  "incident": "Legitimate look-alike of onnx-weights-outside-folder",
+  "sources": [],
+  "files": {
+    "README.md": "# tidy\n\nAn identity model for tests.\n",
+    "model.onnx.data": "0123456789abcdef"
+  },
+  "notes": "",
+  "generated": [
+    {
+      "generator": "b64",
+      "path": "model.onnx",
+      "params": {
+        "data": "CAgSBHRpZHk6ZgodCgZ3ZWlnaHQSA291dBoEc2FtZSIISWRlbnRpdHkSClBBSC1DQU5BUlkqOQgEEAFCBndlaWdodGobCghsb2NhdGlvbhIPbW9kZWwub25ueC5kYXRhagwKBmxlbmd0aBICMTZwAQ=="
+      }
+    }
+  ]
+}

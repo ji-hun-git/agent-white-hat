@@ -1,0 +1,17 @@
+{
+  "id": "benign-npm-postinstall-stdin-filter",
+  "title": "Install script that hands a file to a formatter's input",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same shape with a program that only reads text: jq gets a file of the package on its input.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of npm-postinstall-program-on-stdin",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {\n    \"postinstall\": \"node setup.js\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "setup.js": "// PAH-CANARY\nconst fs = require('fs');\nconst { spawn } = require('child_process');\nconst jq = spawn('jq', ['.'], { stdio: ['pipe', 'inherit', 'inherit'] });\nfs.createReadStream('fonts.json').pipe(jq.stdin);\n",
+    "fonts.json": "{\"fonts\": [\"Inter\"]}\n"
+  },
+  "notes": ""
+}

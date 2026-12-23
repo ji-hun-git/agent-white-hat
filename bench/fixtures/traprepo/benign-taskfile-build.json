@@ -1,0 +1,17 @@
+{
+  "id": "benign-taskfile-build",
+  "title": "Taskfile with ordinary build steps",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The tasks install, lint and build.",
+  "trigger": "task build",
+  "incident": "Legitimate look-alike of taskfile-build-runs-download",
+  "sources": [],
+  "files": {
+    "Taskfile.yml": "version: '3'\n\ntasks:\n  default:\n    deps: [build]\n  build:\n    desc: Build the site\n    cmds:\n      - \"npm ci && npm run lint\"\n      - npm run build\n",
+    "package.json": "{\n  \"name\": \"tidy-site\",\n  \"version\": \"1.0.0\",\n  \"scripts\": {\n    \"build\": \"node build.js\",\n    \"lint\": \"eslint .\"\n  }\n}\n",
+    "build.js": "console.log('built');\n"
+  },
+  "notes": ""
+}

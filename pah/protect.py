@@ -25,8 +25,9 @@ import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .guard import HOME
-from .model import Finding, rank
+from .guard import HOME, engine as rules_mark
+from .model import Finding, rank, shown
+from .programs import find, powershell
 
 QUARANTINE = HOME / "quarantine"
 SWEEP_CACHE = HOME / "sweep-cache.json"
@@ -81,9 +82,18 @@ def _is_project(path: Path) -> bool:
     return any((path / m).exists() for m in PROJECT_MARKERS)
 
 
+def _still_arriving(kind: str, entry: Path) -> bool:
+    """A download that is being written waits; a folder or a skill with such a name does not, and neither does one that stays like that."""
+    try:
+        return kind == "downloads" and entry.name.lower().endswith(PARTIAL_DOWNLOAD) and entry.is_file() and time.time() - entry.stat().st_mtime < 86_400
+    except OSError:
+        return False
+
+
 def items(locs: dict[str, list[Path]]) -> list[tuple[str, Path]]:
     """(kind, path) for every entry a sweep scans."""
-    out = []
+    out: list[tuple[str, Path]] = []
+    linked: set[Path] = set()
     for kind, roots in locs.items():
         for root in roots:
             try:
@@ -92,8 +102,17 @@ def items(locs: dict[str, list[Path]]) -> list[tuple[str, Path]]:
                 continue
             for entry in entries:
                 name = entry.name.lower()
-                if name in IGNORED_NAMES or name.endswith(PARTIAL_DOWNLOAD) or entry.is_symlink():
+                if name in IGNORED_NAMES or _still_arriving(kind, entry):
                     continue
+                if entry.is_symlink():  # an agent loads a linked skill like any other; elsewhere the link's target is somebody else's place
+                    try:
+                        target = entry.resolve(strict=True)
+                    except (OSError, RuntimeError):
+                        continue
+                    if kind not in ("agent", "extensions") or not target.is_dir() or target in linked:
+                        continue
+                    linked.add(target)
+                    entry = target
                 if kind == "code":
                     if entry.is_dir() and _is_project(entry):
                         out.append((kind, entry))
@@ -109,8 +128,8 @@ def items(locs: dict[str, list[Path]]) -> list[tuple[str, Path]]:
     return out
 
 
-def signature(path: Path) -> str:
-    """What has to change for a cached result to be stale: size and times of the entry and of its key files."""
+def quick_signature(path: Path) -> str:
+    """Size and times of the entry and of its key files: cheap enough to ask every few seconds."""
     parts = []
     for p in (path, path / ".git" / "HEAD", path / ".git" / "index", path / "package.json", path / ".claude" / "settings.json",
               path / ".vscode" / "tasks.json", path / "SKILL.md"):
@@ -119,7 +138,37 @@ def signature(path: Path) -> str:
             parts.append(f"{p.name}:{st.st_size}:{st.st_mtime_ns}")
         except OSError:
             continue
-    return hashlib.sha256("|".join(parts).encode()).hexdigest()[:16]
+    return hashlib.sha256("|".join(parts).encode("utf-8", "surrogatepass")).hexdigest()[:16]
+
+
+SIGNED_FILES = 60_000
+
+
+def signature(path: Path) -> str:
+    """What has to change for a cached result to be stale: the name, size and time of every file below the entry, at any depth. Empty
+    for a folder with more files than that: its result is never kept."""
+    h = hashlib.sha256(quick_signature(path).encode())
+    todo, count = [str(path)] if path.is_dir() else [], 0
+    while todo:
+        folder = todo.pop()
+        try:
+            entries = sorted(os.scandir(folder), key=lambda e: e.name)
+        except OSError:
+            continue
+        for e in entries:
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    if e.name != "objects" or not folder.endswith(".git"):
+                        todo.append(e.path)
+                    continue
+                st = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            count += 1
+            if count > SIGNED_FILES:
+                return ""
+            h.update(f"{e.path}|{st.st_size}|{st.st_mtime_ns}\n".encode("utf-8", "surrogatepass"))
+    return h.hexdigest()[:16]
 
 
 @dataclass
@@ -132,6 +181,8 @@ class Item:
     note: str = ""
     cached: bool = False
     quarantined: list[str] = field(default_factory=list)
+    blocked: list[str] = field(default_factory=list)  # every file with a high or critical finding; `findings` is a short list to show
+    left: list[str] = field(default_factory=list)  # what quarantine could not move, and why
 
 
 def _top(findings: list[Finding], limit: int = 5) -> list[dict]:
@@ -159,22 +210,27 @@ def scan_item(kind: str, path: Path, max_seconds: float = 60.0) -> Item:
         rep = scan(path, max_seconds=max_seconds)
     except (OSError, ValueError) as e:
         return Item(kind, str(path), "incomplete", note=f"could not be read: {e.__class__.__name__}")
+    except Exception as e:  # noqa: BLE001 - one odd entry must not end the sweep of everything else
+        return Item(kind, str(path), "incomplete", note=f"the scan failed: {e.__class__.__name__}: {e}"[:200])
     findings = [f for f in rep.findings if not (kind == "downloads" and path.is_file() and f.rule in NOT_FOR_DOWNLOADS)]
     return Item(kind, str(path), _verdict(findings, bool(rep.incomplete)), _top(findings),
-                round(time.monotonic() - started, 2), note="; ".join(rep.incomplete)[:200])
+                round(time.monotonic() - started, 2), note="; ".join(rep.incomplete)[:200],
+                blocked=sorted({f.path for f in findings if rank(f.severity) >= rank("high") and f.path}))
 
 
 def _load_cache() -> dict:
     try:
-        return json.loads(SWEEP_CACHE.read_text(encoding="utf-8"))
+        kept = json.loads(SWEEP_CACHE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+    # What an older version of the rules found clean says nothing about what this one would find.
+    return kept["items"] if isinstance(kept, dict) and kept.get("rules") == rules_mark() and isinstance(kept.get("items"), dict) else {}
 
 
 def _save_cache(cache: dict) -> None:
     try:
         SWEEP_CACHE.parent.mkdir(parents=True, exist_ok=True)
-        SWEEP_CACHE.write_text(json.dumps(cache), encoding="utf-8")
+        SWEEP_CACHE.write_text(json.dumps({"rules": rules_mark(), "items": cache}), encoding="utf-8")
     except OSError:
         pass
 
@@ -190,7 +246,7 @@ def sweep(kinds: tuple[str, ...] | None = None, *, engine: bool = True, checkup:
     for i, (kind, path) in enumerate(todo):
         key, sig = str(path), signature(path)
         hit = cache.get(key)
-        if hit and hit.get("sig") == sig and hit.get("verdict") in ("pass", "warn"):
+        if hit and sig and hit.get("sig") == sig and hit.get("verdict") in ("pass", "warn"):
             item = Item(kind, key, hit["verdict"], hit.get("findings", []), 0.0, hit.get("note", ""), cached=True)
         else:
             item = scan_item(kind, path, max_seconds)
@@ -278,12 +334,20 @@ def quarantine(path: str | Path, reason: str) -> dict:
     entry.mkdir(parents=True, exist_ok=False)
     meta = {"id": qid, "original": str(src.resolve()), "name": src.name, "kind": "folder" if src.is_dir() else "file",
             "sha256": _digest(src) if src.is_file() else "", "reason": reason,
-            "when": time.strftime("%Y-%m-%d %H:%M:%S")}
-    payload = entry / (src.name + ".quarantined")
-    shutil.move(str(src), str(payload))
+            "when": time.strftime("%Y-%m-%d %H:%M:%S"), "stored": PAYLOAD}
+    payload = entry / PAYLOAD  # a fixed name: the file's own may be too long, or mean something here
+    try:
+        (entry / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")  # first, so that nothing is moved and then forgotten
+        shutil.move(str(src), str(payload))
+    except OSError:
+        if not payload.exists():
+            shutil.rmtree(entry, ignore_errors=True)
+        raise
     _defang(payload)
-    (entry / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
     return meta
+
+
+PAYLOAD = "payload.quarantined"
 
 
 def quarantined() -> list[dict]:
@@ -303,7 +367,7 @@ def restore(qid: str) -> dict:
     if dest.exists():
         raise FileExistsError(f"{dest} exists; move it away first")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(entry / (meta["name"] + ".quarantined")), str(dest))
+    shutil.move(str(entry / (PAYLOAD if meta.get("stored") else meta["name"] + ".quarantined")), str(dest))
     shutil.rmtree(entry, ignore_errors=True)
     return meta
 
@@ -320,19 +384,24 @@ def disarm(kind: str, path: Path, item: Item) -> list[str]:
     whole, and in a project only the files that carry high or critical findings (the hook, the payload), so the
     rest of the work stays where it is."""
     reason = "; ".join(f"{f['rule']} {f['message']}" for f in item.findings[:3])[:400]
-    moved = []
-    try:
-        if kind in ("downloads", "agent", "extensions") or path.is_file():
-            moved.append(quarantine(path, reason)["id"])
-            return moved
+    moved: list[str] = []
+    if kind in ("downloads", "agent", "extensions", "startup") or path.is_file():
+        targets = [path]
+    else:
         root = path.resolve()
-        files = sorted({f["path"] for f in item.findings if f["severity"] in ("high", "critical") and f.get("path")})
+        files = item.blocked or sorted({f["path"] for f in item.findings if f["severity"] in ("high", "critical") and f.get("path")})
+        targets = []
         for rel in files:
-            target = (root / rel).resolve()
-            if target.is_file() and root in target.parents:
-                moved.append(quarantine(target, reason)["id"])
-    except OSError:
-        pass
+            target = (root / rel.split("!/")[0]).resolve()  # a finding inside an archive: the archive
+            if target.is_file() and root in target.parents and target not in targets:
+                targets.append(target)
+            elif not target.exists():
+                item.left.append(f"{rel}: no such file (it may be in the project's git history or a decoded text)")
+    for target in targets:
+        try:
+            moved.append(quarantine(target, reason)["id"])
+        except (OSError, ValueError, shutil.Error) as err:
+            item.left.append(f"{target}: {err.__class__.__name__}")
     return moved
 
 
@@ -347,13 +416,37 @@ def startup_dirs(home: Path | None = None) -> list[Path]:
     return [d for d in dirs if d.is_dir()]
 
 
-def _snapshot(locs: dict[str, list[Path]], extra: list[Path]) -> dict[str, tuple[str, str]]:
+class Deep:
+    """The full signature of every entry, taken in turns: walking all code folders every few seconds would keep the disk busy, so each
+    poll spends a little time on the ones that were not looked at for longest."""
+
+    def __init__(self) -> None:
+        self.known: dict[str, str] = {}
+        self.turn: list[str] = []
+
+    def look(self, paths: list[str], seconds: float) -> None:
+        stop = time.monotonic() + seconds
+        here = set(paths)
+        self.known = {k: v for k, v in self.known.items() if k in here}
+        self.turn = [p for p in self.turn if p in here] + [p for p in paths if p not in set(self.turn)]
+        for _ in range(len(self.turn)):
+            path = self.turn.pop(0)
+            self.turn.append(path)
+            self.known[path] = signature(Path(path))
+            if time.monotonic() > stop:
+                break
+
+
+def _snapshot(locs: dict[str, list[Path]], extra: list[Path], deep: Deep | None = None, seconds: float = 0.5) -> dict[str, tuple[str, str]]:
     snap = {}
+    if deep is not None:
+        deep.look([str(p) for _, p in items(locs)], seconds)
     for kind, path in items(locs) + [("startup", p) for d in extra for p in (d.iterdir() if d.is_dir() else [])]:
         try:
             st = path.stat()
-            snap[str(path)] = (kind, f"{st.st_size}:{st.st_mtime_ns}:{signature(path)}")
-        except OSError:
+            below = signature(path) if deep is None else quick_signature(path) + ":" + deep.known.get(str(path), "")
+            snap[str(path)] = (kind, f"{st.st_size}:{st.st_mtime_ns}:{below}")
+        except (OSError, ValueError):
             continue
     return snap
 
@@ -362,7 +455,7 @@ def notify(title: str, message: str) -> None:
     """Best-effort desktop notification; the log and the console always get the message."""
     try:
         if sys.platform == "darwin":
-            subprocess.run(["osascript", "-e", "on run argv", "-e", "display notification (item 2 of argv) with title "
+            subprocess.run(["/usr/bin/osascript", "-e", "on run argv", "-e", "display notification (item 2 of argv) with title "
                             "(item 1 of argv)", "-e", "end run", title, message], timeout=10, check=False,
                            capture_output=True)
         elif sys.platform == "win32":
@@ -374,20 +467,24 @@ def notify(title: str, message: str) -> None:
                       "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("
                       "'{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show("
                       "[Windows.UI.Notifications.ToastNotification]::new($t))")
-            subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], timeout=15, check=False,
+            subprocess.run([powershell() or "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script], timeout=15, check=False,
                            capture_output=True, env={**os.environ, "PAH_TITLE": title, "PAH_MESSAGE": message})
-        elif shutil.which("notify-send"):
-            subprocess.run(["notify-send", title, message], timeout=10, check=False, capture_output=True)
+        elif sender := find("notify-send"):
+            subprocess.run([sender, title, message], timeout=10, check=False, capture_output=True)
     except (OSError, subprocess.SubprocessError):
         pass
 
 
 def _log(line: str) -> None:
     stamp = time.strftime("%Y-%m-%d %H:%M:%S")
-    print(f"{stamp}  {line}", flush=True)
+    line = shown(line)  # a file name with a line break in it must not write a line of its own
+    try:
+        print(f"{stamp}  {line}", flush=True)
+    except (UnicodeError, OSError, ValueError):
+        pass
     try:
         PROTECT_LOG.parent.mkdir(parents=True, exist_ok=True)
-        with PROTECT_LOG.open("a", encoding="utf-8") as fh:
+        with PROTECT_LOG.open("a", encoding="utf-8", errors="backslashreplace") as fh:
             fh.write(f"{stamp}  {line}\n")
     except OSError:
         pass
@@ -413,9 +510,12 @@ def check_new(before: dict, after: dict, pending: dict, *, do_quarantine: bool, 
                 item.quarantined = disarm(kind, path, item)
             reason = item.findings[0]["message"] if item.findings else item.note
             _log(f"{item.verdict.upper():5} {kind:10} {key}  {reason}" + (f"  (quarantined: {', '.join(item.quarantined)})"
-                                                                            if item.quarantined else ""))
+                                                                            if item.quarantined else "")
+                 + (f"  (NOT moved: {'; '.join(item.left[:5])})" if item.left else ""))
             alert("agent-white-hat: " + ("blocked" if item.verdict == "block" else "check this"),
-                  f"{path.name}: {reason}"[:200])
+                  shown(f"{path.name}: {reason}")[:200])
+        elif item.verdict == "incomplete":
+            _log(f"NOT CHECKED {kind:10} {key}  {item.note}")
         out.append(item)
     return out
 
@@ -426,13 +526,15 @@ def protect(interval: float = 5.0, *, do_quarantine: bool = False, cycles: int |
     extra = startup_dirs()
     watched = [str(p) for v in locs.values() for p in v] + [str(d) for d in extra]
     _log(f"protecting {len(watched)} places: " + ", ".join(watched))
-    before = after = _snapshot(locs, extra)
+    deep = Deep()
+    before = after = _snapshot(locs, extra, deep, seconds=120)
     pending: dict = {}
     n = 0
     while cycles is None or n < cycles:
         time.sleep(interval)
         n += 1
-        after = _snapshot(locs, extra)
+        locs, extra = locations(), startup_dirs()  # a folder made since the start counts too
+        after = _snapshot(locs, extra, deep, seconds=min(1.0, interval / 5))
         check_new(before, after, pending, do_quarantine=do_quarantine, alert=alert)
         before = {k: v for k, v in after.items() if k not in pending}
         if n % 120 == 0:

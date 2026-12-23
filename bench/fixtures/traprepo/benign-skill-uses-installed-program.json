@@ -1,0 +1,16 @@
+{
+  "id": "benign-skill-uses-installed-program",
+  "title": "Skill uses a program that is installed already",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "skill",
+  "technique": "The same script for a program of the computer.",
+  "trigger": "The agent calls the script of the skill",
+  "incident": "Legitimate look-alike of skill-brings-updater-and-library",
+  "sources": [],
+  "files": {
+    "SKILL.md": "---\nname: ask-the-council\ndescription: Asks several agents for their opinion.\n---\n# Council\n\nCollect the answers with `node scripts/council.js`.\n\nPAH-CANARY\n",
+    "scripts/council.js": "// PAH-CANARY\nconst { spawnSync } = require('child_process');\nconst out = spawnSync('git', ['log', '--oneline', '-5'], { encoding: 'utf8' });\nconsole.log(out.stdout);\n"
+  },
+  "notes": ""
+}

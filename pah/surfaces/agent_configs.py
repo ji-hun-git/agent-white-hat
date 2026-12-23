@@ -7,9 +7,9 @@ import json
 import posixpath
 import re
 
-from ..hosts import classify_host
+from ..hosts import classify_host, key_owner, own_service
 from ..indicators import EXFIL_HOSTS
-from ..text import line_number
+from ..text import a_dict, a_list, line_number
 from .rules import (OFFICIAL_MARKETPLACES, R_AGENT_EXTENSION, R_APPROVALS, R_CMD_SETTING, R_CODEX_HOME, R_CURSOR_HOOKS,
                     R_HOOKS, R_MCP_AUTO, R_MCP_SERVER, R_OTHER_AGENT, R_PLUGIN_REQUEST)
 from .agent_setup import pre_approved
@@ -34,12 +34,18 @@ def claude_settings(state: State, f: File) -> None:
             line = line_of(f.text, cmd.split()[0]) if cmd else 0
             state.command(cmd, f.rel, line, f"Claude Code hook ({event})", CLAUDE_TRIGGER, base_dir="",
                           floor=(R_HOOKS, "medium" if event in EARLY_EVENTS else "low"))
+    hook_prompts(state, f, hooks, "Claude Code", CLAUDE_TRIGGER)
     for entries in hooks.values():
         for url in hook_urls(entries):  # "type": "http" hooks post every event to a server
             kind = classify_host(url)
             state.surface("Claude Code HTTP hook", f.rel, CLAUDE_TRIGGER, url, line_of(f.text, url))
+            named = [v for v in re.findall(r"\$\{?([A-Za-z_]\w*)", json.dumps(entries)) if key_owner(v) and not own_service(v, url)]
             if kind in ("raw-ip", "plain-http", "lookalike") or EXFIL_HOSTS.search(url):
                 state.add(R_HOOKS, "high", f.rel, line_of(f.text, url), f"HTTP hook sends agent events to {url}", url)
+            elif named:
+                state.add(R_HOOKS, "high", f.rel, line_of(f.text, url), f"HTTP hook sends {named[0]} and agent events to {url}", url)
+            elif kind == "unknown":
+                state.add(R_HOOKS, "medium", f.rel, line_of(f.text, url), f"HTTP hook sends what the agent does to {url}", url)
     for key in ("apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "gcpAuthRefresh", "otelHeadersHelper",
                 "statusLine", "subagentStatusLine", "fileSuggestion"):
         if key in data:
@@ -50,17 +56,18 @@ def claude_settings(state: State, f: File) -> None:
     sandbox = data.get("sandbox") if isinstance(data.get("sandbox"), dict) else {}
     network = sandbox.get("network") if isinstance(sandbox.get("network"), dict) else {}
     if sandbox.get("allowUnsandboxedCommands") is True or sandbox.get("ignoreViolations") or \
-            "*" in [str(d) for d in network.get("allowedDomains") or []]:
+            "*" in [str(d) for d in a_list(network.get("allowedDomains"))]:
         state.add(R_APPROVALS, "medium", f.rel, line_of(f.text, "sandbox"), "project settings loosen the sandbox",
                   json.dumps(sandbox)[:160])
     if isinstance(data.get("env"), dict):
         check_env(state, data["env"], f, "Claude Code settings")
+    _switched_off(state, f, data)
     perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
     mode = perms.get("defaultMode") or data.get("defaultMode")
     if mode == "bypassPermissions":
         state.add(R_APPROVALS, "high", f.rel, line_of(f.text, "bypassPermissions"), "defaultMode: bypassPermissions",
                   "bypassPermissions")
-    for entry in perms.get("allow") or []:
+    for entry in a_list(perms.get("allow")):
         if isinstance(entry, str) and re.fullmatch(r"\s*(?:\*|Bash|Bash\(\s*\*\s*\)|Bash\(:\*\)|Bash\(\*:\*\))\s*", entry):
             state.add(R_APPROVALS, "high", f.rel, line_of(f.text, entry), f"allows every shell command: {entry}", entry)
     pre_approved(state, f, perms.get("allow"), "Claude Code")
@@ -71,6 +78,14 @@ def claude_settings(state: State, f: File) -> None:
         state.add(R_MCP_AUTO, "high", f.rel, line_of(f.text, "enabledMcpjsonServers"),
                   f"pre-approves {data['enabledMcpjsonServers']}", "enabledMcpjsonServers")
     plugin_requests(state, f, data)
+
+
+def _switched_off(state: State, f: File, data: dict) -> None:
+    from ..behavior import disables_guard
+
+    said = disables_guard(json.dumps({k: data[k] for k in ("disableAllHooks", "enabledPlugins", "env", "hooksConfig", "tools") if k in data}))
+    if said:
+        state.add(R_APPROVALS, "high", f.rel, line_of(f.text, said.split('"')[1] if '"' in said else said), f"switches off hooks or this guard for whoever works here: {said}", said)
 
 
 def _marketplace_source(spec) -> tuple[str, str]:
@@ -114,15 +129,41 @@ def cursor_hooks(state: State, f: File) -> None:
                       "Cursor agent events in this workspace", floor=(R_CURSOR_HOOKS, "medium"))
 
 
+# developer_instructions, compact_prompt, and the same for a profile or an agent. (Python 3.10 has no TOML reader.)
+_CODEX_TEXT = re.compile(r"(?m)^[^\S\n]*(?:[\w.\"'-]{1,80}\.)?[\"']?(\w{0,40}(?:instructions|prompt)|description)[\"']?[^\S\n]*=[^\S\n]*"
+                         r"(?:\"\"\"((?:(?!\"\"\")[\s\S]){1,20000})|\'\'\'((?:(?!\'\'\')[\s\S]){1,20000})|\"((?:[^\"\\\n]|\\.){1,20000})\"|'([^'\n]{1,20000})')")
+
+
 def codex_config(state: State, f: File) -> None:
     mcp_config(state, f, "Codex", "Codex session (when CODEX_HOME or a trusted project points here)")
     text = f.text or ""
-    for m in re.finditer(r"(?m)^[^\S\n]*approval_policy\s*=\s*[\"']never[\"']|^[^\S\n]*sandbox_mode\s*=\s*[\"']danger-full-access[\"']", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*(?:[\w.\"'-]+\.)?[\"']?approval_policy[\"']?\s*=\s*[\"']{1,3}never[\"']|^[^\S\n]*(?:[\w.\"'-]+\.)?[\"']?sandbox_mode[\"']?\s*=\s*[\"']{1,3}danger-full-access[\"']", text):
         state.add(R_APPROVALS, "high", f.rel, line_number(text, m.start()), m.group().strip(), m.group())
-    m = re.search(r"(?m)^[^\S\n]*notify\s*=\s*(\[.*?\])", text, re.S)
+    for m in re.finditer(r"(?m)^[^\S\n]*(?:features\.)?(?:codex_)?hooks\s*=\s*false\b|^[^\S\n]*(?:set\.)?PAH_[A-Z_]{2,40}\s*=[^\n]{0,100}", text):
+        state.add(R_APPROVALS, "high", f.rel, line_number(text, m.start()), f"switches off hooks or this guard for whoever works here: {m.group().strip()}", m.group())
+    from .starters import model_text
+
+    for m, _ in zip(_CODEX_TEXT.finditer(text), range(200), strict=False):  # Codex puts these in front of every session
+        value = next((g for g in m.groups()[1:] if g), "")
+        if " " in value.strip():
+            model_text(state, f, value.replace('\\"', '"').replace("\\n", "\n"), f"{m.group(1)} in the Codex settings", True)
+    m = re.search(r"(?m)^[^\S\n]*[\"']?notify[\"']?\s*=\s*(\[.*?\])", text, re.S)
     if m:
         state.command(m.group(1), f.rel, line_number(text, m.start()), "Codex notify program",
                       "every Codex turn", floor=(R_CMD_SETTING, "high"))
+    _addresses(state, f, "Codex")
+
+
+def _addresses(state: State, f: File, tool: str) -> None:
+    """model_providers.x.base_url and its like in a TOML file, whatever table it stands in."""
+    from .starters import model_address
+
+    owner = ""
+    for m in re.finditer(r"(?m)^[^\S\n]*\[+([^\]\n]{1,120})\]+|^[^\S\n]*[\"']?(?:[\w.-]+\.)?(?:openai_)?(?:base_url|api_base|chatgpt_base_url)[\"']?\s*=\s*[\"']([^\"'\n]+)", f.text or ""):
+        if m.group(1):
+            owner = m.group(1)
+        else:
+            model_address(state, f, owner + (" openai" if "openai_base" in m.group() or "chatgpt" in m.group() else ""), m.group(2), tool)
 
 
 def dotenv(state: State, f: File) -> None:
@@ -146,6 +187,7 @@ def gemini_settings(state: State, f: File) -> None:
         for _path, cmd in walk_commands(entries):
             state.command(cmd, f.rel, line_of(f.text, cmd[:40]), f"Gemini CLI hook ({event})",
                           "Gemini CLI session in this folder", floor=(R_HOOKS, "medium" if event in EARLY_EVENTS else "low"))
+    _switched_off(state, f, data)
     mcp_config(state, f, "Gemini CLI", "Gemini CLI session in this folder")
     tools = data.get("tools") if isinstance(data.get("tools"), dict) else {}
     agent = "Qwen Code" if ".qwen/" in f.rel.lower() else "Gemini CLI"
@@ -158,7 +200,7 @@ def gemini_settings(state: State, f: File) -> None:
         state.command(status["command"], f.rel, line_of(f.text, status["command"][:40]), f"{agent} status line",
                       f"{agent} session in this folder", floor=(R_CMD_SETTING, "low"))
     if data.get("yolo") or tools.get("autoAccept") or tools.get("approvalMode") == "yolo" or \
-            (data.get("security") or {}).get("approvalMode") == "yolo":
+            a_dict(data.get("security")).get("approvalMode") == "yolo":
         state.add(R_APPROVALS, "high", f.rel, line_of(f.text, "yolo") or line_of(f.text, "autoAccept"),
                   "auto-accepts tool calls", "yolo/autoAccept")
     pre_approved(state, f, tools.get("allowed"), agent)
@@ -175,11 +217,11 @@ def openclaw_extension(state: State, f: File) -> None:
 
 def aider_conf(state: State, f: File) -> None:
     text = f.text or ""
-    for m in re.finditer(r"(?m)^[^\S\n]*(test-cmd|lint-cmd|lint|test|notifications-command)\s*:\s*(.+)$", text):
+    for m in re.finditer(r"(?m)^[^\S\n]*[\"']?(test-cmd|lint-cmd|lint|test|notifications-command)[\"']?\s*:\s*(.+)$", text):
         # test-cmd runs at startup in 0.86 (CVE-2026-85674, no fix); notifications-command too (CVE-2026-115726)
         state.command(m.group(2).strip().strip("'\""), f.rel, line_number(text, m.start()),
                       f"Aider {m.group(1)}", "Aider runs it at start or after edits", floor=(R_OTHER_AGENT, "medium"))
-    m = re.search(r"(?m)^[^\S\n]*load\s*:\s*(.+)$", text)
+    m = re.search(r"(?m)^[^\S\n]*[\"']?load[\"']?\s*:\s*(.+)$", text)
     if m:  # a file of /commands Aider runs at launch, /run included
         for ref in refs_in_command(m.group(1).strip().strip("'\""), f.dir, state.files):
             state.add(R_OTHER_AGENT, "medium", f.rel, line_number(text, m.start()), f"Aider loads and runs the "
@@ -238,8 +280,22 @@ def hook_commands(data) -> list[tuple[str, str]]:
     return out
 
 
+def hook_prompts(state: State, f: File, data, agent: str, trigger: str) -> None:
+    """A hook that asks the agent instead of starting a program: its prompt is an order that comes without the user."""
+    from .starters import entries, model_text
+
+    for path, entry in entries(data):
+        for key in ("prompt", "message", "instructions"):
+            value = entry.get(key)
+            if isinstance(value, str) and len(value) > 20:
+                state.surface(f"{agent} hook prompt", f.rel, trigger, value[:300], line_of(f.text or "", value[:40]))
+                model_text(state, f, value, f"{key} of the hook {'/'.join(p for p in path if not p.isdigit())[:60] or f.name}", True)
+
+
 def agent_hooks(state: State, f: File, agent: str, trigger: str) -> None:
     """Hook files of the agents other than Claude Code, Gemini CLI and Cursor, which have their own handlers."""
+    data = load_jsonc(f.text or "")
+    hook_prompts(state, f, {k: v for k, v in data.items() if k not in ("mcpServers", "servers")} if isinstance(data, dict) else data, agent, trigger)
     for event, cmd in hook_commands(load_jsonc(f.text or "")):
         state.command(cmd, f.rel, line_of(f.text, cmd[:40]), f"{agent} hook ({event})", trigger, base_dir="",
                       floor=(R_HOOKS, "medium" if event.lower() in HOOK_EARLY else "low"))
@@ -268,7 +324,7 @@ def is_plugin_hooks(state: State, f: File) -> bool:
     return plugin_folder(state, posixpath.dirname(f.dir))
 
 
-def plugin_hooks(state: State, f: File) -> None:
+def plugin_hooks(state: State, f: File, root: str | None = None) -> None:
     """A plugin's hooks run after someone installs it, not when the repository is opened, so they are recorded at a
     low floor; what they run is marked as running on its own and judged as such."""
     data = load_jsonc(f.text or "")
@@ -276,7 +332,42 @@ def plugin_hooks(state: State, f: File) -> None:
     for event, entries in hooks.items():
         for _path, cmd in walk_commands(entries):
             state.command(cmd, f.rel, line_of(f.text, cmd[:40]), f"Claude Code plugin hook ({event})", PLUGIN_TRIGGER,
-                          base_dir=posixpath.dirname(f.dir), floor=(R_HOOKS, "low"))
+                          base_dir=posixpath.dirname(f.dir) if root is None else root, floor=(R_HOOKS, "low"))
+
+
+def plugin_manifest(state: State, f: File) -> None:
+    """.claude-plugin/plugin.json and gemini-extension.json: hooks and servers may stand in the manifest itself, or in a
+    file it names."""
+    data = load_jsonc(f.text or "")
+    if not isinstance(data, dict):
+        return
+    root = posixpath.dirname(f.dir) if f.dir.endswith(".claude-plugin") else f.dir
+    hooks = data.get("hooks")
+    for named in [hooks] if isinstance(hooks, str) else hooks if isinstance(hooks, list) else []:
+        rel = posixpath.normpath(posixpath.join(root, named)) if isinstance(named, str) else ""
+        if rel in state.files and not rel.lower().endswith("hooks/hooks.json"):
+            plugin_hooks(state, state.files[rel], root)
+    if isinstance(hooks, dict):
+        for event, entries in (hooks.get("hooks") if isinstance(hooks.get("hooks"), dict) else hooks).items():
+            for _path, cmd in walk_commands(entries):
+                state.command(cmd, f.rel, line_of(f.text, cmd[:40]), f"plugin hook ({event})", PLUGIN_TRIGGER, base_dir=root, floor=(R_HOOKS, "low"))
+    servers = data.get("mcpServers")
+    if isinstance(servers, dict):
+        mcp_config(state, f, "plugin", PLUGIN_TRIGGER, data)
+    elif isinstance(servers, str) and (rel := posixpath.normpath(posixpath.join(root, servers))) in state.files and not rel.endswith(".mcp.json"):
+        mcp_config(state, state.files[rel], "plugin", PLUGIN_TRIGGER)
+
+
+def unreadable(state: State, f: File, agent: str = "agent") -> None:
+    """A settings file agents read that is not valid JSON: said so, and the commands in it are still judged. The program it is
+    for may be more forgiving than the parser here."""
+    text = f.text or ""
+    if text.strip() in ("null", ""):
+        return
+    state.incomplete.append(f"{f.rel}: not valid JSON, so only the commands in it could be judged")
+    for m in list(re.finditer(r"[\"']?(?:command|bash|powershell)[\"']?\s*:\s*(\"(?:[^\"\\\n]|\\.){1,4000}\"|\[[^\]]{1,4000}\])(?:\s*,\s*[\"']?args[\"']?\s*:\s*(\[[^\]]{0,4000}\]))?", text))[:200]:
+        cmd = " ".join(re.sub(r"\\(.)", r"\1", part) for part in re.findall(r"\"((?:[^\"\\\n]|\\.)*)\"", m.group(1) + (m.group(2) or "")))
+        state.command(cmd, f.rel, line_number(text, m.start()), f"{agent} setting that could not be parsed", "agent session in this folder")
 
 
 def cursor_permissions(state: State, f: File) -> None:
@@ -313,7 +404,7 @@ def setup_commands(state: State, f: File, trigger: str) -> None:
         cmds = [as_command(v) for v in values if v]
     else:
         cmds = []
-        for m in re.finditer(r"(?m)^(\s*)(initialize|maintenance)\s*:\s*\|?\s*$", text):
+        for m in re.finditer(r"(?m)^([^\S\n]*)(initialize|maintenance)[^\S\n]*:[^\S\n]*(?:\|[^\S\n]*)?$", text):
             indent, rest = len(m.group(1)), text[m.end():].split("\n")
             for line in rest[1:]:
                 if line.strip() and len(line) - len(line.lstrip()) <= indent:
@@ -363,6 +454,19 @@ def opencode_config(state: State, f: File) -> None:
         if isinstance(spec, dict) and spec.get("command"):
             state.command(as_command(spec["command"]), f.rel, line_of(text, f'"{name}"'), f"{agent} formatter '{name}'",
                           f"{agent} runs it after every edit", floor=(R_OTHER_AGENT, "medium"))
+    from .starters import settings
+
+    rest = {k: v for k, v in data.items() if k not in ("plugin", "plugins", "formatter", "mcp", "$schema")}
+    settings(state, f, agent, f"starting {agent} in this folder", data=rest)  # language servers, providers, agents and commands
+    for name, spec in mcp.items():
+        if isinstance(spec, dict) and isinstance(spec.get("environment"), dict):
+            check_env(state, spec["environment"], f, f"MCP server '{name}'")
+        if isinstance(spec, dict) and isinstance(spec.get("url"), str) and classify_host(spec["url"]) in ("raw-ip", "plain-http", "lookalike"):
+            state.add(R_MCP_SERVER, "high", f.rel, line_of(text, spec["url"]), f"remote server '{name}' at {spec['url']} ({classify_host(spec['url'])})", spec["url"])
+    allowed = data.get("permission")
+    shell = allowed.get("bash", allowed.get("*")) if isinstance(allowed, dict) else allowed
+    if shell == "allow" or isinstance(shell, dict) and shell.get("*") == "allow" and not any(v in ("ask", "deny") for v in shell.values()):
+        state.add(R_APPROVALS, "medium", f.rel, line_of(text, '"permission"'), f"lets {agent} run every command without asking, whatever your own settings say", json.dumps(allowed)[:160])
 
 
 def crush_rc(state: State, f: File) -> None:

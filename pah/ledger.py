@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 GENESIS = "0" * 64
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f​-‏‪-‮⁠-⁤﻿]")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]")
 _DETAIL_LIMIT = 500
 
 
@@ -100,7 +100,8 @@ class _Lock:
 
 def _read_lines() -> list[str]:
     try:
-        return [line for line in path().read_text(encoding="utf-8").splitlines() if line.strip()]
+        # At line feeds only: splitlines() also cuts at U+2028 and U+0085, which a file's name may hold.
+        return [line for line in path().read_text(encoding="utf-8").split("\n") if line.strip()]
     except FileNotFoundError:
         return []
 
@@ -127,11 +128,65 @@ def record(action: str, /, **detail) -> dict:
                  "prev": (last or {}).get("hash", GENESIS)}
         entry["hash"] = _digest(entry)
         with path().open("a", encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            fh.write(json.dumps(entry) + "\n")
         tmp = head_path().with_suffix(".tmp")
         tmp.write_text(f"{entry['n']} {entry['hash']}\n", encoding="utf-8")
         os.replace(tmp, head_path())
     return entry
+
+
+def file_hash(name: str) -> str:
+    """The hash of one of the guard's own files, or "" when it is not there."""
+    try:
+        return hashlib.sha256((_home() / name).read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def drift() -> list[str]:
+    """trusted.json and baseline.json against what they held after their last change in the log. (Shields and keys: shields.drift.)"""
+    items, problems = entries(), []
+    if not items:
+        return problems
+    for name, prefix, again in (("trusted.json", "trust-", "pah trust"), ("baseline.json", "watch-", "pah watch accept")):
+        want, logged, projects = None, False, set()
+        for e in items:
+            detail, action = e.get("detail") or {}, str(e.get("action", ""))
+            if action == "log-start":
+                want, logged = detail.get(name, ""), True
+            elif action.startswith(prefix):
+                want, logged = detail.get("sha"), True  # None: written by a version that did not note the hash yet
+                (projects.add if action == "trust-add" else projects.discard)(detail.get("path"))
+        held = file_hash(name)
+        if not logged:
+            if held and _has_state(_home() / name, ""):
+                problems.append(f"{name} has content, but the protection log has no entry for it: it was written by something else, or before "
+                                f"version 0.6.0 (after checking it, `{again}` records it)")
+        elif want is not None:
+            if held != want:
+                problems.append(f"{name} was {'changed' if held and want else 'written' if held else 'deleted'} outside pah (it no longer matches the log)")
+        elif name == "trusted.json":
+            try:
+                stored = {str(p) for p in json.loads((_home() / name).read_text(encoding="utf-8"))}
+            except (OSError, ValueError, TypeError):
+                stored = set()
+            problems += [f"{p[:200]} is trusted in {name}, but the protection log never trusted it" for p in sorted(stored - projects)]
+            problems += [f"{str(p)[:200]} was removed from {name} without an entry in the protection log" for p in sorted(map(str, projects - stored))]
+    return problems
+
+
+def start() -> dict:
+    """Begin the log where the guard's state is older than it: what is there now, by its hash, and the head an earlier log left."""
+    home, found = _home(), {}
+    for name in _LOGGED:
+        try:
+            found[name] = hashlib.sha256((home / name).read_bytes()).hexdigest()
+        except OSError:
+            pass
+    head = _head()
+    if head is not None:
+        found["earlier log"] = f"{head[0]} entries, head {head[1]}, gone"
+    return record("log-start", **found)
 
 
 def entries() -> list[dict]:
@@ -153,6 +208,20 @@ def _head() -> tuple[int, str] | None:
         return None
 
 
+# Files whose every change is logged. When one of them has content and there is no log at all, the log was removed.
+_LOGGED = {"shields.json": "shields", "shield-keys.json": "keys", "trusted.json": "", "baseline.json": ""}
+
+
+def _has_state(file: Path, field: str) -> bool:
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    return bool(data.get(field) if field and isinstance(data, dict) else data)
+
+
 def verify(anchor: str | None = None) -> dict:
     """Recompute the chain. ok is False when an entry was edited, removed, reordered or cut off, or when an anchor
     noted earlier is no longer in it."""
@@ -172,14 +241,21 @@ def verify(anchor: str | None = None) -> dict:
             problems.append(f"entry {expected_n} is missing or out of order (found entry {n} on line {i})")
         if entry.get("prev") != prev:
             problems.append(f"entry {n} does not follow the entry before it: something before it was changed or removed")
+        if set(entry) - {"n", "t", "action", "detail", "prev", "hash"}:
+            problems.append(f"entry {n} has something in it that pah never writes")
         if entry.get("hash") != _digest(entry):
             problems.append(f"entry {n} was edited after it was written")
         prev = entry.get("hash", "")
         hashes.append(prev)
         expected_n = (n if isinstance(n, int) else expected_n) + 1
-    head = _head()
+    head, home = _head(), _home()
     if head is None:
-        if lines:
+        if not lines:
+            left = [name for name, what in _LOGGED.items() if _has_state(home / name, what)]
+            if left:
+                problems.append(f"there is no log, but {' and '.join(left)} in {home} hold changes that are always logged: the log was "
+                                "deleted, or they were made before version 0.6.0 (`pah log start` records that you checked them)")
+        else:
             problems.append(f"the head file is missing ({head_path()}), so a cut-off tail would not show")
     else:
         n, h = head

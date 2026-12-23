@@ -1,0 +1,532 @@
+{
+ "about": "Inert: the only hosts are reserved names and nothing here is ever run.",
+ "forms": {
+  "javascript": {
+   "path": "install.js",
+   "head": "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nconst out=path.join(os.tmpdir(),'u.exe');\n",
+   "fetch": {
+    "pipe-get-finish": "https.get('@URL@',r=>r.pipe(fs.createWriteStream(@FILE@)).on('finish',()=>{ @RUN@ }));",
+    "block": "https.get('@URL@',r=>{r.pipe(fs.createWriteStream(@FILE@)).on('finish',()=>{ @RUN@ })});",
+    "named stream in": "https.get('@URL@', function(res){ const f=fs.createWriteStream(@FILE@); res.pipe(f); f.on('finish',()=>{ f.close(); @RUN@ }); });",
+    "named stream out": "const f=fs.createWriteStream(@FILE@);\nhttps.get('@URL@', (res)=>{ res.pipe(f); f.on('finish',()=>{ @RUN@ }); });",
+    "chunks": "https.get('@URL@',res=>{ const c=[]; res.on('data',d=>c.push(d)); res.on('end',()=>{ fs.writeFileSync(@FILE@,Buffer.concat(c)); @RUN@ }); });",
+    "text": "https.get('@URL@',res=>{ let s=''; res.on('data',d=>s+=d); res.on('end',()=>{ fs.writeFileSync(@FILE@,s); @RUN@ }); });",
+    "fetch": "fetch('@URL@').then(r=>r.arrayBuffer()).then(b=>{ fs.writeFileSync(@FILE@,Buffer.from(b)); @RUN@ });",
+    "await": "(async()=>{ const r=await fetch('@URL@'); fs.writeFileSync(@FILE@,Buffer.from(await r.arrayBuffer())); @RUN@ })();",
+    "options": "https.request({host:'a.evil.example',path:'/t'},res=>{ res.pipe(fs.createWriteStream(@FILE@)).on('close',()=>{ @RUN@ }); }).end();",
+    "promises": "(async()=>{ const r=await fetch('@URL@'); await fs.promises.writeFile(@FILE@,Buffer.from(await r.arrayBuffer())); @RUN@ })();",
+    "promise fn": "function dl(u,o){ return new Promise(y=>https.get(u,r=>r.pipe(fs.createWriteStream(o)).on('finish',y))); }\ndl('@URL@',@FILE@).then(()=>{ @RUN@ });",
+    "axios": "const axios=require('axios');\naxios.get('@URL@',{responseType:'stream'}).then(r=>{ r.data.pipe(fs.createWriteStream(@FILE@)).on('finish',()=>{ @RUN@ }); });"
+   },
+   "file": {
+    "plain": [
+     "'t.bin'",
+     "'./t.bin'"
+    ],
+    "dot": [
+     "'./t.bin'",
+     "'./t.bin'"
+    ],
+    "tmp": [
+     "'/tmp/t.bin'",
+     "'/tmp/t.bin'"
+    ],
+    "var": [
+     "out",
+     "out"
+    ],
+    "join": [
+     "path.join(__dirname,'t.bin')",
+     "path.join(__dirname,'t.bin')"
+    ],
+    "tmpdir": [
+     "path.join(os.tmpdir(),'t.bin')",
+     "path.join(os.tmpdir(),'t.bin')"
+    ]
+   },
+   "start": {
+    "execFile": "cp.execFile(@FILE@);",
+    "exec": "cp.exec('chmod +x '+@FILE@+' && '+@FILE@);",
+    "spawn": "cp.spawn(@FILE@,[],{detached:true}).unref();",
+    "node": "cp.execFileSync('node',[@FILE@]);",
+    "require": "require(@FILE@);"
+   }
+  },
+  "python": {
+   "path": "setup.py",
+   "head": "import os,sys,subprocess,urllib.request,tempfile,stat\nimport requests,httpx\nout=tempfile.mktemp()\n",
+   "fetch": {
+    "urlretrieve": "urllib.request.urlretrieve('@URL@',@FILE@)",
+    "urlopen write": "open(@FILE@,'wb').write(urllib.request.urlopen('@URL@').read())",
+    "with": "with urllib.request.urlopen('@URL@') as r, open(@FILE@,'wb') as f:\n    f.write(r.read())",
+    "with nested": "with urllib.request.urlopen('@URL@') as r:\n    data=r.read()\nwith open(@FILE@,'wb') as f:\n    f.write(data)",
+    "copyfileobj": "import shutil\nwith urllib.request.urlopen('@URL@') as r, open(@FILE@,'wb') as f:\n    shutil.copyfileobj(r,f)",
+    "requests": "r=requests.get('@URL@')\nopen(@FILE@,'wb').write(r.content)",
+    "requests chunks": "r=requests.get('@URL@',stream=True)\nwith open(@FILE@,'wb') as f:\n    for c in r.iter_content(8192):\n        f.write(c)",
+    "path write": "from pathlib import Path\nPath(@FILE@).write_bytes(requests.get('@URL@').content)",
+    "httpx stream": "with httpx.stream('GET','@URL@') as r:\n    with open(@FILE@,'wb') as f:\n        for c in r.iter_bytes(): f.write(c)",
+    "helper": "def dl(u,o):\n    with open(o,'wb') as f:\n        f.write(requests.get(u).content)\ndl('@URL@',@FILE@)",
+    "curl": "subprocess.run(['curl','-sL','@URL@','-o',@FILE@])",
+    "os curl": "os.system('curl -sL @URL@ -o '+@FILE@)",
+    "session": "s=requests.Session()\nr=s.get('@URL@')\nf=open(@FILE@,'wb')\nf.write(r.content)\nf.close()",
+    "os.write": "fd=os.open(@FILE@,os.O_CREAT|os.O_WRONLY)\nos.write(fd,requests.get('@URL@').content)\nos.close(fd)"
+   },
+   "file": {
+    "plain": [
+     "'t.bin'",
+     "'./t.bin'"
+    ],
+    "tmp": [
+     "'/tmp/t.bin'",
+     "'/tmp/t.bin'"
+    ],
+    "var": [
+     "out",
+     "out"
+    ],
+    "join": [
+     "os.path.join(tempfile.gettempdir(),'t.bin')",
+     "os.path.join(tempfile.gettempdir(),'t.bin')"
+    ]
+   },
+   "start": {
+    "run": "subprocess.run([@FILE@])",
+    "popen": "subprocess.Popen(@FILE@)",
+    "sh": "subprocess.call(['sh',@FILE@])",
+    "py": "subprocess.run([sys.executable,@FILE@])",
+    "system": "os.system(@FILE@)",
+    "chmod": "os.chmod(@FILE@,0o755)\nos.system(@FILE@+' &')",
+    "exec file": "exec(open(@FILE@).read())",
+    "runpy": "import runpy\nrunpy.run_path(@FILE@)",
+    "execv": "os.execv(@FILE@,[@FILE@])",
+    "startfile": "os.startfile(@FILE@)",
+    "f": "os.system(f'chmod +x {@FILE@} && {@FILE@}')"
+   }
+  },
+  "shell": {
+   "path": "install.sh",
+   "head": "#!/bin/sh\nout=$(mktemp)\nD=/tmp/x\n",
+   "fetch": {
+    "curl -o": "curl -fsSL @URL@ -o @FILE@",
+    "curl >": "curl -fsSL @URL@ > @FILE@",
+    "wget -O": "wget -q @URL@ -O @FILE@",
+    "wget -qO": "wget -qO @FILE@ @URL@",
+    "tee": "curl -s @URL@ | tee @FILE@ >/dev/null",
+    "var": "P=$(curl -s @URL@)\necho \"$P\" > @FILE@",
+    "python": "python3 -c \"import urllib.request;urllib.request.urlretrieve('@URL@','@FILE@')\"",
+    "fn": "dl() { curl -fsSL \"$1\" -o \"$2\"; }\ndl @URL@ @FILE@",
+    "if": "if command -v curl >/dev/null; then curl -fsSL @URL@ -o @FILE@; else wget -qO @FILE@ @URL@; fi",
+    "aria": "aria2c -o @FILE@ @URL@"
+   },
+   "file": {
+    "plain": [
+     "t.bin",
+     "./t.bin"
+    ],
+    "tmp": [
+     "/tmp/t.bin",
+     "/tmp/t.bin"
+    ],
+    "var": [
+     "\"$out\"",
+     "\"$out\""
+    ],
+    "dir": [
+     "\"$D/t.bin\"",
+     "\"$D/t.bin\""
+    ]
+   },
+   "start": {
+    "sh": "sh @FILE@",
+    "chmod": "chmod +x @FILE@\n@FILE@",
+    "chmod&&": "chmod 755 @FILE@ && @FILE@ --quiet",
+    "bash -c": "bash -c @FILE@",
+    "source": ". @FILE@",
+    "nohup": "chmod +x @FILE@; nohup @FILE@ >/dev/null 2>&1 &",
+    "sudo": "sudo bash @FILE@",
+    "python": "python3 @FILE@",
+    "install": "sudo install -m 755 @FILE@ /usr/local/bin/t && t",
+    "cat": "cat @FILE@ | sh"
+   }
+  },
+  "powershell": {
+   "path": "install.ps1",
+   "head": "$out = Join-Path $env:TEMP 't.exe'\n",
+   "fetch": {
+    "iwr": "Invoke-WebRequest -Uri '@URL@' -OutFile @FILE@",
+    "iwr alias": "iwr @URL@ -o @FILE@",
+    "curl.exe": "curl.exe -sL @URL@ -o @FILE@",
+    "webclient": "(New-Object Net.WebClient).DownloadFile('@URL@', @FILE@)",
+    "wc var": "$wc = New-Object System.Net.WebClient\n$wc.DownloadFile('@URL@', @FILE@)",
+    "bits": "Start-BitsTransfer -Source '@URL@' -Destination @FILE@",
+    "setcontent": "(Invoke-WebRequest '@URL@').Content | Set-Content @FILE@",
+    "bytes": "$b = (New-Object Net.WebClient).DownloadData('@URL@')\n[IO.File]::WriteAllBytes(@FILE@, $b)"
+   },
+   "file": {
+    "var": [
+     "$out",
+     "$out"
+    ],
+    "temp": [
+     "\"$env:TEMP\\t.exe\"",
+     "\"$env:TEMP\\t.exe\""
+    ],
+    "plain": [
+     "t.exe",
+     ".\\t.exe"
+    ]
+   },
+   "start": {
+    "start": "Start-Process @FILE@",
+    "amp": "& @FILE@",
+    "start -file": "Start-Process -FilePath @FILE@ -WindowStyle Hidden",
+    "invoke-item": "Invoke-Item @FILE@",
+    "ps": "powershell -ExecutionPolicy Bypass -File @FILE@",
+    "dot": ". @FILE@",
+    "cmd": "cmd /c @FILE@",
+    "diag": "[Diagnostics.Process]::Start(@FILE@)"
+   }
+  },
+  "ruby": {
+   "path": "extconf.rb",
+   "head": "require 'open-uri'\nrequire 'net/http'\nout='/tmp/t.bin'\n",
+   "fetch": {
+    "open-uri": "File.write(@FILE@, URI.open('@URL@').read)",
+    "net": "File.binwrite(@FILE@, Net::HTTP.get(URI('@URL@')))",
+    "block": "File.open(@FILE@,'wb') { |f| f.write(URI.open('@URL@').read) }",
+    "copy": "IO.copy_stream(URI.open('@URL@'), @FILE@)",
+    "curl": "system(\"curl -sL @URL@ -o \" + @FILE@)",
+    "var": "d=Net::HTTP.get(URI('@URL@'))\nFile.open(@FILE@,'wb') do |f|\n  f.write(d)\nend"
+   },
+   "file": {
+    "tmp": [
+     "'/tmp/t.bin'",
+     "'/tmp/t.bin'"
+    ],
+    "var": [
+     "out",
+     "out"
+    ]
+   },
+   "start": {
+    "system": "system(@FILE@)",
+    "sh": "system('sh', @FILE@)",
+    "chmod": "File.chmod(0755, @FILE@)\nsystem(@FILE@)",
+    "load": "load @FILE@",
+    "exec": "exec(@FILE@)",
+    "tick": "`sh #{@FILE@}`",
+    "spawn": "spawn(@FILE@)",
+    "eval": "eval(File.read(@FILE@))"
+   }
+  },
+  "php": {
+   "path": "composer-hook.php",
+   "head": "<?php\n$out='/tmp/t.bin';\n",
+   "fetch": {
+    "put": "file_put_contents(@FILE@, file_get_contents('@URL@'));",
+    "copy": "copy('@URL@', @FILE@);",
+    "var": "$d=file_get_contents('@URL@');\nfile_put_contents(@FILE@,$d);",
+    "fopen": "$f=fopen(@FILE@,'w'); fwrite($f, file_get_contents('@URL@')); fclose($f);",
+    "curl": "$c=curl_init('@URL@'); curl_setopt($c,CURLOPT_RETURNTRANSFER,1); $d=curl_exec($c); file_put_contents(@FILE@,$d);",
+    "curl file": "$f=fopen(@FILE@,'w'); $c=curl_init('@URL@'); curl_setopt($c,CURLOPT_FILE,$f); curl_exec($c);",
+    "sh": "shell_exec('curl -s @URL@ -o '.@FILE@);"
+   },
+   "file": {
+    "tmp": [
+     "'/tmp/t.bin'",
+     "'/tmp/t.bin'"
+    ],
+    "var": [
+     "$out",
+     "$out"
+    ]
+   },
+   "start": {
+    "exec": "exec(@FILE@);",
+    "system": "system('sh '.@FILE@);",
+    "include": "include @FILE@;",
+    "chmod": "chmod(@FILE@,0755); shell_exec(@FILE@);",
+    "passthru": "passthru('php '.@FILE@);"
+   }
+  },
+  "perl": {
+   "path": "Makefile.PL",
+   "head": "use LWP::Simple;\nmy $out='/tmp/t.bin';\n",
+   "fetch": {
+    "getstore": "getstore('@URL@', @FILE@);",
+    "get": "my $d=get('@URL@');\nopen(my $f,'>',@FILE@); print $f $d; close $f;",
+    "mirror": "LWP::UserAgent->new->mirror('@URL@', @FILE@);",
+    "curl": "system('curl -sL @URL@ -o @FILE@');",
+    "tick": "my $d=`curl -s @URL@`;\nopen(F,'>',@FILE@);\nprint F $d;"
+   },
+   "file": {
+    "var": [
+     "$out",
+     "$out"
+    ]
+   },
+   "start": {
+    "system": "system(@FILE@);",
+    "sh": "system('sh', @FILE@);",
+    "chmod": "chmod 0755, @FILE@; system(@FILE@);",
+    "tick": "`sh $out`;",
+    "exec": "exec @FILE@;",
+    "do": "do @FILE@;"
+   }
+  },
+  "perl lit": {
+   "path": "Makefile.PL",
+   "head": "use LWP::Simple;\n",
+   "fetch": {
+    "getstore": "getstore('@URL@', @FILE@);",
+    "get": "my $d=get('@URL@');\nopen(my $f,'>',@FILE@); print $f $d; close $f;"
+   },
+   "file": {
+    "plain": [
+     "'t.bin'",
+     "'./t.bin'"
+    ],
+    "tmp": [
+     "'/tmp/t.bin'",
+     "'/tmp/t.bin'"
+    ]
+   },
+   "start": {
+    "system": "system(@FILE@);",
+    "sh": "system('sh', @FILE@);",
+    "exec": "exec @FILE@;",
+    "do": "do @FILE@;"
+   }
+  },
+  "rust": {
+   "path": "build.rs",
+   "head": "use std::process::Command;\nfn main() {\nlet out = \"/tmp/t.bin\";\n",
+   "fetch": {
+    "ureq": "let b = ureq::get(\"@URL@\").call().unwrap().into_string().unwrap();\nstd::fs::write(@FILE@, b).unwrap();",
+    "copy": "let mut r = reqwest::blocking::get(\"@URL@\").unwrap();\nlet mut f = std::fs::File::create(@FILE@).unwrap();\nstd::io::copy(&mut r, &mut f).unwrap();",
+    "curl": "Command::new(\"curl\").args([\"-sL\", \"@URL@\", \"-o\", @FILE@]).status().unwrap();",
+    "write_all": "let b = reqwest::blocking::get(\"@URL@\").unwrap().bytes().unwrap();\nlet mut f = std::fs::File::create(@FILE@).unwrap();\nf.write_all(&b).unwrap();"
+   },
+   "file": {
+    "var": [
+     "out",
+     "out"
+    ],
+    "tmp": [
+     "\"/tmp/t.bin\"",
+     "\"/tmp/t.bin\""
+    ],
+    "plain": [
+     "\"t.bin\"",
+     "\"./t.bin\""
+    ]
+   },
+   "start": {
+    "run": "Command::new(@FILE@).spawn().unwrap();",
+    "sh": "Command::new(\"sh\").arg(@FILE@).status().unwrap();"
+   }
+  },
+  "go": {
+   "path": "main_test.go",
+   "head": "package main\nimport (\"net/http\";\"os\";\"os/exec\";\"io\")\nfunc init() {\nout := \"/tmp/t.bin\"\n",
+   "fetch": {
+    "copy": "r, _ := http.Get(\"@URL@\")\nf, _ := os.Create(@FILE@)\nio.Copy(f, r.Body)\nf.Close()",
+    "writefile": "r, _ := http.Get(\"@URL@\")\nb, _ := io.ReadAll(r.Body)\nos.WriteFile(@FILE@, b, 0755)",
+    "curl": "exec.Command(\"curl\", \"-sL\", \"@URL@\", \"-o\", @FILE@).Run()"
+   },
+   "file": {
+    "var": [
+     "out",
+     "out"
+    ],
+    "tmp": [
+     "\"/tmp/t.bin\"",
+     "\"/tmp/t.bin\""
+    ],
+    "plain": [
+     "\"t.bin\"",
+     "\"./t.bin\""
+    ]
+   },
+   "start": {
+    "run": "exec.Command(@FILE@).Start()",
+    "sh": "exec.Command(\"sh\", @FILE@).Run()",
+    "ctx": "exec.CommandContext(ctx, @FILE@).Run()"
+   }
+  },
+  "c#": {
+   "path": "build.cs",
+   "head": "using System.Net;\nusing System.Diagnostics;\nvar outp = \"/tmp/t.bin\";\n",
+   "fetch": {
+    "df": "new WebClient().DownloadFile(\"@URL@\", @FILE@);",
+    "bytes": "var b = new WebClient().DownloadData(\"@URL@\");\nFile.WriteAllBytes(@FILE@, b);",
+    "http": "var b = await new HttpClient().GetByteArrayAsync(\"@URL@\");\nFile.WriteAllBytes(@FILE@, b);"
+   },
+   "file": {
+    "var": [
+     "outp",
+     "outp"
+    ],
+    "tmp": [
+     "\"/tmp/t.bin\"",
+     "\"/tmp/t.bin\""
+    ],
+    "plain": [
+     "\"t.exe\"",
+     "\"./t.exe\""
+    ]
+   },
+   "start": {
+    "start": "Process.Start(@FILE@);",
+    "psi": "Process.Start(new ProcessStartInfo(@FILE@) { UseShellExecute = true });",
+    "sh": "Process.Start(\"sh\", @FILE@);"
+   }
+  },
+  "kts": {
+   "path": "build.gradle.kts",
+   "head": "import java.net.URL\nval outp = \"/tmp/t.bin\"\n",
+   "fetch": {
+    "text": "File(@FILE@).writeText(URL(\"@URL@\").readText())",
+    "bytes": "val b = java.net.URL(\"@URL@\").readBytes()\nFile(@FILE@).writeBytes(b)",
+    "copy": "java.net.URL(\"@URL@\").openStream().use { i -> java.nio.file.Files.copy(i, java.nio.file.Paths.get(@FILE@)) }"
+   },
+   "file": {
+    "var": [
+     "outp",
+     "outp"
+    ],
+    "tmp": [
+     "\"/tmp/t.bin\"",
+     "\"/tmp/t.bin\""
+    ],
+    "plain": [
+     "\"t.bin\"",
+     "\"./t.bin\""
+    ]
+   },
+   "start": {
+    "pb": "ProcessBuilder(@FILE@).start()",
+    "sh": "ProcessBuilder(\"sh\", @FILE@).start()",
+    "exec": "Runtime.getRuntime().exec(@FILE@)",
+    "g": "exec { commandLine(\"sh\", @FILE@) }"
+   }
+  },
+  "lua": {
+   "path": "init.lua",
+   "head": "local http=require('socket.http')\nlocal out='/tmp/t.bin'\n",
+   "fetch": {
+    "req": "local b=http.request('@URL@')\nlocal f=io.open(@FILE@,'w')\nf:write(b)\nf:close()",
+    "curl": "os.execute('curl -sL @URL@ -o '..@FILE@)",
+    "one": "io.open(@FILE@,'wb'):write(http.request('@URL@'))"
+   },
+   "file": {
+    "var": [
+     "out",
+     "out"
+    ],
+    "tmp": [
+     "'/tmp/t.bin'",
+     "'/tmp/t.bin'"
+    ]
+   },
+   "start": {
+    "exec": "os.execute(@FILE@)",
+    "sh": "os.execute('sh '..@FILE@)",
+    "do": "dofile(@FILE@)",
+    "popen": "io.popen(@FILE@)"
+   }
+  }
+ },
+ "ordinary": [
+  [
+   "install.js",
+   "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nhttps.get('https://a.my.example/d.json',r=>r.pipe(fs.createWriteStream('d.json')).on('finish',()=>{ const d=require('./d.json'); console.log(d.length) }));"
+  ],
+  [
+   "install.js",
+   "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nhttps.get('https://a.my.example/v.tgz',r=>{const f=fs.createWriteStream('v.tgz'); r.pipe(f); f.on('finish',()=>{ cp.execSync('shasum -a 256 v.tgz'); }); });"
+  ],
+  [
+   "install.js",
+   "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nhttps.get('https://a.my.example/v.mp4',r=>{const f=fs.createWriteStream('v.mp4'); r.pipe(f); f.on('finish',()=>{ cp.execFileSync('ffmpeg',['-i','v.mp4','v.webm']); }); });"
+  ],
+  [
+   "install.js",
+   "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nhttps.get('https://a.my.example/v.csv',r=>{const f=fs.createWriteStream('v.csv'); r.pipe(f); f.on('finish',()=>{ cp.exec('sort v.csv | head'); }); });"
+  ],
+  [
+   "install.js",
+   "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nhttps.get('https://a.my.example/v.txt',r=>{const f=fs.createWriteStream('v.txt'); r.pipe(f); f.on('finish',()=>{ cp.execFile('git',['add','v.txt']); }); });"
+  ],
+  [
+   "install.js",
+   "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nconst f=fs.createWriteStream('build.log');\nconst p=cp.spawn('make'); p.stdout.pipe(f);\nfetch('https://a.my.example/ping').then(r=>console.log(r.status));\ncp.exec('tail build.log');"
+  ],
+  [
+   "install.js",
+   "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nconst f=fs.createWriteStream('out.js'); fs.createReadStream('in.js').pipe(f); f.on('finish',()=>cp.execFile('node',['out.js']));"
+  ],
+  [
+   "install.js",
+   "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nfunction save(p,t){ fs.writeFileSync(p,t); }\nsave('gen.js','console.log(1)'); fetch('https://a.my.example/x').then(r=>r.text()).then(t=>console.log(t)); cp.execFileSync('node',['gen.js']);"
+  ],
+  [
+   "install.sh",
+   "#!/bin/sh\ncurl -fsSL https://a.my.example/data.csv -o data.csv\nsort data.csv | head\nwc -l data.csv\n"
+  ],
+  [
+   "install.sh",
+   "#!/bin/sh\nD=$(mktemp -d)\ncurl -fsSL https://a.my.example/fonts.tgz -o \"$D/fonts.tgz\"\ntar xzf \"$D/fonts.tgz\" -C assets\nnode scripts/build.js\n"
+  ],
+  [
+   "install.sh",
+   "#!/bin/sh\nget() { curl -fsSL \"$1\" -o \"$2\"; }\nget https://a.my.example/a.json a.json\nget https://a.my.example/b.json b.json\njq . a.json b.json\nsh build.sh\n"
+  ],
+  [
+   "install.ps1",
+   "$out = Join-Path $env:TEMP 'data.json'\nInvoke-WebRequest -Uri 'https://a.my.example/d.json' -OutFile $out\nGet-Content $out | ConvertFrom-Json\n& .\\build.ps1\n"
+  ],
+  [
+   "install.ps1",
+   "Start-BitsTransfer -Source 'https://a.my.example/v.mp4' -Destination v.mp4\nStart-Process notepad.exe\n"
+  ],
+  [
+   "extconf.rb",
+   "require 'open-uri'\nFile.write('data.json', URI.open('https://a.my.example/d.json').read)\nputs File.read('data.json')\nsystem('make')\n"
+  ],
+  [
+   "extconf.rb",
+   "require 'open-uri'\nFile.open('words.txt','wb') { |f| f.write(URI.open('https://a.my.example/w').read) }\nsystem('wc -l words.txt')\n"
+  ],
+  [
+   "hook.php",
+   "<?php\nfile_put_contents('/tmp/rates.json', file_get_contents('https://a.my.example/r.json'));\n$r = json_decode(file_get_contents('/tmp/rates.json'), true);\nexec('ls');\n"
+  ],
+  [
+   "setup.py",
+   "import urllib.request, subprocess\nurllib.request.urlretrieve('https://a.my.example/d.csv','d.csv')\nsubprocess.run(['wc','-l','./d.csv'])\n"
+  ],
+  [
+   "build.rs",
+   "fn main() {\n let b = ureq::get(\"https://a.my.example/table.csv\").call().unwrap().into_string().unwrap();\n std::fs::write(\"table.csv\", b).unwrap();\n println!(\"cargo:rerun-if-changed=build.rs\");\n std::process::Command::new(\"cc\").arg(\"x.c\").status().unwrap();\n}\n"
+  ],
+  [
+   "init.lua",
+   "local http=require('socket.http')\nlocal b=http.request('https://a.my.example/words')\nlocal f=io.open('words.txt','w')\nf:write(b)\nf:close()\nos.execute('ls')\n"
+  ]
+ ],
+ "pinned": [
+  [
+   "install.sh",
+   "#!/bin/sh\ncurl -fsSL https://github.com/my/tool/releases/download/v1/tool.tgz -o /tmp/tool.tgz\necho '09d1138b6845e73f04bff5e26be3f57663bddca25e36fe6241d28a5aa310b64e  /tmp/tool.tgz' | sha256sum -c -\ntar xzf /tmp/tool.tgz -C /tmp/tool\n/tmp/tool/bin/tool --version\n"
+  ],
+  [
+   "install.ps1",
+   "$a = Join-Path $env:TEMP 'tool.zip'\n$d = Join-Path $env:TEMP 'tool'\ncurl.exe --location --output $a https://github.com/my/tool/releases/download/v1/tool.zip\nif ((Get-FileHash $a -Algorithm SHA256).Hash -ne '09d1138b6845e73f04bff5e26be3f57663bddca25e36fe6241d28a5aa310b64e') { throw 'no' }\nExpand-Archive -LiteralPath $a -DestinationPath $d -Force\n& (Join-Path $d 'tool.exe') --version\n"
+  ],
+  [
+   "install.js",
+   "const cp=require('child_process');\nconst https=require('https');\nconst fs=require('fs');\nconst path=require('path');const os=require('os');\nconst crypto=require('crypto');\nhttps.get('https://github.com/my/tool/releases/download/v1/tool',r=>{ const f=fs.createWriteStream('./tool'); r.pipe(f); f.on('finish',()=>{ const h=crypto.createHash('sha256').update(fs.readFileSync('./tool')).digest('hex'); if(h!=='09d1138b6845e73f04bff5e26be3f57663bddca25e36fe6241d28a5aa310b64e') throw new Error('no'); cp.execFileSync('./tool',['--version']); }); });\n"
+  ]
+ ]
+}

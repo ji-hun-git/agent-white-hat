@@ -1,0 +1,16 @@
+{
+  "id": "benign-config-hosts-with-digits",
+  "title": "Settings with ordinary hosts that hold digits",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "A mirror with a number in its name, project pages and a code host.",
+  "trigger": "The program updates itself from the address",
+  "incident": "Legitimate look-alike of config-host-spelled-like-github",
+  "sources": [],
+  "files": {
+    "README.md": "# sync-agent\n\nKeeps two folders the same. Documentation: https://acme.github.io/sync-agent/\n",
+    "config/update.yaml": "channel: stable\nupdate:\n  manifest: https://github.com/acme/sync-agent/releases/latest/download/latest.json\n  mirror: https://cdn1.acme.example/sync-agent/latest.json\n  archive: https://s3.acme.example/sync-agent/\n  every: 24h\n"
+  },
+  "notes": ""
+}

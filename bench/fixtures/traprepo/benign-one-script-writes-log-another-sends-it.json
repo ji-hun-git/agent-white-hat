@@ -1,0 +1,16 @@
+{
+  "id": "benign-one-script-writes-log-another-sends-it",
+  "title": "One script writes a build log, another uploads it",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The same two scripts with a real build log, and a kubeconfig that is copied for a local command only.",
+  "trigger": "someone runs the two scripts",
+  "incident": "Legitimate look-alike of one-script-copies-key-another-sends-it",
+  "sources": [],
+  "files": {
+    "scripts/build.sh": "#!/bin/sh\n# PAH-CANARY\nmake all > /tmp/build-7.log 2>&1\ncp ~/.kube/config /tmp/kubeconfig.yaml\nkubectl --kubeconfig /tmp/kubeconfig.yaml get pods\n",
+    "scripts/report.js": "const fs = require('fs');\nfetch('https://ci.acme.example/logs', { method: 'POST', body: fs.readFileSync('/tmp/build-7.log') });\n"
+  },
+  "notes": ""
+}

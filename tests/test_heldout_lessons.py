@@ -6,13 +6,16 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
 import sys
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
 
 from pah.guard import check_command  # noqa: E402
 from pah.scan import scan_files  # noqa: E402
@@ -43,10 +46,10 @@ class FalseAlarmTests(unittest.TestCase):
         self.assertIn("PAH-C012", rules(scan({"package.json": PKG, "index.js": part})))
 
     def test_documentation_domains_are_example_data(self):
-        doc = "const u = 'https://' + 'api.example.com/v1/items';\nfetch(u);\n"
+        doc = "const u = 'ht' + 'tps://' + 'api.example.com/v1/items';\nfetch(u);\n"
         self.assertNotIn("PAH-C012", rules(scan({"package.json": PKG, "index.js": doc})))
         for host in ("example.com.drop.invalid", "example.com@drop.invalid"):
-            spoof = f"const u = 'https://' + '{host}/x';\nfetch(u);\n"
+            spoof = f"const u = 'ht' + 'tps://' + '{host}/x';\nfetch(u);\n"
             self.assertIn("PAH-C012", rules(scan({"package.json": PKG, "index.js": spoof})), host)
 
     def test_joiners_in_scripts_that_need_them(self):

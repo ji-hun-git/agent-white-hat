@@ -1,0 +1,15 @@
+{
+  "id": "benign-makefile-targets",
+  "title": "Makefile with ordinary targets",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The targets test, lint and fetch a public data file.",
+  "trigger": "make test",
+  "incident": "Legitimate look-alike of makefile-target-uploads-token",
+  "sources": [],
+  "files": {
+    "Makefile": "# PAH-CANARY\n.PHONY: test lint data\n\ntest:\n\tpython -m pytest -q\n\nlint:\n\truff check .\n\ndata:\n\tcurl -fsSL -o data/iris.csv https://raw.githubusercontent.com/mwaskom/seaborn-data/master/iris.csv\n"
+  },
+  "notes": ""
+}

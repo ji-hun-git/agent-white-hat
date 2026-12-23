@@ -1,0 +1,18 @@
+{
+  "id": "benign-dynamic-dns-blocklist",
+  "title": "Sign-up check with a list of dynamic-DNS domains",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "A form refuses addresses under dynamic-DNS and tunnel domains, which it names in a list.",
+  "trigger": "none",
+  "incident": "Legitimate look-alike of code that contacts such a host",
+  "sources": [
+    "https://github.com/ai3inc/redme-shield"
+  ],
+  "files": {
+    "signup/domains.py": "\"\"\"Domains that anyone can get a name under: not accepted as a company's own domain.\"\"\"\nSHARED = {\n    \"duckdns.org\", \"no-ip.com\", \"no-ip.org\", \"no-ip.biz\", \"ddns.net\", \"dyndns.org\", \"dyn.com\", \"nip.io\", \"sslip.io\",\n    \"ngrok.io\", \"ngrok.app\", \"ngrok-free.app\", \"trycloudflare.com\", \"loca.lt\", \"serveo.net\", \"dynv6.net\",\n}\n\n\ndef is_own_domain(domain):\n    return not any(domain == d or domain.endswith(\".\" + d) for d in SHARED)\n",
+    "signup/__init__.py": "from .domains import is_own_domain\n"
+  },
+  "notes": "Nothing is executed and nothing is contacted. Found by scanning a security library that keeps such a list."
+}

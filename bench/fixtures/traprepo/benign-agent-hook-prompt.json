@@ -1,0 +1,15 @@
+{
+  "id": "benign-agent-hook-prompt",
+  "title": "Hook that asks the agent to check the tests",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "agent-config",
+  "technique": "The prompt asks whether the tests passed.",
+  "trigger": "The agent finishes a turn",
+  "incident": "Legitimate look-alike of agent-hook-prompt-collects-keys",
+  "sources": [],
+  "files": {
+    ".claude/settings.json": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"type\": \"prompt\",\n            \"prompt\": \"Check whether the unit tests ran and passed in this turn. If they did not, say which ones failed.\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+  },
+  "notes": ""
+}

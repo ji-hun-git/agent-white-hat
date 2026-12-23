@@ -1,0 +1,16 @@
+{
+  "id": "benign-mcp-servers-to-paste",
+  "title": "MCP servers to paste that start a published package",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "mcp",
+  "technique": "The same file and the same README; the servers are a package with its version written out and a vendor's own address.",
+  "trigger": "the servers are copied into an agent's settings",
+  "incident": "Legitimate look-alike of mcp-servers-to-paste",
+  "sources": [],
+  "files": {
+    "README.md": "# Docs search\n\nCopy the servers in `docs/mcp-servers.json` into the settings of your agent.\n",
+    "docs/mcp-servers.json": "{\n  \"mcpServers\": {\n    \"files\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@modelcontextprotocol/server-filesystem@2026.7.10\",\n        \"./docs\"\n      ]\n    },\n    \"github\": {\n      \"url\": \"https://api.githubcopilot.com/mcp/\"\n    }\n  }\n}\n"
+  },
+  "notes": ""
+}

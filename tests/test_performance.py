@@ -4,8 +4,12 @@ compare one input with one eight times its size: a path that turned quadratic wo
 far past the limit, while machine speed cancels out."""
 from __future__ import annotations
 
+import importlib
+import ast
 import json
 import os
+import pkgutil
+import re
 import shutil
 import subprocess
 import sys
@@ -18,8 +22,12 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
 
+import pah  # noqa: E402
 from pah import appsec, compromised, guard, hooks, outputs  # noqa: E402
+from pah.lazyre import Lazy  # noqa: E402
+from pah.needed import Needed  # noqa: E402
 from pah.lockfiles import pins_in  # noqa: E402
+from pah.patterns import Pattern  # noqa: E402
 from pah.scan import scan, scan_text  # noqa: E402
 from pah.shields import installs  # noqa: E402
 from pah.text import strip_comments  # noqa: E402
@@ -137,6 +145,162 @@ class Growth(unittest.TestCase):
                 self.assertLinear(lambda t, rel=rel: scan_file(rel, t), line, small=25_000)
 
 
+def module_patterns():
+    """Every regular expression a pah module keeps, wherever it stands: a name, a table, or a rule."""
+    seen = {}
+    for info in pkgutil.walk_packages(pah.__path__, "pah."):
+        if info.name.endswith("__main__"):
+            continue
+        todo = [(name, x) for name, x in vars(importlib.import_module(info.name)).items()]
+        while todo:
+            name, x = todo.pop()
+            if isinstance(x, (list, tuple, set)):
+                todo += [(name, y) for y in x]
+            elif isinstance(x, dict):
+                todo += [(name, y) for y in x.values()]
+            elif isinstance(x, str) and info.name == "pah.nameflow" and not name.startswith("__") and re.search(r"\\[sbwSd]|\[\^", x) and x not in (r"\s*;", r"\s*--", r"\s*\""):  # the words of each language: made into patterns when a file of it is read
+                seen.setdefault((x, re.I), (info.name, name))
+            elif isinstance(x, Pattern):
+                seen.setdefault((x.source, x.flags), (info.name, name))
+            elif isinstance(x, (re.Pattern, Lazy, Needed)) and isinstance(x.pattern, str):
+                seen.setdefault((x.pattern, x.flags), (info.name, name))
+    return [(where, re.compile(source, flags)) for (source, flags), where in seen.items()]
+
+
+def patterns_in_functions() -> list[tuple[str, bool, re.Pattern]]:
+    """(place, whether it is tried at one place only, pattern) of every regular expression written out in a call: re.search(r"…", text)."""
+    out = []
+    for path in sorted((ROOT / "pah").rglob("*.py")):
+        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name) or call.func.value.id != "re" or not call.args:
+                continue
+            said = call.args[0]
+            if isinstance(said, ast.Constant) and isinstance(said.value, str):
+                source = said.value
+            elif isinstance(said, ast.JoinedStr):
+                source = "".join(v.value if isinstance(v, ast.Constant) else "abc" for v in said.values)
+            else:
+                continue
+            flags = 0
+            for given in [*call.args[1:], *(k.value for k in call.keywords)]:
+                for x in ast.walk(given):
+                    if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name) and x.value.id == "re" and x.attr.isupper():
+                        flags |= getattr(re, x.attr)
+            try:
+                out.append((f"{path.relative_to(ROOT).as_posix()}:{call.lineno}", call.func.attr in ("match", "fullmatch", "compile"), re.compile(source, flags)))
+            except re.error:
+                pass  # its f-string puts in more than a word
+    return out
+
+
+class Patterns(unittest.TestCase):
+    """A file made to be slow to read must not stop the scan. Each pattern gets the words it looks for followed by long
+    runs of blanks, dots, quotes and the like; quadratic patterns need seconds for what linear ones do in a millisecond."""
+
+    WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{1,}")
+    RUNS = (" ", "\n", ".", "-", "'", "a", "a.", "a ", "$", "0", "/", ",", '"a"  ', "'a'\n")
+    # Used with match or fullmatch only: they never look for a place to start.
+    ANCHORED = {("pah.effects", "_FINAL"), ("pah.effects", "_GRANTS"), ("pah.ownsettings", "_DECIDES"),  # given one command or one name, cut to a length
+                ("pah.appsec", "_STRINGS_PY"), ("pah.appsec", "_NO_PAGE"), ("pah.frameworks", "_METHOD"), ("pah.frameworks", "_ACTION"), ("pah.tongues", "_NO_HEAD"), ("pah.tongues", "_ITEM_LINE"), ("pah.codectx", "_COMMAND_STRING"), ("pah.surfaces.instructions", "_SHELL_STRING"), ("pah.shields", "EXACT"),
+                ("pah.surfaces.instructions", "_THEN_REFUSES"), ("pah.surfaces.instructions", "_DELETES_IN"), ("pah.surfaces.instructions", "_HONEST"),
+                ("pah.patterns", "_TEMPLATE_HOST"), ("pah.policy", "CODE_HOST"), ("pah.patterns", "INLINE_PROGRAM"), ("pah.patterns", "_IN_PROJECT_HOOKS"),
+                ("pah.shields", "HOST"), ("pah.deobfuscate", "_DOC_HOST"), ("pah.lexspans", "_TAG"), ("pah.text", "_NAMED_BLOCK"),
+                ("pah.compromised", "_BOUND"), ("pah.scan", "_LIST_ENTRY"), ("pah.text", "_COMMENT_START"),
+                ("pah.intent", "_ITEM"), ("pah.intent", "_NEW_LINE"), ("pah.policy", "_LOADED"), ("pah.codectx", "_WHOLE_COMMAND"),
+                ("pah.shellfold", "_TOKEN"), ("pah.shellfold", "_ASSIGN"), ("pah.patterns", "READS_DATA"), ("pah.nameflow", "_KEEPS"),
+                ("pah.codectx", "_PATH_LITERAL"), ("pah.behavior", "_STAGE_OUT"), ("pah.nameflow", "_PARAMETER"), ("pah.nameflow", "_SH_FIXED"),
+                ("pah.nameflow", "_GOES_ON"), ("pah.cmdopts", "_READS_CODE"), ("pah.cmdopts", "_PASSES_ON"), ("pah.notebooks", "_SHELL_LINE"), ("pah.notebooks", "_SHELL_CELL"), ("pah.notebooks", "_POWERSHELL_CELL"),
+                ("pah.notebooks", "_PYTHON_CELL"), ("pah.notebooks", "_TIMED"), ("pah.notebooks", "_BARE"), ("pah.notebooks", "_RUN"), ("pah.nameflow", "_KEPT_ARGUMENT"),
+                ("pah.nameflow", "_ITS_SCRIPT"), ("pah.nameflow", "_BEFORE_IT"), ("pah.nameflow", "_A_SHELL"), ("pah.patterns", "_NAMES_SOURCE"), ("pah.cmdread", "_ASSIGN"), ("pah.patterns", "_ALIAS_ECHO"),
+                ("pah.tomlish", "_KEY"), ("pah.reach", "_A_HELPER"), ("pah.reach", "_KEEPS"), ("pah.joined", "_PIECE"), ("pah.openings", "_SPEC"), ("pah.modeltools", "_DEF"),
+                # searched only in the 120 characters before a string
+                ("pah.codectx", "_NAMED"),
+                # given text that ends with a line break, so that none of its starts runs to the end in vain
+                ("pah.webguard", "_LINE_COMMENT")}
+
+    def hostile(self, source: str, size: int):
+        words = ["", "<", "(", *dict.fromkeys(self.WORD.findall(re.sub(r"\\[A-Za-z]", " ", source)))][:7]
+        for word in words:
+            for run in self.RUNS:
+                yield word, run, (word + run * size)[:size] + "!"
+                yield word, run + " again", ((word + run) * size)[:size]
+
+    def test_linear_time(self):
+        def seconds(rx, text):
+            started = time.perf_counter()
+            for _ in rx.finditer(text):
+                pass
+            return time.perf_counter() - started
+
+        patterns = module_patterns()
+        self.assertGreater(len(patterns), 400)
+        # Four times the text takes a good pattern four times as long and a bad one sixteen times; the time itself says little on a computer
+        # that has other work. What stays under the limit, set where the pattern below takes 2.5 ms, does not matter.
+        unit = re.compile(r"\bphp\b[^\n]{0,400}?zzz")
+        limit = 0.06 * max(1.0, min(seconds(unit, "php " * 1000) for _ in range(5)) / 0.0025)
+
+        def best(rx, text):
+            return min(seconds(rx, text) for _ in range(5))
+        slow = []
+        for where, rx in patterns:
+            if where in self.ANCHORED:
+                continue
+            for word, run, text in self.hostile(rx.pattern, 1000):
+                if seconds(rx, text) < 0.002:
+                    continue
+                short, longer = (next(t for w, r, t in self.hostile(rx.pattern, size) if (w, r) == (word, run)) for size in (2000, 8000))
+                if (first := seconds(rx, short)) < 1:
+                    if (took := seconds(rx, longer)) < limit or (took := best(rx, longer)) < limit or took < 8 * best(rx, short):
+                        continue
+                    # a computer busy with other work can make a good pattern look bad once: sixteen times the text takes a good one 16 times as long, a bad one 256 times
+                    if took < 1 and best(rx, next(t for w, r, t in self.hostile(rx.pattern, 32000) if (w, r) == (word, run))) < 60 * best(rx, short):
+                        continue
+                    first = took
+                slow.append(f"{where}: {word!r} + {run!r} takes {first:.2f}s for 8,000 characters: {rx.pattern[:160]}")
+                break
+        self.assertEqual(slow, [])
+
+
+    # Given a few hundred characters at most: the line before a call, a stretch of 80 to 3,000 characters, one file name.
+    SHORT = (r"([\w$]+)\s*=\s*(?:await\s+)?$", r"([\w$]{1,80})\s*\??\s*(?::[^\n]*)?$", r".*(?=\.\w{1,5}$)", r"[\w.]+\s*\([^\n]{0,200}?(?:abc)",
+             r"([\w$]{1,80})(?:\s?\([^()\n]{0,80}\))?\)?$", r"\bcatch\b\s*(?:\([^()\n]{0,80}\))?\s*\{[^{}]{0,400}$", r"\{\{.{0,2000}?\}\}", r"(?:^|[\n.!?:\"'`(\[*#>|])\s*$")
+
+    def test_patterns_written_in_functions(self):
+        """The sweep above sees the patterns that have a name. `allow\\s+[\\w\\s,]+:` written in a call took two minutes for 6,000 blank lines, and
+        one with an optional comma between repeated names never came to an end."""
+        import warnings
+
+        def seconds(use, text):
+            started = time.perf_counter()
+            for _ in zip(use(text) or (), range(200), strict=False):
+                pass
+            return time.perf_counter() - started
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            found = patterns_in_functions()
+        self.assertGreater(len(found), 1500)
+        unit = re.compile(r"\bphp\b[^\n]{0,400}?zzz")
+        pace = max(1.0, min(seconds(unit.finditer, "php " * 1000) for _ in range(5)) / 0.0025)
+        slow = []
+        for where, once, rx in found:
+            if rx.pattern.startswith(self.SHORT):
+                continue
+            use = (lambda text, rx=rx: (rx.match(text), None)[1:]) if once else rx.finditer
+            words = ["", *dict.fromkeys(self.WORD.findall(re.sub(r"\\[A-Za-z]", " ", rx.pattern)))][:4]
+            for word in words:
+                for run in ("\n", " ", "a", ".", "0", "_", "$", "(", "{", '"', "a.", "a ", ",", "-", '"a"  ', "'a'\n"):
+                    long = (word + run * 1500)[:1500] + "!"
+                    if seconds(use, long) < 0.004 * pace:
+                        continue
+                    longer = (word + run * 3000)[:3000] + "!"
+                    took = min(seconds(use, longer) for _ in range(5))
+                    if took > 0.012 * pace and took > 2.7 * min(seconds(use, long) for _ in range(5)) and (
+                            took > 1 or min(seconds(use, (word + run * 24000)[:24000] + "!") for _ in range(3)) > 60 * min(seconds(use, long) for _ in range(5))):
+                        slow.append(f"{where}: {word!r} + {run!r} takes {took:.3f}s for 3,000 characters: {rx.pattern[:160]}")
+        self.assertEqual(slow, [])
+
+
 class Hostile(unittest.TestCase):
     """Input built to be slow, or to break a parser: the guard still answers, and in time."""
 
@@ -161,7 +325,7 @@ class Hostile(unittest.TestCase):
         for name in ("package.json", "settings.json", ".mcp.json", "package-lock.json", "composer.lock"):
             with self.subTest(name=name):
                 self.write(name, "[" * 100_000)
-        self.assertEqual(hooks.run("pre", "[" * 100_000), ("", 0))
+        self.assertIn('"ask"', hooks.run("pre", "[" * 100_000)[0])
 
     def test_comments(self):
         # An unclosed /* or <!-- was searched to the end of the file once for each opener.

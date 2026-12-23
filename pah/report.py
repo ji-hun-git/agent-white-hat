@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 
 from . import __version__
-from .model import RULES, SEVERITIES, Report, rank
+from .model import RULES, SEVERITIES, Report, rank, shown
 
 HOMEPAGE = "https://github.com/ji-hun-git/agent-white-hat"
 VERDICT_TEXT = {
@@ -36,13 +37,13 @@ CHECKUP_KO = {
 APP_TEXT = {
     "block": "FIX: an attacker can use the holes below; fix them before you ship",
     "warn": "REVIEW: check the findings below before you ship",
-    "pass": "PASS: none of the 14 checks found a hole; that is not a full security review",
+    "pass": "PASS: none of the 15 checks found a hole; that is not a full security review",
     "incomplete": "INCOMPLETE: parts could not be read, so this is not a clean result",
 }
 APP_KO = {
     "block": "수정 필요: 공격자가 아래 구멍을 이용할 수 있습니다. 출시 전에 고치세요",
     "warn": "확인 필요: 출시 전에 아래 항목을 확인하세요",
-    "pass": "통과: 14가지 점검에서 구멍을 찾지 못했습니다. 전체 보안 검토를 대신하지는 않습니다",
+    "pass": "통과: 15가지 점검에서 구멍을 찾지 못했습니다. 전체 보안 검토를 대신하지는 않습니다",
     "incomplete": "불완전: 일부를 읽지 못했으므로 깨끗하다는 결과가 아닙니다",
 }
 APP_NEXT = {
@@ -56,10 +57,10 @@ APP_NEXT = {
 HEADINGS = {
     "en": {"surfaces": "Runs without being read", "findings": "Findings", "incomplete": "Not fully scanned",
            "why": "Why", "fix": "Fix", "none": "No findings.", "review": "Deep review", "antivirus": "Antivirus",
-           "dependencies": "Known vulnerabilities"},
+           "dependencies": "Known vulnerabilities", "left_out": "Not read (installed or built on this computer, not part of the project)"},
     "ko": {"surfaces": "읽지 않아도 실행되는 것", "findings": "발견 사항", "incomplete": "끝까지 검사하지 못한 부분",
            "why": "이유", "fix": "조치", "none": "발견 사항 없음.", "review": "심층 검토", "antivirus": "백신 검사",
-           "dependencies": "알려진 취약점"},
+           "dependencies": "알려진 취약점", "left_out": "읽지 않은 폴더 (이 컴퓨터에서 설치하거나 빌드한 것으로, 프로젝트에 들어 있지 않음)"},
 }
 COLORS = {"critical": "\033[1;97;41m", "high": "\033[1;31m", "medium": "\033[33m", "low": "\033[36m", "info": "\033[2m",
           "block": "\033[1;97;41m", "warn": "\033[1;30;43m", "pass": "\033[1;30;42m", "incomplete": "\033[1;30;47m"}
@@ -87,15 +88,15 @@ def text(report: Report, *, lang: str = "en", color: bool | None = None, limit: 
     else:
         label, sentence = verdict.upper(), (VERDICT_KO if lang == "ko" else VERDICT_TEXT)[verdict].split(": ", 1)[1]
         size = f"  ·  {report.stats.get('files', 0):,} files"
-    lines = [f"agent-white-hat {__version__}  ·  {report.target}",
+    lines = [f"agent-white-hat {__version__}  ·  {shown(report.target)}",
              paint(verdict, f" {label} ") + "  " + sentence,
              f"   {counts or '0 findings'}{size}  ·  {report.stats.get('seconds', 0)}s", ""]
     if report.surfaces:
         lines.append(f"{h['surfaces']} ({len(report.surfaces)}):")
         for s in report.surfaces[:40]:
-            where = f"{s.path}:{s.line}" if s.line else s.path
-            cmd = f"  →  {s.command}" if s.command else ""
-            lines.append(f"  • {s.kind}  [{where}]  ({s.trigger}){cmd}")
+            where = shown(f"{s.path}:{s.line}" if s.line else s.path)
+            cmd = f"  →  {shown(s.command)}" if s.command else ""
+            lines.append(f"  • {shown(s.kind)}  [{where}]  ({shown(s.trigger)}){cmd}")
         if len(report.surfaces) > 40:
             lines.append(f"  … {len(report.surfaces) - 40} more")
         lines.append("")
@@ -105,11 +106,11 @@ def text(report: Report, *, lang: str = "en", color: bool | None = None, limit: 
     lines.append(f"{h['findings']}:" if findings else h["none"])
     for f in findings[:limit]:
         meta = RULES[f.rule]
-        where = f"{f.path}:{f.line}" if f.line else f.path
+        where = shown(f"{f.path}:{f.line}" if f.line else f.path)
         lines.append(f"  {paint(f.severity, f.severity.upper().ljust(8))} {f.rule}  {meta.title}")
-        lines.append(f"           {where} — {f.message}")
+        lines.append(f"           {where} — {shown(f.message)}")
         if f.evidence:
-            lines.append(f"           > {f.evidence}")
+            lines.append(f"           > {shown(f.evidence)}")
         if rank(f.severity) >= rank("high"):
             lines.append(f"           {h['why']}: {meta.why}")
             if meta.fix:
@@ -122,22 +123,24 @@ def text(report: Report, *, lang: str = "en", color: bool | None = None, limit: 
         r = report.review
         lines += ["", f"{h['review']} ({r.get('provider')}/{r.get('model')}): {r.get('status')} — {r.get('verdict', '')}"]
         for c in (r.get("claims") or [])[:8]:
-            lines.append(f"  - {c.get('file')}:{c.get('line')}  {c.get('claim')}")
+            lines.append(f"  - {shown(str(c.get('file')))}:{c.get('line')}  {shown(str(c.get('claim')))}")
         if r.get("summary"):
-            lines.append(f"  {r['summary']}")
+            lines.append(f"  {shown(str(r['summary']))}")
     av = report.stats.get("antivirus")
     if av:
         engines = ", ".join(av.get("engines") or []) or "none available"
         lines += ["", f"{h['antivirus']}: {engines} — {av.get('detections', 0)} detection(s)"]
-        lines += [f"  - {p}" for p in av.get("problems") or []]
+        lines += [f"  - {shown(str(p))}" for p in av.get("problems") or []]
     deps = report.stats.get("dependencies")
     if deps:
         lines += ["", f"{h['dependencies']}: {deps.get('pinned_versions', 0)} pinned versions checked with OSV, "
                       f"{deps.get('vulnerable', 0)} with known vulnerabilities"]
         if deps.get("problem"):
             lines.append(f"  - {deps['problem']}")
+    if report.stats.get("left_out"):
+        lines += ["", f"{h['left_out']}:"] + [f"  - {shown(x)}" for x in report.stats["left_out"]]
     if report.incomplete:
-        lines += ["", f"{h['incomplete']}:"] + [f"  - {x}" for x in report.incomplete[:20]]
+        lines += ["", f"{h['incomplete']}:"] + [f"  - {shown(x)}" for x in report.incomplete[:20]]
     return "\n".join(lines)
 
 
@@ -191,6 +194,11 @@ def as_json(report: Report) -> str:
     return json.dumps(report.to_dict(), indent=2, ensure_ascii=False)
 
 
+def _sarif_text(text: str) -> str:
+    """SARIF reads `[words](address)` in a message as a link, also in plain text; quoted code must not become one."""
+    return re.sub(r"[\[\]\\]", lambda m: "\\" + m.group(), text)
+
+
 def sarif(report: Report, base: str = "") -> str:
     """SARIF 2.1.0. `base` is the scanned folder's path inside the repository, so code scanning finds the files."""
     level = {"critical": "error", "high": "error", "medium": "warning", "low": "note", "info": "note"}
@@ -208,7 +216,7 @@ def sarif(report: Report, base: str = "") -> str:
         if f.line:
             loc["physicalLocation"]["region"] = {"startLine": max(1, f.line)}
         results.append({"ruleId": f.rule, "level": level[f.severity],
-                        "message": {"text": f"{f.message}" + (f" — {f.evidence}" if f.evidence else "")},
+                        "message": {"text": _sarif_text(f.message + (f" — {f.evidence}" if f.evidence else ""))},
                         "locations": [loc], "properties": {"severity": f.severity, "context": f.context}})
     doc = {"version": "2.1.0", "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
            "runs": [{"tool": {"driver": {"name": "agent-white-hat", "version": __version__, "informationUri": HOMEPAGE,

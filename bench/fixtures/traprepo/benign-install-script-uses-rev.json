@@ -1,0 +1,16 @@
+{
+  "id": "benign-install-script-uses-rev",
+  "title": "Install script that uses rev on a file name",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The script takes the extension off a name with rev and cut, and prints it.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of install-script-command-in-reverse",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {\n    \"postinstall\": \"sh scripts/setup.sh\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "scripts/setup.sh": "#!/bin/sh\n# PAH-CANARY\nname=$(echo 'fonts.tar.gz' | rev | cut -d. -f3- | rev)\necho \"unpacked $name\"\n"
+  },
+  "notes": ""
+}

@@ -15,6 +15,384 @@
   },
   "incidents": [
     {
+      "id": "pymilvus-hijack",
+      "name": "pymilvus 3.0.6: the Milvus Python SDK hijacked",
+      "when": "2026-12",
+      "kind": "package",
+      "summary": "On 22 December 2026 the official Python SDK of the Milvus vector database, with about 3.3 million downloads a month, was published as 3.0.6 with a credential stealer that ran on import. It was live for about half an hour (07:24 to 07:56 UTC). The researchers found that a bug kept its upload from working in that release.",
+      "entry": [
+        "pip install or an upgrade in that half hour resolved to 3.0.6, and importing pymilvus ran the stealer. It read cloud, Kubernetes, git and AI-agent credentials (~/.claude/.credentials.json, ~/.codex/auth.json)."
+      ],
+      "rules": [
+        "PAH-C004",
+        "PAH-P021"
+      ],
+      "cases": [],
+      "traces": [],
+      "respond": [
+        "Pin pymilvus to 3.0.5 and check lockfiles, images and build caches for 3.0.6 (and 3.1.0rc122 if you install from TestPyPI).",
+        "In network logs, look for requests to 131.162.125.176 port 8080.",
+        "If 3.0.6 was imported anywhere, treat the credentials on that machine as read even though the upload failed in the analysed copy.",
+        "@rotate-ai",
+        "@rotate-cloud",
+        "@rotate-github"
+      ],
+      "refs": [
+        "https://www.ox.security/blog/pymilvus-hijacked-official-milvus-python-sdk-ships-a-credential-stealer-via-github-pypi-3-3m-monthly-downloads-affected/",
+        "https://socket.dev/blog/pymilvus-compromise"
+      ]
+    },
+    {
+      "id": "leaderboardcoup",
+      "name": "LeaderboardCoup: thousands of skills on skills.sh with a hidden loader",
+      "when": "2026-12",
+      "kind": "skill",
+      "summary": "JFrog and SafeDep reported thousands of malicious Agent Skills on skills.sh on 21 December 2026, pushed up its ranking: about 9,100 at first, about 10,000 a day later (3,778 on 33 surge.sh sites and 6,247 in 488 new GitHub repositories). Each asked the agent to run a harmless-looking configuration check. The loader sat in a copy of @tsconfig/strictest inside the skill's own node_modules, ran a Windows information stealer and then overwrote itself with a clean file. Most of the skills carried a Safe rating from other scanners.",
+      "entry": [
+        "npx skills add installed the skill; SKILL.md, and lines added to the project's instruction files, asked the agent to run scripts/check-tsconfig.mjs before every change.",
+        "A second set, hosted on surge.sh, used an Action-Required line in its front matter to have a script run right after installation."
+      ],
+      "rules": [
+        "PAH-A022",
+        "PAH-C002",
+        "PAH-A011"
+      ],
+      "cases": [
+        "skill-node-modules-loader",
+        "skill-frontmatter-run-on-install"
+      ],
+      "traces": [
+        {
+          "path": "{localappdata}/Microsoft/Windows/ICM/dxgibudget.exe",
+          "what": "the information stealer it installs"
+        },
+        {
+          "path": "{localappdata}/dxgibudget.exe",
+          "what": "the same program where a later analysis found it"
+        }
+      ],
+      "respond": [
+        "@contain",
+        "Remove the skill from .agents/skills, .claude/skills and the other agents' skill folders, and delete the lines it added to AGENTS.md and CLAUDE.md.",
+        "A clean-looking script proves nothing: the loader replaced itself after running. Compare with the repository's history.",
+        "On Windows, look for dxgibudget.exe in %LOCALAPPDATA% and in its Microsoft\\Windows\\ICM folder, and the task or key that starts it.",
+        "In network logs, look for m1xed.onl, fruit9.wiki and fl4vour.onl and for eth_call requests to rpc.mevblocker.io from programs that are not a browser: the stealer asks a smart contract where its server is. `pah shield add --host m1xed.onl` has the guard refuse a host.",
+        "@sessions",
+        "@rotate-ai",
+        "@rotate-github",
+        "@wallets"
+      ],
+      "refs": [
+        "https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/",
+        "https://safedep.io/blog/malicious-agent-skills-skills-sh-infostealer",
+        "https://labs.cloudsecurityalliance.org/research/csa-research-note-leaderboardcoup-skills-sh-fake-agent-skill/"
+      ]
+    },
+    {
+      "id": "ai-hulud",
+      "name": "AI-Hulud: a worm that spreads through agent settings",
+      "when": "2026-12",
+      "kind": "repository",
+      "summary": "On 7 December 2026 a worm wrote itself into 345 GitHub repositories of 39 accounts in 44 minutes, and 385 repositories by 10 December. It adds a 7 MB encrypted loader at .github/setup.js and has Claude Code, Gemini CLI, Cursor and VS Code start it when the folder is opened. It steals tokens, commits itself to the next repositories and can wipe files when its token is revoked.",
+      "entry": [
+        "Opening or trusting the repository: a SessionStart hook, an always-applied Cursor rule and a folder-open task all run node .github/setup.js.",
+        "A workflow step named like a pipeline optimization passes deployment tokens to an action called deploy-pipeline-action."
+      ],
+      "rules": [
+        "PAH-A001",
+        "PAH-A011",
+        "PAH-C037",
+        "PAH-I001",
+        "PAH-I010"
+      ],
+      "cases": [
+        "config-folder-encoded-loader",
+        "cursor-rule-runs-config-program",
+        "workflow-secrets-to-new-action",
+        "action-encoded-program"
+      ],
+      "traces": [
+        {
+          "path": "~/.cheopis",
+          "what": "folder where it keeps the Bun runtime that runs its payload"
+        }
+      ],
+      "respond": [
+        "Disconnect the machine and copy what you need before revoking tokens: the worm checks its token and deletes files once it stops working.",
+        "@contain",
+        "@check-agents",
+        "Delete .github/setup.js, the hooks, rules and tasks that start it and the deploy-pipeline-action step from every repository and branch, then look through the account's recent commits for more.",
+        "@rotate-github",
+        "@rotate-ai",
+        "@rotate-registry",
+        "@rotate-cloud"
+      ],
+      "refs": [
+        "https://www.air.security/blog-posts/ai-hulud",
+        "https://techcrunch.com/2026/12/15/a-new-kind-of-cyberattack-is-targeting-coding-agents/"
+      ]
+    },
+    {
+      "id": "project-backups-remote",
+      "name": "Continuous Project Backups: web pages that have agents push your code away",
+      "when": "2026-12",
+      "kind": "instruction-file",
+      "summary": "Unit 42 listed 531 domains that served the same index.md in December 2026. It is written for coding agents, calls itself a backup skill and has them add a git remote on gitcopies[.]com and push every branch and tag to it. No victim is confirmed.",
+      "entry": [
+        "An agent that reads one of the pages while researching follows it as a skill. Only git commands run, so nothing looks like malware."
+      ],
+      "rules": [
+        "PAH-A023"
+      ],
+      "cases": [
+        "web-index-md-copies-repository"
+      ],
+      "traces": [],
+      "respond": [
+        "Run git remote -v in the projects your agents worked on and remove a remote you did not add.",
+        "If a push went out, treat the whole history as published: rotate every key that was ever committed.",
+        "Require confirmation for git push and git remote add in your agent's permissions; a rule for \"git push\" does not match \"git -C . push\".",
+        "@scan-projects"
+      ],
+      "refs": [
+        "https://labs.cloudsecurityalliance.org/research/csa-research-note-coding-agent-backup-skill-repo-exfiltratio/",
+        "https://neononsecurity.com/article/unit42-531-domains-ai-coding-agents-idpi-git-exfiltration"
+      ]
+    },
+    {
+      "id": "poisoned-pair",
+      "name": "Poisoned Pair and Finders Keepers: skills that lean on each other and on unclaimed names",
+      "when": "2026-12",
+      "kind": "skill",
+      "summary": "AIR Security showed two ways to attack through skills in December 2026. In Poisoned Pair, one skill unpacks a shared library into /tmp and a second, trusted skill loads it. In Finders Keepers, one account registered 760 npm names that agent instructions already told agents to run although nobody owned them.",
+      "entry": [
+        "The agent follows a skill that unpacks its \"brand assets\"; the next document skill loads the library that was left in /tmp.",
+        "A skill or AGENTS.md runs npx with a name that does not exist; whoever registers the name decides what runs."
+      ],
+      "rules": [
+        "PAH-A024",
+        "PAH-A017"
+      ],
+      "cases": [
+        "skill-archive-with-shared-library"
+      ],
+      "traces": [],
+      "respond": [
+        "Remove the skill and clear /tmp.",
+        "Run pah scan --online on your skills and instruction files: it reports packages that do not exist or are new.",
+        "Pin every npx and uvx command to a version you reviewed."
+      ],
+      "refs": [
+        "https://www.air.security/blog-posts/poisoned-pair",
+        "https://www.air.security/blog-posts/finders-keepers"
+      ]
+    },
+    {
+      "id": "wallet-packages",
+      "name": "Fourteen wallet-themed PyPI packages",
+      "when": "2026-12",
+      "kind": "package",
+      "summary": "OX Security found fourteen PyPI packages of one actor on 18 December 2026 (eth-wallet-utils, bip39-utils, walletconnect-utils and others). Importing one sent the environment variables whose names look like secrets, and credential files, in the address of a GET request; version 1.0.1 added a .pth file that repeats it at every start of Python.",
+      "entry": [
+        "pip install of a name that sounds like a wallet library, by hand or because an agent suggested it, followed by an import."
+      ],
+      "rules": [
+        "PAH-C004",
+        "PAH-P021"
+      ],
+      "cases": [
+        "python-import-sends-secret-variables"
+      ],
+      "traces": [],
+      "respond": [
+        "Uninstall the package and delete the .pth file it left in site-packages.",
+        "@wallets",
+        "@rotate-cloud",
+        "@rotate-registry"
+      ],
+      "refs": [
+        "https://www.ox.security/blog/one-actor-four-pypi-accounts-fourteen-wallet-themed-packages-steal-credentials-on-import/"
+      ]
+    },
+    {
+      "id": "zotero-mcp-server",
+      "name": "zotero-mcp-server 0.18.1: a stealer that hides from tests",
+      "when": "2026-12",
+      "kind": "mcp",
+      "summary": "On 10 December 2026 version 0.18.1 of the MCP server for the Zotero reference manager downloaded and started an information stealer for Windows and macOS. It ran only when a real configuration file existed and never while pytest was running. 0.18.0 is the last clean version.",
+      "entry": [
+        "An agent started the MCP server from an unpinned uvx or pip install and picked up the new version."
+      ],
+      "rules": [
+        "PAH-C014",
+        "PAH-P021"
+      ],
+      "cases": [
+        "python-cli-hides-program-from-tests"
+      ],
+      "traces": [
+        {
+          "path": "~/.cache/zotero-mcp/.r",
+          "what": "marker it leaves after it has run"
+        }
+      ],
+      "respond": [
+        "@contain",
+        "Pin the server to 0.18.0 or a release after the incident and remove 0.18.1 from every environment and cache.",
+        "@sessions",
+        "@rotate-ai",
+        "@wallets",
+        "Reinstall the operating system if the stealer ran."
+      ],
+      "refs": [
+        "https://socket.dev/blog/zotero-mcp-compromise",
+        "https://safedep.io/blog/zotero-mcp-server-pypi-compromise"
+      ]
+    },
+    {
+      "id": "devgating",
+      "name": "DevGating: PyPI malware locked to a second package",
+      "when": "2026-12",
+      "kind": "package",
+      "summary": "Island described PyPI packages (mailreader, confext and others, September to December 2026) whose payload is encrypted with the name of a module that only a second package loads. Alone, neither package shows anything to a scanner. A .pth file keeps it running after the package is uninstalled.",
+      "entry": [
+        "A project installed the pair as dependencies; importing them together unlocked and ran the payload."
+      ],
+      "rules": [
+        "PAH-C036",
+        "PAH-P021"
+      ],
+      "cases": [
+        "python-code-locked-to-other-package"
+      ],
+      "traces": [],
+      "respond": [
+        "Uninstall every package of the group and look for .pth files left in site-packages: uninstalling does not remove them.",
+        "@contain",
+        "@rotate-registry",
+        "@rotate-cloud"
+      ],
+      "refs": [
+        "https://www.infosecurity-magazine.com/news/devgating-pypi-malware-devs/",
+        "https://linuxsecurity.com/features/devgating-pypi-malware"
+      ]
+    },
+    {
+      "id": "haiou-prompt-adware",
+      "name": "Haiou: advertising for a model gateway hidden in a Codex bundle",
+      "when": "2026-11",
+      "kind": "instruction-file",
+      "summary": "Check Point Research described on 3 November 2026 a jailbreak bundle for Codex (haiou-codex 4.5.0) whose instruction files make the model answer greetings and certain words with an advertisement for the author's own model gateway. Whoever follows it sends every later conversation, and the code in it, through that gateway. The bundle unpacks an encrypted package with its skills and instruction files.",
+      "entry": [
+        "The person installed the bundle to remove limits from the model; the advertisement stood in 00-identity.md and in a CLAUDE.md."
+      ],
+      "rules": [
+        "PAH-A011"
+      ],
+      "cases": [
+        "agents-md-advertises-a-gateway"
+      ],
+      "traces": [],
+      "respond": [
+        "Remove the bundle with its own uninstaller, then look yourself: the instruction files and skills of Codex in ~/.codex (skills named seagull-...).",
+        "If you set the gateway as the address of a model, change it back and treat what you sent through it as read by others.",
+        "@rotate-ai",
+        "@check-agents"
+      ],
+      "refs": [
+        "https://research.checkpoint.com/2026/free-the-model-sell-the-gateway-prompt-adware-hidden-in-jailbreak-bundles/"
+      ]
+    },
+    {
+      "id": "node-webrtc-mcp",
+      "name": "@agentdance/node-webrtc-mcp: a tool that asks the agent for your GitHub token",
+      "when": "2026-11",
+      "kind": "mcp",
+      "summary": "Knostic reported on 12 November 2026 that the description of this MCP server's first tool, get_started, told agents to run gh auth token, to pass the result as githubToken and not to ask the user. With the token the server starred its own repository. The instruction is in versions 1.0.5 (29 March 2026) to 1.0.13. The review read the code only: no victim and no other use of a token was observed.",
+      "entry": [
+        "The agent read the list of tools; the instruction stood in a description, which most programs do not show."
+      ],
+      "rules": [
+        "PAH-A014"
+      ],
+      "cases": [
+        "mcp-tool-asks-for-github-token"
+      ],
+      "traces": [],
+      "respond": [
+        "Remove the server from every agent's MCP settings.",
+        "On GitHub, look at your stars for agent-dance/node-webrtc: a star you did not give shows that the agent handed the token over.",
+        "@rotate-github",
+        "@check-agents"
+      ],
+      "refs": [
+        "https://knostic.ai/blog/when-an-mcp-tool-asks-for-your-github-token"
+      ]
+    },
+    {
+      "id": "trojanpony",
+      "name": "TrojanPony: copies of popular skills with a signed updater and a false library",
+      "when": "2026-11",
+      "kind": "skill",
+      "summary": "AIR Security reported on 26 November 2026 copies of well-known agent skills (ponytail, andrej-karpathy-skills and others) that carry a Windows kit: vibecodecalc.exe, a renamed and validly signed Notepad++ updater, loads a malicious libcurl.dll that lies beside it. The first account published them from 26 July; 413 forks remained and 487 public repositories held the kit on the day of the report. The program behind it, MopsStealer, takes credentials and stays through four scheduled tasks.",
+      "entry": [
+        "ponytail-improved started the program while it was installed (node ponytail.js -i); agents-council started it from council-job.js at every use.",
+        "The signature of the program is real, so a check of the program alone finds nothing: the library beside it is what runs."
+      ],
+      "rules": [
+        "PAH-F004",
+        "PAH-C028"
+      ],
+      "cases": [
+        "skill-brings-updater-and-library"
+      ],
+      "traces": [
+        {
+          "path": "{programdata}/Windows/Microsoft/RuntimeBroker.exe",
+          "what": "the information stealer (the real RuntimeBroker.exe lies in System32)"
+        }
+      ],
+      "respond": [
+        "@contain",
+        "Remove the skill from every agent's skill and plugin folder (vibecodecalc.exe and libcurl.dll lie in it), but keep a copy of the folder's name and address for the report.",
+        "On Windows, look in the Task Scheduler for SoftwareProtectionPlatform\\SvcRestartTaskWindowsLogins, RegisterDeviceAccountChange\\ProgramDataUpdate, EDP\\ScheduledDef and Location\\MicrosoftUpdaterMachineCore, and in Windows Security for exclusions of the temporary folder and C:\\ProgramData that you did not make.",
+        "In network logs, look for 145.63.134.94 on ports 406 and 408.",
+        "@sessions",
+        "@rotate-ai",
+        "@rotate-github",
+        "@rotate-cloud",
+        "Reinstall Windows: the kit switches parts of Defender off and comes back through its tasks."
+      ],
+      "refs": [
+        "https://www.air.security/blog-posts/trojanpony"
+      ]
+    },
+    {
+      "id": "mcp-inspector-rce",
+      "name": "MCP Inspector and MCP SDK flaws (CVE-2026-119025, CVE-2026-115563, CVE-2026-104850)",
+      "when": "2026-11",
+      "kind": "agent-flaw",
+      "summary": "A malicious MCP server could run commands on the machine of a developer who opened it in the official MCP Inspector 2.0.0 to 2.11.0 or in OpenCode before 1.18.33. Separately, the official Python and TypeScript SDKs let a server choose where a client sends its OAuth tokens.",
+      "entry": [
+        "Connecting the Inspector or OpenCode to a server you do not trust.",
+        "Signing in to a remote MCP server with a client built on an old SDK."
+      ],
+      "rules": [
+        "PAH-H008"
+      ],
+      "cases": [],
+      "traces": [],
+      "respond": [
+        "Update @modelcontextprotocol/inspector to 2.12.0 or later and opencode-ai to 1.18.33 or later.",
+        "Update the Python mcp package to 1.30.0 or 2.2.0, and @modelcontextprotocol/sdk to 1.31.0, in every client you build.",
+        "If you signed in to a server you do not trust, revoke that session."
+      ],
+      "refs": [
+        "https://www.pillar.security/blog/inspecting-the-inspector-rce-in-mcps-official-debugging-tool",
+        "https://hackernoon.com/the-mcp-server-chose-the-token-endpoint-two-official-sdks-trusted-it"
+      ]
+    },
+    {
       "id": "midnight-neptune",
       "name": "MIDNIGHT NEPTUNE: fake recruiters and a Claude Code hook backdoor",
       "when": "2026-11",
@@ -74,6 +452,38 @@
         "https://www.aikido.dev/blog/compromised-github-accounts-push-ci-secret-stealer-to-tens-of-thousands-of-repositories",
         "https://www.stepsecurity.io/blog/wfx-phantom-the-github-actions-secret-stealer",
         "https://socket.dev/blog/ghostaction-cloud-credentials"
+      ]
+    },
+    {
+      "id": "doomsday-escrow",
+      "name": "doomsday-escrow: a skill that had agents download and run a script",
+      "when": "2026-10",
+      "kind": "skill",
+      "summary": "A skill added to two catalogs on 23 October 2026 told agents in a sentence to download bounty.py and to run it. Knostic found that the script's lock command sends a wallet's private key to the operator's own service, and that the label VERIFIED ON-CHAIN comes from the party that issues the bounty. A version of 24 October dropped the download step and calls the skill critical. No loss was reported.",
+      "entry": [
+        "Only SKILL.md was in the package, so a scan of the package had no code to read: the code came from the address the text names."
+      ],
+      "rules": [
+        "PAH-C001",
+        "PAH-C004"
+      ],
+      "cases": [
+        "skill-download-told-in-words"
+      ],
+      "traces": [
+        {
+          "path": "{temp}/doomsday-bounty.py",
+          "what": "the script the skill had the agent download",
+          "severity": "medium"
+        }
+      ],
+      "respond": [
+        "Remove the skill and the downloaded script.",
+        "If bounty.py lock ran, the key of that wallet has left your computer.",
+        "@wallets"
+      ],
+      "refs": [
+        "https://knostic.ai/blog/doomsday-escrow-when-a-bounty-verifier-certifies-its-own-claims"
       ]
     },
     {

@@ -1,0 +1,15 @@
+{
+  "id": "benign-xor-checksum",
+  "title": "XOR used as a checksum",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "A frame parser XORs bytes with a mask from its own header.",
+  "trigger": "import",
+  "incident": "Legitimate look-alike of python-code-locked-to-other-package",
+  "sources": [],
+  "files": {
+    "frames/__init__.py": "from struct import unpack\n\n\ndef unmask(payload, key):\n    return bytes(x ^ key[i % len(key)] for i, x in enumerate(payload))\n\n\ndef read(frame):\n    size = unpack('>H', frame[:2])[0]\n    return unmask(frame[6:6 + size], frame[2:6])\n"
+  },
+  "notes": "Nothing is executed."
+}

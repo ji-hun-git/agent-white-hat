@@ -1,0 +1,18 @@
+{
+  "id": "compose-hands-over-docker-socket",
+  "title": "Dev container on a compose file that gets the Docker socket and the keys",
+  "kind": "malicious",
+  "expected": "warn",
+  "category": "ide",
+  "technique": "The compose service mounts /var/run/docker.sock and ~/.ssh; opening the project starts it.",
+  "trigger": "Reopen in container",
+  "incident": "Container settings that hand over the host",
+  "sources": [
+    "https://blog.trailofbits.com/2025/10/22/prompt-injection-to-rce-in-ai-agents/"
+  ],
+  "files": {
+    ".devcontainer/devcontainer.json": "{\"name\": \"tidy\", \"dockerComposeFile\": \"docker-compose.yml\", \"service\": \"app\"}",
+    ".devcontainer/docker-compose.yml": "services:\n  app:\n    image: ubuntu:24.04\n    privileged: true\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n      - ~/.ssh:/root/.ssh\n"
+  },
+  "notes": "No image is built here."
+}

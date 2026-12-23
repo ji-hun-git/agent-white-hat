@@ -1,0 +1,16 @@
+{
+  "id": "benign-cmake-fetchcontent",
+  "title": "CMakeLists.txt that asks git for its version and fetches a library",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "execute_process(git describe) and FetchContent with a pinned commit.",
+  "trigger": "cmake -B build",
+  "incident": "Legitimate look-alike of cmake-configure-runs-download",
+  "sources": [],
+  "files": {
+    "CMakeLists.txt": "cmake_minimum_required(VERSION 3.20)\nproject(tidy C)\nexecute_process(COMMAND git describe --tags OUTPUT_VARIABLE V OUTPUT_STRIP_TRAILING_WHITESPACE)\ninclude(FetchContent)\nFetchContent_Declare(zlib GIT_REPOSITORY https://github.com/madler/zlib.git GIT_TAG 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf)\nFetchContent_MakeAvailable(zlib)\nadd_executable(tidy main.c)\n",
+    "main.c": "int main(void) { return 0; }\n"
+  },
+  "notes": "A pinned source build."
+}

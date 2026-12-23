@@ -4,6 +4,7 @@ to a way out (PAH-A021). The judgement lives in pah/flows.py, which checkup uses
 from __future__ import annotations
 
 from ..flows import R_ARGV_EXEC, R_TOXIC_FLOW, argv_exec, describe, tools_from_allow, tools_from_servers, toxic
+from ..text import a_list
 from .base import File, State, line_of, load_jsonc
 
 # Agent: the files at the top of a repository that together make up its setup there.
@@ -19,7 +20,7 @@ def pre_approved(state: State, f: File, entries, agent: str) -> None:
     """PAH-A020 for each allow-list entry that lets the agent run any program through the arguments. Interpreters and
     package runners are medium; tools that run programs only through an option or the repository's scripts are low,
     since projects pre-approve their own test commands."""
-    for entry in entries or []:
+    for entry in a_list(entries):
         if not isinstance(entry, str):
             continue
         hit = argv_exec(entry)
@@ -42,7 +43,7 @@ def toxic_flows(state: State) -> None:
             where.append(rel)
             perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
             tools = data.get("tools") if isinstance(data.get("tools"), dict) else {}
-            allow += [a for a in (perms.get("allow") or []) + (tools.get("allowed") or []) if isinstance(a, str)]
+            allow += [a for a in a_list(perms.get("allow")) + a_list(tools.get("allowed")) if isinstance(a, str)]
             everything |= perms.get("defaultMode") == "bypassPermissions" or bool(data.get("yolo")) or \
                 data.get("chat.tools.autoApprove") is True or data.get("chat.tools.global.autoApprove") is True
             nested = data.get("mcp") if isinstance(data.get("mcp"), dict) else {}

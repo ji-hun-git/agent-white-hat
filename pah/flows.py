@@ -20,6 +20,8 @@ import re
 from dataclasses import dataclass
 
 from .model import rule
+from .text import a_list
+
 
 R_ARGV_EXEC = rule(
     "PAH-A020", "Pre-approved command can run any program through its arguments",
@@ -147,7 +149,7 @@ def server_legs(name: str, spec) -> set[str]:
     hay = name.lower()
     if isinstance(spec, dict):
         hay += " " + " ".join(str(spec.get(k) or "") for k in ("command", "url", "serverUrl", "httpUrl"))
-        hay += " " + " ".join(str(a) for a in (spec.get("args") or []) if isinstance(a, (str, int)))
+        hay += " " + " ".join(str(a) for a in a_list(spec.get("args")) if isinstance(a, (str, int)))
     legs: set[str] = set()
     for pattern, gives in SERVER_LEGS:
         if re.search(pattern, hay.lower()):

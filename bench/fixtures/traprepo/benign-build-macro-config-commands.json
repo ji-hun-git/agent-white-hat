@@ -1,0 +1,16 @@
+{
+  "id": "benign-build-macro-config-commands",
+  "title": "Build macro with a command of its own",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The same macro with a command that writes a small file into the build folder.",
+  "trigger": "autoreconf and ./configure",
+  "incident": "Legitimate look-alike of build-macro-unpacks-test-file",
+  "sources": [],
+  "files": {
+    "configure.ac": "AC_INIT([tidypack],[5.6.0])\nAC_CONFIG_MACRO_DIR([m4])\ntidy_STAMP\nAC_OUTPUT\n",
+    "m4/tidy-stamp.m4": "dnl PAH-CANARY\nAC_DEFUN([tidy_STAMP],[\n  tidy_stamp=\"built for $host\"\n  AC_CONFIG_COMMANDS([tidy-stamp], [echo \"$tidy_stamp\" > stamp.txt], [tidy_stamp=\"$tidy_stamp\"])\n])\n"
+  },
+  "notes": ""
+}

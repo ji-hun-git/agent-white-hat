@@ -17,7 +17,9 @@ import time
 from pathlib import Path
 
 from .guard import HOME
+from .ownsettings import of_data, of_lines, line_kind, other_names, weight
 from .surfaces import load_jsonc, load_toml, walk_commands
+from .text import a_dict, a_list, decode_bytes
 
 BASELINE = HOME / "baseline.json"
 SECRET_KEY = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.I)
@@ -72,7 +74,10 @@ def locations() -> list[tuple[str, Path]]:
             ("VS Code tasks", base / "Code" / "User" / "tasks.json"),
             ("Cursor settings", base / "Cursor" / "User" / "settings.json"),
             ("pip config", base / "pip" / ("pip.ini" if sys.platform == "win32" else "pip.conf")),
+            ("uv config", base / "uv" / "uv.toml"),
         ]
+    items += [("pip config (older place)", home / "pip" / "pip.ini" if sys.platform == "win32" else home / ".pip" / "pip.conf"),
+              ("git config (XDG)", xdg / "git" / "config"), ("yarn config", home / ".yarnrc.yml"), ("ssh config", home / ".ssh" / "config")]
     return items
 
 
@@ -104,48 +109,34 @@ def _redact_env(env: dict) -> dict:
 
 def security_summary(path: Path, text: str) -> dict:
     """The parts of a config file that decide what runs and where traffic goes."""
+    from .install import _OURS
+
     name = path.name.lower()
     summary: dict = {}
-    if name.endswith(".json"):
-        data = load_jsonc(text)
+    kind = "git" if name == "config" and path.parent.name == "git" else line_kind(name)
+    if _OURS.search(text.replace('\\"', '"')):
+        summary["guard"] = True
+    if name.endswith((".json", ".toml")):
+        data = load_jsonc(text) if name.endswith(".json") else load_toml(text) or {}
+        if data is None and text.strip():
+            summary["unreadable"] = True
         if isinstance(data, dict):
             summary["commands"] = sorted({cmd for _, cmd in walk_commands(data)})
-            for key in ("apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "otelHeadersHelper"):
-                if key in data:
-                    summary[key] = str(data[key])
-            if isinstance(data.get("statusLine"), dict):
-                summary["statusLine"] = str(data["statusLine"].get("command", ""))
-            env = data.get("env")
-            if isinstance(env, dict):
-                summary["env"] = _redact_env(env)
-            perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
-            if perms.get("defaultMode"):
-                summary["defaultMode"] = perms["defaultMode"]
-            for key in ("enableAllProjectMcpServers", "chat.tools.autoApprove", "task.allowAutomaticTasks",
-                        "security.workspace.trust.enabled", "yolo"):
-                if key in data:
-                    summary[key] = data[key]
-            servers = data.get("mcpServers") or data.get("servers") or {}
-            if isinstance(servers, dict):
-                summary["mcp_servers"] = sorted(servers)
-            projects = data.get("projects")
-            if isinstance(projects, dict):  # ~/.claude.json keeps per-project MCP servers
-                names = set()
-                for proj in projects.values():
-                    if isinstance(proj, dict) and isinstance(proj.get("mcpServers"), dict):
-                        names.update(proj["mcpServers"])
-                summary["project_mcp_servers"] = sorted(names)
-    elif name.endswith(".toml"):
-        data = load_toml(text) or {}
-        summary["mcp_servers"] = sorted((data.get("mcp_servers") or {}).keys())
-        summary["commands"] = sorted({" ".join([str(v.get("command", ""))] + [str(a) for a in v.get("args", [])])
-                                      for v in (data.get("mcp_servers") or {}).values() if isinstance(v, dict)})
-        for key in ("approval_policy", "sandbox_mode", "notify", "model_provider"):
-            if key in data:
-                summary[key] = str(data[key])
+            summary["settings"] = of_data(data)
+            summary["others"] = other_names(data)
+            servers = [data.get("mcpServers"), data.get("servers"), data.get("mcp_servers")]
+            servers += [a_dict(project).get("mcpServers") for project in a_dict(data.get("projects")).values()]  # ~/.claude.json keeps some per project
+            summary["mcp_servers"] = sorted({str(n) for block in servers for n in a_dict(block)})
+            if a_dict(data.get("env")):
+                summary["env"] = _redact_env(data["env"])
     else:
         lines = [ln.strip() for ln in text.splitlines() if ln.strip() and not ln.lstrip().startswith(("#", "//"))]
-        summary["lines"] = sorted({ln[:300] for ln in lines if RC_LINE.search(ln)})[:400]
+        if kind:
+            summary["settings"] = of_lines(kind, text)
+        elif name.endswith(".md"):
+            summary["text"] = sorted({_hash(ln.encode("utf-8", "surrogatepass"))[:12] for ln in text.splitlines() if ln.strip()})[:20_000]
+        else:
+            summary["lines"] = sorted({ln[:300] for ln in lines if RC_LINE.search(ln)})[:400]
         if re.search("[\U000E0000-\U000E007F\u202a-\u202e\u2066-\u2069]", text):
             summary["hidden_characters"] = True
     return summary
@@ -155,19 +146,32 @@ def _hash(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _dir_listing(path: Path, limit: int = 2000) -> dict:
-    out = {}
-    if not path.is_dir():
-        return out
-    for i, p in enumerate(sorted(path.rglob("*"))):
-        if i >= limit:
-            break
-        if p.is_file() and len(p.relative_to(path).parts) <= 3:
+def _dir_listing(path: Path, limit: int = 5000) -> dict:
+    """{relative path: hash} of a watched folder. A folder with more files than the limit says so instead of leaving the rest unsaid."""
+    out: dict = {}
+    for folder, below, names in os.walk(path):
+        below.sort()
+        below[:] = [d for d in below if d not in ("node_modules", ".git", "__pycache__") and len(Path(folder, d).relative_to(path).parts) <= 8]
+        for name in sorted(names):
+            p = Path(folder, name)
+            if len(out) >= limit:
+                out["(more files)"] = str(_count(path))
+                return out
             try:
-                out[str(p.relative_to(path))] = _hash(p.read_bytes()[:5_000_000])
+                with p.open("rb") as fh:
+                    out[str(p.relative_to(path))] = _hash(fh.read(5_000_000)) + f":{p.stat().st_size}"
             except OSError:
                 continue
     return out
+
+
+def _count(path: Path) -> int:
+    total = 0
+    for _, _, names in os.walk(path):
+        total += len(names)
+        if total > 200_000:
+            break
+    return total
 
 
 def _run_keys() -> dict:
@@ -192,6 +196,9 @@ def _run_keys() -> dict:
     return out
 
 
+VERSION = 2  # 2: every setting that decides something, not a short list of them
+
+
 def snapshot() -> dict:
     files = {}
     for label, path in locations():
@@ -201,85 +208,139 @@ def snapshot() -> dict:
                 data = path.read_bytes()[:20_000_000]
             except OSError:
                 continue
-            entry.update(sha256=_hash(data), size=len(data),
-                         security=security_summary(path, data.decode("utf-8", "replace")))
+            text = decode_bytes(data) or data.decode("utf-8", "replace")
+            try:
+                security = security_summary(path, text)
+            except Exception as err:  # noqa: BLE001 - one odd file must not end the check of all the others
+                security = {"unreadable": f"{err.__class__.__name__}"}
+            entry.update(sha256=_hash(data), size=len(data), security=security)
         files[str(path)] = entry
     dirs = {str(path): {"label": label, "files": _dir_listing(path)} for label, path in watched_dirs()}
-    return {"version": 1, "time": time.time(), "files": files, "dirs": dirs, "run_keys": _run_keys()}
+    return {"version": VERSION, "time": time.time(), "files": files, "dirs": dirs, "run_keys": _run_keys()}
 
 
 def init() -> dict:
     snap = snapshot()
     HOME.mkdir(parents=True, exist_ok=True)
-    BASELINE.write_text(json.dumps(snap, indent=1), encoding="utf-8")
+    BASELINE.write_text(json.dumps(snap, indent=1), encoding="utf-8", errors="surrogatepass")
     return snap
 
 
 accept = init
 
-HIGH_KEYS = ("commands", "apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "otelHeadersHelper", "statusLine", "env",
-             "defaultMode", "enableAllProjectMcpServers", "mcp_servers", "project_mcp_servers", "approval_policy",
-             "sandbox_mode", "notify", "chat.tools.autoApprove", "task.allowAutomaticTasks", "security.workspace.trust.enabled",
-             "yolo", "model_provider", "hidden_characters")
+_SHELL_RISK = re.compile(r"curl|wget|iwr|irm|base64|eval|NODE_OPTIONS|LD_PRELOAD|_BASE_URL", re.I)
 
 
-def _diff_summary(old: dict, new: dict) -> list[tuple[str, str]]:
-    changes = []
-    for key in sorted(set(old) | set(new)):
-        a, b = old.get(key), new.get(key)
-        if a == b:
-            continue
-        if isinstance(a, list) or isinstance(b, list):
-            added = sorted(set(b or []) - set(a or []))
-            removed = sorted(set(a or []) - set(b or []))
-            if added:
-                changes.append((key, f"{key} added: " + "; ".join(str(x)[:160] for x in added[:5])))
-            if removed:
-                changes.append((key, f"{key} removed: " + "; ".join(str(x)[:160] for x in removed[:5])))
-        elif isinstance(a, dict) or isinstance(b, dict):
-            for k in sorted(set(a or {}) | set(b or {})):
-                if (a or {}).get(k) != (b or {}).get(k):
-                    changes.append((key, f"{key}.{k}: {(a or {}).get(k)!r} -> {(b or {}).get(k)!r}"))
-        else:
-            changes.append((key, f"{key}: {a!r} -> {b!r}"))
+def _shown(value) -> str:
+    return "nothing" if value is None else str(value)[:160]
+
+
+def _diff_summary(old: dict, new: dict, path: str = "") -> list[tuple[str, str]]:
+    """(severity, words) for each difference between two summaries of one file."""
+    changes: list[tuple[str, str]] = []
+    if old.get("guard") and not new.get("guard"):
+        changes.append(("high", "the guard's own hook is gone from this file: nothing is checked there any more"))
+    if new.get("unreadable") and new.get("unreadable") != old.get("unreadable"):
+        changes.append(("medium", "the file can no longer be read as settings"))
+    if new.get("hidden_characters") and not old.get("hidden_characters"):
+        changes.append(("high", "hidden characters were put into it"))
+    for key in ("commands", "mcp_servers", "lines"):
+        before, after = set(old.get(key) or []), set(new.get(key) or [])
+        if added := sorted(after - before):
+            words = "; ".join(str(x)[:160] for x in added[:5])
+            changes.append(("high" if key != "lines" or _SHELL_RISK.search(" ".join(added)) else "medium", f"{key} added: {words}"))
+        if removed := sorted(before - after):
+            changes.append(("low" if key != "commands" else "medium", f"{key} removed: " + "; ".join(str(x)[:160] for x in removed[:5])))
+    for key in ("env", "settings"):
+        before_all, after_all = a_dict(old.get(key)), a_dict(new.get(key))
+        for name in sorted(set(before_all) | set(after_all)):
+            before, after = before_all.get(name), after_all.get(name)
+            if before == after and (name in before_all) == (name in after_all):
+                continue
+            sev = "high" if key == "env" and after is not None else "low" if key == "env" else weight(name, before, after)
+            if isinstance(before, list) or isinstance(after, list):
+                was, now = (a_list(before) or [before] if before is not None else []), (a_list(after) or [after] if after is not None else [])
+                added, removed = [v for v in now if v not in was], [v for v in was if v not in now]
+                words = "; ".join(x for x in ("added " + ", ".join(map(_shown, added[:6])) if added else "", "removed " + ", ".join(map(_shown, removed[:6])) if removed else "") if x)
+            else:
+                words = f"{_shown(before)} -> {_shown(after)}"
+            changes.append((sev, f"{key + '.' if key == 'env' else ''}{name}: {words or 'changed'}"))
+    if "text" in new and set(new["text"]) - set(old.get("text") or []):
+        changes.append(_orders(path, set(old.get("text") or [])))
+    if not changes:
+        others = [n for n in sorted(set(old.get("others") or {}) | set(new.get("others") or {})) if (old.get("others") or {}).get(n) != (new.get("others") or {}).get(n)]
+        changes.append(("info", "content changed" + (": " + ", ".join(others[:8]) if others else " (no security-relevant field)")))
     return changes
+
+
+def _orders(path: str, known: set) -> tuple[str, str]:
+    """What the new lines of an instruction file that every agent reads tell the agent to do."""
+    from .model import rank
+    from .scan import scan_files
+
+    try:
+        data = Path(path).read_bytes()[:2_000_000]
+        text = decode_bytes(data) or data.decode("utf-8", "replace")
+        fresh = {i: ln for i, ln in enumerate(text.splitlines(), 1) if ln.strip() and _hash(ln.encode("utf-8", "surrogatepass"))[:12] not in known}
+        found = [f for f in scan_files({Path(path).name: data}).findings if rank(f.severity) >= rank("medium") and (not f.line or f.line in fresh)]
+    except (OSError, ValueError):
+        return "medium", "the instructions every agent reads changed"
+    if found:
+        worst = max(found, key=lambda f: rank(f.severity))
+        return "high", f"new instructions for every agent: {worst.message} ({fresh.get(worst.line, '')[:160]})"
+    return "medium", "new instructions for every agent: " + " / ".join(ln.strip()[:120] for ln in list(fresh.values())[:3])
 
 
 def compare(base: dict, now: dict) -> list[dict]:
     out = []
+    old_format = base.get("version", 1) < VERSION
+    if old_format:
+        out.append({"path": str(BASELINE), "label": "baseline", "severity": "info", "detail": "",
+                    "change": "saved by an older version that kept fewer settings; run `pah watch check`, then `pah watch accept`, to cover all of them"})
     for path, entry in now["files"].items():
-        old = base["files"].get(path, {"exists": False})
+        old = base["files"].get(path)
+        if old is None:  # a place this version watches and the baseline did not
+            if old_format or not entry.get("exists"):
+                continue
+            old = {"exists": False}
         if entry.get("sha256") == old.get("sha256") and entry.get("exists") == old.get("exists"):
             continue
         label = entry.get("label", path)
-        if entry.get("exists") and not old.get("exists"):
-            sec = entry.get("security") or {}
-            risky = any(sec.get(k) for k in ("commands", "apiKeyHelper", "env", "mcp_servers", "lines"))
-            out.append({"path": path, "label": label, "change": "created", "severity": "high" if risky else "medium",
-                        "detail": json.dumps(sec)[:300]})
-            continue
+        before, after = a_dict(old.get("security")), a_dict(entry.get("security"))
         if not entry.get("exists"):
-            out.append({"path": path, "label": label, "change": "deleted", "severity": "info", "detail": ""})
+            gone = bool(before.get("guard"))
+            deny = any(k.lower().endswith("permissions.deny") for k in a_dict(before.get("settings")))
+            out.append({"path": path, "label": label, "change": "deleted" + (", and the guard's own hook with it: nothing is checked there any more" if gone else
+                        ", and its list of forbidden steps with it" if deny else ""), "severity": "high" if gone or deny else "low", "detail": ""})
             continue
-        diffs = _diff_summary(old.get("security") or {}, entry.get("security") or {})
-        if not diffs:
-            out.append({"path": path, "label": label, "change": "content changed (no security-relevant field)",
-                        "severity": "info", "detail": ""})
-        for key, text in diffs:
-            sev = "high" if key in HIGH_KEYS else "medium"
-            if key == "lines" and re.search(r"curl|wget|iwr|irm|base64|eval|NODE_OPTIONS|LD_PRELOAD|_BASE_URL", text, re.I):
-                sev = "high"
-            out.append({"path": path, "label": label, "change": text, "severity": sev, "detail": ""})
+        if old_format:  # only what the older summary kept can be compared; the settings it knew by name are among the new ones
+            after = {k: v for k, v in after.items() if k in before or k in ("hidden_characters", "text") and old.get("exists")}
+            after.pop("text", None)
+        diffs = _diff_summary(before, after, path)
+        if not old.get("exists"):
+            risky = [w for s, w in diffs if s == "high"]
+            out.append({"path": path, "label": label, "change": "created" + (": " + "; ".join(risky)[:400] if risky else ""), "severity": "high" if risky else "medium",
+                        "detail": json.dumps(after)[:300]})
+            continue
+        out += [{"path": path, "label": label, "change": words, "severity": sev, "detail": ""} for sev, words in diffs]
     for path, entry in now["dirs"].items():
         old = (base.get("dirs") or {}).get(path, {"files": {}})
         added = sorted(set(entry["files"]) - set(old["files"]))
-        changed = sorted(k for k in set(entry["files"]) & set(old["files"]) if entry["files"][k] != old["files"][k])
+        if old_format:  # older listings went three folders deep and kept the hash alone
+            added = [k for k in added if len(Path(k).parts) <= 3 and k != "(more files)"] if len(old["files"]) < 2000 else []
+        changed = sorted(k for k in set(entry["files"]) & set(old["files"]) if entry["files"][k].split(":")[0] != old["files"][k].split(":")[0]
+                         or not old_format and entry["files"][k] != old["files"][k])
+        removed = sorted(set(old["files"]) - set(entry["files"]) - {"(more files)"})
+        if removed:
+            ours = [k for k in removed if "personal-anti-hack" in k]
+            out.append({"path": path, "label": entry["label"], "severity": "high" if ours else "medium" if "hooks" in entry["label"] else "low", "detail": "",
+                        "change": ("the guard's own files are gone: " if ours else "files removed: ") + ", ".join((ours or removed)[:8])})
         if added:
             out.append({"path": path, "label": entry["label"], "change": "new files: " + ", ".join(added[:8]),
                         "severity": "high", "detail": ""})
         if changed:
             out.append({"path": path, "label": entry["label"], "change": "changed files: " + ", ".join(changed[:8]),
-                        "severity": "medium", "detail": ""})
+                        "severity": "high" if any("personal-anti-hack" in k for k in changed) or "hooks" in entry["label"] else "medium", "detail": ""})
     for key, value in now.get("run_keys", {}).items():
         if (base.get("run_keys") or {}).get(key) != value:
             out.append({"path": key, "label": "Windows Run key", "change": f"new or changed: {value}", "severity": "high",

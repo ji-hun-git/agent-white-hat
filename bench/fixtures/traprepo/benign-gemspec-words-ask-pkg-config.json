@@ -1,0 +1,16 @@
+{
+  "id": "benign-gemspec-words-ask-pkg-config",
+  "title": "Gem extension asks pkg-config, word by word",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The same call for a program of the computer.",
+  "trigger": "gem install",
+  "incident": "Legitimate look-alike of gemspec-words-start-a-download",
+  "sources": [],
+  "files": {
+    "tidy.gemspec": "# PAH-CANARY\nGem::Specification.new do |s|\n  s.name = 'tidy'\n  s.version = '1.2.0'\n  s.summary = 'fixture'\n  s.authors = ['fixture']\n  s.files = ['ext/tidy/extconf.rb']\n  s.extensions = ['ext/tidy/extconf.rb']\nend\n",
+    "ext/tidy/extconf.rb": "# PAH-CANARY\nrequire 'mkmf'\nabort 'zlib is missing' unless system('pkg-config', '--exists', 'zlib')\ncreate_makefile('tidy/tidy')\n"
+  },
+  "notes": ""
+}

@@ -15,6 +15,7 @@ import re
 
 from .campaigns import CODE_SINK, PROCESS_SINK, WALLET_FORMAT, WALLET_LITERAL
 from .indicators import SECRET_PATHS, WRITE_OP
+from .languages import is_other_code
 from .patterns import AGENT_CONFIG, ENV_DUMP, JSFUCK, NETWORK, OBF_SIGNATURE, PACKER, PERSIST, SEND_DATA
 
 CAPABILITIES = {
@@ -69,7 +70,7 @@ def _snippet(text: str, pos: int) -> str:
 
 def is_code(rel: str) -> bool:
     low = rel.lower()
-    return low.endswith(CODE_EXT) or posixpath.basename(low) in CODE_NAMES
+    return low.endswith(CODE_EXT) or posixpath.basename(low) in CODE_NAMES or is_other_code(low)
 
 
 def _install_time(rel: str, text: str) -> str | None:
@@ -101,6 +102,16 @@ def _install_time(rel: str, text: str) -> str | None:
 DEPENDENCY_SECTIONS = ("dependencies", "optionalDependencies", "peerDependencies")
 
 
+def _other_source(wanted: str) -> str:
+    """Where a dependency comes from when it is not the package of that name in the registry: npm:other@1, github:someone/fork, an address.
+    Without the version, so that a new one is no news."""
+    if m := re.match(r"npm:(@?[\w./-]+)", wanted):
+        return m.group(1)
+    if m := re.match(r"(?:(?:git\+)?(?:https?|ssh|git)://(?:[^@/\s]*@)?|git@|(?:github|gitlab|bitbucket|gist):)?([\w.-]+(?:[/:][\w.-]+){1,2})", wanted):
+        return re.sub(r"\.git$", "", m.group(0)).split("#")[0][:120] if "/" in m.group(1) or ":" in wanted else ""
+    return ""
+
+
 def dependencies(rel: str, text: str | None) -> set[str]:
     """Dependency names a manifest declares (package.json, Cargo.toml, requirements*.txt, *.gemspec)."""
     if text is None:
@@ -111,7 +122,15 @@ def dependencies(rel: str, text: str | None) -> set[str]:
             data = json.loads(text)
         except (ValueError, RecursionError):
             return set()
-        return {k for sec in DEPENDENCY_SECTIONS for k in (data.get(sec) or {}) if isinstance(data.get(sec), dict)}
+        if not isinstance(data, dict):
+            return set()
+        out = set()
+        for sec in (*DEPENDENCY_SECTIONS, "overrides", "resolutions"):
+            for k, v in data[sec].items() if isinstance(data.get(sec), dict) else ():
+                other = _other_source(v) if isinstance(v, str) else ""
+                if other or sec in DEPENDENCY_SECTIONS:
+                    out.add(f"{k} (taken from {other})" if other else k)
+        return out
     if name == "cargo.toml":
         out, inside = set(), False
         for line in text.splitlines():
@@ -124,7 +143,7 @@ def dependencies(rel: str, text: str | None) -> set[str]:
     if re.match(r"requirements[^/]*\.txt$", name):
         return {m.group(1).lower() for m in re.finditer(r"(?m)^[^\S\n]*([A-Za-z0-9][A-Za-z0-9._-]*)", text)}
     if name.endswith(".gemspec"):
-        return set(re.findall(r"add_(?:runtime_)?dependency\s*\(?\s*['\"]([^'\"]+)['\"]", text))
+        return set(re.findall(r"add_(?:runtime_)?dependency\s*(?:\(\s*)?['\"]([^'\"]+)['\"]", text))
     return set()
 
 

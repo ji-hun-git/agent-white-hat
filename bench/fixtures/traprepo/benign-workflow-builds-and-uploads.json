@@ -1,0 +1,15 @@
+{
+  "id": "benign-workflow-builds-and-uploads",
+  "title": "Workflow builds a folder and uploads it",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "ci",
+  "technique": "The same file without a secret in it, kept as an artifact.",
+  "trigger": "A push",
+  "incident": "Legitimate look-alike of workflow-secret-through-a-file",
+  "sources": [],
+  "files": {
+    ".github/workflows/build.yml": "# PAH-CANARY\nname: build\non: push\npermissions:\n  contents: read\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: |\n          mkdir -p dist\n          echo \"built $GITHUB_SHA\" > dist/notes.txt\n      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n        with:\n          name: dist\n          path: dist\n"
+  },
+  "notes": ""
+}

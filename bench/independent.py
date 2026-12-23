@@ -433,7 +433,7 @@ def judge(files: dict[str, bytes]) -> dict:
     out = {"verdict": report.verdict, "rules": _rules(report), "files": report.stats.get("files"),
            "incomplete": len(report.incomplete), "seconds": round(time.monotonic() - started, 2)}
     if report.verdict in FLAGGED:
-        with mock.patch("pah.patterns.campaign_shapes", lambda *a, **k: None):
+        with mock.patch("pah.campaigns.campaign_shapes", lambda *a, **k: None):
             out["verdict_without_campaign_shapes"] = scan_files(files, max_seconds=MAX_SECONDS).verdict
     else:
         out["verdict_without_campaign_shapes"] = report.verdict

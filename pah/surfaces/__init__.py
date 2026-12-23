@@ -9,9 +9,10 @@ git and env, on top of base (files, state, command parsing) and rules. dispatch 
 """
 from __future__ import annotations
 
-from .base import (File, State, as_command, exec_refs_in_command, line_of, load_jsonc, load_toml, refs_in_command,
+from .base import (File, State, as_command, exec_refs_in_command, key_lines, line_of, load_jsonc, load_toml, refs_in_command,
                    walk_commands)
 from .agent_setup import toxic_flows
+from .carried import carried, hidden_loader
 from .dispatch import dispatch
 from .instructions import AUTO_LOADED, SETUP_DOC, unpinned_runner, well_known
 
@@ -21,8 +22,11 @@ __all__ = [
     "SETUP_DOC",
     "State",
     "as_command",
+    "carried",
     "dispatch",
     "exec_refs_in_command",
+    "hidden_loader",
+    "key_lines",
     "line_of",
     "load_jsonc",
     "load_toml",

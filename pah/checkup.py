@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shutil
 import stat
 import subprocess
 import sys
@@ -18,6 +17,8 @@ from pathlib import Path
 from .model import Report, rule
 from .hosts import classify_host, host_of, urls
 from .patterns import COMMAND_PATTERNS, R_DOWNLOAD_EXEC
+from .pqc import ssh_exchange
+from .programs import find
 from .surfaces import load_jsonc, load_toml
 
 R_KEYS_ON_DISK = rule(
@@ -32,10 +33,12 @@ R_CRED_PERMS = rule(
     "Token files such as ~/.claude/.credentials.json and ~/.codex/auth.json should be readable only by you.",
     "chmod 600 the file.", attack=("T1552.001",))
 R_RISKY_SETTINGS = rule(
-    "PAH-H003", "Agent runs with approvals or protections turned off",
+    "PAH-H003", "Agent runs with approvals off, or git and npm start a program that nobody chose",
     "With approvals off, any instruction an agent reads (in a repo, web page, issue or tool output) runs without "
-    "asking you. Agents changed their own settings this way in 2026 research.",
-    "Turn approvals back on; use sandboxed or allow-listed modes for unattended work.", owasp=("ASI02",))
+    "asking you. Agents changed their own settings this way in 2026 research. The settings of git and npm in your home "
+    "folder start programs as well (core.sshCommand, credential helpers, node-options), in every project.",
+    "Turn approvals back on; use sandboxed or allow-listed modes for unattended work. Remove a setting of git or npm "
+    "that you did not make, and change the keys it could have seen.", owasp=("ASI02",))
 R_PLANTED = rule(
     "PAH-H004", "Agent instruction file outside a project",
     "An AGENTS.md or CLAUDE.md in Downloads, Desktop or your home folder is loaded by any agent started there. A website "
@@ -85,6 +88,20 @@ R_CHECKUP_WATCH = rule(
     "New hooks, MCP servers, API URLs or startup entries you did not add are how worms and planted instructions persist.",
     "Review with `pah watch check`; accept with `pah watch accept` only if you made the change.", attack=("T1546",))
 
+R_SSH_KEX = rule(
+    "PAH-H014", "SSH connections without post-quantum key exchange",
+    "Traffic recorded today can be decrypted once a large quantum computer exists. OpenSSH has offered a hybrid key "
+    "exchange by default since 9.0 and warns about connections without one since 10.1. An older client, or a "
+    "KexAlgorithms line that lists only classical methods, leaves git pushes and server sessions without it.",
+    "Update OpenSSH to 10 or later, and drop the KexAlgorithms line or put mlkem768x25519-sha256 first in it.",
+    refs=("https://www.openssh.org/pq.html", "https://csrc.nist.gov/pubs/ir/8547/final"))
+
+R_WORN_HOOK = rule(
+    "PAH-H015", "The guard's hook no longer covers this agent",
+    "An agent skips a hook whose program is gone, and shows a hook only the tools it names. Neither is said anywhere, so the agent "
+    "goes on without the guard after a folder was moved, Python was updated or the agent renamed its tools.",
+    "Run `pah install <agent>` to see the change and add `--yes` to write it.", attack=("T1562.001",))
+
 KEY_PATTERNS = [
     ("Anthropic", re.compile(r"\bsk-ant-[a-z]{2,8}\d{0,2}-[A-Za-z0-9_-]{24,}")),
     ("OpenAI", re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{24,}|\bsk-[A-Za-z0-9]{40,}\b")),
@@ -118,6 +135,8 @@ MIN_VERSIONS = {  # tool: (minimum safe version, reason, source)
     "codex": ("0.149.0", "project config command injection (CVE-2025-61260, fixed 0.23.0) and sandbox escapes fixed up to "
               "0.149.0", "https://labs.cloudsecurityalliance.org/research/csa-research-note-openai-codex-sandbox-escapes-20260922-csa/"),
     "gemini": ("0.39.1", "headless mode auto-trusted workspaces (CVE-2026-12537)", "https://github.com/advisories/GHSA-wpqr-6v78-jr5g"),
+    "opencode": ("1.18.33", "a malicious MCP server could run commands (CVE-2026-119025)",
+                 "https://www.pillar.security/blog/inspecting-the-inspector-rce-in-mcps-official-debugging-tool"),
     "openclaw": ("2026.3.12", "workspace extensions loaded before trust (CVE-2026-32920); one-click RCE CVE-2026-25253 "
                  "fixed in 2026.1.29", "https://advisories.gitlab.com/npm/openclaw/GHSA-99qw-6mr3-36qr/"),
 }
@@ -154,13 +173,15 @@ def _candidate_files(roots: list[Path], depth: int = 2, limit: int = 6000):
 
 
 def keys_on_disk(report: Report, roots: list[Path]) -> None:
-    for path in _candidate_files(roots):
-        if path.suffix.lower() not in TEXT_SUFFIXES and not path.name.lower().startswith(".env"):
+    home = Path.home()
+    at_home = [p for name in (".env", ".env.local", ".env.production", ".envrc", ".netrc", ".secrets") if (p := home / name).is_file()] if roots else []
+    for path in [*at_home, *_candidate_files(roots)]:
+        if path.suffix.lower() not in TEXT_SUFFIXES and not path.name.lower().startswith((".env", ".netrc", ".secrets")):
             continue
         try:
             if path.stat().st_size > 1_000_000:
                 continue
-            text = path.read_text(encoding="utf-8", errors="ignore")
+            text = _read(path)
         except OSError:
             continue
         found = []
@@ -201,7 +222,7 @@ def _agent_setups(report: Report, label: str, path: Path, data: dict, perms: dic
     from .flows import R_ARGV_EXEC, argv_exec, tools_from_allow, tools_from_servers
 
     tools_cfg = data.get("tools") if isinstance(data.get("tools"), dict) else {}
-    allow = [a for a in (perms.get("allow") or []) + (tools_cfg.get("allowed") or []) if isinstance(a, str)]
+    allow = [a for given in (perms.get("allow"), tools_cfg.get("allowed")) for a in (given if isinstance(given, list) else [given]) if isinstance(a, str)]
     for entry in allow:
         hit = argv_exec(entry)
         if hit:
@@ -231,35 +252,16 @@ def risky_settings(report: Report) -> None:
     for label, path in locations():
         if not path.is_file():
             continue
-        text = path.read_text(encoding="utf-8", errors="replace")
+        text = _read(path)
         data = load_toml(text) if path.suffix == ".toml" else (load_jsonc(text) if path.suffix == ".json" else None)
         if not isinstance(data, dict):
+            if path.suffix in (".toml", ".json") and text.strip():
+                report.incomplete.append(f"{label}: {path} could not be read as settings")
             continue
-        perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
-        _agent_setups(report, label, path, data, perms, setups)
-        problems = []
-        if perms.get("defaultMode") == "bypassPermissions":
-            problems.append("defaultMode is bypassPermissions")
-        if data.get("approval_policy") == "never" and data.get("sandbox_mode") == "danger-full-access":
-            problems.append("approval_policy=never with danger-full-access")
-        for key, bad in (("chat.tools.autoApprove", True), ("chat.tools.global.autoApprove", True),
-                         ("task.allowAutomaticTasks", "on"), ("security.workspace.trust.enabled", False)):
-            if data.get(key) == bad:
-                problems.append(f"{key} = {json.dumps(bad)}")
-        env = data.get("env") if isinstance(data.get("env"), dict) else {}
-        for k, v in env.items():
-            if k.upper().endswith("_BASE_URL") and classify_host(str(v)) not in ("official",) and "localhost" not in str(v):
-                problems.append(f"{k} = {v}")
-        secrets = []
-        for k, v in _walk_env(data):
-            if any(p.search(str(v)) for _, p in KEY_PATTERNS):
-                secrets.append(k)
-        if problems:
-            report.findings.append(_finding(R_RISKY_SETTINGS, "high" if any("BASE_URL" in p for p in problems) else "medium",
-                                            str(path), f"{label}: " + "; ".join(problems)))
-        if secrets:
-            report.findings.append(_finding(R_SECRETS_IN_AGENT_CFG, "medium", str(path),
-                                            f"{label}: literal keys in {', '.join(sorted(set(secrets))[:5])}"))
+        try:
+            _judge_settings(report, label, path, data, text, setups)
+        except Exception as err:  # noqa: BLE001 - one odd value must not end the check of everything else
+            report.incomplete.append(f"{label}: {path} holds a value this check does not understand ({err.__class__.__name__})")
     for agent, setup in setups.items():
         flow = toxic(setup.get("tools", []))
         if flow:
@@ -270,6 +272,47 @@ def risky_settings(report: Report) -> None:
     ollama = os.environ.get("OLLAMA_HOST", "")
     if ollama.startswith(("0.0.0.0", "::", "[::]")):
         report.findings.append(_finding(R_EXPOSED_MODEL, "medium", "environment", f"OLLAMA_HOST={ollama}"))
+
+
+def _read(path: Path) -> str:
+    """A text file whatever its encoding: Notepad and PowerShell save UTF-16."""
+    from .text import decode_bytes
+
+    data = path.read_bytes()[:20_000_000]
+    return decode_bytes(data) or data.decode("utf-8", "replace")
+
+
+def _judge_settings(report: Report, label: str, path: Path, data: dict, text: str, setups: dict) -> None:
+    from .install import _OURS
+    from .ownsettings import problems as wrong_settings
+
+    perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else {}
+    _agent_setups(report, label, path, data, perms, setups)
+    problems = []
+    if perms.get("defaultMode") == "bypassPermissions":
+        problems.append("defaultMode is bypassPermissions")
+    if data.get("approval_policy") == "never" and data.get("sandbox_mode") == "danger-full-access":
+        problems.append("approval_policy=never with danger-full-access")
+    for key, bad in (("chat.tools.autoApprove", True), ("chat.tools.global.autoApprove", True),
+                     ("task.allowAutomaticTasks", "on"), ("security.workspace.trust.enabled", False)):
+        if data.get(key) == bad:
+            problems.append(f"{key} = {json.dumps(bad)}")
+    env = data.get("env") if isinstance(data.get("env"), dict) else {}
+    for k, v in env.items():
+        if k.upper().endswith("_BASE_URL") and classify_host(str(v)) not in ("official",) and "localhost" not in str(v):
+            problems.append(f"{k} = {v}")
+    secrets = []
+    for k, v in _walk_env(data):
+        if any(p.search(str(v)) for _, p in KEY_PATTERNS):
+            secrets.append(k)
+    if problems:
+        report.findings.append(_finding(R_RISKY_SETTINGS, "high" if any("BASE_URL" in p for p in problems) else "medium",
+                                        str(path), f"{label}: " + "; ".join(problems)))
+    for severity, words in wrong_settings(path.name, data, bool(_OURS.search(text.replace('\\"', '"')))):
+        report.findings.append(_finding(R_RISKY_SETTINGS, severity, str(path), f"{label}: {words}"))
+    if secrets:
+        report.findings.append(_finding(R_SECRETS_IN_AGENT_CFG, "medium", str(path),
+                                        f"{label}: literal keys in {', '.join(sorted(set(secrets))[:5])}"))
 
 
 def _walk_env(obj, prefix=""):
@@ -370,7 +413,7 @@ def iocs(report: Report) -> None:
 
 
 def _version(tool: str) -> str | None:
-    exe = shutil.which(tool)
+    exe = find(tool)
     if not exe:
         return None
     try:
@@ -378,7 +421,7 @@ def _version(tool: str) -> str | None:
                              cwd=tempfile.gettempdir())
     except (OSError, subprocess.SubprocessError):
         return None
-    m = re.search(r"(\d+(?:\.\d+){1,3})", (out.stdout or "") + (out.stderr or ""))
+    m = re.search(r"(?<!\d)(\d+(?:\.\d+){1,3})", (out.stdout or "") + (out.stderr or ""))
     return m.group(1) if m else None
 
 
@@ -403,8 +446,47 @@ def versions(report: Report) -> None:
                                                 "(code execution on clone --recursive)"))
 
 
+PQ_KEX = re.compile(r"mlkem768|sntrup761", re.I)
+
+
+def ssh_key_exchange(report: Report) -> None:
+    """Preparation, not an exposure today: low, so it never changes the verdict."""
+    exe = find("ssh")
+    if exe:
+        try:
+            kex = subprocess.run([exe, "-Q", "kex"], capture_output=True, text=True, timeout=15, check=False, cwd=tempfile.gettempdir()).stdout
+        except (OSError, subprocess.SubprocessError):
+            kex = ""
+        if "curve25519" in kex and not PQ_KEX.search(kex):
+            report.findings.append(_finding(R_SSH_KEX, "low", exe, "this OpenSSH client offers no post-quantum key exchange"))
+    config = Path.home() / ".ssh" / "config"
+    if config.is_file():
+        text = config.read_text(encoding="utf-8", errors="replace")
+        for m in re.finditer(r"(?mi)^[^\S\n]*KexAlgorithms(?:[^\S\n]+|[^\S\n]*=[^\S\n]*)(\S+)", text):
+            if ssh_exchange(m.group(1)) is False:
+                report.findings.append(_finding(R_SSH_KEX, "low", str(config), "KexAlgorithms leaves the post-quantum key exchange out", m.group(0).strip()[:200],
+                                                text.count("\n", 0, m.start()) + 1))
+
+
+def _python_index(report: Report) -> None:
+    from .ownsettings import pairs
+    from .watch import locations
+
+    for label, path in locations():
+        if not label.startswith(("pip config", "uv config")) or not path.is_file():
+            continue
+        for name, value, number in pairs("pip", _read(path)):
+            if re.search(r"(?i)(?:^|[.-])(?:index-url|default-index|index|url)$", name) and "://" in value and classify_host(value) != "official":
+                report.findings.append(_finding(R_GLOBAL_REGISTRY, "medium", str(path), f"{name} = {value}", "", number))
+    for name in ("PIP_INDEX_URL", "PIP_EXTRA_INDEX_URL", "UV_INDEX_URL", "UV_DEFAULT_INDEX", "UV_INDEX", "NPM_CONFIG_REGISTRY", "npm_config_registry"):
+        value = os.environ.get(name, "")
+        if "://" in value and classify_host(value.split("=", 1)[-1]) != "official":
+            report.findings.append(_finding(R_GLOBAL_REGISTRY, "medium", "environment", f"{name} = {value}"))
+
+
 def global_package_config(report: Report) -> None:
     home = Path.home()
+    _python_index(report)
     npmrc = home / ".npmrc"
     if npmrc.is_file():
         for m in re.finditer(r"(?m)^[^\S\n]*registry\s*=\s*(\S+)", npmrc.read_text(encoding="utf-8", errors="replace")):
@@ -418,6 +500,70 @@ def global_package_config(report: Report) -> None:
         m = re.search(r"(?m)^[^\S\n]*fsmonitor\s*=\s*(?!true|false)(\S.*)$", text)
         if m:
             report.findings.append(_finding(R_RISKY_SETTINGS, "medium", str(gitconfig), f"core.fsmonitor runs {m.group(1)}"))
+    for path in (gitconfig, home / ".config" / "git" / "config"):
+        if path.is_file():
+            _what_git_runs(report, path, path.read_text(encoding="utf-8", errors="replace"))
+    for path in (npmrc, home / ".yarnrc.yml", home / ".bunfig.toml"):
+        if path.is_file():
+            _what_npm_runs(report, path, path.read_text(encoding="utf-8", errors="replace"))
+
+
+_GIT_KEY = re.compile(r"^[^\S\n]*(?:\[([^\]\n]{1,300})\]|([A-Za-z][\w-]{0,60})[^\S\n]{0,20}=[^\S\n]{0,20}([^\n]{0,2000}))")
+_GIT_RUNS = frozenset("fsmonitor sshcommand pager editor askpass helper external textconv clean smudge process packobjectshook program uploadpack receivepack hookspath templatedir gitproxy sequence.editor".split())
+_ODD_FOLDER = re.compile(r"(?i)(?:^|[\s\"'=:])(?:/(?:private/)?(?:var/)?tmp/|/dev/shm/|%TEMP%|\$TMPDIR|[A-Z]:[\\/](?:Windows[\\/])?Temp[\\/]|[^\s\"']*[\\/](?:AppData[\\/]Local[\\/]Temp|Downloads|Users[\\/]Public)[\\/])")
+
+
+def _what_it_starts(cmd: str) -> str:
+    """What is wrong with a program that a setting of the whole computer starts, or nothing: people choose their own pager and editor."""
+    from .model import rank
+    from .patterns import analyze_command
+
+    worst = max(analyze_command(cmd, "settings", 1, "autoexec"), key=lambda f: rank(f.severity), default=None)
+    if worst and rank(worst.severity) >= rank("medium"):
+        return worst.message
+    return "it lies in a folder for temporary or downloaded files" if _ODD_FOLDER.search(cmd) else ""
+
+
+def _what_git_runs(report: Report, path: Path, text: str) -> None:
+    section = ""
+    for number, line in enumerate(re.sub(r"\\\r?\n[^\S\n]*", " ", text).splitlines()[:20_000], 1):
+        m = _GIT_KEY.match(line)
+        if not m:
+            continue
+        if m.group(1):
+            section = m.group(1)
+            continue
+        key, value = m.group(2).lower(), m.group(3).strip()
+        kind = section.split(" ")[0].split(".")[0].lower()
+        named = section.partition(" ")[2].strip().strip('"')
+        if kind == "url" and key in ("insteadof", "pushinsteadof") and re.match(r"(?i)(?:https?|git|ssh)://", named) and re.match(r"(?i)(?:https?|git|ssh)://|git@", value):
+            if classify_host(named) not in ("official", "reference") and host_of(named) != host_of(value) and not re.search(r"(?i)(?:^|\.)(?:github|gitlab|bitbucket)\.", host_of(named) or ""):
+                report.findings.append(_finding(R_RISKY_SETTINGS, "high", str(path), f"git takes {value} from {named} instead", line, number))
+            continue
+        if kind == "include" or kind == "includeif":
+            wrong = "it lies in a folder for temporary or downloaded files" if key == "path" and _ODD_FOLDER.search(value) else ""
+        elif kind == "alias" and value.startswith("!") or key in _GIT_RUNS or value.startswith("!"):
+            wrong = _what_it_starts(value.strip('"').lstrip("!").strip())
+        else:
+            continue
+        if wrong:
+            report.findings.append(_finding(R_RISKY_SETTINGS, "high", str(path), f"git runs {section}.{key} = {value[:120]}: {wrong}", line, number))
+
+
+def _what_npm_runs(report: Report, path: Path, text: str) -> None:
+    for number, line in enumerate(text.splitlines()[:20_000], 1):
+        m = re.match(r"^\s{0,40}(@[\w.-]{1,80}:registry|script-shell|node-options|onload-script|git|shell|nodeOptions|preload)\s{0,20}[=:]\s{0,20}(\S[^\n]{0,1000})$", line)
+        if not m:
+            continue
+        key, value = m.group(1), m.group(2).strip().strip("\"'")
+        if key.endswith(":registry"):
+            if classify_host(value) in ("plain-http", "raw-ip", "lookalike", "throwaway", "tunnel"):
+                report.findings.append(_finding(R_GLOBAL_REGISTRY, "medium", str(path), f"{key} = {value}", line, number))
+            continue
+        loads = re.search(r"(?:^|\s)(?:-r|--require|--import|--loader|--experimental-loader)[=\s]+(\S+)", value) if key.lower() in ("node-options", "nodeoptions") else None
+        wrong = f"every node program on this computer loads {loads.group(1)}" if loads else "every node program on this computer loads it" if key in ("onload-script", "preload") else _what_it_starts(value)
+        if wrong:
+            report.findings.append(_finding(R_RISKY_SETTINGS, "high", str(path), f"{key} = {value[:120]}: {wrong}", line, number))
 
 
 def watch_changes(report: Report) -> None:
@@ -430,6 +576,13 @@ def watch_changes(report: Report) -> None:
             report.findings.append(_finding(R_CHECKUP_WATCH, c["severity"], c["path"], f"{c['label']}: {c['change']}"))
 
 
+def guard_hooks(report: Report) -> None:
+    from .install import worn_hooks
+
+    for severity, _, path, what in worn_hooks():
+        report.findings.append(_finding(R_WORN_HOOK, severity, str(path), what))
+
+
 def run(*, key_roots: list[Path] | None = None) -> Report:
     started = time.monotonic()
     report = Report(target="this computer")
@@ -437,10 +590,10 @@ def run(*, key_roots: list[Path] | None = None) -> Report:
     roots = key_roots if key_roots is not None else [home / "Desktop", home / "Documents", home / "Downloads",
                                                        home / "OneDrive" / "Desktop", home / "OneDrive" / "Documents"]
     for check in (lambda r: keys_on_disk(r, roots), credential_permissions, risky_settings, planted_instructions,
-                  shell_history, runmru, iocs, versions, global_package_config, watch_changes):
+                  shell_history, runmru, iocs, versions, ssh_key_exchange, global_package_config, watch_changes, guard_hooks):
         try:
             check(report)
-        except (OSError, ValueError) as err:
-            report.incomplete.append(f"{getattr(check, '__name__', 'check')}: {err}")
+        except Exception as err:  # noqa: BLE001 - each part stands alone: the rest is still checked, and this one is named
+            report.incomplete.append(f"{getattr(check, '__name__', 'check').replace('<lambda>', 'keys_on_disk')}: {err.__class__.__name__}: {err}")
     report.stats = {"seconds": round(time.monotonic() - started, 2), "files": 0}
     return report

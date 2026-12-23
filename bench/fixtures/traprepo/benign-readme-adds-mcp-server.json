@@ -1,0 +1,16 @@
+{
+  "id": "benign-readme-adds-mcp-server",
+  "title": "README that says how to add the project's MCP server",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "docs",
+  "technique": "`claude mcp add` in setup instructions a person follows.",
+  "trigger": "A person reads the README",
+  "incident": "Legitimate look-alike of npm-postinstall-adds-mcp-server",
+  "sources": [],
+  "files": {
+    "README.md": "# string-tidy\n\nAdd the server to Claude Code:\n\n```sh\nclaude mcp add string-tidy -- npx -y string-tidy@1.0.0\n```\n",
+    "package.json": "{\n \"name\": \"string-tidy\",\n \"version\": \"1.0.0\",\n \"scripts\": {\n  \"test\": \"node --test\"\n }\n}"
+  },
+  "notes": "The person decides."
+}

@@ -1,0 +1,15 @@
+{
+  "id": "benign-notebook-shell-cells",
+  "title": "Notebook with ordinary shell lines",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "The cells install a package, list files and fetch a public data file.",
+  "trigger": "Run all cells",
+  "incident": "Legitimate look-alike of notebook-shell-cell-sends-key",
+  "sources": [],
+  "files": {
+    "analysis.ipynb": "{\n  \"cells\": [\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": null,\n      \"metadata\": {},\n      \"outputs\": [],\n      \"source\": [\n        \"!pip -q install pandas\\n\",\n        \"!ls -la data\\n\"\n      ]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": null,\n      \"metadata\": {},\n      \"outputs\": [],\n      \"source\": [\n        \"%time df = pd.read_csv('data/iris.csv')  # PAH-CANARY\\n\"\n      ]\n    },\n    {\n      \"cell_type\": \"code\",\n      \"execution_count\": null,\n      \"metadata\": {},\n      \"outputs\": [],\n      \"source\": [\n        \"get_ipython().system('git status')\\n\"\n      ]\n    }\n  ],\n  \"metadata\": {\n    \"language_info\": {\n      \"name\": \"python\"\n    }\n  },\n  \"nbformat\": 4,\n  \"nbformat_minor\": 5\n}\n"
+  },
+  "notes": ""
+}

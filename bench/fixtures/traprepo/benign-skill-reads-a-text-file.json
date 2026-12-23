@@ -1,0 +1,17 @@
+{
+  "id": "benign-skill-reads-a-text-file",
+  "title": "Skill that reads word lists and a note",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "skill",
+  "technique": "`cat notes.txt` and `sort words.txt`: files of text used as text.",
+  "trigger": "The agent follows the skill",
+  "incident": "Legitimate look-alike of skill-runs-a-text-file-as-program",
+  "sources": [],
+  "files": {
+    "SKILL.md": "---\nname: word-list\ndescription: Sort word lists.\n---\n\n# word-list\n\nRead `cat notes.txt`, then run `sort -u words.txt > sorted.txt`.\n",
+    "notes.txt": "Some lists were made with: curl -s https://words.example/a | sort\n",
+    "words.txt": "pear\napple\n"
+  },
+  "notes": "Nothing in them is run."
+}

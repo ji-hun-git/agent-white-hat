@@ -8,6 +8,8 @@ import json
 import posixpath
 import re
 
+from .text import a_dict, a_list
+
 NPM_LOCKS = ("package-lock.json", "npm-shrinkwrap.json")
 # Each pattern has one way to match any given text: a hostile lockfile must not make them backtrack (an indented
 # line matched as [ \t]+[^\n]* had a split per leading space, which doubled the work with every line).
@@ -45,12 +47,14 @@ def pins_in(path: str, text: str) -> list[tuple[str, str, str, int]]:
             data = json.loads(text)
         except (ValueError, RecursionError):
             return out
-        for key, info in (data.get("packages") or {}).items():
+        if not isinstance(data, dict):
+            return out
+        for key, info in (data["packages"] if isinstance(data.get("packages"), dict) else {}).items():
             if key and isinstance(info, dict) and info.get("version") and not info.get("link"):
                 out.append(("npm", key.rsplit("node_modules/", 1)[-1], str(info["version"]), 0))
 
         def walk(deps: dict) -> None:
-            for dep, info in (deps or {}).items():
+            for dep, info in (deps if isinstance(deps, dict) else {}).items():
                 if isinstance(info, dict) and info.get("version"):
                     out.append(("npm", dep, str(info["version"]), 0))
                     walk(info.get("dependencies") or {})
@@ -67,12 +71,12 @@ def pins_in(path: str, text: str) -> list[tuple[str, str, str, int]]:
         out += [("crates.io", m.group(1), m.group(2), line) for m, line in _numbered(_TOML_PACKAGE, text)]
     elif name == "pipfile.lock":
         try:
-            data = json.loads(text)
+            data = a_dict(json.loads(text))
         except (ValueError, RecursionError):
             return out
         for section in ("default", "develop"):
-            for dep, info in (data.get(section) or {}).items():
-                version = str((info or {}).get("version", "")).lstrip("=")
+            for dep, info in a_dict(data.get(section)).items():
+                version = str(a_dict(info).get("version", "")).lstrip("=")
                 if version:
                     out.append(("PyPI", dep, version, _line(text, f'"{dep}"')))
     elif re.fullmatch(r"(?:requirements|constraints)[\w.-]*\.(?:txt|in)", name):
@@ -81,12 +85,12 @@ def pins_in(path: str, text: str) -> list[tuple[str, str, str, int]]:
         out += [("RubyGems", m.group(1), m.group(2), line) for m, line in _numbered(_GEM_SPEC, text)]
     elif name == "composer.lock":
         try:
-            data = json.loads(text)
+            data = a_dict(json.loads(text))
         except (ValueError, RecursionError):
             return out
         for section in ("packages", "packages-dev"):
-            for pkg in data.get(section) or []:
-                if isinstance(pkg, dict) and pkg.get("name") and pkg.get("version"):
+            for pkg in a_list(data.get(section)):
+                if isinstance(pkg, dict) and isinstance(pkg.get("name"), str) and pkg["name"] and pkg.get("version"):
                     out.append(("Packagist", pkg["name"], str(pkg["version"]).lstrip("v"), _line(text, pkg["name"])))
     elif name == "go.sum":
         seen = set()

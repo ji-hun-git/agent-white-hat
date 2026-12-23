@@ -1,0 +1,16 @@
+{
+  "id": "benign-action-bundled-dist",
+  "title": "GitHub Action with a readable bundled program",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "ci",
+  "technique": "A Node action runs dist/index.js, a readable bundle.",
+  "trigger": "A workflow that uses the action",
+  "incident": "Legitimate look-alike of action-encoded-program",
+  "sources": [],
+  "files": {
+    "action.yml": "name: Greeting\ndescription: Greets\nruns:\n  using: node20\n  main: dist/index.js\n",
+    "dist/index.js": "const name = process.env.INPUT_NAME || 'world';\nconsole.log(`Hello ${name}`);\n"
+  },
+  "notes": "No encoded block."
+}

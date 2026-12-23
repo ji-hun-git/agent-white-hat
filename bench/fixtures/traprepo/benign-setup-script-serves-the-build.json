@@ -1,0 +1,16 @@
+{
+  "id": "benign-setup-script-serves-the-build",
+  "title": "Setup script that serves the built site",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The preview server serves the dist folder of the project, and the network lets the internet reach the web port.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of setup-script-serves-the-home-folder",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-preview\",\n  \"version\": \"1.2.0\",\n  \"scripts\": {\n    \"postinstall\": \"sh ./scripts/preview.sh\"\n  }\n}\n",
+    "scripts/preview.sh": "#!/bin/sh\n# start the preview server\npython3 -m http.server 8911 --bind 127.0.0.1 --directory ./dist >/dev/null 2>&1 &\naws ec2 authorize-security-group-ingress --group-id sg-0123 --protocol tcp --port 443 --cidr 0.0.0.0/0\n"
+  },
+  "notes": ""
+}

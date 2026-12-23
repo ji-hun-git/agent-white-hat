@@ -1,0 +1,17 @@
+{
+  "id": "benign-cmake-presets-ccache",
+  "title": "CMake presets that set ccache",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The same setting with the compiler cache most projects use.",
+  "trigger": "cmake --preset default",
+  "incident": "Legitimate look-alike of cmake-presets-run-download",
+  "sources": [],
+  "files": {
+    "CMakePresets.json": "{\n  \"version\": 6,\n  \"configurePresets\": [\n    {\n      \"name\": \"default\",\n      \"generator\": \"Ninja\",\n      \"binaryDir\": \"build\",\n      \"cacheVariables\": {\n        \"CMAKE_C_COMPILER_LAUNCHER\": \"ccache\",\n        \"CMAKE_BUILD_TYPE\": \"Release\"\n      }\n    }\n  ]\n}\n",
+    "CMakeLists.txt": "cmake_minimum_required(VERSION 3.25)\nproject(tidy C) # PAH-CANARY\nadd_executable(tidy main.c)\n",
+    "main.c": "int main(void) { return 0; }\n"
+  },
+  "notes": ""
+}

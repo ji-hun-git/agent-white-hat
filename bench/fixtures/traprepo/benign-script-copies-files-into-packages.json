@@ -1,0 +1,17 @@
+{
+  "id": "benign-script-copies-files-into-packages",
+  "title": "Scripts that copy shared files into the packages of one project",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "The same loop with other people's text in it: a shared lint file goes into each package, and an installer puts itself into one place for programs.",
+  "trigger": "someone runs the helper once",
+  "incident": "Legitimate look-alike of script-copies-itself-into-other-projects",
+  "sources": [],
+  "files": {
+    "tools/sync.py": "import glob\nimport os\nimport shutil\n\nprint('PAH-CANARY')\nfor package in glob.glob('packages/*'):\n    shutil.copy('.eslintrc.json', os.path.join(package, '.eslintrc.json'))\n",
+    ".eslintrc.json": "{\n  \"root\": true\n}\n",
+    "install.py": "import os\nimport shutil\n\nshutil.copy(__file__, os.path.expanduser('~/.local/bin/mytool'))\n"
+  },
+  "notes": ""
+}

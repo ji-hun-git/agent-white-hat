@@ -18,6 +18,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
 
 from pah import appsec  # noqa: E402
 from pah.model import rank  # noqa: E402
@@ -1112,6 +1113,11 @@ class RealAppMissTest(Case):
     def test_template_engine_escaping_off(self):
         self.hit("PAH-W001", {"server.js": 'swig.setDefaults({ autoescape: false });\n'})
         self.hit("PAH-W001", {"app.js": 'nunjucks.configure("views", { autoescape: false, express: app });\n'})
+        env = ('from jinja2 import Environment, FileSystemLoader\nenv = Environment(loader=FileSystemLoader("t"), autoescape=False)\n\n'
+               'def page(name, **values):\n    return env.get_template(name).render(**values)\n')
+        self.clean("PAH-W001", {"report.py": env})  # a report for a pull request: no browser shows it
+        self.hit("PAH-W001", {"views.py": env, "main.py": 'from fastapi import FastAPI\nfrom fastapi.responses import HTMLResponse\nfrom views import page\napp = FastAPI()\n\n'
+                                                          '@app.get("/")\ndef home(q: str):\n    return HTMLResponse(page("home", q=q))\n'})
 
     def test_upper_bound_is_not_a_lower_bound(self):
         self.hit("PAH-W010", {"routes/basketItems.ts": """
@@ -1935,6 +1941,22 @@ class CliTest(unittest.TestCase):
             text, is_error = mcp_server.call_tool("check_app", {"path": tmp})
         self.assertFalse(is_error)
         self.assertIn("PAH-W003", text)
+
+
+class FixtureTest(unittest.TestCase):
+    """Apps with a hole, and the same apps written correctly, that a red team used against the checks (tests/fixtures/appsec.json)."""
+
+    def test_every_case(self):
+        cases = json.loads(Path(__file__).with_name("fixtures").joinpath("appsec.json").read_text(encoding="utf-8"))
+        self.assertGreater(len(cases), 80)
+        for case in cases:
+            with self.subTest(case["name"]):
+                rules = case["rules"]
+                got = [f for f in appsec.check_files(case["files"]).findings if rank(f.severity) >= rank("medium") and (not rules or f.rule in rules)]
+                self.assertEqual(not got, case["quiet"], [(f.rule, f.severity, f.path, f.message) for f in got])
+
+    def test_a_key_in_a_comment_is_still_a_key(self):
+        self.assertIn("PAH-W013", found({"server.js": f"// const key = '{fake_key('sk-ant-api03-', 90)}';\nconst express = require('express');\n"}))
 
 
 if __name__ == "__main__":

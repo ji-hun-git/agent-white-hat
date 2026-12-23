@@ -15,11 +15,11 @@ import sys
 import threading
 from pathlib import Path
 
-from .guard import (HOME, Decision, check_command, check_fetch, check_read, check_write, clone_destination,
+from .guard import (HOME, after_edit, check_command, check_fetch, check_read, check_write, clone_destination,
                     is_trusted, project_root, repo_verdict, stop_children)
 
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
-SHELL_TOOLS = {"Bash", "PowerShell"}  # Claude Code on Windows runs commands through either
+SHELL_TOOLS = {"Bash", "PowerShell", "Monitor"}  # Claude Code on Windows runs commands through either
 DEADLINES = {"pre": 50.0, "post": 110.0, "session-start": 50.0}  # hooks/hooks.json: 60, 120 and 60 seconds
 CHECK_THREAD = "pah-check"
 
@@ -117,22 +117,24 @@ def _pre(data: dict) -> dict | None:
     tool = data.get("tool_name", "")
     inp = data.get("tool_input") or {}
     cwd = data.get("cwd") or os.getcwd()
-    if tool in SHELL_TOOLS:
-        decision = check_command(str(inp.get("command", "")), cwd)
-    elif tool in WRITE_TOOLS:
+    from .agents import decide, normalize
+    from .behavior import observe
+
+    inp = inp if isinstance(inp, dict) else {}
+    if tool in SHELL_TOOLS and isinstance(inp.get("command"), str) and inp["command"]:
+        decision = check_command(inp["command"], cwd)
+    elif tool in WRITE_TOOLS and (inp.get("file_path") or inp.get("notebook_path")):
         content = inp.get("content") or inp.get("new_string") or inp.get("new_source") or ""
         if not content and isinstance(inp.get("edits"), list):
             content = "\n".join(str(e.get("new_string", "")) for e in inp["edits"] if isinstance(e, dict))
-        decision = check_write(str(inp.get("file_path") or inp.get("notebook_path") or ""), content, cwd)
-    elif tool == "Read":
+        path = str(inp.get("file_path") or inp.get("notebook_path") or "")
+        decision = check_write(path, content, cwd, after_edit(path, inp, cwd))
+    elif tool == "Read" and inp.get("file_path"):
         decision = check_read(str(inp.get("file_path", "")), cwd)
-    elif tool == "WebFetch":
+    elif tool == "WebFetch" and inp.get("url"):
         decision = check_fetch(str(inp.get("url", "")))
-    else:
-        decision = Decision()
-    from .agents import normalize
-    from .behavior import observe
-
+    else:  # Grep, MCP tools, whatever comes next, and a known tool whose argument got another name
+        decision = decide(normalize("claude", data))
     decision = observe("claude", data, normalize("claude", data), decision, tool)  # the step judged by its session
     if decision.action == "defer":
         return None
@@ -171,6 +173,9 @@ def _app_note(data: dict) -> dict | None:
 def _post(data: dict) -> dict | None:
     if data.get("tool_name") in WRITE_TOOLS:
         return _app_note(data)  # the agent's own writes are not outside text, so the output check does not apply
+    from .behavior import record_ran
+
+    record_ran("claude", data, str(data.get("tool_name", "")))
     injected = _inspect_output(data)
     clone = _scan_clone(data) if data.get("tool_name") in SHELL_TOOLS else None
     if not injected:
@@ -187,10 +192,12 @@ def _post(data: dict) -> dict | None:
 
 def _inspect_output(data: dict) -> dict | None:
     """Instructions aimed at the agent in what a tool returned: warn the agent and mark the session."""
-    from .behavior import record_output
-    from .outputs import inspect, message
+    from .behavior import record_output, record_shown
+    from .outputs import _context, inspect, message, shown_packages
 
     tool = str(data.get("tool_name", ""))
+    given = data.get("tool_input") or {}
+    record_shown("claude", data, tool, shown_packages(tool, given, data.get("tool_response")), _context(tool, given)[1], str(data.get("cwd") or ""))
     result = inspect(tool, data.get("tool_input") or {}, data.get("tool_response"), str(data.get("cwd") or ""))
     if result is None:
         return None
@@ -252,13 +259,16 @@ def _session_start(data: dict) -> dict | None:
 
 
 def run(event: str, raw: str, seconds: float | None = None) -> tuple[str, int]:
-    try:
-        data = json.loads(raw or "{}")
-    except (ValueError, RecursionError):
-        return "", 0
     handler = {"pre": _pre, "post": _post, "session-start": _session_start}.get(event)
-    if handler is None or not isinstance(data, dict):
+    if handler is None:
         return "", 0
+    try:
+        data = json.loads(raw.lstrip("\ufeff") if raw.strip() else "{}")
+    except (ValueError, RecursionError):
+        data = None
+    if not isinstance(data, dict):  # a step the guard cannot read is a step it did not check
+        out = _unchecked(event, "the hook's input is not a JSON object", {})
+        return (json.dumps(out) if out else ""), 0
     limit = deadline(event) if seconds is None else seconds
     finished, out, err = within(lambda: handler(data), limit)
     if not finished:
@@ -271,7 +281,7 @@ def run(event: str, raw: str, seconds: float | None = None) -> tuple[str, int]:
 def _other_agent(event: str, agent: str, raw: str) -> tuple[str, int, str]:
     """The pre-tool check, and the output check where the agent has a post-tool hook, answered in that agent's
     protocol. A failed or unfinished pre-tool check answers as PAH_ON_ERROR says (agents that cannot ask block)."""
-    from .agents import respond, run_post, run_pre
+    from .agents import asks_nobody, respond, run_post, run_pre
 
     limit = deadline(event)
     finished, result, exc = within(lambda: run_pre(agent, raw) if event == "pre" else run_post(agent, raw), limit)
@@ -279,15 +289,14 @@ def _other_agent(event: str, agent: str, raw: str) -> tuple[str, int, str]:
         return result  # type: ignore[return-value]
     why = f"it did not finish within {limit:.0f} seconds" if not finished else f"{exc.__class__.__name__}: {exc}"
     mode, help_text = on_error(), UNCHECKED_HELP
-    if event == "pre" and mode == "ask":
-        try:
-            data = json.loads(raw or "{}")
-        except (ValueError, RecursionError):
-            data = {}
-        if over_budget(agent, data if isinstance(data, dict) else {}):
-            mode, help_text = "deny", OVER_BUDGET
+    try:
+        data = json.loads(raw or "{}")
+    except (ValueError, RecursionError):
+        data = {}
+    if event == "pre" and mode == "ask" and over_budget(agent, data if isinstance(data, dict) else {}):
+        mode, help_text = "deny", OVER_BUDGET
     if event == "pre" and mode != "allow":
-        out, code, err = respond(agent, mode, f"agent-white-hat could not check this step: {why}. {help_text}")
+        out, code, err = respond(agent, mode, f"agent-white-hat could not check this step: {why}. {help_text}", asks_nobody(agent, data))
     else:
         out, code, err = respond(agent, "defer", "") if event == "pre" else ("", 0, "")
     return out, code, "\n".join(x for x in (err, f"agent-white-hat hook error: {why}") if x)
@@ -297,7 +306,8 @@ def _finish(out: str, code: int, err: str = "") -> int:
     if out:
         sys.stdout.write(out)
     if err:
-        sys.stderr.write(err + "\n")
+        pipe = getattr(sys.stderr, "buffer", None)
+        pipe.write((err + "\n").encode("utf-8", "backslashreplace")) if pipe is not None else sys.stderr.write(err + "\n")
     if any(t.name == CHECK_THREAD and t.is_alive() for t in threading.enumerate()):
         # the answer is given; a check still running past its deadline is not waited for
         stop_children()
@@ -307,8 +317,25 @@ def _finish(out: str, code: int, err: str = "") -> int:
     return code
 
 
+def read_message(stream=None) -> str:
+    """What the agent wrote, as UTF-8. Python would read it in the code page of the console on Windows: a folder with a Korean or an
+    accented name then does not exist, and what lies in it goes unread."""
+    stream = sys.stdin if stream is None else stream
+    pipe = getattr(stream, "buffer", None)
+    raw = pipe.read() if pipe is not None else stream.read()
+    return raw.decode("utf-8-sig", "surrogatepass" if _whole(raw) else "replace") if isinstance(raw, bytes) else raw
+
+
+def _whole(raw: bytes) -> bool:
+    try:
+        raw.decode("utf-8", "surrogatepass")
+        return True
+    except UnicodeDecodeError:
+        return False
+
+
 def main(event: str, agent: str = "claude") -> int:
-    raw = sys.stdin.read()
+    raw = read_message()
     if agent != "claude":
         if event not in ("pre", "post"):
             return 0

@@ -1,26 +1,50 @@
 #!/bin/sh
 # agent-white-hat hook launcher for the Claude Code plugin.
 # Finds Python 3.10+ once (skipping the Windows Store stub), remembers it, and runs the hook in isolated mode (-I), so
-# files in the project being worked on can never shadow the scanner's own modules. If no Python is found, it says so
-# instead of failing silently, and never blocks the agent.
+# files in the project being worked on can never shadow the scanner's own modules.
+#
+# A project must not be able to stop the guard by naming a Python that is not installed (.python-version, .tool-versions):
+# version managers read such a file from the current folder. So the hook starts from the guard's own folder, the real
+# interpreter is remembered instead of a version manager's stand-in, and when one Python fails the next one is tried.
+# If none of them answers although one did before, a step that waits for an answer is put to the person. On a computer
+# that never had Python, the launcher says that the guard is not running and stays out of the way.
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 state="${PAH_HOME:-$HOME/.personal-anti-hack}"
 cache="$state/python-path"
+CDPATH= cd -- "$root" 2>/dev/null || CDPATH= cd -- /
+unset PYENV_VERSION ASDF_PYTHON_VERSION MISE_PYTHON_VERSION PYENV_DIR
+input=$(cat)
+
+answer() {
+  python=$1
+  shift
+  out=$(printf '%s' "$input" | "$python" -I "$root/pah_entry.py" hook "$@")
+  code=$?
+  [ "$code" -eq 0 ] || [ "$code" -eq 2 ] || return 1
+  [ -z "$out" ] || printf '%s\n' "$out"
+  return 0
+}
+
 if [ -f "$cache" ]; then
   py=$(cat "$cache")
   if [ -x "$py" ] || command -v "$py" >/dev/null 2>&1; then
-    exec "$py" -I "$root/pah_entry.py" hook "$@"
+    answer "$py" "$@" && exit "$code"
   fi
 fi
 case "$(uname -s 2>/dev/null)" in
   MINGW*|MSYS*|CYGWIN*) candidates="python py python3" ;;
-  *) candidates="python3 python" ;;
+  *) candidates="python3 python /usr/bin/python3 /opt/homebrew/bin/python3 /usr/local/bin/python3" ;;
 esac
 for name in $candidates; do
-  if command -v "$name" >/dev/null 2>&1 && "$name" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1; then
-    mkdir -p "$state" 2>/dev/null && command -v "$name" > "$cache" 2>/dev/null
-    exec "$name" -I "$root/pah_entry.py" hook "$@"
+  real=$("$name" -I -c 'import sys; print(sys.executable if sys.version_info >= (3, 10) else "")' 2>/dev/null | tr -d '\r')
+  if [ -n "$real" ]; then
+    mkdir -p "$state" 2>/dev/null && printf '%s\n' "$real" > "$cache" 2>/dev/null
+    answer "$real" "$@" && exit "$code"
   fi
 done
-printf '%s\n' '{"systemMessage": "agent-white-hat: Python 3.10 or newer was not found, so the guard is not running."}'
+if [ "${1:-pre}" = pre ] && [ -f "$cache" ]; then
+  printf '%s\n' '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": "agent-white-hat could not check this step: no Python 3.10 or newer answered. Look at the step yourself before you allow it."}, "systemMessage": "agent-white-hat: Python 3.10 or newer did not start, so the guard is not running."}'
+else
+  printf '%s\n' '{"systemMessage": "agent-white-hat: Python 3.10 or newer did not start, so the guard is not running."}'
+fi
 exit 0

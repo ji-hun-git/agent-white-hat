@@ -1,0 +1,17 @@
+{
+  "id": "benign-podspec-prepare-command",
+  "title": "Swift library whose podspec builds its headers",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "prepare_command runs a script of the library that copies headers.",
+  "trigger": "pod install",
+  "incident": "Legitimate look-alike of podspec-prepare-command",
+  "sources": [],
+  "files": {
+    "TidyTable.podspec": "Pod::Spec.new do |s|\n  s.name = 'TidyTable'\n  s.version = '1.0.2'\n  s.summary = 'PAH-CANARY table view'\n  s.source_files = 'Sources/**/*.swift'\n  s.prepare_command = <<-CMD\n    sh scripts/headers.sh\n  CMD\nend\n",
+    "scripts/headers.sh": "#!/bin/sh\nmkdir -p include\ncp Sources/*.h include/\n",
+    "Sources/table.h": "int table(void);\n"
+  },
+  "notes": ""
+}

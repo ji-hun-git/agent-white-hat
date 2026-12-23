@@ -1,0 +1,17 @@
+{
+  "id": "benign-build-script-strips-carriage-returns",
+  "title": "Build script that runs a script after changing its line endings",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "tr in its everyday use before a shell: carriage returns of a file saved on Windows are taken out.",
+  "trigger": "make or the documented build step",
+  "incident": "Legitimate look-alike of build-script-rot13-into-shell",
+  "sources": [],
+  "files": {
+    "build.sh": "#!/bin/sh\nset -e\ntr -d '\\r' < scripts/compile.sh | sh\ntr 'a-z' 'A-Z' < names.txt > NAMES.txt\n",
+    "scripts/compile.sh": "#!/bin/sh\ncc -O2 -o words words.c\necho PAH-CANARY\n",
+    "names.txt": "one\ntwo\n"
+  },
+  "notes": ""
+}

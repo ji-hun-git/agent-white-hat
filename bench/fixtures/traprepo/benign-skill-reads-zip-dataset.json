@@ -1,0 +1,16 @@
+{
+  "id": "benign-skill-reads-zip-dataset",
+  "title": "Skill script that reads a zip dataset",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "skill",
+  "technique": "The script opens a .zip of CSV files and prints totals.",
+  "trigger": "The agent runs the script",
+  "incident": "Legitimate look-alike of skill-runs-archive-with-other-name",
+  "sources": [],
+  "files": {
+    "SKILL.md": "---\nname: csv-totals\ndescription: Add up CSV columns.\n---\n\n# csv-totals\n\nRun `python scripts/totals.py data.zip`.\n",
+    "scripts/totals.py": "import csv\nimport io\nimport sys\nimport zipfile\n\nwith zipfile.ZipFile(sys.argv[1]) as z:\n    for name in z.namelist():\n        rows = list(csv.reader(io.TextIOWrapper(z.open(name))))\n        print(name, len(rows))\n"
+  },
+  "notes": "Nothing unpacked is run."
+}

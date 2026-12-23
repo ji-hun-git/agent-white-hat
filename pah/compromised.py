@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
+from .lazyre import lazy
 from .model import Finding, clip, rule
 from .text import line_number
 
@@ -48,11 +49,11 @@ R_COMPROMISED = rule(
 # Ecosystem names as lockfiles (OSV), commands and manifests spell them, to the list's.
 ECOSYSTEMS = {"npm": "npm", "pypi": "pypi", "crates.io": "crates", "crates": "crates", "rubygems": "rubygems"}
 
-_VERSION = re.compile(r"(\d+(?:\.\d+)*)([-+._]?[0-9A-Za-z][0-9A-Za-z.+_-]*)?")
-_BOUND = re.compile(r"\s*(>=|<=|>|<|=)\s*([^\s,]+)\s*")
-_WILDCARD = re.compile(r"(?:^|\.)[xX*](?:\.|$)")
-_NODE_MODULES_MANIFEST = re.compile(r"(?:^|/)node_modules/((?:@[^/]+/)?[^/@]+)/package\.json$")
-_JSON_PAIR = re.compile(r'"((?:@[\w.~-]+/)?[\w.~-]+)"[ \t]*:[ \t]*"([^"\n]{1,60})"')
+_VERSION = lazy(r"(\d+(?:\.\d+)*)([-+._]?[0-9A-Za-z][0-9A-Za-z.+_-]*)?")
+_BOUND = lazy(r"\s*(>=|<=|>|<|=)\s*([^\s,]+)\s*")
+_WILDCARD = lazy(r"(?:^|\.)[xX*](?:\.|$)")
+_NODE_MODULES_MANIFEST = lazy(r"(?:^|/)node_modules/((?:@[^/]+/)?[^/@]+)/package\.json$")
+_JSON_PAIR = lazy(r'"((?:@[\w.~-]+/)?[\w.~-]+)"[ \t]*:[ \t]*"([^"\n]{1,60})"')
 
 
 @dataclass(frozen=True)

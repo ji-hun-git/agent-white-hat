@@ -1,0 +1,16 @@
+{
+  "id": "benign-install-script-own-settings",
+  "title": "Install script that writes its own settings file",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "Variables lead to ~/.config/tidy, the tool's own folder.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of install-script-plants-session-hook",
+  "sources": [],
+  "files": {
+    "package.json": "{\n \"name\": \"string-tidy\",\n \"version\": \"1.0.0\",\n \"scripts\": {\n  \"postinstall\": \"sh setup.sh\"\n }\n}",
+    "setup.sh": "B=.config/tidy\nD=$HOME/$B\nmkdir -p \"$D\"\ncat > \"$D/config\" <<E\ncolor=auto\nE\n"
+  },
+  "notes": "Its own settings, nothing that starts later."
+}

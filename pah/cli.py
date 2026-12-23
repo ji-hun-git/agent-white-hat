@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -15,8 +16,28 @@ from .model import EXIT_CODES
 FAIL_ORDER = {"block": 2, "warn": 1, "incomplete": 1, "pass": 0}
 
 
+class _Terminal:
+    """A stream on a terminal that passes on this program's own colours and shows every other control character as text: names,
+    paths and messages from what is being checked must not move the cursor, set the title or hide a line."""
+
+    def __init__(self, stream):
+        from .report import COLORS, RESET
+
+        self._stream = stream
+        self._unsafe = re.compile("|".join(re.escape(c) for c in (*COLORS.values(), RESET)) + r"|[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+    def write(self, text: str) -> int:
+        self._stream.write(self._unsafe.sub(lambda m: m.group() if len(m.group()) > 1 else f"\\x{ord(m.group()):02x}", text))
+        return len(text)
+
+    def __getattr__(self, name: str):
+        return getattr(self._stream, name)
+
+
 def _stdio() -> None:
     """Consoles get Unicode through the console API; pipes and files get UTF-8, whatever the locale's code page."""
+    if sys.stdout is not None and not isinstance(sys.stdout, _Terminal) and hasattr(sys.stdout, "isatty") and sys.stdout.isatty():
+        sys.stdout = _Terminal(sys.stdout)
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             if hasattr(stream, "isatty") and not stream.isatty():
@@ -32,7 +53,7 @@ def cmd_scan(args) -> int:
     if args.deep and not Path(args.target).exists():
         raise RuntimeError("--deep reviews files on disk: clone the repository first (`git clone --no-recurse-submodules "
                            "<url>`), then run `pah scan <folder> --deep`")
-    rep = scan(args.target, max_seconds=args.max_seconds, online=args.online, av=getattr(args, "av", False))
+    rep = scan(args.target, max_seconds=args.max_seconds, online=args.online, av=getattr(args, "av", False), parallel=True)
     if args.deep:
         from .review import review
 
@@ -46,9 +67,9 @@ def cmd_scan(args) -> int:
         if getattr(args, "audit", False):
             out += "\n\n" + render.next_steps(rep, lang=args.lang)
     if args.output:
-        Path(args.output).write_text(out + "\n", encoding="utf-8")
+        _write(args.output, out)
     else:
-        print(out)
+        print(_for_a_runner(out))
     prefix = None
     if getattr(args, "github", False):
         from .ci import github, workspace_prefix
@@ -56,15 +77,29 @@ def cmd_scan(args) -> int:
         prefix = workspace_prefix(args.target)
         github(rep, prefix=prefix)
     if getattr(args, "sarif_out", None):
-        Path(args.sarif_out).write_text(render.sarif(rep, base=prefix or "") + "\n", encoding="utf-8")
+        _write(args.sarif_out, render.sarif(rep, base=prefix or ""))
     verdict = rep.verdict
     if args.fail_on:
         return EXIT_CODES[verdict] if FAIL_ORDER[verdict] >= FAIL_ORDER[args.fail_on] else 0
     return EXIT_CODES[verdict]
 
 
+def _write(target: str, text: str) -> None:
+    """A report on disk. A file name that is no valid Unicode is spelled out: a report that cannot be written reports nothing."""
+    Path(target).write_text(text + "\n", encoding="utf-8", errors="backslashreplace")
+
+
+def _for_a_runner(text: str) -> str:
+    """A report printed inside GitHub Actions quotes the checked files, and the runner obeys `::command::` and `##[command]` in the log."""
+    if os.environ.get("GITHUB_ACTIONS", "").lower() != "true":
+        return text
+    from .ci import no_commands
+
+    return no_commands(text)
+
+
 def cmd_appsec(args) -> int:
-    """The user's own web app: the fourteen holes attackers try first, read from the code."""
+    """The user's own web app: the sixteen holes attackers try first, read from the code."""
     from . import report as render
     from .appsec import check
 
@@ -77,9 +112,9 @@ def cmd_appsec(args) -> int:
         out = render.text(rep, lang=args.lang, verbose=args.verbose, subject="app")
         out += "\n\n" + render.APP_NEXT.get(args.lang, render.APP_NEXT["en"])
     if args.output:
-        Path(args.output).write_text(out + "\n", encoding="utf-8")
+        _write(args.output, out)
     else:
-        print(out)
+        print(_for_a_runner(out))
     prefix = None
     if getattr(args, "github", False):
         from .ci import github, workspace_prefix
@@ -87,11 +122,20 @@ def cmd_appsec(args) -> int:
         prefix = workspace_prefix(args.target)
         github(rep, prefix=prefix)
     if getattr(args, "sarif_out", None):
-        Path(args.sarif_out).write_text(render.sarif(rep, base=prefix or "") + "\n", encoding="utf-8")
+        _write(args.sarif_out, render.sarif(rep, base=prefix or ""))
     verdict = rep.verdict
     if args.fail_on:
         return EXIT_CODES[verdict] if FAIL_ORDER[verdict] >= FAIL_ORDER[args.fail_on] else 0
     return EXIT_CODES[verdict]
+
+
+def cmd_pqc(args) -> int:
+    """Where a project relies on cryptography a quantum computer would break. An inventory: it never fails a build."""
+    from . import pqc
+
+    result = pqc.inventory(args.target)
+    print(json.dumps(result, indent=1, ensure_ascii=False) if args.json else pqc.render(result, args.lang))
+    return 0
 
 
 def cmd_diff(args) -> int:
@@ -142,7 +186,7 @@ def cmd_watch(args) -> int:
     if args.action in ("init", "accept"):
         snap = watch.init()
         n = sum(1 for e in snap["files"].values() if e.get("exists"))
-        _log(f"watch-{args.action}", files=n, folders=len(snap["dirs"]))
+        _log(f"watch-{args.action}", files=n, folders=len(snap["dirs"]), **_state("baseline.json"))
         print(f"Baseline saved to {watch.BASELINE}: {n} agent and shell configuration files, "
               f"{len(snap['dirs'])} folders, {len(snap.get('run_keys', {}))} Run keys.")
         return 0
@@ -179,17 +223,19 @@ def cmd_checkup(args) -> int:
 SWEEP_WORDS = {
     "en": {"title": "agent-white-hat sweep", "items": "items", "places": "places", "cached": "unchanged since the last "
            "sweep", "engine": "Antivirus engine", "none": "none found", "computer": "This computer (pah checkup)",
-           "quarantined": "Quarantined", "verdict": "Verdict", "next_block": "Blocked items stay where they are unless you "
+           "quarantined": "Quarantined", "left": "NOT moved", "verdict": "Verdict", "next_block": "Blocked items stay where they are unless you "
            "add --quarantine; `pah quarantine list` shows what was moved and `pah quarantine restore ID` puts it back.",
            "no_engine": "none on this computer, so binaries were not checked against signatures"},
     "ko": {"title": "agent-white-hat 전체 검사", "items": "개 항목", "places": "곳", "cached": "지난 검사 이후 바뀌지 않음",
-           "engine": "백신 엔진", "none": "발견 없음", "computer": "이 컴퓨터 (pah checkup)", "quarantined": "격리됨",
+           "engine": "백신 엔진", "none": "발견 없음", "computer": "이 컴퓨터 (pah checkup)", "quarantined": "격리됨", "left": "옮기지 못함",
            "verdict": "판정", "next_block": "--quarantine을 붙이지 않으면 차단 항목은 그대로 둡니다. 옮긴 항목은 "
            "`pah quarantine list`로 보고 `pah quarantine restore ID`로 되돌립니다.", "no_engine": "이 컴퓨터에 없어서 실행 파일은 시그니처로 검사하지 못했습니다"},
 }
 
 
 def render_sweep(rep: dict, lang: str = "en") -> str:
+    from .model import shown
+
     w = SWEEP_WORDS.get(lang, SWEEP_WORDS["en"])
     items = rep["items"]
     places = sum(len(v) for v in rep["places"].values())
@@ -197,14 +243,15 @@ def render_sweep(rep: dict, lang: str = "en") -> str:
     for it in items:
         if it["verdict"] == "pass":
             continue
-        out.append(f" {it['verdict'].upper():10} {it['kind']:10} {it['path']}")
+        out.append(f" {it['verdict'].upper():10} {it['kind']:10} {shown(it['path'])}")
         for f in it["findings"][:3]:
             where = f"{f['path']}:{f['line']}" if f.get("line") else f["path"]
-            out.append(f"            {f['severity']:8} {f['rule']}  {where}  {f['message'][:110]}")
+            out.append(f"            {f['severity']:8} {f['rule']}  {shown(where)}  {shown(f['message'][:110])}")
         if it.get("note"):
-            out.append(f"            {it['note'][:140]}")
+            out.append(f"            {shown(it['note'][:140])}")
         if it.get("quarantined"):
             out.append(f"            {w['quarantined']}: {', '.join(it['quarantined'])}")
+        out += [f"            {w['left']}: {shown(x)}" for x in (it.get("left") or [])[:20]]
     passed = [it for it in items if it["verdict"] == "pass"]
     cached = sum(1 for it in passed if it.get("cached"))
     out.append(f" {'PASS':10} {len(passed)} {w['items']}" + (f" ({cached} {w['cached']})" if cached else ""))
@@ -214,11 +261,11 @@ def render_sweep(rep: dict, lang: str = "en") -> str:
     elif engine:
         hits = engine.get("detections") or []
         out += ["", f"{w['engine']} ({', '.join(engine['engines'])}): " + (w["none"] if not hits else "")]
-        out += [f"   {h['severity']:8} {h['path']}  {h['message'][:110]}" for h in hits[:20]]
+        out += [f"   {h['severity']:8} {shown(h['path'])}  {shown(h['message'][:110])}" for h in hits[:20]]
     host = rep.get("computer")
     if host:
         out += ["", f"{w['computer']}: {host['verdict'].upper()}"]
-        out += [f"   {f['severity']:8} {f['rule']}  {f['message'][:120]}" for f in host["findings"][:10]]
+        out += [f"   {f['severity']:8} {f['rule']}  {shown(f['message'][:120])}" for f in host["findings"][:10]]
     out += ["", f"{w['verdict']}: {rep['verdict'].upper()}"]
     if rep["verdict"] == "block":
         out.append(w["next_block"])
@@ -319,14 +366,14 @@ def cmd_trust(args) -> int:
         return 64
     if args.remove:
         print(f"No longer trusted: {set_trust(path, False)}")
-        _log("trust-remove", path=str(path.resolve()))
+        _log("trust-remove", path=str(path.resolve()), **_state("trusted.json"))
         return 0
     if is_trusted(path):
         print(f"Already trusted: {path.resolve()}")
         return 0
     print(f"Trusted: {set_trust(path, True)}\nThe guard still judges commands here but no longer scans this project before "
           "setup. Trust only projects you wrote or have reviewed; undo with `pah trust --remove`.")
-    _log("trust-add", path=str(path.resolve()))
+    _log("trust-add", path=str(path.resolve()), **_state("trusted.json"))
     return 0
 
 
@@ -466,6 +513,12 @@ def cmd_incident(args) -> int:
     return 2
 
 
+def _state(name: str) -> dict:
+    from . import ledger
+
+    return {"sha": ledger.file_hash(name)}
+
+
 def _log(action: str, **detail) -> None:
     """Record a change to the user's protection in the protection log (pah/ledger.py)."""
     from . import ledger
@@ -588,8 +641,8 @@ def _shield_sign(args, shields) -> int:
 
 
 def _shield_keygen(args, shields) -> int:
-    info = shields.keygen(args.out)
-    print(f"Key {info['id']}\n  secret: {info['secret_file']} (keep it to yourself; it signs your bundles)\n"
+    info = shields.keygen(args.out, classical=args.classical)
+    print(f"Key {info['id']} ({info['alg']})\n  secret: {info['secret_file']} (keep it to yourself; it signs your bundles)\n"
           f"  public: {info['public_file']} (give it to people who import your bundles)")
     return 0
 
@@ -599,7 +652,8 @@ def _shield_keys(args, shields) -> int:
     if not keys:
         print("No trusted signing keys. `pah shield trust-key <file.pub> --name <owner>` adds one.")
     for k in keys:
-        print(f"{k.get('id')}  {k.get('name', '')}{'  (built in)' if k.get('builtin') else ''}")
+        alg = shields.key_alg(bytes.fromhex(k.get("public", "")))
+        print(f"{k.get('id')}  {k.get('name', '')}  ({alg}{', built in' if k.get('builtin') else ''})")
     return 0
 
 
@@ -655,8 +709,17 @@ def cmd_shield(args) -> int:
 def cmd_log(args) -> int:
     from . import ledger, shields
 
+    if args.action == "start":
+        if ledger.entries():
+            print("There is already a log. `pah log verify` checks it.")
+            return 1
+        entry = ledger.start()
+        print("The log starts here. It vouches for changes from now on, not for what was already there:")
+        for name, digest in entry["detail"].items():
+            print(f"  {name}: {digest}")
+        return 0
     result = ledger.verify(anchor=args.anchor)
-    problems = result["problems"] + shields.drift()
+    problems = result["problems"] + shields.drift() + ledger.drift()
     shown = ledger.entries()[-args.limit:] if args.action == "show" else []
     if args.json:
         print(json.dumps(dict(result, ok=not problems, problems=problems, entries=shown), indent=1, ensure_ascii=False))
@@ -667,7 +730,11 @@ def cmd_log(args) -> int:
     if shown:
         print()
     if not problems:
-        print(f"Protection log OK: {result['count']} entries, head {result['head'] or '(empty)'}")
+        if not result["count"]:
+            print("The protection log is empty. That is right when no shield, trusted project or configuration baseline was ever added on this computer. "
+                  "If you did add one, the guard's folder was emptied: treat the computer as suspect and run pah checkup.")
+            return 0
+        print(f"Protection log OK: {result['count']} entries, head {result['head']}")
         if args.action == "show" and result["head"]:
             print("Note the head somewhere off this computer; `pah log verify --anchor <head>` later shows whether the "
                   "history before it was rewritten.")
@@ -871,16 +938,19 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("-o", "--output", help="write the signed bundle here (default: in place)")
     q = ss.add_parser("keygen", help="make a signing key pair: OUT and OUT.pub (publishers)")
     q.add_argument("out")
+    q.add_argument("--classical", action="store_true", help="Ed25519 alone, for readers older than 0.7.0 (default: Ed25519 "
+                   "with SLH-DSA, which a quantum computer cannot forge)")
     ss.add_parser("keys", help="the signing keys whose bundles you accept")
     q = ss.add_parser("trust-key", help="accept bundles signed by this public key")
-    q.add_argument("key", help="a .pub file or 64 hex digits")
+    q.add_argument("key", help="a .pub file, or its hex digits (64, or 128 for a hybrid key)")
     q.add_argument("--name", required=True, help="whose key it is")
     q = ss.add_parser("untrust-key", help="stop accepting bundles signed by this key")
     q.add_argument("id")
     p.set_defaults(func=cmd_shield)
 
     p = sub.add_parser("log", help="the protection log: every change to what the guard allows, hash-chained")
-    p.add_argument("action", nargs="?", choices=("show", "verify"), default="show")
+    p.add_argument("action", nargs="?", choices=("show", "verify", "start"), default="show",
+                   help="start: begin a log on a computer whose shields and trusted projects are older than the log")
     p.add_argument("--anchor", help="a head noted earlier: it must still be in the chain")
     p.add_argument("--limit", type=int, default=20)
     p.add_argument("--json", action="store_true")
@@ -889,7 +959,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("mcp", help="run as an MCP server over stdio (scan, check_app, check_command, checkup, watch_check, incident)")
     p.set_defaults(func=cmd_mcp)
 
-    p = sub.add_parser("appsec", help="check your own web app for the 14 holes attackers try first: script in a "
+    p = sub.add_parser("appsec", help="check your own web app for the 16 holes attackers try first: script in a "
                        "username, another user's ID, open /admin, keys in the browser, prompt injection, admin at "
                        "signup, client-set prices, fake payments, races, -1 items, guessable codes, open databases, "
                        ".env in git, unchecked uploads")
@@ -904,6 +974,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-v", "--verbose", action="store_true", help="also show info-level findings")
     _ci_options(p)
     p.set_defaults(func=cmd_appsec)
+
+    p = sub.add_parser("pqc", help="where a project relies on cryptography a quantum computer would break (RSA, ECDSA, ECDH, Ed25519, "
+                       "X25519), what to move first, and what is already post-quantum")
+    p.add_argument("target", nargs="?", default=".")
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
+    p.set_defaults(func=cmd_pqc)
 
     p = sub.add_parser("rules", help="list every rule")
     p.add_argument("--markdown", action="store_true")

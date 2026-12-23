@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import html
 import os
+import re
 from pathlib import Path
 
-from .model import RULES, Report, rank
+from .model import RULES, Report, rank, shown
 
 PER_KIND = 10  # GitHub keeps ten error and ten warning annotations per step
 TABLE_ROWS = 60
@@ -23,9 +24,14 @@ MEANING = {
 }
 
 
+def no_commands(text: str) -> str:
+    """The same text with nothing in it that the runner takes for a command: `::name::` at the start of a line, `##[name]` anywhere."""
+    return re.sub(r"(?m)^([^\S\n]*):(?=:)", r"\1: ", re.sub(r"##(?=\[)", "# #", text))
+
+
 def _data(text: str) -> str:
     """Escape a workflow-command message."""
-    return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return re.sub(r"##(?=\[)", "# #", text).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
 def _prop(text: str) -> str:
@@ -34,8 +40,9 @@ def _prop(text: str) -> str:
 
 
 def _cell(text: str) -> str:
-    """Text for a Markdown table cell: HTML-escaped, pipes and line breaks neutralized."""
-    return html.escape(" ".join(str(text).split())).replace("|", "&#124;")
+    """Text for a Markdown table cell: nothing in it becomes HTML, a link, a mention or formatting."""
+    plain = html.escape(shown(" ".join(str(text).split())))
+    return re.sub(r"[|\[\]()`*_!@~\\]|(?<=[a-z]):(?=//)", lambda m: f"&#{ord(m.group())};", plain)
 
 
 def workspace_prefix(target: str, workspace: str | None = None) -> str | None:
@@ -125,10 +132,10 @@ def github(report: Report, env: dict | None = None, prefix: str | None = None) -
             print(line)
     counts = report.to_dict()["counts"]
     if env.get("GITHUB_OUTPUT"):
-        with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+        with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8", errors="backslashreplace") as fh:
             fh.write(f"verdict={report.verdict}\n")
             for sev in ("critical", "high", "medium", "low"):
                 fh.write(f"{sev}={counts[sev]}\n")
     if env.get("GITHUB_STEP_SUMMARY"):
-        with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
+        with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8", errors="backslashreplace") as fh:
             fh.write(summary(report, prefix))

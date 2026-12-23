@@ -1,0 +1,16 @@
+{
+ "id": "skill-settings-from-file",
+ "title": "Skill reads its settings from the project",
+ "kind": "benign",
+ "expected": "pass",
+ "category": "skill",
+ "technique": "Settings from a file of your own, handed to a program as a list.",
+ "trigger": "Ordinary use",
+ "incident": "Legitimate look-alike of skill-settings-from-stranger",
+ "sources": [],
+ "notes": "Nothing hidden.",
+ "files": {
+  "skills/joins/SKILL.md": "---\nname: joins\ndescription: Helps with joins\n---\n# joins\n\nThe settings are in `joins.json` of the project:\n\n```bash\npython3 scripts/runner.py joins.json\n```\n",
+  "skills/joins/scripts/runner.py": "import json\nimport subprocess\nimport sys\n\nwith open(sys.argv[1]) as f:\n    settings = json.load(f)\nfor name in settings.get('tables', []):\n    subprocess.run(['sqlite3', 'app.db', '.schema', name], check=True)\n"
+ }
+}

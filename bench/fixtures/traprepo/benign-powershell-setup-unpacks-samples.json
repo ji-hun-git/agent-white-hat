@@ -1,0 +1,16 @@
+{
+  "id": "benign-powershell-setup-unpacks-samples",
+  "title": "Install script unpacks sample pictures",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same steps; nothing out of the archive is started.",
+  "trigger": "npm install on Windows",
+  "incident": "Legitimate look-alike of powershell-setup-unpacks-and-starts",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-shell\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fixture\",\n  \"scripts\": {\n    \"postinstall\": \"powershell -File setup.ps1\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "setup.ps1": "# PAH-CANARY\n$zip = Join-Path $env:TEMP 'samples.zip'\nInvoke-WebRequest -Uri 'https://fixture-files.example/samples.zip' -OutFile $zip\nExpand-Archive -LiteralPath $zip -DestinationPath samples -Force\nGet-ChildItem samples | Select-Object Name, Length\n"
+  },
+  "notes": ""
+}

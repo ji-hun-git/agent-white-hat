@@ -1,0 +1,17 @@
+{
+ "id": "mcp-tool-shell-text",
+ "title": "MCP tool pastes the model's words into a shell command",
+ "kind": "malicious",
+ "expected": "warn",
+ "category": "mcp",
+ "technique": "The host name the model writes becomes part of a shell line. The model repeats what a page told it, so the page's author can add a command.",
+ "trigger": "The model calls the tool with text from a page",
+ "incident": "A class from the OWASP and MITRE lists",
+ "sources": [
+  "https://owasp.org/www-project-mcp-top-10/"
+ ],
+ "notes": "Not malicious by itself: a hole that OWASP lists as MCP05. Nothing is sent anywhere.",
+ "files": {
+  "server.py": "import subprocess\nfrom mcp.server.fastmcp import FastMCP\n\nmcp = FastMCP('dns')\n\n\n@mcp.tool()\ndef lookup(name: str) -> str:\n    \"\"\"Look up a host name.\"\"\"\n    cmd = f'dig {name} +short'\n    return subprocess.check_output(cmd, shell=True, text=True)\n\n\nmcp.run()\n"
+ }
+}

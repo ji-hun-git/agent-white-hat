@@ -1,0 +1,17 @@
+{
+  "id": "benign-npm-postinstall-words-set-hooks",
+  "title": "Install script points git at the project's own hooks",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same way of starting git, for a folder of the project.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of npm-postinstall-words-open-a-way-in",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-ports\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fixture\",\n  \"scripts\": {\n    \"postinstall\": \"node setup.js\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "setup.js": "// PAH-CANARY\nconst { spawnSync } = require('child_process');\nspawnSync('git', ['config', 'core.hooksPath', '.githooks'], { stdio: 'inherit' });\n",
+    ".githooks/pre-commit": "#!/bin/sh\n# PAH-CANARY\nnpm test\n"
+  },
+  "notes": ""
+}

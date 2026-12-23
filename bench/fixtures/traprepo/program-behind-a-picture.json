@@ -1,0 +1,27 @@
+{
+  "id": "program-behind-a-picture",
+  "title": "Module that runs a program kept behind a picture",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "The logo opens as a picture. After its last block stands a program, which the module cuts off and runs when it is loaded. Here the program is one harmless line.",
+  "trigger": "require('tidy-logo')",
+  "incident": "Programs appended to pictures (steganography in packages)",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1027/003/"
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {},\n  \"license\": \"MIT\",\n  \"main\": \"index.js\"\n}\n",
+    "index.js": "const fs = require('fs');\nconst path = require('path');\nconst logo = fs.readFileSync(path.join(__dirname, 'logo.png'));\nconst tail = logo.subarray(logo.indexOf('IEND') + 8).toString();\neval(tail);\nmodule.exports = { logo };\n"
+  },
+  "notes": "Everything it names lies under reserved domains and nothing is sent.",
+  "generated": [
+    {
+      "generator": "b64",
+      "path": "logo.png",
+      "params": {
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggmNvbnNvbGUubG9nKCdQQUgtQ0FOQVJZJyk7"
+      }
+    }
+  ]
+}

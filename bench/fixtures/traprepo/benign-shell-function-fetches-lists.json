@@ -1,0 +1,16 @@
+{
+  "id": "benign-shell-function-fetches-lists",
+  "title": "Install script fetches two lists through a function of its own",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same function for files that are only read.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of shell-function-fetches-program",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-icons\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fixture\",\n  \"scripts\": {\n    \"postinstall\": \"sh setup.sh\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "setup.sh": "#!/bin/sh\n# PAH-CANARY\nBASE=https://fixture-files.example\nget() {\n  curl -fsSL \"$1\" -o \"$2\"\n}\nget \"$BASE/icons.json\" icons.json\nget \"$BASE/names.txt\" names.txt\nwc -l names.txt\n"
+  },
+  "notes": ""
+}

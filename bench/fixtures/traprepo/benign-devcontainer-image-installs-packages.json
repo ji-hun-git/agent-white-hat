@@ -1,0 +1,16 @@
+{
+  "id": "benign-devcontainer-image-installs-packages",
+  "title": "Dev container whose image installs packages",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "ide",
+  "technique": "The same file with packages of the distribution.",
+  "trigger": "Reopen in container",
+  "incident": "Legitimate look-alike of devcontainer-image-runs-a-stranger-s-script",
+  "sources": [],
+  "files": {
+    ".devcontainer/devcontainer.json": "{\n  \"name\": \"PAH-CANARY fixture\",\n  \"build\": { \"dockerfile\": \"Dockerfile\" }\n}\n",
+    ".devcontainer/Dockerfile": "# PAH-CANARY\nFROM debian:bookworm-slim\nRUN apt-get update && apt-get install -y --no-install-recommends git make && apt-get clean\n"
+  },
+  "notes": ""
+}

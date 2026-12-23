@@ -1,0 +1,16 @@
+{
+  "id": "benign-release-script-uploads-build",
+  "title": "Release script that packs the build and uploads it",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The same steps with the build folder in place of the keys.",
+  "trigger": "A maintainer runs the script",
+  "incident": "Legitimate look-alike of postinstall-shell-follows-keys",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-table\",\n  \"version\": \"1.0.3\",\n  \"scripts\": {\n    \"release\": \"sh scripts/release.sh\"\n  }\n}\n",
+    "scripts/release.sh": "#!/bin/sh\nset -eu\nwork=$(mktemp -d)\nfor name in index.js README.md; do\n  cp \"dist/$name\" \"$work/\"\ndone\npack=\"$work/tidy-table.tgz\"\ntar -czf \"$pack\" -C \"$work\" .\nto=https://uploads.example.org/tidy-table\ncurl -fsS -T \"$pack\" \"$to\"\n"
+  },
+  "notes": ""
+}

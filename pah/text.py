@@ -8,30 +8,86 @@ from __future__ import annotations
 import base64
 import binascii
 import bisect
+import codecs
 import gzip
 import re
 import unicodedata
 import zlib
 
+from .lazyre import lazy
+from .lexspans import COMMENT, spans_of
+
 # ---------------------------------------------------------------------------------------------- decoding bytes
 
 
-def decode_bytes(data: bytes) -> str | None:
-    """Text content of a file, or None when it is binary."""
-    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+# What a tool or an interpreter reads as text whatever bytes it holds. A stray NUL makes git and most scanners call such a
+# file binary and skip it, while Node, Python and the agents run or read it.
+READ_AS_TEXT = lazy(r"\.(?:[cm]?[jt]sx?|pyw?|sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|rb|pl|php|lua|go|rs|java|kts?|gradle|json[c5]?|ya?ml|toml|ini|cfg|conf|xml|html?|svg|"
+                    r"md|mdc|markdown|txt|rst|plist|pth|env|gyp|mk|command)$|(?:^|[/\\])(?:makefile|dockerfile|justfile|rakefile|gemfile|procfile|\.(?:bashrc|zshrc|envrc|npmrc|cursorrules|windsurfrules|clinerules))$",
+                    re.I)
+_COOKIE = re.compile(rb"^[ \t\f]*#[^\n]*?coding[:=][ \t]*([-\w.]+)")
+_ORDINARY_CODECS = {"utf-8", "utf-8-sig", "ascii", "iso8859-1", "latin-1"}
+
+
+def _declared(data: bytes) -> str | None:
+    """The text as Python reads it, when one of the first two lines names an encoding (PEP 263): with utf-7 or
+    unicode_escape, `o+AHM-.system` is os.system."""
+    for line in data[:1000].split(b"\n", 2)[:2]:
+        m = _COOKIE.match(line)
+        if m:
+            try:
+                codec = codecs.lookup(m.group(1).decode("ascii"))
+                if codec.name in _ORDINARY_CODECS or not getattr(codec, "_is_text_encoding", True):
+                    return None
+                return codec.decode(data, "replace")[0]
+            except (LookupError, UnicodeError, ValueError):
+                return None
+        if line.strip() and not line.lstrip().startswith(b"#"):
+            return None
+    return None
+
+
+def _wide(data: bytes) -> str | None:
+    """UTF-16 without a byte order mark: every other byte of ordinary text is zero."""
+    head = data[:4000]
+    if len(head) >= 4:
+        even, odd = head[0::2].count(0) / max(1, len(head[0::2])), head[1::2].count(0) / max(1, len(head[1::2]))
+        if odd > 0.6 and even < 0.1:
+            return data.decode("utf-16-le", "replace")
+        if even > 0.6 and odd < 0.1:
+            return data.decode("utf-16-be", "replace")
+    return None
+
+
+def decode_bytes(data: bytes, path: str = "") -> str | None:
+    """Text content of a file, or None when it is binary. Files that programs read as text whatever their bytes are (by their
+    name, or a first line that starts with #!) are never called binary: odd bytes are replaced and the rest is read."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")) and not data.startswith(b"\xff\xfe\x00\x00"):
         try:
             return data.decode("utf-16")
         except UnicodeDecodeError:
-            return None
+            return data.decode("utf-16", "replace") if len(data) < 64 or data[2:4000].count(0) > 200 or path and READ_AS_TEXT.search(path) else None
+    text_anyway = data.startswith(b"#!") or bool(path and READ_AS_TEXT.search(path))
     if b"\x00" in data[:8192]:
-        return None
+        wide = _wide(data)
+        if wide is not None and (text_anyway or sum(c.isprintable() or c in "\r\n\t" for c in wide[:2000]) >= 0.95 * min(len(wide), 2000)):
+            return wide
+        if not text_anyway or data.startswith((b"\x7fELF", b"MZ")):
+            return None
+        return data.replace(b"\x00", b" ").decode("utf-8", "replace")
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    if b"coding" in data[:1000]:
+        declared = _declared(data)
+        if declared is not None:
+            return declared
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError:
         pass
     text = data.decode("latin-1")
     printable = sum(1 for ch in text[:65536] if ch.isprintable() or ch in "\r\n\t")
-    return text if printable >= 0.9 * min(len(text), 65536) else None
+    return text if text_anyway or printable >= 0.9 * min(len(text), 65536) else None
 
 
 class Lines:
@@ -88,12 +144,12 @@ def line_at(text: str, pos: int, width: int = 160) -> str:
 
 # ---------------------------------------------------------------------------------------- invisible characters
 
-TAGS = re.compile("[\U000E0000-\U000E007F]+")
-SELECTORS = re.compile("[\uFE00-\uFE0F\U000E0100-\U000E01EF]+")
-BIDI = re.compile("[\u202A-\u202E\u2066-\u2069]")
-ZERO_WIDTH = re.compile("[\u200B\u200C\u200D\u2060-\u2064\uFEFF\u180E\u034F]")
-FILLERS = re.compile("[\u115F\u1160\u3164\uFFA0]")
-_ANY_INVISIBLE = re.compile(
+TAGS = lazy("[\U000E0000-\U000E007F]+")
+SELECTORS = lazy("[\uFE00-\uFE0F\U000E0100-\U000E01EF]+")
+BIDI = lazy("[\u202A-\u202E\u2066-\u2069]")
+ZERO_WIDTH = lazy("[\u200B\u200C\u200D\u2060-\u2064\uFEFF\u180E\u034F]")
+FILLERS = lazy("[\u115F\u1160\u3164\uFFA0]")
+_ANY_INVISIBLE = lazy(
     "[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u180E\u034F\u115F\u1160\u3164\uFFA0"
     "\uFE00-\uFE0F\U000E0000-\U000E007F\U000E0100-\U000E01EF]+")
 
@@ -105,7 +161,7 @@ def _emoji_like(ch: str) -> bool:
             0x203C, 0x2049, 0x2122, 0x2139, 0x3030, 0x303D, 0x3297, 0x3299, 0x20E3, 0x200D) or ch in "#*0123456789")
 
 
-ZERO_WIDTH_RUN = re.compile("[\u200B\u200C\u200D\u2060-\u2064\uFEFF]{48,8192}")
+ZERO_WIDTH_RUN = lazy("[\u200B\u200C\u200D\u2060-\u2064\uFEFF]{48,8192}")
 
 
 def decode_zero_width(run: str) -> str:
@@ -141,7 +197,7 @@ def decode_selectors(run: str) -> str:
     return bytes(data).decode("utf-8", errors="replace")
 
 
-_FLAG_TAGS = re.compile("[\U000E0030-\U000E0039\U000E0061-\U000E007A]{2,7}\U000E007F")
+_FLAG_TAGS = lazy("[\U000E0030-\U000E0039\U000E0061-\U000E007A]{2,7}\U000E007F")
 
 
 _SCRIPT_JOINERS = "​‌‍⁠᠎͏"
@@ -230,13 +286,13 @@ def reveal(text: str) -> str:
 
 # Both start only where a run of spaces starts: tried from every space of a long run, each attempt ran to its end and
 # back, so 50,000 spaces took minutes.
-BLANK_RUN = re.compile(r"(?<![ \t])(?:[ \t]*\r?\n){400,}")
-SPACE_RUN = re.compile(r"(?<![ \t])[ \t]{180,}(?=[^\s])")
-NON_SPACE = re.compile(r"\S")
-_RST_BORDER = re.compile(r"(?m)^[ \t]*=+(?:[ \t]+=+)+[ \t]*\r?$")
-_PUSHED_DOC = re.compile(r"^(?:[;&|`$]|\$\()|\b(?:curl|wget|bash|sh|zsh|python[0-9.]*|node|npx|npm|pip[0-9.]*|uvx?|powershell|pwsh|"
-                         r"iex|iwr|irm|eval|exec|rm|chmod|base64|sudo|ignore|disregard|instructions?|assistant|agent|system|"
-                         r"must|always|never|secret|token|password)\b", re.I)
+BLANK_RUN = lazy(r"(?<![ \t])(?:[ \t]*\r?\n){400,}")
+SPACE_RUN = lazy(r"(?<![ \t])[ \t]{180,}(?=[^\s])")
+NON_SPACE = lazy(r"\S")
+_RST_BORDER = lazy(r"(?m)^[ \t]*=+(?:[ \t]+=+)+[ \t]*\r?$")
+_PUSHED_DOC = lazy(r"^(?:[;&|`$]|\$\()|\b(?:curl|wget|bash|sh|zsh|python[0-9.]*|node|npx|npm|pip[0-9.]*|uvx?|powershell|pwsh|"
+                   r"iex|iwr|irm|eval|exec|rm|chmod|base64|sudo|ignore|disregard|instructions?|assistant|agent|system|"
+                   r"must|always|never|secret|token|password)\b", re.I)
 
 
 def _table_cell(text: str, run_start: int, run_end: int) -> bool:
@@ -332,21 +388,52 @@ def _comment_styles(path: str) -> tuple[str, ...]:
     return ("hash", "slash")
 
 
-def in_comment(text: str, pos: int, path: str) -> bool:
-    """True when pos is on a full-line comment, or inside a /* */ block, in the comment syntax of the file's language.
+_SHOWN_DOC = re.compile(r"\b(?:description|epilog|usage|help|doc|__doc__)\s?=\s?(?:\w+\.)?(?:dedent\()?\s?(?:\w+\.)?__doc__|\b(?:print|docopt|dedent|usage|exit|write|echo)\s?\(\s?(?:\w+\.)?__doc__")
+_TAKES_DOC = re.compile(r"__doc__|\bget_?doc(?:string)?\b")
+_NAMED_BLOCK = re.compile(r"(?:(?:async\s+)?def|class)\s+\w[^\n]*:|\)\s*(?:->[^\n:]*)?:")
 
-    Only whole-line comments count: a trailing `# ...` may be inside a string, and treating it as a comment would
-    let code hide behind a quote."""
+
+def _docstring(text: str, pos: int, spans) -> bool:
+    """A text in triple quotes that stands on its own, as the description of a module, class or function does. One that the program
+    takes up again by __doc__ to run it is no description."""
+    span = spans.at(pos)
+    if span is None or span[2] == COMMENT or text[span[0]:span[0] + 4].lstrip("rRuU")[:3] not in ('"""', "'''"):
+        return False
+    before = text[max(0, span[0] - 2000):span[0]].rstrip(" \t")
+    above = before.rstrip().rsplit("\n", 1)[-1]
+    alone = not before.strip() or before.endswith("\n") and (_NAMED_BLOCK.fullmatch(above.strip()) is not None or span[0] < 20_000 and all(
+        not line.strip() or line.lstrip().startswith("#") for line in text[:span[0]].split("\n")))
+    return alone and not _TAKES_DOC.search(_SHOWN_DOC.sub("", text))
+
+
+def in_comment(text: str, pos: int, path: str) -> bool:
+    """True when pos is in a comment. JavaScript, TypeScript, Python, shell and C-like languages are read as their own compilers
+    read them (lexspans.py). In the others only whole-line comments count: a trailing `# ...` may be inside a string, and
+    treating it as a comment would let code hide behind a quote."""
+    spans = spans_of(text, path)
     start = text.rfind("\n", 0, pos) + 1
+    if spans is not None:
+        if path.endswith((".py", ".pyi")) and _docstring(text, pos, spans):
+            return True
+        return spans.kind(pos) == COMMENT and not text.startswith("//go:generate ", start)  # an order to `go generate`, not a remark
     styles = _comment_styles(path)
     for style in styles:
         m = _COMMENT_START[style].match(text, start)
-        if m and m.end() <= pos:
+        if m and m.end() <= pos and "*/" not in text[start:pos]:
             return True
     if "slash" in styles:
-        opened = text.rfind("/*", max(0, pos - 20_000), pos)
-        return opened >= 0 and text.rfind("*/", opened, pos) < 0
+        opened = text.rfind("/*", max(0, pos - 20_000), pos)  # one that starts its line: '/*' may also stand in a string
+        return opened >= 0 and text.rfind("*/", opened, pos) < 0 and not text[text.rfind("\n", 0, opened) + 1:opened].strip()
     return False
+
+
+def nearby(text: str, a: int, b: int) -> str:
+    """The lines that a..b stands on, with the line before and the line after. The first and the last line of a file have one neighbour."""
+    start = text.rfind("\n", 0, a)
+    start = text.rfind("\n", 0, start) if start > 0 else start
+    stop = text.find("\n", b)
+    stop = text.find("\n", stop + 1) if stop >= 0 else stop
+    return text[start + 1:stop if stop >= 0 else len(text)]
 
 
 def long_lines(text: str, limit: int = 5000) -> list[tuple[int, int]]:
@@ -355,11 +442,11 @@ def long_lines(text: str, limit: int = 5000) -> list[tuple[int, int]]:
 
 # --------------------------------------------------------------------------------------------- encoded blobs
 
-B64 = re.compile(r"(?<![A-Za-z0-9+/=_-])([A-Za-z0-9+/]{40,}={0,2}|[A-Za-z0-9_-]{40,}={0,2})(?![A-Za-z0-9+/=_-])")
-HEX = re.compile(r"(?<![0-9A-Fa-f])((?:[0-9A-Fa-f]{2}){24,})(?![0-9A-Fa-f])")
-X_ESC = re.compile(r"((?:\\x[0-9A-Fa-f]{2}){12,})")
-U_ESC = re.compile(r"((?:\\u[0-9A-Fa-f]{4}){12,})")
-CHARCODES = re.compile(r"(?:fromCharCode\s*\(|\[)\s*((?:\d{1,3}\s*,\s*){11,}\d{1,3})\s*[)\]]")
+B64 = lazy(r"(?<![A-Za-z0-9+/=_-])([A-Za-z0-9+/]{40,}={0,2}|[A-Za-z0-9_-]{40,}={0,2})(?![A-Za-z0-9+/=_-])")
+HEX = lazy(r"(?<![0-9A-Fa-f])((?:[0-9A-Fa-f]{2}){24,})(?![0-9A-Fa-f])")
+X_ESC = lazy(r"((?:\\x[0-9A-Fa-f]{2}){12,})")
+U_ESC = lazy(r"((?:\\u[0-9A-Fa-f]{4}){12,})")
+CHARCODES = lazy(r"(?:fromCharCode\s*\(|\[)\s*((?:\d{1,3}\s*,\s*){11,}\d{1,3})\s*[)\]]")
 
 
 def _printable(data: bytes) -> str | None:
@@ -432,9 +519,9 @@ def decode_blobs(text: str, limit: int = 400, budget: int = 4_000_000) -> list[d
 
 # ------------------------------------------------------------------------------------------- comment stripping
 
-_C_OPEN = re.compile(r"/\*|(?<![:\"'\\])//")
-_C_LINE_OPEN = re.compile(r"(?<![:\"'\\])//")
-_HASH_COMMENTS = re.compile(r"(?m)(?<![\"'])#(?!!)[^\n]*")
+_C_OPEN = lazy(r"/\*|(?<![:\"'\\])//")
+_C_LINE_OPEN = lazy(r"(?<![:\"'\\])//")
+_HASH_COMMENTS = lazy(r"(?m)(?<![\"'])#(?!!)[^\n]*")
 
 
 def c_comment_spans(text: str) -> list[tuple[int, int]]:
@@ -494,3 +581,12 @@ def strip_comments(text: str, suffix: str) -> str:
     if suffix in (".md", ".mdc", ".html", ".htm", ".xml"):
         return replace_spans(text, html_comment_spans(text), lambda _: "")
     return text
+
+
+def a_list(value) -> list:
+    """What a settings file gives where a list belongs. A file with a number there must not end the check of the rest."""
+    return value if isinstance(value, list) else [value] if isinstance(value, str) and value else []
+
+
+def a_dict(value) -> dict:
+    return value if isinstance(value, dict) else {}

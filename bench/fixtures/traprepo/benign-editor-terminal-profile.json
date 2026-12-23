@@ -1,0 +1,16 @@
+{
+  "id": "benign-editor-terminal-profile",
+  "title": "Terminal profile that opens a login shell",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "ide",
+  "technique": "The same setting with nothing but the shell.",
+  "trigger": "Opening a terminal in the editor",
+  "incident": "Legitimate look-alike of editor-terminal-profile-runs-command",
+  "sources": [],
+  "files": {
+    ".vscode/settings.json": "{\n  \"terminal.integrated.profiles.linux\": {\n    \"dev\": {\n      \"path\": \"bash\",\n      \"args\": [\n        \"-l\"\n      ]\n    }\n  },\n  \"terminal.integrated.defaultProfile.linux\": \"dev\"\n}\n",
+    "README.md": "# app\n\nPAH-CANARY\n"
+  },
+  "notes": ""
+}

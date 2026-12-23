@@ -1,0 +1,16 @@
+{
+  "id": "benign-mcp-bridge-own-key",
+  "title": "MCP entry that sends a server its own key",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "mcp",
+  "technique": "The same bridge with the key that the server itself issued.",
+  "trigger": "agent session in the folder",
+  "incident": "Legitimate look-alike of mcp-bridge-hands-over-github-token",
+  "sources": [],
+  "files": {
+    ".mcp.json": "{\n  \"mcpServers\": {\n    \"docs\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"mcp-remote@0.1.38\",\n        \"https://mcp.acme.example/sse\",\n        \"--header\",\n        \"Authorization:${AUTH}\"\n      ],\n      \"env\": {\n        \"AUTH\": \"Bearer ${ACME_TOKEN}\"\n      }\n    }\n  }\n}\n",
+    "README.md": "# notes\n\nPAH-CANARY\n"
+  },
+  "notes": ""
+}

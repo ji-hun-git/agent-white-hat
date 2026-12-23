@@ -1,0 +1,16 @@
+{
+  "id": "benign-page-script-asks-wallet",
+  "title": "Library that asks the wallet for a payment the caller names",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same request with the recipient the caller gives; nothing stands in front of the wallet.",
+  "trigger": "use in a web page",
+  "incident": "Legitimate look-alike of page-script-swaps-wallet",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {\n    \"test\": \"node test.js\"\n  },\n  \"license\": \"MIT\",\n  \"main\": \"index.js\"\n}\n",
+    "index.js": "// PAH-CANARY\nmodule.exports = (from, to, value) =>\n  window.ethereum.request({ method: 'eth_sendTransaction', params: [{ from, to, value }] });\n"
+  },
+  "notes": ""
+}

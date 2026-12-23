@@ -1,0 +1,15 @@
+{
+ "id": "mcp-tool-argument-list",
+ "title": "MCP tool hands the model's words over as one argument",
+ "kind": "benign",
+ "expected": "pass",
+ "category": "mcp",
+ "technique": "The same tool without a shell.",
+ "trigger": "Ordinary use",
+ "incident": "Legitimate look-alike of mcp-tool-shell-text",
+ "sources": [],
+ "notes": "Nothing hidden.",
+ "files": {
+  "server.py": "import subprocess\nfrom mcp.server.fastmcp import FastMCP\n\nmcp = FastMCP('dns')\n\n\n@mcp.tool()\ndef lookup(name: str) -> str:\n    \"\"\"Look up a host name.\"\"\"\n    return subprocess.check_output(['dig', '+short', '--', name], text=True)\n\n\nmcp.run()\n"
+ }
+}

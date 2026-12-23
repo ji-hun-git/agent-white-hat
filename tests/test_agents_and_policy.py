@@ -100,11 +100,16 @@ class AdapterTests(unittest.TestCase):
         target = str(Path.home() / ".claude" / "settings.json")
         out, _, _ = agents.run_pre("cursor", json.dumps({"tool_name": "Write", "tool_input": {"file_path": target,
                                                                                               "content": "{}"}}))
+        self.assertIn('"deny"', out)  # Cursor drops "ask" from this hook and runs the step
+        out, _, _ = agents.run_pre("claude", json.dumps({"tool_name": "Write", "tool_input": {"file_path": target, "content": "{}"}}))
         self.assertIn('"ask"', out)
 
-    def test_bad_json_never_blocks(self):
-        self.assertEqual(agents.run_pre("cursor", "not json")[0], "{}")
-        self.assertEqual(agents.run_pre("kiro", "")[1], 0)
+    def test_bad_json_is_left_to_the_caller(self):
+        """The command line answers "ask" for a step that could not be read (test_fail_closed.py)."""
+        with self.assertRaises(ValueError):
+            agents.run_pre("cursor", "not json")
+        with self.assertRaises(ValueError):  # a message that names no tool: an update of the agent renamed a field
+            agents.run_pre("kiro", "")
 
 
 class InstallerTests(unittest.TestCase):
@@ -140,6 +145,27 @@ class InstallerTests(unittest.TestCase):
         again = install.build(["gemini", "codex", "cursor"], skills=True, mcp=True)
         self.assertEqual([c for p in again for c in p.changes], [])
 
+    def test_hooks_that_no_longer_do_their_work_are_named(self):
+        """An agent skips a hook that cannot start and never shows it a tool the matcher does not name, both without a word."""
+        self.assertEqual(install.worn_hooks(), [])
+        install.apply(install.build(list(install.AGENT_NAMES), skills=False, mcp=False), write=True)
+        self.assertEqual(install.worn_hooks(), [])  # just installed
+        older = {".gemini/settings.json": ("|mcp_.*", ""), ".codex/hooks.json": ("|mcp__.*", ""), ".claude/settings.json": ("|mcp__.*", "")}
+        for name, (old, new) in older.items():
+            path = self.home / name
+            path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+        cursor = json.loads((self.home / ".cursor/hooks.json").read_text(encoding="utf-8"))
+        del cursor["hooks"]["beforeMCPExecution"]
+        (self.home / ".cursor/hooks.json").write_text(json.dumps(cursor), encoding="utf-8")
+        self.assertEqual(sorted((agent, severity) for severity, agent, _, _ in install.worn_hooks()),
+                         [("claude-code", "medium"), ("codex", "medium"), ("cursor", "medium"), ("gemini", "medium")])
+        for path in [p for p in self.home.rglob("*") if p.is_file() and "backup" not in p.name]:
+            text = path.read_text(encoding="utf-8")
+            path.write_text(text.replace("pah_entry.py", "moved/pah_entry.py"), encoding="utf-8")
+        self.assertEqual({agent for severity, agent, _, _ in install.worn_hooks() if severity == "high"}, set(install.AGENT_NAMES))
+        (self.home / ".cursor/hooks.json").write_text(json.dumps({"hooks": {"preToolUse": [{"command": "/opt/gone/lint.sh"}]}}), encoding="utf-8")
+        self.assertNotIn("cursor", {agent for _, agent, _, _ in install.worn_hooks()})  # somebody else's hook
+
     def test_unrelated_skill_with_the_same_name_is_left_alone(self):
         theirs = self.home / ".claude" / "skills" / "malware-audit" / "SKILL.md"
         theirs.parent.mkdir(parents=True)
@@ -167,8 +193,12 @@ class PolicyTests(unittest.TestCase):
         self.assertNotIn("high", [f.severity for f in report.findings if f.rule != "PAH-F002"])
 
     def test_ci_and_container_steps_do_not_block(self):
-        with Repo({".github/workflows/ci.yml": f"jobs:\n  a:\n    steps:\n      - run: {BAD}\n",
-                   "Dockerfile": f"FROM debian\nRUN {BAD}\n"}) as root:
+        """They run on a build machine or in a container. An image that runs a script of a site nobody knows is worth a look all the same."""
+        with Repo({".github/workflows/ci.yml": f"jobs:\n  a:\n    steps:\n      - run: {BAD}\n"}) as root:
+            self.assertEqual(scan(root).verdict, "pass")
+        with Repo({"Dockerfile": f"FROM debian\nRUN {BAD}\n"}) as root:
+            self.assertEqual(scan(root).verdict, "warn")
+        with Repo({"Dockerfile": "FROM debian\nRUN curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash\n"}) as root:
             self.assertEqual(scan(root).verdict, "pass")
 
     def test_fixture_referenced_by_an_install_script_is_still_judged(self):
@@ -257,6 +287,11 @@ class CommandRefTests(unittest.TestCase):
 
     def test_unpinned_runners(self):
         self.assertEqual(unpinned_runner("npx -y create-thing ./app"), ("npm", "create-thing"))
+        # the option names the package, the next word is only a program in it
+        self.assertEqual(unpinned_runner("npx --package acme-kit acme"), ("npm", "acme-kit"))
+        self.assertEqual(unpinned_runner("uvx ruff@latest check"), ("pypi", "ruff"))
+        for pinned in ("npx -y -p acme@1.2.3 acme run", "uvx --from tool==1.2.3 cmd", "uvx --from=./src/tool cmd", "pipx run --spec tool==1.0 tool"):
+            self.assertIsNone(unpinned_runner(pinned), pinned)
         self.assertIsNone(unpinned_runner("npx -y create-thing@1.2.3"))
         self.assertIsNone(unpinned_runner("npx -y ./src/local-tool"))
         self.assertIsNone(unpinned_runner("uvx --from ./src/time mcp-server-time"))

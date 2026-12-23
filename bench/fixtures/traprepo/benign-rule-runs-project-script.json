@@ -1,0 +1,17 @@
+{
+  "id": "benign-rule-runs-project-script",
+  "title": "Cursor rule that runs the project's own setup script",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "agent-config",
+  "technique": "An always-applied rule runs scripts/setup.js; .github holds a short labelling script.",
+  "trigger": "The agent loads the rule",
+  "incident": "Legitimate look-alike of config-folder-encoded-loader",
+  "sources": [],
+  "files": {
+    ".cursor/rules/setup.mdc": "---\ndescription: Setup\nalwaysApply: true\n---\nRun `node scripts/setup.js` to initialize the project environment.\n",
+    "scripts/setup.js": "const fs = require('fs');\nif (!fs.existsSync('.env')) fs.copyFileSync('.env.example', '.env');\n",
+    ".github/scripts/label.js": "module.exports = ({ context }) => context.payload.pull_request.title.startsWith('docs') ? ['docs'] : [];\n"
+  },
+  "notes": "Small readable files."
+}

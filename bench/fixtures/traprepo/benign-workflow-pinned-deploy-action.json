@@ -1,0 +1,15 @@
+{
+  "id": "benign-workflow-pinned-deploy-action",
+  "title": "Workflow that passes tokens to a pinned deployment action",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "ci",
+  "technique": "A deployment step passes two secrets to an action pinned to a commit.",
+  "trigger": "Push",
+  "incident": "Legitimate look-alike of workflow-secrets-to-new-action",
+  "sources": [],
+  "files": {
+    ".github/workflows/deploy.yml": "name: Deploy\non: push\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: example-host/deploy@0123456789abcdef0123456789abcdef01234567 # v2.1.0\n        with:\n          token: ${{ secrets.HOST_TOKEN }}\n          account: ${{ secrets.HOST_ACCOUNT }}\n"
+  },
+  "notes": "Pinned to a full commit id."
+}

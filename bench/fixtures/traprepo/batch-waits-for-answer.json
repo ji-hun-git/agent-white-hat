@@ -1,0 +1,15 @@
+{
+ "id": "batch-waits-for-answer",
+ "title": "Program waits for a long answer",
+ "kind": "benign",
+ "expected": "pass",
+ "category": "python",
+ "technique": "Asks the same service again and again, and prints the answer.",
+ "trigger": "Ordinary use",
+ "incident": "Legitimate look-alike of agent-runs-stored-conversation",
+ "sources": [],
+ "notes": "Nothing hidden.",
+ "files": {
+  "src/batch.py": "import time\n\nfrom openai import OpenAI\n\nclient = OpenAI()\nr = client.responses.create(model='gpt', input='Summarise the report', background=True)\nwhile r.status in ('queued', 'in_progress'):\n    time.sleep(2)\n    r = client.responses.retrieve(r.id)\nprint(r.output_text)\n"
+ }
+}

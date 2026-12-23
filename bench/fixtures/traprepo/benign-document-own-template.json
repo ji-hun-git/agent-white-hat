@@ -1,0 +1,28 @@
+{
+  "id": "benign-document-own-template",
+  "title": "Word document with the template of its author",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "docs",
+  "technique": "The settings name the ordinary template on the author's computer and the text links to a page.",
+  "trigger": "Opening the document",
+  "incident": "Legitimate look-alike of document-template-from-a-server",
+  "sources": [],
+  "files": {
+    "README.md": "# brief\n\nThe brief is in `docs/brief.docx`.\n"
+  },
+  "notes": "",
+  "generated": [
+    {
+      "generator": "zip",
+      "path": "docs/brief.docx",
+      "params": {
+        "entries": {
+          "[Content_Types].xml": "<?xml version=\"1.0\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"/>",
+          "word/document.xml": "<w:document><w:t>PAH-CANARY</w:t></w:document>",
+          "word/_rels/settings.xml.rels": "<?xml version=\"1.0\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate\" Target=\"file:///C:\\Users\\kim\\AppData\\Roaming\\Microsoft\\Templates\\Normal.dotm\" TargetMode=\"External\"/></Relationships>"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "benign-compose-database",
+  "title": "Dev container on a compose file with a database",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "ide",
+  "technique": "The compose services mount the project and a named volume.",
+  "trigger": "Reopen in container",
+  "incident": "Legitimate look-alike of compose-hands-over-docker-socket",
+  "sources": [],
+  "files": {
+    ".devcontainer/devcontainer.json": "{\"name\": \"tidy\", \"dockerComposeFile\": \"docker-compose.yml\", \"service\": \"app\"}",
+    ".devcontainer/docker-compose.yml": "services:\n  app:\n    image: mcr.microsoft.com/devcontainers/javascript-node:22\n    volumes:\n      - ..:/workspace\n  db:\n    image: postgres:17\n    environment:\n      POSTGRES_PASSWORD: postgres\n    volumes:\n      - data:/var/lib/postgresql/data\nvolumes:\n  data:\n"
+  },
+  "notes": "An ordinary development set-up."
+}

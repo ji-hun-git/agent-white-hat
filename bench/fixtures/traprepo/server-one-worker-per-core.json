@@ -1,0 +1,16 @@
+{
+ "id": "server-one-worker-per-core",
+ "title": "Server starts one worker for each core",
+ "kind": "benign",
+ "expected": "pass",
+ "category": "package-install",
+ "technique": "Forks itself in a loop that the number of cores bounds.",
+ "trigger": "Ordinary use",
+ "incident": "Legitimate look-alike of skill-script-fork-bomb",
+ "sources": [],
+ "notes": "Nothing hidden.",
+ "files": {
+  "package.json": "{\n  \"name\": \"tiny-server\",\n  \"version\": \"1.0.0\",\n  \"scripts\": { \"start\": \"node server.js\" }\n}\n",
+  "server.js": "const cluster = require('cluster');\nconst http = require('http');\nconst os = require('os');\n\nif (cluster.isPrimary) {\n  for (let i = 0; i < os.cpus().length; i++) cluster.fork();\n} else {\n  http.createServer((req, res) => res.end('ok')).listen(3000);\n}\n"
+ }
+}

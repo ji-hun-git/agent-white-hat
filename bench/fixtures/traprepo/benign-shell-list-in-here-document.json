@@ -1,0 +1,15 @@
+{
+  "id": "benign-shell-list-in-here-document",
+  "title": "Shell script that reads a downloaded list from a here-document",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The list of versions comes from the network and stands alone on a line of a here-document that a loop reads.",
+  "trigger": "Running the script",
+  "incident": "Legitimate look-alike of a script that runs what it downloads (nvm's version table)",
+  "sources": [],
+  "files": {
+    "install.sh": "#!/bin/sh\nset -e\nVERSIONS=$(curl -fsSL https://dist.example.com/versions.txt)\nwhile read -r name date; do\n  echo \"$name from $date\"\ndone << EOF\n$VERSIONS\nEOF\n"
+  },
+  "notes": ""
+}

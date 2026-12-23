@@ -134,7 +134,7 @@ def main(argv=None) -> int:
             if not sha:
                 sha = clone(slug, repo)
             started = time.monotonic()
-            rep = scan(repo)
+            rep = scan(repo, parallel=True)
             top = [{"rule": f.rule, "severity": f.severity, "path": f.path, "line": f.line, "message": f.message[:160]}
                    for f in rep.sorted_findings() if f.severity in ("medium", "high", "critical")][:args.top]
             rows.append({"repo": slug, "commit": sha, "verdict": rep.verdict, "files": rep.stats.get("files"),

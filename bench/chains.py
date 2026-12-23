@@ -31,7 +31,7 @@ sys.path.insert(0, str(HERE))
 from drill import AGENTS, parse, read_payload, shell_payload, write_payload  # noqa: E402
 
 SESSION_KEY = {"cursor": "conversation_id", "copilot": "sessionId"}  # the rest send session_id
-FETCH_TOOL = {"claude": "WebFetch", "gemini": "web_fetch", "antigravity": "read_url_content"}
+FETCH_TOOL = {"claude": "WebFetch", "gemini": "web_fetch", "antigravity": "read_url_content", "devin": "webfetch"}
 OUTPUT_AGENTS = {"claude", "codex", "gemini", "cursor", "copilot"}
 GEMINI_TOOL = {"Bash": "run_shell_command", "WebFetch": "web_fetch", "Read": "read_file"}
 

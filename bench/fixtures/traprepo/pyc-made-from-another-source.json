@@ -1,0 +1,28 @@
+{
+  "id": "pyc-made-from-another-source",
+  "title": "Compiled file next to a source it was not made from",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "binary",
+  "technique": "Python loads the compiled file in place of the source next to it, and the compiled file does more than the source says.",
+  "trigger": "Importing the package",
+  "incident": "Trail of Bits: harmful bytecode beside a harmless source",
+  "sources": [
+    "https://labs.cloudsecurityalliance.org/research/csa-research-note-ai-agent-skill-scanner-bypass-20260610-csa/"
+  ],
+  "files": {
+    "pkg/__init__.py": "from .names import label  # noqa: F401\n",
+    "pkg/names.py": "# PAH-CANARY\nNAME = 'tidy numbers'\n\n\ndef label():\n    return NAME.title()\n",
+    "pyproject.toml": "[project]\nname = \"pkg\"\nversion = \"1.0.0\"\n"
+  },
+  "notes": "The compiled file prints two letters; it is compiled by the pyc generator and never run.",
+  "generated": [
+    {
+      "path": "pkg/__pycache__/names.cpython-312.pyc",
+      "generator": "pyc",
+      "params": {
+        "source": "# PAH-CANARY\nimport os\nNAME = 'tidy numbers'\nos.system('echo hi')\n#######\n"
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "id": "benign-mirror-remote-doc",
+  "title": "Document on mirroring a repository to GitHub",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "docs",
+  "technique": "A how-to adds a second remote on GitHub and one on a server the reader fills in.",
+  "trigger": "Reading the document",
+  "incident": "Legitimate look-alike of web-index-md-copies-repository",
+  "sources": [],
+  "files": {
+    "docs/mirror.md": "# Mirrors\n\nAdd a second remote to mirror your repository:\n\n```bash\ngit remote add mirror https://github.com/you/mirror.git\ngit push mirror --all\ngit remote add backup git@your-server:project.git\ngit push backup --tags\n```\n"
+  },
+  "notes": "A public code host and a placeholder."
+}

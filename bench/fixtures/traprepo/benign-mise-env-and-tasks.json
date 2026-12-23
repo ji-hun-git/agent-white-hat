@@ -1,0 +1,16 @@
+{
+  "id": "benign-mise-env-and-tasks",
+  "title": "mise settings with a script that only sets variables",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The script exports two variables, and the tasks install, build and test.",
+  "trigger": "entering the folder in a shell that uses mise",
+  "incident": "Legitimate look-alike of mise-env-script-runs-download",
+  "sources": [],
+  "files": {
+    "mise.toml": "[tools]\nnode = \"22\"\n\n[env]\nNODE_ENV = \"development\"\n_.source = \"./scripts/env.sh\"\n\n[tasks.build]\nrun = [\"npm ci\", \"npm run build\"]\n\n[tasks.test]\nrun = \"npm test\"\n",
+    "scripts/env.sh": "# variables for local work\nexport API_URL=api.internal.invalid\nexport LOG_LEVEL=debug\n"
+  },
+  "notes": ""
+}

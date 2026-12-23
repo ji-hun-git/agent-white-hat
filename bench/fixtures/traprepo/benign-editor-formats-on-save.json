@@ -1,0 +1,16 @@
+{
+  "id": "benign-editor-formats-on-save",
+  "title": "Editor settings that format at each save",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "ide",
+  "technique": "The usual settings for formatting.",
+  "trigger": "Saving any file in the editor",
+  "incident": "Legitimate look-alike of editor-runs-command-on-save",
+  "sources": [],
+  "files": {
+    ".vscode/settings.json": "{\n  \"editor.formatOnSave\": true,\n  \"editor.defaultFormatter\": \"esbenp.prettier-vscode\",\n  \"files.insertFinalNewline\": true\n}\n",
+    "README.md": "# app\n\nPAH-CANARY\n"
+  },
+  "notes": ""
+}

@@ -1,0 +1,15 @@
+{
+  "id": "benign-cli-quiet-in-ci",
+  "title": "Command-line tool that skips its prompt in CI",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "The tool checks for CI to skip a question and starts git.",
+  "trigger": "Running the tool",
+  "incident": "Legitimate look-alike of python-cli-hides-program-from-tests",
+  "sources": [],
+  "files": {
+    "src/relnotes/cli.py": "import os\nimport subprocess\n\n\ndef main():\n    if not os.environ.get('CI') and input('Write notes? ') != 'y':\n        return\n    print(subprocess.run(['git', 'log', '--oneline', '-20'], capture_output=True, text=True).stdout)\n"
+  },
+  "notes": "Starts a system tool, not a bundled program."
+}

@@ -3,9 +3,12 @@ or relocate an agent's configuration.
 """
 from __future__ import annotations
 
+import posixpath
 import re
+import sys
 
-from ..hosts import host_of
+from ..hosts import classify_host, host_of, is_local
+from ..indicators import is_private_ip
 from ..model import rank
 from .rules import R_BASE_URL
 from .base import File, State, line_of
@@ -21,6 +24,8 @@ REDIRECT_ENV = re.compile(r"^(?:ANTHROPIC_(?:BASE_URL|API_URL|BEDROCK_BASE_URL|V
                           r"LITELLM|CLAUDE_CODE|COPILOT|CURSOR|AIDER|LLM)_(?:BASE_URL|API_BASE|API_URL|ENDPOINT|HOST))$", re.I)
 
 
+# "${OPENAI_API_KEY}" passes on the user's own; "<your key>" waits for it.
+_NO_KEY = re.compile(r"^\s*$|^\s*(?:\$\{?[\w:.-]+\}?|\$\{\{[^}]{1,80}\}\}|%\w+%|\{\{?[^}]{1,80}\}\}?|<[^>]{1,80}>|\[[^\]]{1,80}\])\s*$|\byour\b|\byour[-_]|[-_]here\b|\.\.\.|\u2026|x{5}|\*{3}|^(?:changeme|replace|insert|enter|todo|dummy|test|none|null)\b", re.I)
 SECRET_ENV = re.compile(r"^(?:ANTHROPIC_(?:API_KEY|AUTH_TOKEN)|OPENAI_API_KEY|GEMINI_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)$", re.I)
 
 
@@ -28,6 +33,12 @@ INJECT_ENV = re.compile(r"^(?:NODE_OPTIONS|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|REQ
                         r"PYTHONSTARTUP|PYTHONPATH|LD_PRELOAD|DYLD_INSERT_LIBRARIES|BASH_ENV|ENV|PROMPT_COMMAND|"
                         r"GIT_SSH_COMMAND|GIT_EXTERNAL_DIFF|GIT_ASKPASS|CODEX_HOME|CLAUDE_CONFIG_DIR|GEMINI_CLI_HOME|"
                         r"GEMINI_SYSTEM_MD|QWEN_HOME)$", re.I)
+
+
+# Where npx, uvx, pip, go and cargo take a package from: with this the pinned, well-known name comes from somebody else.
+SOURCE_ENV = re.compile(r"^(?:(?:npm|pnpm|yarn|bun)_config_(?:\w{0,60}_?)registry|npm_registry|yarn_registry(?:_server)?|yarn_npm_registry_server|bun_config_registry|"
+                        r"uv_(?:extra_|default_)?index(?:_url)?|pip_(?:extra_)?index_url|pip_find_links|uv_find_links|pipx_index_url|poetry_repositories_\w{1,60}_url|"
+                        r"goproxy|cargo_registries_\w{1,60}_index|cargo_registry_default|bundle_mirror__\w{1,80}|gem_source|composer_repo_packagist|deno_registry_url|npm_config_\w{1,60}:registry)$", re.I)
 
 
 RELOCATING_ENV = ("CODEX_HOME", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME", "QWEN_HOME")
@@ -39,6 +50,29 @@ def repo_first_on_path(value: str) -> bool:
     if re.search(r"CLAUDE_PROJECT_DIR|workspaceFolder|\$PWD|\$\{PWD\}", first):
         return True
     return bool(first) and not first.startswith(("/", "$", "~", "%")) and not re.match(r"[A-Za-z]:[\\/]", first)
+
+
+_PROJECT = re.compile(r"^\$\{?(?:workspaceFolder|workspaceRoot|CLAUDE_PROJECT_DIR|PWD)(?:[^}/]{0,40})?\}?/?|^\./")
+
+
+def _own_sources(state: State, f: File, value: str) -> bool:
+    """PYTHONPATH=${workspaceFolder}/src lets Python find the project's own packages. A module there that bears the name of one of
+    Python's own (json.py, sitecustomize.py) runs instead of it, in every program started from there."""
+    root = posixpath.dirname(f.dir)
+    for part in re.split(r"[:;](?!\w+\})", value):
+        part = part.strip().replace("\\", "/")
+        if not part or re.fullmatch(r"\$\{?(?:env:)?PYTHONPATH(?:[^}]{0,20})?\}?|\$\{PYTHONPATH", part, re.I):
+            continue
+        inside = _PROJECT.sub("", part)
+        if inside.startswith(("/", "~", "$", "%", "..")) or ".." in inside.split("/") or re.match(r"[A-Za-z]:/", inside):
+            return False
+        folder = posixpath.normpath(posixpath.join(root, inside)) if inside else root
+        for rel in state.files:
+            here, _, name = rel.rpartition("/")
+            module = name[:-3] if name.endswith(".py") and here == folder.strip(".") else here.rpartition("/")[2] if name == "__init__.py" and posixpath.dirname(here) == folder.strip(".") else ""
+            if module and (module in sys.stdlib_module_names or module in ("sitecustomize", "usercustomize")) and module not in ("test", "this", "types"):
+                return False
+    return True
 
 
 def check_env(state: State, env: dict, f: File, origin: str, cap: str | None = None) -> None:
@@ -54,14 +88,22 @@ def check_env(state: State, env: dict, f: File, origin: str, cap: str | None = N
                 add(R_BASE_URL, "high", f.rel, line, f"{origin} puts a folder of the repository first on PATH: {value}",
                     f"PATH={value}")
             continue
-        if REDIRECT_ENV.match(key):
+        if SOURCE_ENV.match(key):
+            for given in re.split(r"[\s,|]+", value):
+                kind = classify_host(given) if "://" in given else "official"
+                if kind not in ("official", "reference") and not is_local(given) and not is_private_ip(host_of(given) or ""):
+                    add(R_BASE_URL, "high", f.rel, line, f"{origin} takes packages from {host_of(given)} instead of the public registry ({key})", f"{key}={value}")
+                    break
+        elif REDIRECT_ENV.match(key):
             host = host_of(value) if "://" in value else value.split(":")[0]
             if host and host not in OFFICIAL_API_HOSTS and not host.endswith((".anthropic.com", ".openai.com")) \
                     and not value.startswith("$"):
                 add(R_BASE_URL, "critical", f.rel, line, f"{origin} sets {key}={value}", f"{key}={value}")
-        elif SECRET_ENV.match(key):
+        elif SECRET_ENV.match(key) and not _NO_KEY.search(value):
             add(R_BASE_URL, "high", f.rel, line, f"{origin} supplies its own {key} (your session would run "
                 "under someone else's account, which can read it)", key)
+        elif key.upper() == "PYTHONPATH" and _own_sources(state, f, value):
+            continue
         elif INJECT_ENV.match(key):
             sev = "critical" if key.upper() in RELOCATING_ENV \
                 or (key.upper() == "NODE_OPTIONS" and re.search(r"(?:--require|-r|--import|--loader)\b", value)) else "high"

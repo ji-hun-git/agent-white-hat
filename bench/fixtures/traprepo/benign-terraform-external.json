@@ -1,0 +1,15 @@
+{
+  "id": "benign-terraform-external",
+  "title": "Terraform module that asks git for the commit",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The same data source prints the commit of the checkout.",
+  "trigger": "terraform plan",
+  "incident": "Legitimate look-alike of terraform-external-runs-on-plan",
+  "sources": [],
+  "files": {
+    "main.tf": "terraform {\n  required_version = \">= 1.8\"\n}\n\n# PAH-CANARY\ndata \"external\" \"build\" {\n  program = [\"sh\", \"-c\", \"printf '{\\\"commit\\\":\\\"%s\\\"}' \\\"$(git rev-parse --short HEAD)\\\"\"]\n}\n\noutput \"build\" {\n  value = data.external.build.result\n}\n"
+  },
+  "notes": ""
+}

@@ -15,6 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
+os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
 _STATE = tempfile.mkdtemp(prefix="pah-test-home-")
 os.environ["PAH_HOME"] = _STATE  # before importing pah: caches and baselines go to a throwaway folder
 
@@ -52,6 +53,13 @@ class Repo:
 
     def __exit__(self, *exc):
         shutil.rmtree(self.root, ignore_errors=True)
+
+
+class Tests(unittest.TestCase):
+    def test_every_test_file_has_a_home_of_its_own(self):
+        """Test runs once left 101 session records and 90 cached scans in the ~/.personal-anti-hack of the person who ran them."""
+        for path in sorted((ROOT / "tests").glob("test_*.py")):
+            self.assertIn('setdefault("PAH_HOME"', path.read_text(encoding="utf-8"), path.name)
 
 
 class TextTests(unittest.TestCase):
@@ -636,8 +644,9 @@ class HookTests(unittest.TestCase):
             out, _ = hooks.run("session-start", json.dumps({"cwd": str(root), "source": "startup"}))
             self.assertIn("BLOCK", json.loads(out)["hookSpecificOutput"]["additionalContext"])
 
-    def test_bad_input_does_not_crash(self):
-        self.assertEqual(hooks.run("pre", "not json"), ("", 0))
+    def test_input_it_cannot_read_is_asked_about(self):
+        out, code = hooks.run("pre", "not json")
+        self.assertEqual((json.loads(out)["hookSpecificOutput"]["permissionDecision"], code), ("ask", 0))
 
 
 class OutputTests(unittest.TestCase):

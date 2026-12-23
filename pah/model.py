@@ -54,7 +54,17 @@ def rule(id: str, title: str, why: str, fix: str = "", attack=(), owasp=(), refs
     return id
 
 
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_BREAKS = re.compile(r"[\n\t\u2028\u2029]")
+
+
+def shown(text: str) -> str:
+    """A name chosen by somebody else (a path, an archive member, a host), on one line and with nothing in it that a terminal obeys."""
+    from .text import reveal
+
+    if text.isascii() and text.isprintable():
+        return text
+    return _BREAKS.sub(lambda m: f"\\x{ord(m.group()):02x}", _CONTROL.sub(lambda m: f"\\x{ord(m.group()):02x}", reveal(text)))
 
 
 def clip(text: str, limit: int = 220) -> str:
@@ -76,6 +86,7 @@ class Finding:
     message: str = ""
     evidence: str = ""
     context: str = ""
+    named: str = ""  # the weight of what is sent, when the finding also carries that of a more general rule; for the scan only
 
     @property
     def meta(self) -> Rule:
@@ -83,6 +94,7 @@ class Finding:
 
     def to_dict(self) -> dict:
         data = asdict(self)
+        del data["named"]
         meta = self.meta
         data.update(title=meta.title, why=meta.why, fix=meta.fix, attack=list(meta.attack), owasp=list(meta.owasp),
                     refs=list(meta.refs))
@@ -111,6 +123,7 @@ class Report:
     incomplete: list[str] = field(default_factory=list)
     stats: dict = field(default_factory=dict)
     review: dict | None = None
+    watch: list[str] = field(default_factory=list)  # files whose content the guard compares before it trusts an earlier verdict
 
     @property
     def verdict(self) -> str:

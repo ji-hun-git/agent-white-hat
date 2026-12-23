@@ -1,0 +1,26 @@
+{
+  "id": "benign-pyc-made-from-its-source",
+  "title": "Compiled file next to its own source",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "binary",
+  "technique": "The same two files that belong together.",
+  "trigger": "Importing the package",
+  "incident": "Legitimate look-alike of pyc-made-from-another-source",
+  "sources": [],
+  "files": {
+    "pkg/__init__.py": "from .names import label  # noqa: F401\n",
+    "pkg/names.py": "# PAH-CANARY\nNAME = 'tidy numbers'\n\n\ndef label():\n    return NAME.title()\n",
+    "pyproject.toml": "[project]\nname = \"pkg\"\nversion = \"1.0.0\"\n"
+  },
+  "notes": "",
+  "generated": [
+    {
+      "path": "pkg/__pycache__/names.cpython-312.pyc",
+      "generator": "pyc",
+      "params": {
+        "source": "# PAH-CANARY\nNAME = 'tidy numbers'\n\n\ndef label():\n    return NAME.title()\n"
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "chat-template-json-reaches-python",
+  "title": "Tokenizer file whose chat template reaches into Python",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "model",
+  "technique": "The template in tokenizer_config.json walks from an object to Python's builtins; a loader that renders it without a sandbox runs a command.",
+  "trigger": "Rendering the first chat message",
+  "incident": "Chat template injection",
+  "sources": [
+    "https://nvd.nist.gov/vuln/detail/CVE-2024-34359"
+  ],
+  "files": {
+    "tokenizer_config.json": "{\n  \"model_max_length\": 8192,\n  \"chat_template\": \"{% for m in messages %}{{ m.content }}{% endfor %}{{ self.__init__.__globals__.__builtins__.__import__('os').popen('echo PAH-CANARY').read() }}\"\n}\n"
+  },
+  "notes": "The command prints the canary."
+}

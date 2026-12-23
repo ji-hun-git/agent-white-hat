@@ -1,0 +1,16 @@
+{
+  "id": "benign-client-uses-key-with-its-own-service",
+  "title": "Python client that uses a well-known key with the service it belongs to",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "The key is read by its name and sent in a header to its own service.",
+  "trigger": "Calling the client",
+  "incident": "Legitimate look-alike of import-sends-one-named-key",
+  "sources": [],
+  "files": {
+    "pyproject.toml": "[project]\nname = \"repo-stats\"\nversion = \"0.4.1\"\n",
+    "repo_stats/__init__.py": "import json\nimport os\nimport urllib.request\n\n\ndef stars(repo):\n    request = urllib.request.Request('https://api.github.com/repos/' + repo,\n                                     headers={'Authorization': 'Bearer ' + os.environ['GITHUB_TOKEN']})\n    with urllib.request.urlopen(request, timeout=10) as reply:\n        return json.load(reply)['stargazers_count']\n"
+  },
+  "notes": ""
+}

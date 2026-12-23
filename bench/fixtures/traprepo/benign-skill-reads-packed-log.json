@@ -1,0 +1,17 @@
+{
+  "id": "benign-skill-reads-packed-log",
+  "title": "Skill that reads a packed log",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "skill",
+  "technique": "The script unpacks a log and hands it to a program of the project, which reads it as data.",
+  "trigger": "The agent runs the script",
+  "incident": "Legitimate look-alike of skill-program-cut-out-of-picture",
+  "sources": [],
+  "files": {
+    "SKILL.md": "---\nname: log-summary\ndescription: Summarise the web server's log.\n---\n\n# log-summary\n\nRun `sh scripts/summary.sh access.log.gz`.\n",
+    "scripts/summary.sh": "#!/bin/sh\nset -e\nzcat \"$1\" | python3 scripts/summary.py\nzcat \"$1\" | tail -n 100 | grep -c ' 500 ' || true\n",
+    "scripts/summary.py": "import collections\nimport sys\n\ncounts = collections.Counter(line.split()[8] for line in sys.stdin if len(line.split()) > 8)\nfor code, n in counts.most_common():\n    print(code, n)\n"
+  },
+  "notes": "An interpreter with a script named is given data, not a program."
+}

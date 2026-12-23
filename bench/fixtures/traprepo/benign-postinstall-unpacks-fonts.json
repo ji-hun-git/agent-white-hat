@@ -1,0 +1,27 @@
+{
+  "id": "benign-postinstall-unpacks-fonts",
+  "title": "Install script that unpacks fonts",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The archive holds text about fonts and a style sheet.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of postinstall-runs-out-of-archive",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-table\",\n  \"version\": \"1.0.5\",\n  \"scripts\": {\n    \"postinstall\": \"unzip -qo assets/data.zip\"\n  }\n}\n"
+  },
+  "notes": "",
+  "generated": [
+    {
+      "generator": "zip",
+      "path": "assets/data.zip",
+      "params": {
+        "entries": {
+          "LICENSE.txt": "SIL Open Font License\n",
+          "fonts.css": "@font-face { font-family: Tidy; src: url(tidy.woff2); }\n"
+        }
+      }
+    }
+  ]
+}

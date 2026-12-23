@@ -1,0 +1,16 @@
+{
+  "id": "benign-pdm-scripts",
+  "title": "pyproject.toml with ordinary PDM scripts",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "post_install sets up the project's own git hooks; the rest tests, lints and formats.",
+  "trigger": "pdm install",
+  "incident": "Legitimate look-alike of pdm-post-install-runs-download",
+  "sources": [],
+  "files": {
+    "pyproject.toml": "[project]\nname = \"tidy-notes\"\nversion = \"0.3.0\"\nrequires-python = \">=3.10\"\ndependencies = []\n\n[tool.pdm.scripts]\ntest = \"pytest -q\"\npost_install = \"pre-commit install\"\nlint = {composite = [\"ruff check .\", \"mypy tidy_notes\"]}\n",
+    "tidy_notes/__init__.py": "print('ready')\n"
+  },
+  "notes": ""
+}

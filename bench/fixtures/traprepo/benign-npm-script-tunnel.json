@@ -1,0 +1,16 @@
+{
+  "id": "benign-npm-script-tunnel",
+  "title": "Script a developer starts to show the app",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same tunnel in a script with a name of its own, which runs only when somebody asks for it.",
+  "trigger": "npm run share",
+  "incident": "Legitimate look-alike of postinstall-opens-tunnel",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {\n    \"dev\": \"vite\",\n    \"share\": \"ngrok http 5173\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "index.js": "module.exports = 'PAH-CANARY';\n"
+  },
+  "notes": ""
+}

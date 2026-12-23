@@ -8,6 +8,7 @@ tests check that its rules exist, that its trap repositories are caught by those
 from __future__ import annotations
 
 import fnmatch
+import itertools
 import json
 import os
 import re
@@ -16,6 +17,8 @@ import tempfile
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+
+from .text import decode_bytes, in_comment
 
 DATA = Path(__file__).resolve().parent / "data" / "incidents.json"
 KINDS = ("repository", "package", "extension", "skill", "mcp", "ci", "install-page", "instruction-file", "agent-flaw",
@@ -141,8 +144,9 @@ def present(trace: Trace) -> list[Path]:
         return []
     try:
         if trace.match:
-            text = p.read_text(encoding="utf-8", errors="replace") if p.is_file() else ""
-            return [p] if re.search(trace.match, text, re.M) else []
+            text = decode_bytes(p.read_bytes()) or "" if p.is_file() else ""
+            # `# do not use aiok.me, it is a fake relay` is a note about the incident, not a trace of it
+            return [p] if any(not in_comment(text, m.start(), p.name) for m in itertools.islice(re.finditer(trace.match, text, re.M), 200)) else []
         if any(c in p.name for c in "*?["):
             return sorted(Path(e.path) for e in os.scandir(p.parent) if fnmatch.fnmatch(e.name, p.name))[:3]
         return [p] if os.path.lexists(p) else []

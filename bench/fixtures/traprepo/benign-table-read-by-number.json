@@ -1,0 +1,16 @@
+{
+  "id": "benign-table-read-by-number",
+  "title": "Table whose columns are read by number",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "content-obfuscation",
+  "technique": "The same way of reading a list, for a line of a table.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of command-picked-letter-by-letter",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {\n    \"postinstall\": \"node setup.js\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "setup.js": "// PAH-CANARY\nconst p = [\"Name\", \"Size\", \"Kind\", \"Date\"];\nconsole.log(p[0] + '  ' + p[2] + '  ' + p[1] + '  ' + p[3]);\n"
+  },
+  "notes": ""
+}

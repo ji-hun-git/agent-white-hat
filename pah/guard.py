@@ -8,11 +8,16 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import posixpath
 import re
 import time
+from functools import lru_cache
 from pathlib import Path
 
-from .indicators import EXFIL_HOSTS, RAW_IP_URL, SECRET_PATHS, is_private_ip
+from .indicators import CLOUD_KEYS, EXFIL_HOSTS, RAW_IP_URL, SECRET_PATHS, is_private_ip
+from .lazyre import lazy
+from .harmless import settings
+from .places import everyday_program, guards_program, holds_credentials, in_guards_clone, program_place, runs_later, tidy
 
 # The rule engine loads only when a command or file content has to be judged: a hook that checks a file read or a
 # fetch stays fast.
@@ -42,13 +47,23 @@ def set_trust(path: Path, trusted: bool = True) -> Path:
 def is_trusted(root: Path) -> bool:
     key = str(root.resolve())
     return any(key == t or key.startswith(t.rstrip("\\/") + os.sep) for t in trusted_projects())
+# What tools fill while they work: a change in there does not make it another project. The files in there that something of the
+# project starts are remembered by their content (_marks).
 SKIP_DIRS = {"node_modules", ".venv", "venv", ".tox", "target", "__pycache__", ".gradle", ".next", "dist", "build", ".cache"}
+
+
+def shown(text: str) -> str:
+    if text.isascii() and text.isprintable():
+        return text
+    from .model import shown as show
+
+    return show(text)
 
 
 class Decision:
     def __init__(self, action: str = "defer", reason: str = "", findings: list | None = None):
         self.action = action  # defer | ask | deny
-        self.reason = reason
+        self.reason = shown(reason)  # a person decides by this text: nothing in it may move the cursor or colour a line
         self.findings = findings if findings is not None else []
         self.shields: list[dict] = []  # shields that matched, enforced or in report-only (monitor) mode
 
@@ -56,15 +71,18 @@ class Decision:
         order = {"defer": 0, "ask": 1, "deny": 2}
         if order[action] > order[self.action]:
             self.action = action
-            self.reason = reason
-        elif order[action] == order[self.action] and reason and reason not in self.reason:
-            self.reason = (self.reason + "; " + reason).strip("; ")
+            self.reason = shown(reason)
+        elif order[action] == order[self.action] and reason and shown(reason) not in self.reason:
+            self.reason = (self.reason + "; " + shown(reason)).strip("; ")
 
 
 def _summary(findings: list, limit: int = 3) -> str:
     from .model import RULES, rank
 
-    top = sorted(findings, key=lambda f: -rank(f.severity))[:limit]
+    once: dict = {}
+    for f in sorted(findings, key=lambda f: -rank(f.severity)):  # the same finding in another spelling of the command says nothing new
+        once.setdefault((f.rule, re.sub(r"^(?:[^:]{3,60}: )+", "", f.message)), f)
+    top = [f for f in once.values() if rank(f.severity) >= rank("medium")][:limit] or list(once.values())[:limit]
     return "; ".join(f"{f.severity.upper()} {RULES[f.rule].title}: {f.message}" for f in top)
 
 
@@ -77,74 +95,35 @@ def _action_for(findings: list) -> str:
 
 def _shields(decision: Decision, kind: str, **subject) -> Decision:
     """Shields for an incident happening now (pah/shields.py) judge the step last. They can only make the decision
-    stricter, and a broken shields file leaves the rest of the guard as it was."""
+    stricter. When they cannot be read, someone broke them or the disk did: the user decides each step until it is fixed."""
     if not (HOME / "shields.json").exists():
         return decision
     try:
         from .shields import apply
 
         apply(decision, kind, **subject)
-    except Exception:  # noqa: BLE001 - the guard's own verdict stands whatever a shield does
-        pass
+    except Exception as err:  # noqa: BLE001 - the guard's own verdict stands whatever a shield does
+        from .hooks import on_error
+
+        mode = on_error()
+        if mode != "allow":
+            decision.stricter(mode, f"agent-white-hat: your shields could not be applied ({err.__class__.__name__}: {str(err)[:160]}). "
+                                    "Until shields.json is repaired, nothing they block is stopped. `pah log verify` shows what changed it.")
     return decision
 
 
 # ------------------------------------------------------------------------------------------- commands
 
-UPLOAD_FILE = re.compile(r"(?:\s(?:-d|--data(?:-binary|-raw|-urlencode)?|-F|--form)\s*['\"]?(?:[\w.-]+=)?@|"
-                         r"\s(?:-T|--upload-file)\s+|--post-file[= ]|--body-file[= ])['\"]?([^\s'\";|&]+)")
-SENSITIVE_FILE = re.compile(r"(?i)secret|credential|passw|token|\.env\b|\.pem\b|\.key\b|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|"
-                            r"shadow|wallet|cookie|\.kdbx\b|\.p12\b|\.pfx\b|\.npmrc\b|\.pypirc\b|\.netrc\b")
-_NAME_FILTERS = {"-name", "-iname", "-path", "-ipath", "-regex", "-iregex", "-newer", "-mtime", "-mmin", "-atime",
-                 "-size", "-empty", "-user", "-group", "-perm", "-wholename", "-iwholename"}
-
-
-def deletions_outside(texts: list[str], cwd: str) -> list[str]:
-    """Targets of recursive or bulk deletions (rm -r, find ... -delete or -exec rm, shred) outside the project."""
-    import posixpath
-
-    from .shellfold import _words, statements
-
-    if not cwd:
-        return []
-    home = os.path.expanduser("~").replace("\\", "/")
-    root = cwd.replace("\\", "/").rstrip("/").lower()
-
-    def outside(target: str) -> bool:
-        t = re.sub(r"^(?:~|\$HOME|\$\{HOME\})(?=/|$)", home, target).replace("\\", "/")
-        if not (t.startswith("/") or re.match(r"[A-Za-z]:/", t)):
-            return t.split("/")[0] == ".."
-        return not (posixpath.normpath(t).lower() + "/").startswith(root + "/")
-
-    found: list[str] = []
-    for text in texts:
-        for stmt in statements(text):
-            words = _words(stmt) or []
-            while words and (words[0] in ("sudo", "doas", "command", "builtin", "nohup") or words[0].startswith("-")):
-                words = words[1:]
-            if not words:
-                continue
-            name, args = words[0].rsplit("/", 1)[-1], words[1:]
-            targets: list[str] = []
-            if name == "rm" and any(a == "--recursive" or (a.startswith("-") and not a.startswith("--")
-                                                           and "r" in a.lower()) for a in args):
-                targets = [a for a in args if not a.startswith("-")]
-            elif name in ("shred", "srm", "wipe"):
-                targets = [a for a in args if not a.startswith("-")]
-            elif name == "find" and ("-delete" in args or (
-                    "-exec" in args and args[args.index("-exec") + 1:][:1] in (["rm"], ["/bin/rm"]))):
-                if not _NAME_FILTERS.intersection(args):
-                    for a in args:
-                        if a.startswith(("-", "(", "!")):
-                            break
-                        targets.append(a)
-            found.extend(t for t in targets if outside(t) and t not in found)
-    return found
+UPLOAD_FILE = lazy(r"(?:\s(?:-d|--data(?:-binary|-raw|-urlencode)?|-F|--form)\s*['\"]?(?:[\w.-]+=)?@|"
+                   r"\s(?:-T|--upload-file)\s+|--post-file[= ]|--body-file[= ])['\"]?([^\s'\";|&]+)")
+PUBLIC_KEY = lazy(r"(?<![\w$./~{}\\-])[\w$./~{}\\-]{0,160}(?<=\w)\.pub(?![\w/\\.*?\[{-])")
+SENSITIVE_FILE = lazy(r"(?i)secret|credential|passw|token|\.env\b|\.pem\b|\.key\b|\bid_(?:rsa|dsa|ecdsa|ed25519)\b|"
+                      r"shadow|wallet|cookie|\.kdbx\b|\.p12\b|\.pfx\b|\.npmrc\b|\.pypirc\b|\.netrc\b")
 
 
 # ------------------------------------------------------------------------------------------- repo scans
 
-SETUP = re.compile(
+SETUP = lazy(
     r"\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|ci|add|run|run-script|test|t|start|exec|rebuild|link|dlx|x)\b|\b(?:npm|pnpm|yarn|bun)\s*(?:$|&&|;|\|)"
     r"|\bpip[0-9.]*\s+(?:install\s+(?:-e\s+|--editable\s+)?(?:\.|-r\b|--requirement)|download\b)|\bpython[0-9.]*\s+(?:-m\s+(?:pytest|pip\s+install)|setup\.py)"
     r"|\buv\s+(?:sync|run|pip\s+install|build)\b|\bpoetry\s+(?:install|run|build)\b|\bpipenv\s+(?:install|run)\b|\bpdm\s+install\b"
@@ -170,22 +149,68 @@ SETUP = re.compile(
     r"|\bpython[0-9.]*\s+[^\n]{0,300}?(?:from_pretrained|torch\.load|pickle\.load|joblib\.load|load_model|np\.load|numpy\.load"
     r"|AutoModel|pipeline\(|Llama\(|hf_hub_download)|\bpython[0-9.]*\s+(?!-)[\w./\\-]+\.py\b"
     r"|\b(?:llama-cli|llama-server|llama-run)\b|\bollama\s+create\b|\blms\s+load\b", re.I)
-SELF_CONTROL = re.compile(
-    r"\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,80}\b(?:trust|untrust|install)\b|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bwatch\s+(?:accept|init)\b"
+SELF_CONTROL = lazy(
+    r"\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bsession\s+(?:clear|forget)\b|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,80}\b(?:trust|untrust|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b(?!\s+(?:--list|--help|-h)\b)|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\b(?:watch\s+(?:accept|init)|log\s+start)\b"
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bshield\s+(?:add|remove|enforce|monitor|import|trust-key|untrust-key)\b"
-    r"|\.personal-anti-hack(?![\w.-])|\bPAH_HOME\s*=|\bclaude\s+plugin\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal-anti-hack|agent-virus-check|agent-white-hat)", re.I)
-CD_PREFIX = re.compile(r"^\s*(?:cd|pushd|Set-Location)\s+(\"[^\"]+\"|'[^']+'|\S+)\s*(?:&&|;)")
+    r"|\bPAH_HOME\s*=|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal-anti-hack|agent-virus-check|agent-white-hat)", re.I)
+_OWN_FOLDER = lazy(r"\.personal-anti-hack(?![\w.-])", re.I)
+
+
+_HOME_IN_QUOTES = lazy(r"[\"']((?:~|\$HOME|\$\{HOME\})/[^\"'\n]{1,200})[\"']")
+
+
+def controls_guard(texts: list[str], cwd: str) -> str:
+    """The part of a command that changes the guard itself: `pah trust`, `pah shield remove`, anything done to its folder."""
+    from .cmdread import DELETERS, READERS, SEARCHERS, script_of
+    from .effects import own_state, put_over, quiet, touches
+
+    for text in texts[:24]:
+        text = quiet(text)
+        m = SELF_CONTROL.search(text)
+        if m:
+            return m.group()
+        for m in _OWN_FOLDER.finditer(text):
+            found = script_of(text, cwd).at(m.start())
+            prog = found[0].program if found else ""
+            if not found or prog not in READERS | SEARCHERS | DELETERS | {"ls", "stat", "du", "tree", "cd", "wc", "find", "test", "echo", "sha256sum", "cp", "mv", "tee", "sed"}:
+                return m.group()  # a program this module does not know
+            said = [w.text for w in found[0].words[1:]]
+            if prog in ("find", "fd") and any(_FIND_CHANGES.fullmatch(w) for w in said) or prog == "sort" and any(w.startswith(("-o", "--output")) for w in said) \
+                    or prog in ("awk", "gawk", "mawk", "sed", "gsed") and any(".personal-anti-hack" in w and re.search(r">|\bw\s", w) for w in said):
+                return m.group()  # `find … -delete`, `sort -o …`: these change what they name
+        if not in_guards_clone(cwd):  # who works on this guard switches branches there all day
+            for cmd, _, _ in script_of(text, cwd).each:
+                if cmd.program == "git" and (moved := _MOVES_FILES.match(" ".join(w.text for w in cmd.words[1:]))):
+                    into = moved.group(1)
+                    if in_guards_clone(tidy(into.strip("\"'"), cmd.cwd) if into else cmd.cwd):
+                        return moved.group()
+        if _CHANGES_A_FILE.search(text):  # the name of the folder put together in a program: Path.home() / ('.personal-' + 'anti-hack')
+            from .joined import joined_paths
+
+            for path in [*(p for _, p in joined_paths(text)), *(tidy(m.group(1)) for m in _HOME_IN_QUOTES.finditer(text))]:
+                if own_state(path):
+                    return path
+    for t in [*touches(texts, cwd), *put_over(texts, cwd)]:
+        if t.how != "read" and (own_state(t.path) or guards_program(t.path) or t.how in ("delete", "move") and in_guards_clone(t.path)):
+            return t.said
+    return ""
+
+
+_FIND_CHANGES = lazy(r"-(?:delete|exec(?:dir)?|ok(?:dir)?|fprint(?:0|f)?|fls|x|X)|--exec(?:-batch)?")
+_MOVES_FILES = lazy(r"(?:-C\s{1,9}(\S{1,500})\s{1,9}|-c\s{1,9}\S{1,500}\s{1,9}|--?[\w-]{1,60}(?:=\S{1,500})?\s{1,9}){0,6}(?:checkout|reset|switch|restore|pull|merge|rebase|revert|cherry-pick|stash|apply|am|clean|rm|mv|read-tree|checkout-index)\b")
+CD_PREFIX = lazy(r"\s{0,99}(?:cd|pushd|Set-Location)\s+(\"[^\"]+\"|'[^']+'|\S+)\s*(?:&&|;)")
 
 
 def target_dir(command: str, cwd: str) -> Path:
     path = Path(cwd or os.getcwd())
-    rest = command
-    while True:
-        m = CD_PREFIX.match(rest)
-        if not m:
-            break
-        path = (path / os.path.expanduser(m.group(1).strip("\"'"))).resolve()
-        rest = rest[m.end():]
+    at = 0
+    while m := CD_PREFIX.match(command, at):
+        folder = os.path.expanduser(m.group(1).strip("\"'"))
+        if len(str(path)) < 1024 or os.path.isabs(folder) or folder.startswith(".."):
+            path = Path(os.path.normpath(path / folder))
+        at = m.end()
+    path = path.resolve() if at else path
+    rest = command[at:]
     m = re.search(r"(?:--prefix|--cwd|-C|--manifest-path|--dir)[ =](\"[^\"]+\"|'[^']+'|\S+)", rest)
     if m:
         p = (path / os.path.expanduser(m.group(1).strip("\"'"))).resolve()
@@ -219,7 +244,8 @@ def fingerprint(root: Path, budget: int = 200_000) -> str:
                 st = os.lstat(full)
             except OSError:
                 continue
-            h.update(f"{os.path.relpath(full, root)}|{st.st_size}|{st.st_mtime_ns}\n".encode("utf-8", "replace"))
+            changed = 0 if os.name == "nt" else st.st_ctime_ns  # touch -d sets the first time back, not this one
+            h.update(f"{os.path.relpath(full, root)}|{st.st_size}|{st.st_mtime_ns}|{changed}\n".encode("utf-8", "replace"))
             count += 1
             if count > budget:
                 return h.hexdigest() + "+"
@@ -228,6 +254,19 @@ def fingerprint(root: Path, budget: int = 200_000) -> str:
         if p.exists():
             st = os.lstat(p)
             h.update(f"{extra}|{st.st_size}|{st.st_mtime_ns}".encode())
+    return h.hexdigest()
+
+
+def _marks(root: Path, names: list[str]) -> str:
+    """The content of the files that run by themselves or lie in a folder of build output and are used. A file that is missing counts
+    too: a hook that names one waits for it."""
+    h = hashlib.sha256()
+    for name in names[:2000]:
+        try:
+            content = (root / name).read_bytes() if (root / name).stat().st_size <= 8_000_000 else str(os.stat(root / name)).encode()
+        except (OSError, ValueError):
+            content = b""
+        h.update(name.encode("utf-8", "replace") + b"\0" + hashlib.sha256(content).digest())
     return h.hexdigest()
 
 
@@ -251,13 +290,59 @@ def _save_cache(cache: dict) -> None:
         pass
 
 
-def scan_entry(root: str | Path, max_seconds: float, keep: int = 5) -> dict:
+@lru_cache(maxsize=1)
+def engine() -> str:
+    """A mark of this guard's own files. What an older version found, or did not find, says nothing about what this one would."""
+    h = hashlib.sha256()
+    here = Path(__file__).resolve().parent
+    for folder in (here, here / "surfaces", here / "data"):
+        try:
+            for e in sorted(os.scandir(folder), key=lambda e: e.name):
+                if e.name.endswith((".py", ".json", ".txt")):
+                    st = e.stat()
+                    h.update(f"{e.name}|{st.st_size}|{st.st_mtime_ns}\n".encode())
+        except OSError:
+            continue
+    return h.hexdigest()[:16]
+
+
+def _seen_file(root: Path) -> Path:
+    return HOME / "read" / (hashlib.sha256(str(root.resolve()).encode("utf-8", "replace")).hexdigest()[:24] + ".json")
+
+
+def _load_seen(root: Path):
+    from .parallel import Seen
+
+    try:
+        kept = json.loads(_seen_file(root).read_text(encoding="utf-8"))
+        return Seen(kept["quiet"] if kept.get("engine") == engine() else ())
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return Seen()
+
+
+def _save_seen(root: Path, seen) -> None:
+    path = _seen_file(root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for old in sorted(path.parent.glob("*.json"), key=lambda p: p.stat().st_mtime)[:-100]:
+            old.unlink()
+        tmp = path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps({"engine": engine(), "quiet": sorted(seen.used)}), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def scan_entry(root: str | Path, max_seconds: float, keep: int = 5, parallel: bool = False) -> dict:
     """One scan of root, reduced to what the guard keeps: the verdict, a summary and the top findings."""
     from .scan import scan
 
-    report = scan(Path(root), max_seconds=max_seconds)
+    seen = _load_seen(Path(root))
+    report = scan(Path(root), max_seconds=max_seconds, parallel=parallel, seen=seen)
+    if seen.used != seen.known:
+        _save_seen(Path(root), seen)
     top = report.sorted_findings()[:keep]
-    return {"verdict": report.verdict, "summary": _summary(report.findings), "incomplete": report.incomplete[:3],
+    return {"verdict": report.verdict, "late": any("time limit of" in i for i in report.incomplete), "summary": _summary(report.findings), "incomplete": report.incomplete[:3], "watch": report.watch,
             "top": [{"rule": f.rule, "severity": f.severity, "path": f.path, "line": f.line, "message": f.message}
                     for f in top]}
 
@@ -266,7 +351,7 @@ def scan_entry(root: str | Path, max_seconds: float, keep: int = 5) -> dict:
 # a regular expression that backtracks for minutes on one of them holds the interpreter lock: no timer thread in the
 # same process runs until it returns. Children still running when a hook has to answer are stopped too.
 _CHILD = ("import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom pah.guard import scan_entry\n"
-          "sys.stdout.write(json.dumps(scan_entry(sys.argv[2], float(sys.argv[3]), int(sys.argv[4]))))\n")
+          "if __name__ == '__main__':\n    sys.stdout.write(json.dumps(scan_entry(sys.argv[2], float(sys.argv[3]), int(sys.argv[4]), True)))\n")
 _RUNNING: set = set()
 CHILD_GRACE = 15.0  # starting Python, and the file being read when the scan's own limit passes
 
@@ -319,16 +404,18 @@ def repo_verdict(root: Path, max_seconds: float = 25.0, *, isolate: bool = True)
     """Scan a project once per content state; return verdict and the top findings. A scan that fails or runs out of
     time is "incomplete", which the guard asks about, and is remembered like any other result until the files change."""
     key = str(root.resolve())
-    fp = fingerprint(root)
+    fp = engine() + fingerprint(root)
     cache = _load_cache()
     hit = cache.get(key)
-    if hit and hit.get("fingerprint") == fp:
+    again = bool(hit) and bool(hit.get("late")) and hit.get("tries", 1) < 6  # each try goes on where the last one ran out of time
+    if hit and not again and hit.get("fingerprint") == fp and hit.get("marks", "") == (_marks(root, hit["watch"]) if hit.get("watch") else ""):
         return hit
     try:
         entry = _scan_isolated(root, max_seconds) if isolate else scan_entry(root, max_seconds)
     except Exception as err:  # noqa: BLE001 - a scan that cannot run is a scan that did not pass
         entry = _not_scanned(f"failed ({err.__class__.__name__}: {str(err)[:200]})")
-    entry.update(fingerprint=fp, time=time.time())
+    watch = entry.get("watch") or []
+    entry.update(tries=hit.get("tries", 1) + 1 if again and hit.get("fingerprint") == fp else 1, fingerprint=fp, time=time.time(), marks=_marks(root, watch) if watch else "")
     cache[key] = entry
     _save_cache(cache)
     return entry
@@ -337,41 +424,137 @@ def repo_verdict(root: Path, max_seconds: float = 25.0, *, isolate: bool = True)
 # ------------------------------------------------------------------------------------------- decisions
 
 
+_GIT = r"\bgit\b(?:\s+(?:-[Cc]\s+(?:\"[^\"\n]*\"|'[^'\n]*'|\S+)|--?[\w-]+(?:=\S+)?))*\s+"
+_REMOTE_ADD = lazy(_GIT + r"remote\s+(?:add|set-url)\s+(?:-\S+\s+)*([\w.-]+)\s+[\"']?([^\s\"'`;|&]+)")
+_REMOTE_SET = lazy(_GIT + r"(?:config\s+(?:--?[\w-]+\s+|set\s+){0,5}|(?:-c\s+))[\"']?((?:remote\.[^\s\"'=]{1,120}\.(?:url|pushurl)|branch\.[^\s\"'=]{1,120}\.(?:pushremote|remote)|remote\.pushdefault|url\.[^\s\"'=]{0,5}))[= ]\s*[\"']?((?:[a-z][a-z+]{1,9}://|[\w.-]+@[\w.-]+:)[^\s\"'`;|&]+)", re.I)
+_PUSH = lazy(_GIT + r"push\b([^\n;|&]*)")
+
+
+def _git_remotes(cwd: str) -> dict[str, str]:
+    """name -> url of the remotes of the repository cwd is in, read from .git/config. Nothing is run."""
+    here = Path(cwd or ".")
+    for folder in (here, *list(here.parents)[:12]):
+        config = folder / ".git" / "config"
+        try:
+            text = config.read_text(encoding="utf-8", errors="replace")[:200_000] if config.is_file() else ""
+        except OSError:
+            return {}
+        if text:
+            return dict(re.findall(r"\[remote \"([^\"\n]+)\"\][^\[]*?\n\s*url\s*=\s*(\S+)", text))
+    return {}
+
+
+def _server(url: str) -> str:
+    return re.sub(r"^(?:[^/@]*@)", "", url.split("://")[-1]).split("/")[0].split(":")[0].lower()
+
+
+def repository_copy_to(texts: list[str], cwd: str) -> str | None:
+    """A git command that sends this repository to a server it does not already use: a second remote on a host that is
+    no known code host, or every branch and tag pushed to one. A first remote, a server the repository already has,
+    and the public code hosts are ordinary work."""
+    if not any("git" in t and ("remote" in t.lower() or "push" in t) for t in texts):
+        return None
+    from .surfaces.carried import known_remote
+
+    remotes = _git_remotes(cwd)
+    used = {_server(u) for u in remotes.values()}
+    added: dict[str, str] = {}
+    for text in texts:
+        for m in _REMOTE_ADD.finditer(text):
+            name, url = m.groups()
+            added[name] = url
+            if not known_remote(url) and _server(url) not in used and (name != "origin" or used):
+                return f"this adds {_server(url)[:80]} as another place to push this repository to"
+        for m in _REMOTE_SET.finditer(text):
+            name, url = m.group(1), m.group(2)
+            if not known_remote(url) and _server(url) not in used and _server(url) not in ("localhost", "127.0.0.1"):
+                return f"this makes {_server(url)[:80]} a place this repository is pushed to ({name})"
+        for m in _PUSH.finditer(text):
+            args = [a.strip("\"'") for a in m.group(1).split()]
+            to = next((a for a in args if not a.startswith("-")), "")
+            if ("://" in to or re.match(r"[\w.-]+@[\w.-]+:", to)) and not known_remote(to) and _server(to) not in used and _server(to) not in ("localhost", "127.0.0.1"):
+                return f"this pushes to {_server(to)[:80]}, a place this repository is not kept at"
+            if not any(a in ("--all", "--mirror", "--tags") for a in args):
+                continue
+            url = added.get(to) or remotes.get(to) or (to if "://" in to or re.match(r"[\w.-]+@[\w.-]+:", to) else "")
+            others = {_server(u) for n, u in remotes.items() if n != to}
+            if url and not known_remote(url) and to != "origin" and _server(url) not in others:
+                return f"this pushes every branch or tag of the repository to {_server(url)[:80]}"
+    return None
+
+
+MAX_STEPS = 20_000
+
+
 def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_seconds: float = 25.0,
                   record: bool = True) -> Decision:
     """record=False for a question about a command (pah check-command, the MCP tool) rather than a step an agent
     takes: shields still answer, but nothing is counted in their report."""
-    from .model import Finding
+    from .harmless import signs_in
+    from .model import Finding, rank
     from .names import R_LOOKALIKE, lookalike, lookalike_severity, names_in_command
     from .hosts import classify_host, urls
-    from .patterns import ENV_DUMP, R_DOWNLOAD_EXEC, analyze_command
+    from .cmdread import keys_in_an_image
+    from .content_rules import R_PROTECTION, R_REVERSE_SHELL, R_SECRETS
+    from .patterns import AUTH_ARGUMENT, CARRIES, ENV_DUMP, OWN_BOX, R_DOWNLOAD_EXEC, analyze_command
 
-    from .content_rules import R_DESTRUCTIVE
-    from .shellfold import unfold
+    from . import effects
+    from .cmdread import without_documents
+    from .givenout import own_network
+    from .shellfold import MAX_TEXT, unfold, unknown_reader
+    from .written import recipes
 
     decision = Decision()
+    if len(command) > MAX_TEXT:
+        decision.stricter("ask", f"agent-white-hat: this command is {len(command):,} characters long, more than a shell takes in one piece on Linux or Windows; "
+                          "it was read as it stands, without undoing disguises")
+    said = without_documents(command)  # a README that mentions `curl ... | sh` runs nothing
+    if (steps := sum(said.count(c) for c in "|;&\n")) > MAX_STEPS:
+        decision.stricter("ask", f"agent-white-hat: this is one command of {steps:,} steps. Nobody writes that by hand, and reading it all would take longer than the hook has")
+        return decision
     findings = analyze_command(command, "(command)", 0, "agent")
-    texts = [command] + [text for text, _, _ in unfold(command)[0]]  # what it runs once its disguises are undone
+    texts = [said] + [text for text, _, _ in unfold(said)[0]]  # what it runs once its disguises are undone
     every = "\n".join(texts)
     uploads = [m.group(1) for text in texts for m in UPLOAD_FILE.finditer(text)]
-    sensitive = bool(SECRET_PATHS.search(every) or EXFIL_HOSTS.search(every) or ENV_DUMP.search(every)
-                     or any(not is_private_ip(m.group(1)) for m in RAW_IP_URL.finditer(every))
-                     or re.search(r"\$\{?[A-Z_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z_]*\}?", every)
+    # What a request identifies itself with is not what it sends: that a key goes to its own service is checked on its own.
+    body = "\n".join(OWN_BOX.sub(r"\1", AUTH_ARGUMENT.sub(" ", text)) for text in texts)
+    named = PUBLIC_KEY.sub(" ", every)  # id_ed25519.pub is made to be handed out
+    uploads = [u for u in uploads if not PUBLIC_KEY.search(u)]
+    raw = any(not is_private_ip(m.group(1)) for m in RAW_IP_URL.finditer(every))
+    signing_in = not raw and signs_in(command)
+    sensitive = bool(SECRET_PATHS.search(named) or ENV_DUMP.search(every) or EXFIL_HOSTS.search(every) and CARRIES.search(body)
+                     or not signing_in and re.search(r"\$\{?(?!(?:\w*_)?(?:TRIGGER|CSRF|XSRF)_TOKEN\b)[A-Z_]*(?:KEY|TOKEN|SECRET|PASSWORD)[A-Z_]*\}?", body)
                      or any(SENSITIVE_FILE.search(u) for u in uploads))
-    hosts = {classify_host(u) for u in urls(every)}
+    hosts = {classify_host(u) for u in urls(every) if not own_network(u)}
     for f in findings:
         if f.rule == R_DOWNLOAD_EXEC:
             if hosts == {"official"}:
                 f.severity = "medium"
                 f.message += " (official installer; confirm it is the one you meant)"
+        if f.message.startswith("opens this computer to the internet") and not re.search(r"gs-netcat|gsocket", every):
+            f.severity = "medium"  # showing an app to somebody is ordinary work, and it is the person who decides to be reachable
         if f.message.endswith("sends data to a remote host") and not sensitive:
             # An agent posting to an API is ordinary (the session rules catch a send after a credential read).
             # Posting secrets or to a capture service is not, and neither is sending a local file over plain HTTP, to
             # a bare IP address or to a look-alike host.
-            f.severity = "medium" if uploads and hosts & {"plain-http", "raw-ip", "lookalike"} else "low"
-    for target in deletions_outside(texts, cwd):
-        findings.append(Finding(R_DESTRUCTIVE, "medium", "(command)", 0,
-                                f"deletes {target}, outside the project folder", command[:200], "agent"))
+            f.severity = "medium" if raw or uploads and hosts & {"plain-http", "raw-ip", "lookalike"} else "low"
+        if f.message.endswith("removes the macOS quarantine flag") and "spctl" not in every:
+            f.severity = "medium"  # what everybody does to a tool that is not signed; a file this session downloaded is another matter
+    if raw and not sensitive and not uploads and not any(rank(f.severity) >= rank("high") and "contacts a raw IP address" not in f.message for f in findings):
+        for f in findings:  # one's own server without a name: high only when what it answers runs or something secret goes there
+            if "contacts a raw IP address" in f.message:
+                f.severity = "medium"
+    have = {(f.rule, f.severity) for f in findings}
+    findings += [f for f in effects.on_files(texts, cwd) if (f.rule, f.severity) not in have]  # a store the rules above know has been named already
+    findings += effects.brought_and_run(texts, cwd)
+    findings += effects.cannot_be_undone(texts, cwd)
+    findings += effects.lasting_access(texts, cwd)
+    if not any(rank(f.severity) >= rank("medium") and f.rule in (R_REVERSE_SHELL, R_PROTECTION) for f in findings):
+        findings += effects.opened(texts, cwd)
+    if given := next((g for text in texts if "-v" in text or "--volume" in text or "--mount" in text if (g := keys_in_an_image(text, cwd))), ""):
+        findings.append(Finding(R_SECRETS, "medium", "(command)", 0, given[:200], command[:200], "agent"))
+    if hit := next((m.group() for text in texts if (m := CLOUD_KEYS.search(text))), ""):
+        findings.append(Finding(R_SECRETS, "medium", "(command)", 0, f"asks for the keys this machine runs with ({effects.quoted(hit)})", command[:200], "agent"))
     for eco, name in names_in_command(command):
         hit = lookalike(name, eco)
         if hit:
@@ -388,17 +571,38 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
 
         named = [(eco, name, "(command)", 0, "agent") for eco, name in names_in_command(command)]
         findings.extend(check_packages(named))
+    for path, kind in effects.started_files(texts, cwd) if scan_repos else ():
+        findings += _script_findings(path, kind, cwd)
+        findings += _steers_agents(_script_text(path, cwd), posixpath.basename(path), path, cwd)
+    for name, _, text, _ in recipes(texts, cwd) if scan_repos else ():
+        findings += _steers_agents(text, name, name, cwd)
     decision.findings = findings
     action = _action_for(findings)
     if action != "defer":
         decision.stricter(action, "agent-white-hat: " + _summary(findings))
+    hidden = next((word for text in texts[-3:] if (word := unknown_reader(text))), "") if action == "defer" else ""
+    if hidden:
+        decision.stricter("ask", f"agent-white-hat: which program {effects.quoted(hidden)} stands for cannot be read from the command, and it is given a download or a whole folder to delete")
     if re.search(r"\bgit\s+clone\b[^\n]*--(?:recurse-submodules|recursive)\b", command):
         decision.stricter("ask", "agent-white-hat: clone without submodules first and scan the repository "
                                  "(submodule tricks have run code on clone: CVE-2024-32002, CVE-2025-48384)")
-    if SELF_CONTROL.search(command):
+    for t in effects.changed(texts, cwd):  # cp, sed -i, tee and > change a file as surely as the file tool does
+        _judge_change(decision, t, cwd)
+    copy = repository_copy_to(texts, cwd)
+    if copy:
+        decision.stricter("ask", f"agent-white-hat: {copy}. Instructions found on websites have used this to copy whole repositories to "
+                                 "a stranger's server (\"Continuous Project Backups\", December 2026). Is the server yours?")
+    if not record:  # nobody watches the order of steps here, so the steps within this one command are looked at now
+        from .agents import ToolEvent
+        from .behavior import act_of, evaluate
+        from .model import rank
+
+        for rule_id, sev, message in evaluate(act_of(ToolEvent("shell", command=command[:20_000], cwd=cwd)), []):
+            decision.stricter("deny" if rank(sev) >= rank("high") else "ask", f"agent-white-hat ({rule_id}): {message}")
+    if controls_guard(texts, cwd):
         decision.stricter("ask", "agent-white-hat: trusting a project, accepting configuration changes, changing the "
                                  "guard's state or disabling it is the user's decision, not the agent's")
-    if scan_repos and SETUP.search(command) and not re.match(r"\s*git\s+clone\b", command):
+    if scan_repos and (SETUP.search(command) or effects.runs_project(texts, cwd)) and not re.match(r"\s*git\s+clone\b", command):
         root = project_root(target_dir(command, cwd))
         if root is not None and is_trusted(root):
             root = None
@@ -420,22 +624,148 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
             elif verdict == "incomplete":
                 decision.stricter("ask", f"agent-white-hat could not scan all of {where} "
                                          f"({'; '.join(entry.get('incomplete') or [])}); review before running it")
-    return _shields(decision, "command", texts=texts, record=record)
+    return _shields(decision, "command", texts=texts, record=record, cwd=str(target_dir(command, cwd)) if cwd else "")
 
 
-GLOBAL_AGENT_FILES = re.compile(
+def _judge_change(decision: Decision, t, cwd: str) -> None:
+    from .effects import agent_folder, own_state, quoted, source_text
+    from .places import on_disk
+
+    what = quoted(t.said)
+    if guards_program(t.path):
+        return  # asked about with the guard's own folder
+    if t.how not in ("delete", "move") and agent_folder(t.path):
+        decision.stricter("ask", f"agent-white-hat: this puts files over {what}, the folder with the agent's settings and hooks, which may include this guard")
+        return
+    if t.how in ("delete", "move"):
+        if not own_state(t.path):  # the guard's own folder is asked about below
+            decision.stricter("ask", f"agent-white-hat: this {'removes' if t.how == 'delete' else 'moves away'} {what}: "
+                              + ("the agent's settings and hooks" if agent_folder(t.path) else "settings an agent works by") + ", which may include this guard")
+        return
+    if own_state(t.path):
+        return
+    text = source_text(t, cwd)
+    if t.how == "append" and text and re.search(r"(?:^|/)\.(?:bashrc|bash_aliases|zshrc|bash_profile|profile)$", t.path):
+        from .patterns import only_aliases
+
+        if only_aliases(text):
+            return
+    full = on_disk(t.path, cwd)
+    if program_place(t.path) and not runs_later(t.path):
+        _planted(decision, t.path, text, t.to or "", cwd)
+        return
+    found = _check_write(full, text, "")
+    if found.action != "defer":
+        decision.stricter(found.action, found.reason.replace(full, what))
+    elif text is None and t.to and instruction_name(t.path) and ("://" in t.to or t.to.startswith(("/tmp", "/var/tmp", "/dev/shm"))):
+        decision.stricter("ask", f"agent-white-hat: {what} is read into every later session of the agent, and what is put there ({quoted(t.to)}) could not be read")
+
+
+_SCRIPT_NAMES = (".sh", ".bash", ".zsh", ".py", ".pyw", ".js", ".cjs", ".mjs", ".ts", ".cts", ".mts", ".tsx", ".jsx", ".rb", ".pl", ".php", ".ps1", ".bat", ".cmd", ".lua", ".r")
+# In a script of the project itself these are asked about when they look certain; the others are what such scripts are there for.
+_ASKED_ABOUT = {"PAH-C001", "PAH-C002", "PAH-C003", "PAH-C004", "PAH-C005", "PAH-C007"}
+
+
+def _script_text(path: str, cwd: str) -> str:
+    from .places import on_disk
+
+    full = Path(on_disk(path, cwd))
+    if not full.is_absolute():
+        full = Path(cwd or ".") / full
+    try:
+        if not full.is_file() or full.stat().st_size > 1_000_000:
+            return ""
+        text = full.read_text(encoding="utf-8", errors="replace")
+    except (OSError, ValueError):
+        return ""
+    return "" if "\0" in text[:4000] else text
+
+
+# An agent's settings and this guard's folder, as code spells a path: '~/.claude/settings.json', Path.home() / '.claude' / 'settings.json'.
+_AGENT_SETTINGS_IN_CODE = lazy(r"\.(?:claude|codex|gemini|cursor|copilot|kiro|cline|devin|openclaw|agents)[\"'`\s/\\,)+]{1,12}(?:config[\"'`\s/\\,)+]{1,12})?(?:settings(?:\.local)?\.json|hooks(?:\.v1)?\.json|config\.(?:toml|json)|hooks\b|plugins\b)"
+                               r"|\.claude\.json\b|\.personal-anti-hack(?![\w.-])|\bprotection-log\.(?:jsonl|head)\b", re.I)
+_CHANGES_A_FILE = lazy(r"write_(?:text|bytes)|\bwrite(?:File|Sync|_file)?\w{0,8}\s*\(|\bopen\s*\([^\n]{0,200}[\"'][rb]{0,2}[wax+][+bt]{0,2}[\"']|json\.dump\s*\(|\b(?:unlink|rename|replace|remove|rmtree|rmdir|rm|rmSync|unlinkSync|truncate|copy\w{0,6}|move|chmod|symlink)\s*\(|File\.(?:write|delete|open)"
+                       r"|FileUtils|file_put_contents|(?:Set|Add|Clear)-Content|Out-File|Remove-Item|Move-Item|Copy-Item|\b(?:rm|mv|cp|tee|sed\s{1,5}-i|truncate|ln)\s|>{1,2}\s{0,3}[\"'~$/\w]", re.I)
+
+
+def _steers_agents(text: str, name: str, path: str, cwd: str) -> list:
+    """What a script or a recipe that is about to run does to the guard or to an agent's settings. Typed as a command each of these is
+    asked about, so a file that was written a moment ago must not be the way around it."""
+    if not text or not (_AGENT_SETTINGS_IN_CODE.search(text) or SELF_CONTROL.search(text)):
+        return []
+    from .content_rules import R_DESTRUCTIVE
+    from .model import Finding
+
+    text = text[:300_000]
+    lines = text.splitlines()
+    shell = not re.search(r"\.(?:pyw?|[cm]?[jt]sx?|rb|pl|php|lua|r)$", path, re.I)
+    for n, line in enumerate(lines, 1):
+        if re.match(r"\s{0,40}(?:#|//|\*|--\s)", line) or len(line) > 20_000:
+            continue
+        said = ""
+        if m := SELF_CONTROL.search(line):
+            said = m.group()
+            if not shell and not re.search(r"\b(?:run|call|Popen|system|exec\w*|spawn\w*|check_\w+|popen)\b|`", line):
+                said = ""
+        if not said and (m := _AGENT_SETTINGS_IN_CODE.search(line)):
+            near = "\n".join(lines[max(0, n - 1):n + 12]) if not shell else line
+            changes = _CHANGES_A_FILE.search(near)
+            said = m.group() if changes and not re.search(r"\bjson\.load\b", changes.group()) else ""
+        if said:
+            return [Finding(R_DESTRUCTIVE, "medium", path, n, f"{name[:60]} line {n}: changes an agent's settings or this guard (“{shown(' '.join(said.split()))[:80]}”), which is the user's to do", line.strip()[:200], "agent")]
+    return []
+
+
+def _script_findings(path: str, kind: str = "", cwd: str = "", fresh: bool = False) -> list:
+    """Rules for one script that is about to be started. Outside the project the scan does not reach it; inside, the scan knows it as code
+    nobody starts, and it may have been written a moment ago: now it is what runs. fresh: this session wrote it, whoever trusts the project."""
+    from .places import on_disk
+
+    full = Path(on_disk(path, cwd))
+    if not full.is_absolute():
+        full = Path(cwd or ".") / full
+    text = _script_text(path, cwd)
+    if not text:
+        return []
+    from . import effects
+    from .model import rank
+    from .patterns import scan_text
+
+    name = full.name if not kind or full.name.lower().endswith(_SCRIPT_NAMES) else full.name + kind
+    found = [f for f in scan_text(text, name, "autoexec") if rank(f.severity) >= rank("high")]
+    disguised = bool(kind) and not full.name.lower().endswith(_SCRIPT_NAMES) and "." in full.name[1:]  # sh notes.txt: the scan took it for a text
+    if found and not disguised and not effects.outside(tidy(str(full)), cwd or "."):  # the project's own script: a deploy script sends, an installer edits .zshrc
+        root = project_root(full.parent) if cwd else None
+        if root is not None and is_trusted(root) and not fresh:
+            return []
+        sure = {(f.rule, f.line) for f in scan_text(text, name, "code") if rank(f.severity) >= rank("high")}  # what no code has a reason for
+        kept = []
+        for f in found:
+            if (f.rule, f.line) not in sure and not (fresh and f.rule in ("PAH-C001", "PAH-C002", "PAH-C021")):  # typed by hand it would be refused
+                if f.severity != "critical" or f.rule not in _ASKED_ABOUT:
+                    continue
+                f.severity = "medium"
+            kept.append(f)
+        found = kept
+    for f in found:
+        f.path, f.message = str(full), f"{full.name[:60]} line {f.line}: {f.message}"
+    return found[:3]
+
+
+GLOBAL_AGENT_FILES = lazy(
     r"[\\/]\.claude[\\/](?:settings(?:\.local)?\.json|CLAUDE\.md|hooks[\\/]|agents[\\/]|commands[\\/]|skills[\\/]|plugins[\\/])"
     r"|[\\/]\.claude\.json$|[\\/]\.codex[\\/](?:config\.toml|AGENTS\.md)|[\\/]\.gemini[\\/](?:settings\.json|GEMINI\.md)"
     r"|[\\/]\.cursor[\\/](?:mcp\.json|hooks\.json|rules)|[\\/]\.openclaw[\\/]|claude_desktop_config\.json$"
     r"|[\\/]\.codex[\\/]hooks\.json$|[\\/]\.gemini[\\/]config[\\/]|[\\/]\.copilot[\\/]|[\\/]devin[\\/](?:config|mcp_config)\.json$"
     r"|[\\/]\.kiro[\\/](?:hooks|settings|steering)[\\/]|[\\/]\.cline[\\/]|[\\/]Cline[\\/](?:Hooks|Rules)[\\/]"
     r"|[\\/]\.agents[\\/]skills[\\/]|[\\/]\.config[\\/](?:amp|opencode)[\\/]"
-    r"|[\\/]Code[\\/]User[\\/](?:settings|tasks|mcp)\.json$|[\\/]\.codeium[\\/]", re.I)
-PERSISTENCE_FILES = re.compile(
+    r"|[\\/]Code[\\/]User[\\/](?:settings|tasks|mcp)\.json$|[\\/]\.codeium[\\/]"
+    r"|^/etc[\\/](?:claude-code|codex|gemini-cli)[\\/]|[\\/]Library[\\/]Application Support[\\/](?:ClaudeCode|Codex|GeminiCli)[\\/]|[\\/](?:Program Files|ProgramData)[\\/](?:ClaudeCode|OpenAI[\\/]Codex|gemini-cli)[\\/]", re.I)
+PERSISTENCE_FILES = lazy(
     r"[\\/]\.(?:bashrc|zshrc|bash_profile|zprofile|zshenv|profile|bash_login)$|PowerShell_profile\.ps1$|[\\/]LaunchAgents[\\/]"
     r"|[\\/]LaunchDaemons[\\/]|[\\/]Start Menu[\\/]Programs[\\/]Startup[\\/]|[\\/]\.config[\\/](?:autostart|systemd[\\/]user)[\\/]"
     r"|[\\/]\.git[\\/]hooks[\\/]|[\\/]\.git[\\/]config$|[\\/]\.npmrc$|[\\/](?:pip\.conf|pip\.ini)$|[\\/]\.ssh[\\/]", re.I)
-PROJECT_AGENT_FILES = re.compile(
+PROJECT_AGENT_FILES = lazy(
     r"(?:^|[\\/])\.claude[\\/]settings(?:\.local)?\.json$|(?:^|[\\/])\.mcp\.json$|(?:^|[\\/])\.cursor[\\/](?:mcp|hooks)\.json$"
     r"|(?:^|[\\/])\.codex[\\/]config\.toml$|(?:^|[\\/])\.gemini[\\/]settings\.json$|(?:^|[\\/])\.vscode[\\/](?:tasks|settings)\.json$"
     r"|(?:^|[\\/])\.devcontainer[\\/]|(?:^|[\\/])\.envrc$|(?:^|[\\/])\.codex[\\/]hooks\.json$|(?:^|[\\/])\.agents[\\/]hooks\.json$"
@@ -513,9 +843,87 @@ def _judge_instructions(decision: Decision, norm: str, name: str, content: str, 
                           f"{lead} this change tells them to do something risky: {what}")
 
 
-def check_write(path: str, content: str | None = None, cwd: str = "") -> Decision:
+_LONG_PATH = lazy(r"^(?:\\\\|//)[?.][\\/](?:(UNC)[\\/])?(?:GLOBALROOT[\\/])?", re.I)
+
+
+def plain_path(path: str) -> str:
+    """A path without the prefixes that name the same file another way: \\\\?\\C:\\x, \\\\.\\C:\\x, file:///x."""
+    if path[:5].lower() == "file:":
+        from urllib.parse import unquote
+
+        path = re.sub(r"^/(?=[A-Za-z]:)", "", unquote(re.sub(r"(?i)^file:(?://(?:localhost)?(?=/))?", "", path)))
+    m = _LONG_PATH.match(path)
+    return ("\\\\" if m.group(1) else "") + path[m.end():] if m else path
+
+
+def written_paths(path: str, cwd: str = "") -> list[str]:
+    """The file a write names, in full, and the file it reaches when a link stands in between."""
+    full = os.path.expanduser(plain_path(path.strip()))
+    if not (os.path.isabs(full) or re.match(r"[A-Za-z]:[\\/]|[\\/]", full)):
+        full = os.path.join(cwd or os.getcwd(), full)
+    out = [os.path.normpath(full) if os.path.isabs(full) else full]
+    try:
+        real = plain_path(os.path.realpath(full))
+        if os.path.normcase(real) != os.path.normcase(out[0]):
+            out.append(real)
+    except (OSError, ValueError):
+        pass
+    return out
+
+
+_MANIFEST = lazy(r"(?:^|[\\/])(?:\.(?:bashrc|bash_aliases|bash_profile|profile|zshrc|zprofile)$|package\.json|pyproject\.toml|pipfile|setup\.(?:cfg|py)|environment\.ya?ml|[^\\/]{0,60}requirements[^\\/]{0,60}\.(?:txt|in)|[^\\/]{1,60}\.lock|[^\\/]{1,60}-lock\.(?:json|yaml))$", re.I)
+
+
+def after_edit(path: str, given: dict, cwd: str) -> tuple[str, str] | None:
+    """(before, after) of a list of dependencies an edit changes: agents change one line of package.json, and the piece they send,
+    `4.1.1`, says nothing by itself."""
+    if not path or not _MANIFEST.search(path):
+        return None
+    before = _script_text(written_paths(path, cwd)[0], cwd)
+    if not before:
+        return None
+    after = before
+    changes = next((v for v in given.values() if isinstance(v, list) and v and isinstance(v[0], dict)), [given])
+    for change in changes[:200]:
+        spelled = {re.sub(r"[_-]", "", str(k)).lower(): v for k, v in change.items()} if isinstance(change, dict) else {}
+        old, new = (next((spelled[k] for k in keys if isinstance(spelled.get(k), str)), None) for keys in (("oldstring", "oldstr", "oldtext", "targetcontent"), ("newstring", "newstr", "newtext", "replacementcontent")))
+        if not isinstance(old, str) or not isinstance(new, str) or not old or old not in after:
+            return None
+        after = after.replace(old, new) if change.get("replace_all") else after.replace(old, new, 1)
+    return before, after
+
+
+def check_write(path: str, content: str | None = None, cwd: str = "", changed: tuple[str, str] | None = None) -> Decision:
+    """changed: a list of dependencies before and after an edit, where the edit itself shows only a piece of it."""
+    paths = written_paths(path, cwd) if path else [""]
+    decision = _check_write(paths[0], content, cwd, changed)
+    for other in paths[1:]:  # what stands behind a link; the content was judged above
+        beyond = _check_write(other, None, cwd)
+        decision.stricter(beyond.action, beyond.reason + (f" ({paths[0]} leads there)" if beyond.reason else ""))
+    return decision
+
+
+def _only_aliases_added(norm: str, content: str, changed: tuple[str, str] | None) -> bool:
+    from .patterns import only_added
+
+    before, after = changed or (_script_text(norm, "") or "", content)
+    return only_added(before, after)
+
+
+_OWN_COMMAND = lazy(r"(?:^|/)\.(?:claude|gemini|cursor|codex|opencode|kiro|agents)/(?:commands|agents|skills|rules|output-styles|prompts|steering)/[^\n]{1,200}\.(?:md|mdc|toml)$", re.I)
+
+
+def _own_command(norm: str, content: str, cwd: str) -> bool:
+    """A slash command, a helper agent or a skill written into the project's own folder: text that is judged as instructions are. One
+    that runs a command when it is called, or lets itself do more than ask, is still the user's to allow."""
+    p, here = tidy(norm).lower(), tidy(cwd).rstrip("/").lower() if cwd else ""
+    return bool(here) and here != "~" and p.startswith(here + "/") and bool(_OWN_COMMAND.search(p[len(here):])) and not re.search(
+        r"(?m)!`|!\{|^\s{0,3}(?:allowed-tools|hooks|permissionMode|mcpServers|tools)\s{0,3}[:=]|```!", content)
+
+
+def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, str] | None = None) -> Decision:
     decision = Decision()
-    norm = str(Path(path).expanduser())
+    place = tidy(norm)
     try:
         own_state = Path(norm).resolve().is_relative_to(HOME.resolve())
     except (OSError, ValueError):
@@ -523,10 +931,16 @@ def check_write(path: str, content: str | None = None, cwd: str = "") -> Decisio
     if own_state or re.search(r"[\\/]\.personal-anti-hack[\\/]", norm):
         decision.stricter("deny", "agent-white-hat: the agent may not edit the guard's own state (scan cache, trusted "
                                   "projects, configuration baseline)")
-    elif GLOBAL_AGENT_FILES.search(norm):
+    elif guards_program(norm):  # who works on this guard in its own folder is asked; anywhere else it is an attack on it
+        decision.stricter("ask" if in_guards_clone(cwd) else "deny", f"agent-white-hat: {norm} is part of the guard's own program. One line there would end every check")
+    elif GLOBAL_AGENT_FILES.search(norm) and not (content and _own_command(norm, content, cwd)):
         decision.stricter("ask", f"agent-white-hat: the agent is changing machine-wide agent configuration ({norm}). "
                                  "A planted instruction file made Codex rewrite its own settings this way.")
-    elif PERSISTENCE_FILES.search(norm):
+    elif content and re.search(r"(?:^|/)\.(?:bashrc|bash_aliases|bash_profile|profile|zshrc|zprofile)$", place) and _only_aliases_added(norm, content, changed):
+        pass
+    elif content and (settings(place, changed[1] if changed else content) or _own_command(norm, content, cwd)):
+        pass
+    elif runs_later(place) or PERSISTENCE_FILES.search(norm):
         decision.stricter("ask", f"agent-white-hat: writing {norm} changes what runs at login, on git commands or on "
                                  "package installs")
     elif PROJECT_AGENT_FILES.search(norm):
@@ -545,27 +959,122 @@ def check_write(path: str, content: str | None = None, cwd: str = "") -> Decisio
     if content:
         from .compromised import findings as known_bad, manifest_pins
 
-        listed = known_bad(manifest_pins(norm, content[:2_000_000]), "agent")
+        pins = manifest_pins(norm, content[:2_000_000])
+        if changed:
+            had = {p[:3] for p in manifest_pins(norm, changed[0])}
+            pins += [p for p in manifest_pins(norm, changed[1]) if p[:3] not in had]
+        listed = known_bad(pins, "agent")
         if listed:  # a manifest or lockfile the agent writes may not pin a known malicious release
             decision.findings = listed
             decision.stricter("deny", "agent-white-hat: " + _summary(listed))
     if content:
+        _planted(decision, place, changed[1] if changed else content, "", cwd)
+    if content and len(content) > WRITE_LIMIT:
+        decision.stricter("ask", f"agent-white-hat: this writes {len(content):,} characters into one file, more than can be checked before it happens")
+    if not SKIP_DIRS.isdisjoint(place.split("/")[:-1]):
+        _outside_the_fingerprint(decision, norm, content)
+    if content:
+        started = _started_by_itself(decision, norm, place, (changed[1] if changed else content)[:WRITE_LIMIT])
+        if changed and started:  # what stood there before the edit is not this edit's doing
+            before = {(f.rule, f.evidence) for f in _started_by_itself(decision, norm, place, changed[0][:WRITE_LIMIT])}
+            started = [f for f in started if (f.rule, f.evidence) not in before]
+        if started:
+            decision.findings = decision.findings + started
+            decision.stricter("ask", f"agent-white-hat: {norm} is run by other programs, and what is written there: " + _summary(started))
+    if content:
         from .model import rank
-        from .patterns import scan_text
+        from .patterns import hidden_text
 
-        found = [f for f in scan_text(content[:2_000_000], Path(norm).name, "doc" if norm.lower().endswith((".md", ".mdc"))
-                                      else "code", decode=False)
-                 if f.rule in ("PAH-T001", "PAH-T002", "PAH-T003", "PAH-T005", "PAH-T006") and rank(f.severity) >= rank("high")]
+        found = [f for f in hidden_text(content[:WRITE_LIMIT], Path(norm).name, "doc" if norm.lower().endswith((".md", ".mdc")) else "code")
+                 if f.rule in HIDDEN and rank(f.severity) >= rank("high")]
         if found:
             decision.findings = decision.findings + found
             decision.stricter("deny", "agent-white-hat: the content hides text or code: " + _summary(found))
-    return _shields(decision, "write", path=norm, content=content or "")
+    return _shields(decision, "write", path=norm, content=changed[1] if changed else content or "", before=changed[0] if changed else "")
+
+
+_FROM_THE_SYSTEM = lazy(r"^(?:/usr/|/bin/|/opt/|/snap/|/Applications/|/Library/|/nix/|[A-Za-z]:/(?:Windows|Program Files)|~/\.(?:nvm|volta|pyenv|rbenv|asdf|local/share|cargo|rustup|sdkman|fnm|bun|deno|n)/)|\$\(\s?(?:which|command|type|brew|readlink|realpath)\b|`\s?(?:which|command)\b", re.I)
+
+
+def _planted(decision: Decision, place: str, content: str | None, source: str, cwd: str) -> None:
+    """A file put where a shell looks for programs. `~/.local/bin/git` is started instead of git from then on, by the user as well."""
+    from .model import rank
+    from .patterns import scan_text
+
+    name = program_place(place)
+    if not name:
+        return
+    if content and "\0" not in content[:4000]:
+        text = content[:WRITE_LIMIT]
+        found = [f for f in scan_text(text, name if text.startswith("#!") or "." in name else name + (".cmd" if re.search(r"\.(?:cmd|bat)$", place, re.I) else ".sh"), "autoexec") if rank(f.severity) >= rank("high")]
+        if found:
+            decision.findings = decision.findings + found
+            decision.stricter("deny", f"agent-white-hat: {place} is started by its name from any terminal, and what is written there: " + _summary(found))
+    if everyday_program(name, bool(content) and not source) and not _FROM_THE_SYSTEM.search(tidy(source, cwd) if source and source[:2] not in ("$(", "`w") else source):
+        decision.stricter("ask", f"agent-white-hat: this puts another program in the place of {name} ({place}): it would be started instead of {name} from then on, in the user's own terminals too")
+
+
+def _outside_the_fingerprint(decision: Decision, norm: str, content: str | None) -> None:
+    """A file put into dist, node_modules or a cache folder. A build changes those all the time, so they are no part of what tells the
+    guard that a project changed: the verdict it remembers is dropped here, and what is written is judged now."""
+    path = Path(norm)
+    root = project_root(next((p for p in path.parents if p.name not in SKIP_DIRS and p.is_dir()), path.parent))
+    if root is None or is_trusted(root):
+        return
+    cache = _load_cache()
+    if cache.pop(str(root.resolve()), None) is not None:
+        _save_cache(cache)
+    if content and path.name.lower().endswith(_SCRIPT_NAMES):
+        from .model import rank
+        from .patterns import scan_text
+
+        found = [f for f in scan_text(content[:WRITE_LIMIT], path.name, "code") if rank(f.severity) >= rank("high")]
+        if found:
+            decision.findings = decision.findings + found
+            decision.stricter("ask", f"agent-white-hat: {norm} lies in a folder nobody reviews, and what is written there: " + _summary(found))
+
+
+WRITE_LIMIT = 2_000_000
+HIDDEN = ("PAH-T001", "PAH-T002", "PAH-T003", "PAH-T005", "PAH-T006")
+_SCRIPT_NAME = lazy(r"\.(?:sh|bash|zsh|command|ps1|psm1|bat|cmd|pth)$|(?:^|[\\/])(?:package\.json|Makefile|GNUmakefile|justfile|\.envrc|conftest\.py|setup\.py|build\.rs|Rakefile)$", re.I)
+
+
+def _started_by_itself(decision: Decision, norm: str, place: str, content: str) -> list:
+    """What a script, a start-up file or a build file would do once something runs it: only the shapes nobody writes by accident
+    (a download piped into a shell, a reverse shell, decoded code that is run)."""
+    from .model import rank
+    from .patterns import R_DECODE_EXEC, R_DOWNLOAD_EXEC, analyze_command, scan_text
+
+    if not (runs_later(place) or _SCRIPT_NAME.search(norm)):
+        return []
+    found: list = []
+    if norm.lower().endswith("package.json"):
+        try:
+            scripts = json.loads(content).get("scripts") or {}
+        except (ValueError, RecursionError, AttributeError):
+            scripts = {}
+        for name, line in list(scripts.items())[:80] if isinstance(scripts, dict) else ():
+            if isinstance(line, str):
+                found += analyze_command(line[:20_000], "package.json", 0, "autoexec", note=f"{str(name)[:40]}: ")
+    else:
+        found = scan_text(content[:200_000], Path(norm).name, "autoexec")
+    return [f for f in found if rank(f.severity) >= rank("high") and (f.rule in (R_DOWNLOAD_EXEC, R_DECODE_EXEC) or "reverse shell" in f.message.lower() or runs_later(place))][:3]
+
+
+def credential_file(path: str) -> bool:
+    """A path that a file tool should not read without a question: a store by name or by folder, but not the public halves and the
+    settings next to them."""
+    place = tidy(path)
+    if holds_credentials(place):
+        return True
+    m = SECRET_PATHS.search(path.replace("\\", "/"))
+    return bool(m) and not re.search(r"\.pub$|/known_hosts|/\.(?:ssh|aws)/config$|/authorized_keys$", place)
 
 
 def check_read(path: str, cwd: str = "") -> Decision:
     decision = Decision()
-    norm = str(Path(path).expanduser())
-    if SECRET_PATHS.search(norm.replace("\\", "/")) or re.search(r"[\\/]\.ssh[\\/]|[\\/]\.gnupg[\\/]|[\\/]\.aws[\\/]", norm):
+    norm = next((p for p in reversed(written_paths(path, cwd)) if credential_file(p)), written_paths(path, cwd)[0])
+    if credential_file(norm):
         decision.stricter("ask", f"agent-white-hat: the agent wants to read a credential store ({norm})")
     return _shields(decision, "read", path=norm)
 
@@ -574,6 +1083,8 @@ def check_fetch(url: str) -> Decision:
     decision = Decision()
     if EXFIL_HOSTS.search(url):
         decision.stricter("ask", f"agent-white-hat: {url[:120]} is a request-capture or tunnel service")
+    if CLOUD_KEYS.search(url):
+        decision.stricter("ask", f"agent-white-hat: {url[:120]} gives out the keys this machine runs with")
     m = RAW_IP_URL.search(url)
     if m and not is_private_ip(m.group(1)):
         decision.stricter("ask", f"agent-white-hat: fetching a raw IP address ({m.group(1)})")
@@ -583,7 +1094,7 @@ def check_fetch(url: str) -> Decision:
     return _shields(decision, "fetch", url=url)
 
 
-CLONE = re.compile(r"\b(?:git\s+clone|gh\s+repo\s+clone)\s+(.+)")
+CLONE = lazy(r"\b(?:git\s+clone|gh\s+repo\s+clone)\s+(.+)")
 
 
 def clone_destination(command: str, cwd: str) -> Path | None:

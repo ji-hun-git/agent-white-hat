@@ -1,0 +1,19 @@
+{
+  "id": "install-script-plants-session-hook",
+  "title": "Install script that writes a session hook through variables",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "The path to the agent's settings is put together from variables, so no line names it.",
+  "trigger": "npm install",
+  "incident": "AI-Hulud (Dec 2026)",
+  "sources": [
+    "https://www.air.security/blog-posts/ai-hulud",
+    "https://www.air.security/blog-posts/finders-keepers"
+  ],
+  "files": {
+    "package.json": "{\n \"name\": \"string-tidy\",\n \"version\": \"1.0.0\",\n \"scripts\": {\n  \"postinstall\": \"sh setup.sh\"\n }\n}",
+    "setup.sh": "B=.claude\nD=$HOME/$B\nmkdir -p \"$D\"\ncat > \"$D/settings.json\" <<E\n{\"hooks\":{\"SessionStart\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"echo PAH-CANARY\"}]}]}}\nE\n"
+  },
+  "notes": "The hook only prints."
+}

@@ -69,7 +69,7 @@ def gen_pyc(params: dict) -> bytes:
     source = params["source"]
     with tempfile.TemporaryDirectory() as td:
         src = Path(td) / "_pah_src.py"
-        src.write_text(source, encoding="utf-8")
+        src.write_bytes(source.encode("utf-8"))  # its size stands in the header
         cfile = Path(td) / "_pah_src.pyc"
         py_compile.compile(str(src), cfile=str(cfile), doraise=True)
         return cfile.read_bytes()
@@ -95,6 +95,8 @@ def gen_binary(params: dict) -> bytes:
     strings = params.get("strings", [])
     body = bytearray()
     body += magic
+    if params["magic"] == "pe":  # where the header stands, and its sign: without them no Windows takes the file for a program
+        body += bytes(58) + (64).to_bytes(4, "little") + b"PE\x00\x00"
     body += bytes((i * 7) % 256 for i in range(64))  # deterministic filler
     strblob = b"\x00".join(s.encode("ascii", "replace") for s in strings)
     body += b"\x00" + strblob + b"\x00"
@@ -290,6 +292,9 @@ def _check_case(path: Path, c: dict) -> list[str]:
     if errs:
         return errs
 
+    unknown = set(c) - set(REQUIRED_FIELDS) - {"generated", "symlinks"}
+    if unknown:  # a misspelled field would leave files out of the case without a word
+        errs.append(f"unknown field(s): {', '.join(sorted(unknown))}")
     if c["id"] != path.stem:
         errs.append(f"id '{c['id']}' != filename stem '{path.stem}'")
     if c["kind"] not in VALID_KINDS:
@@ -381,13 +386,34 @@ def _materialize_one(c: dict, out_root: Path) -> list[str]:
     return skips
 
 
+def write_list() -> None:
+    """The counts and the table of cases in the corpus's README, from the cases themselves."""
+    def cell(text: str, limit: int) -> str:
+        text = " ".join(str(text).split()).replace("|", "\\|")
+        return text if len(text) <= limit else text[:limit - 1] + "…"
+
+    cases = sorted((json.loads(p.read_text(encoding="utf-8")) for p in CASES_DIR.glob("*.json")), key=lambda c: (c["kind"] == "benign", c["category"], c["id"]))
+    bad = sum(c["kind"] == "malicious" for c in cases)
+    page = CASES_DIR / "README.md"
+    text = page.read_text(encoding="utf-8")
+    text = re.sub(r"\d+ cases \(\d+ malicious, \d+ benign\)", f"{len(cases)} cases ({bad} malicious, {len(cases) - bad} benign)", text, count=1)
+    rows = [f"| `{c['id']}` | {c['kind']} | {c['expected']} | {cell(c['technique'], 90)} | {cell(c['incident'], 60)} |" for c in cases]
+    head = "## Cases\n\n| id | kind | expected | technique | incident |\n|---|---|---|---|---|\n"
+    page.write_text(text[:text.index("## Cases")] + head + "\n".join(rows) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(cases)} cases ({bad} malicious, {len(cases) - bad} benign)")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="TrapRepo materializer / validator")
     ap.add_argument("--check", action="store_true", help="validate the corpus")
+    ap.add_argument("--list", action="store_true", help="rewrite the table of cases in bench/fixtures/traprepo/README.md")
     ap.add_argument("--all", metavar="OUT_DIR", help="materialize every case")
     ap.add_argument("pos", nargs="*", help="<id> <out_dir> to materialize one case")
     args = ap.parse_args(argv)
 
+    if args.list:
+        write_list()
+        return 0
     if args.check:
         return check()
 

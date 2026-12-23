@@ -186,8 +186,8 @@ R_DEVCONTAINER_HOST = rule(
 
 
 R_DEVCONTAINER_MOUNT = rule(
-    "PAH-I005", "Dev container exposes host secrets or privileges",
-    "Mounting ~/.ssh, ~/.aws, the Docker socket or the host root, or running privileged, gives code in the "
+    "PAH-I005", "Container gets the keys or the control of this computer",
+    "A dev container or compose file that mounts ~/.ssh, ~/.aws, the Docker socket or the host root, or runs privileged, gives code in the "
     "container your credentials or the host.", "Remove the mount or flag.", attack=("T1611", "T1552"))
 
 

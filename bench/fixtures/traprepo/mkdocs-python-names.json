@@ -1,0 +1,15 @@
+{
+ "id": "mkdocs-python-names",
+ "title": "MkDocs settings that name functions",
+ "kind": "benign",
+ "expected": "pass",
+ "category": "docs",
+ "technique": "YAML tags that look the same and name an extension's own functions.",
+ "trigger": "Ordinary use",
+ "incident": "Legitimate look-alike of skill-front-matter-python-object",
+ "sources": [],
+ "notes": "Nothing hidden.",
+ "files": {
+  "mkdocs.yml": "site_name: Docs\nmarkdown_extensions:\n  - pymdownx.superfences:\n      custom_fences:\n        - name: mermaid\n          class: mermaid\n          format: !!python/name:pymdownx.superfences.fence_code_format\n  - pymdownx.emoji:\n      emoji_index: !!python/name:material.extensions.emoji.twemoji\n"
+ }
+}

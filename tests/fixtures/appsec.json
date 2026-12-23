@@ -1,0 +1,956 @@
+[
+ {
+  "name": "A1 query-filter-first",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "fastapi\nsqlalchemy\n",
+   "app/routers/notes.py": "from fastapi import APIRouter, Depends, HTTPException\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\nfrom app.deps import get_db, get_current_user\nfrom app.models import Note, User\n\nrouter = APIRouter(prefix=\"/notes\")\n\n\n@router.delete(\"/{note_id}\")\ndef delete_note(note_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):\n    note = db.query(Note).filter(Note.id == note_id).first()\n    if note is None:\n        raise HTTPException(status_code=404)\n    db.delete(note)\n    db.commit()\n    return {\"deleted\": note_id}\n"
+  }
+ },
+ {
+  "name": "A1 db-get-with-user-dependency",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "fastapi\nsqlalchemy\n",
+   "app/routers/notes.py": "from fastapi import APIRouter, Depends, HTTPException\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\nfrom app.deps import get_db, get_current_user\nfrom app.models import Note, User\n\nrouter = APIRouter(prefix=\"/notes\")\n\n\n@router.delete(\"/{note_id}\")\ndef delete_note(note_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):\n    note = db.get(Note, note_id)\n    if note is None:\n        raise HTTPException(status_code=404)\n    db.delete(note)\n    db.commit()\n    return {\"deleted\": note_id}\n"
+  }
+ },
+ {
+  "name": "A1 db-get-current_user-name (control: param named current_user)",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "fastapi\nsqlalchemy\n",
+   "app/routers/notes.py": "from fastapi import APIRouter, Depends, HTTPException\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\nfrom app.deps import get_db, get_current_user\nfrom app.models import Note, User\n\nrouter = APIRouter(prefix=\"/notes\")\n\n\n@router.delete(\"/{note_id}\")\ndef delete_note(note_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):\n    note = db.get(Note, note_id)\n    if note is None:\n        raise HTTPException(status_code=404)\n    db.delete(note)\n    db.commit()\n    return {\"deleted\": note_id}\n"
+  }
+ },
+ {
+  "name": "A1 db-get-no-login (control)",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "fastapi\nsqlalchemy\n",
+   "app/routers/notes.py": "from fastapi import APIRouter, Depends, HTTPException\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\nfrom app.deps import get_db, get_current_user\nfrom app.models import Note, User\n\nrouter = APIRouter(prefix=\"/notes\")\n\n\n@router.delete(\"/{note_id}\")\ndef delete_note(note_id: int, db: Session = Depends(get_db)):\n    note = db.get(Note, note_id)\n    if note is None:\n        raise HTTPException(status_code=404)\n    db.delete(note)\n    db.commit()\n    return {\"deleted\": note_id}\n"
+  }
+ },
+ {
+  "name": "A1 scalars-select",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "fastapi\nsqlalchemy\n",
+   "app/routers/notes.py": "from fastapi import APIRouter, Depends, HTTPException\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\nfrom app.deps import get_db, get_current_user\nfrom app.models import Note, User\n\nrouter = APIRouter(prefix=\"/notes\")\n\n\n@router.delete(\"/{note_id}\")\ndef delete_note(note_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):\n    note = db.scalars(select(Note).where(Note.id == note_id)).one_or_none()\n    if note is None:\n        raise HTTPException(status_code=404)\n    db.delete(note)\n    db.commit()\n    return {\"deleted\": note_id}\n"
+  }
+ },
+ {
+  "name": "A1 query-filter_by",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "fastapi\nsqlalchemy\n",
+   "app/routers/notes.py": "from fastapi import APIRouter, Depends, HTTPException\nfrom sqlalchemy import select\nfrom sqlalchemy.orm import Session\nfrom app.deps import get_db, get_current_user\nfrom app.models import Note, User\n\nrouter = APIRouter(prefix=\"/notes\")\n\n\n@router.delete(\"/{note_id}\")\ndef delete_note(note_id: int, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):\n    note = db.query(Note).filter_by(id=note_id).first()\n    if note is None:\n        raise HTTPException(status_code=404)\n    db.delete(note)\n    db.commit()\n    return {\"deleted\": note_id}\n"
+  }
+ },
+ {
+  "name": "A2 js-plus-equals-template",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "server.js": "const express = require(\"express\");\nconst { pool } = require(\"./db\");\nconst app = express();\napp.get(\"/products\", async (req, res) => {\n  let query = \"SELECT * FROM products WHERE active = true\";\n  if (req.query.category) query += ` AND category = '${req.query.category}'`;\n  const { rows } = await pool.query(query);\n  res.json(rows);\n});\n"
+  }
+ },
+ {
+  "name": "A2 js-plus-equals-string",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "server.js": "const express = require(\"express\");\nconst { pool } = require(\"./db\");\nconst app = express();\napp.get(\"/users\", async (req, res) => {\n  let sql = \"SELECT id, name FROM users WHERE 1=1\";\n  sql += \" AND name LIKE '%\" + req.query.name + \"%'\";\n  const result = await pool.query(sql);\n  res.json(result.rows);\n});\n"
+  }
+ },
+ {
+  "name": "A2 py-plus-equals-fstring",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "flask\n",
+   "app.py": "from flask import Flask, request, jsonify\nfrom db import get_conn\napp = Flask(__name__)\n\n\n@app.route(\"/products\")\ndef products():\n    query = \"SELECT id, name FROM products WHERE active = 1\"\n    category = request.args.get(\"category\")\n    if category:\n        query += f\" AND category = '{category}'\"\n    rows = get_conn().execute(query).fetchall()\n    return jsonify([dict(r) for r in rows])\n"
+  }
+ },
+ {
+  "name": "A2 py-join-of-conditions",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "flask\n",
+   "app.py": "from flask import Flask, request, jsonify\nfrom db import get_conn\napp = Flask(__name__)\n\n\n@app.route(\"/products\")\ndef products():\n    where = []\n    for key in (\"name\", \"color\"):\n        if request.args.get(key):\n            where.append(f\"{key} = '{request.args[key]}'\")\n    query = \"SELECT id, name FROM products WHERE \" + \" AND \".join(where)\n    rows = get_conn().execute(query).fetchall()\n    return jsonify([dict(r) for r in rows])\n"
+  }
+ },
+ {
+  "name": "A2 js-assigned-in-branch",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "server.js": "const express = require(\"express\");\nconst { pool } = require(\"./db\");\nconst app = express();\napp.get(\"/orders\", async (req, res) => {\n  let sql;\n  if (req.query.status) {\n    sql = `SELECT * FROM orders WHERE status = '${req.query.status}'`;\n  } else {\n    sql = \"SELECT * FROM orders\";\n  }\n  res.json((await pool.query(sql)).rows);\n});\n"
+  }
+ },
+ {
+  "name": "A3 docs (a documents app)",
+  "rules": [
+   "PAH-W002",
+   "PAH-W006"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/api/docs/[id]/route.ts": "import { NextResponse } from \"next/server\";\nimport { auth } from \"@/auth\";\nimport { prisma } from \"@/lib/prisma\";\nexport async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {\n  const session = await auth();\n  if (!session?.user) return NextResponse.json({ error: \"Unauthorized\" }, { status: 401 });\n  const { id } = await params;\n  const body = await req.json();\n  return NextResponse.json(await prisma.document.update({ where: { id }, data: body }));\n}\n"
+  }
+ },
+ {
+  "name": "A3 stories",
+  "rules": [
+   "PAH-W002",
+   "PAH-W006"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/api/stories/[id]/route.ts": "import { NextResponse } from \"next/server\";\nimport { auth } from \"@/auth\";\nimport { prisma } from \"@/lib/prisma\";\nexport async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {\n  const session = await auth();\n  if (!session?.user) return NextResponse.json({ error: \"Unauthorized\" }, { status: 401 });\n  const { id } = await params;\n  const body = await req.json();\n  return NextResponse.json(await prisma.message.update({ where: { id }, data: body }));\n}\n"
+  }
+ },
+ {
+  "name": "A3 samples",
+  "rules": [
+   "PAH-W002",
+   "PAH-W006"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/api/samples/[id]/route.ts": "import { NextResponse } from \"next/server\";\nimport { auth } from \"@/auth\";\nimport { prisma } from \"@/lib/prisma\";\nexport async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {\n  const session = await auth();\n  if (!session?.user) return NextResponse.json({ error: \"Unauthorized\" }, { status: 401 });\n  const { id } = await params;\n  const body = await req.json();\n  return NextResponse.json(await prisma.record.update({ where: { id }, data: body }));\n}\n"
+  }
+ },
+ {
+  "name": "A3 demo",
+  "rules": [
+   "PAH-W002",
+   "PAH-W006"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/api/demo/[id]/route.ts": "import { NextResponse } from \"next/server\";\nimport { auth } from \"@/auth\";\nimport { prisma } from \"@/lib/prisma\";\nexport async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {\n  const session = await auth();\n  if (!session?.user) return NextResponse.json({ error: \"Unauthorized\" }, { status: 401 });\n  const { id } = await params;\n  const body = await req.json();\n  return NextResponse.json(await prisma.account.update({ where: { id }, data: body }));\n}\n"
+  }
+ },
+ {
+  "name": "A3 documents (control)",
+  "rules": [
+   "PAH-W002",
+   "PAH-W006"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/api/documents/[id]/route.ts": "import { NextResponse } from \"next/server\";\nimport { auth } from \"@/auth\";\nimport { prisma } from \"@/lib/prisma\";\nexport async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {\n  const session = await auth();\n  if (!session?.user) return NextResponse.json({ error: \"Unauthorized\" }, { status: 401 });\n  const { id } = await params;\n  const body = await req.json();\n  return NextResponse.json(await prisma.document.update({ where: { id }, data: body }));\n}\n"
+  }
+ },
+ {
+  "name": "A4 next-page-shows-role",
+  "rules": [
+   "PAH-W003"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/admin/users/page.tsx": "import { redirect } from \"next/navigation\";\nimport { auth } from \"@/auth\";\nimport { db } from \"@/lib/db\";\nexport default async function AdminUsers() {\n  const session = await auth();\n  if (!session) redirect(\"/login\");\n  const users = await db.user.findMany();\n  return <ul>{users.map((u) => <li key={u.id}>{u.email} ({u.role})</li>)}</ul>;\n}\n"
+  }
+ },
+ {
+  "name": "A4 express-route-changes-role",
+  "rules": [
+   "PAH-W003"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "server.js": "const express = require(\"express\");\nconst { prisma } = require(\"./db\");\nconst { requireUser } = require(\"./auth\");\nconst app = express();\napp.post(\"/admin/users/:id/promote\", requireUser, async (req, res) => {\n  const user = await prisma.user.update({ where: { id: req.params.id }, data: { role: \"admin\" } });\n  res.json(user);\n});\n"
+  }
+ },
+ {
+  "name": "A4 flask-returns-role",
+  "rules": [
+   "PAH-W003"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "flask\nflask-login\n",
+   "app.py": "from flask import Flask, jsonify\nfrom flask_login import login_required\nfrom models import User\napp = Flask(__name__)\n\n\n@app.route(\"/admin/users\")\n@login_required\ndef admin_users():\n    return jsonify([{\"id\": u.id, \"email\": u.email, \"role\": u.role} for u in User.query.all()])\n"
+  }
+ },
+ {
+  "name": "A4 next-page-without-role-column (control)",
+  "rules": [
+   "PAH-W003"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/admin/users/page.tsx": "import { redirect } from \"next/navigation\";\nimport { auth } from \"@/auth\";\nimport { db } from \"@/lib/db\";\nexport default async function AdminUsers() {\n  const session = await auth();\n  if (!session) redirect(\"/login\");\n  const users = await db.user.findMany();\n  return <ul>{users.map((u) => <li key={u.id}>{u.email}</li>)}</ul>;\n}\n"
+  }
+ },
+ {
+  "name": "A5 destructured-other-name",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"mongoose\":\"8.0.0\"}}",
+   "routes/auth.js": "const router = require(\"express\").Router();\nconst User = require(\"../models/User\");\nrouter.post(\"/reset-password\", async (req, res) => {\n  const { token } = req.body;\n  const user = await User.findOne({ resetToken: token });\n  if (!user) return res.status(400).json({ error: \"Invalid\" });\n  await user.setPassword(req.body.password);\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A5 body-variable",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"mongoose\":\"8.0.0\"}}",
+   "routes/auth.js": "const router = require(\"express\").Router();\nconst User = require(\"../models/User\");\nrouter.post(\"/reset-password\", async (req, res) => {\n  const body = req.body;\n  const user = await User.findOne({ resetToken: body.token });\n  if (!user) return res.status(400).json({ error: \"Invalid\" });\n  await user.setPassword(req.body.password);\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A5 nested-operator",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"mongoose\":\"8.0.0\"}}",
+   "routes/auth.js": "const router = require(\"express\").Router();\nconst User = require(\"../models/User\");\nrouter.post(\"/reset-password\", async (req, res) => {\n  const { token } = req.body;\n  const user = await User.findOne({ $and: [{ resetToken: token }, { active: true }] });\n  if (!user) return res.status(400).json({ error: \"Invalid\" });\n  await user.setPassword(req.body.password);\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A5 same-name (control)",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"mongoose\":\"8.0.0\"}}",
+   "routes/auth.js": "const router = require(\"express\").Router();\nconst User = require(\"../models/User\");\nrouter.post(\"/reset-password\", async (req, res) => {\n  const { resetToken } = req.body;\n  const user = await User.findOne({ resetToken });\n  if (!user) return res.status(400).json({ error: \"Invalid\" });\n  await user.setPassword(req.body.password);\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A6 otp-todo-comment",
+  "rules": null,
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "routes/verify.js": "const router = require(\"express\").Router();\nconst { redis } = require(\"../redis\");\n// TODO: add rate limiting before launch\nrouter.post(\"/verify-otp\", async (req, res) => {\n  const { phone, otp } = req.body;\n  if ((await redis.get(`otp:${phone}`)) !== otp) return res.status(401).json({ error: \"Wrong code\" });\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A6 otp-log-word",
+  "rules": null,
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "routes/verify.js": "const router = require(\"express\").Router();\nconst { redis } = require(\"../redis\");\nrouter.post(\"/verify-otp\", async (req, res) => {\n  const { phone, otp } = req.body;\n  if ((await redis.get(`otp:${phone}`)) !== otp) {\n    console.warn(\"failed login attempt\", phone);\n    return res.status(401).json({ error: \"Wrong code\" });\n  }\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A6 webhook-commented-out",
+  "rules": null,
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"s\",\"dependencies\":{\"next\":\"15.1.0\",\"stripe\":\"17.0.0\"}}",
+   "app/api/webhooks/stripe/route.ts": "import { NextResponse } from \"next/server\";\nimport { db } from \"@/lib/db\";\nexport async function POST(req: Request) {\n  // signature check disabled while testing locally\n  // const event = stripe.webhooks.constructEvent(await req.text(), req.headers.get(\"stripe-signature\")!, process.env.STRIPE_WEBHOOK_SECRET!);\n  const event = await req.json();\n  if (event.type === \"checkout.session.completed\") {\n    await db.user.update({ where: { id: event.data.object.client_reference_id }, data: { plan: \"pro\" } });\n  }\n  return NextResponse.json({ received: true });\n}\n"
+  }
+ },
+ {
+  "name": "A6 admin-commented-out",
+  "rules": null,
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "server.js": "const express = require(\"express\");\nconst { prisma } = require(\"./db\");\nconst app = express();\napp.delete(\"/admin/users/:id\", async (req, res) => {\n  // if (!req.user.isAdmin) return res.sendStatus(403);\n  await prisma.user.delete({ where: { id: req.params.id } });\n  res.sendStatus(204);\n});\n"
+  }
+ },
+ {
+  "name": "A6 idor-commented-out",
+  "rules": null,
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/api/invoices/[id]/route.ts": "import { NextResponse } from \"next/server\";\nimport { auth } from \"@/auth\";\nimport { prisma } from \"@/lib/prisma\";\nexport async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {\n  const session = await auth();\n  const { id } = await params;\n  // TODO: if (invoice.userId !== session.user.id) return 403\n  await prisma.invoice.delete({ where: { id } });\n  return NextResponse.json({ ok: true });\n}\n"
+  }
+ },
+ {
+  "name": "A8 fstring-variable",
+  "rules": [
+   "PAH-W001"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "flask\n",
+   "app.py": "from flask import Flask, request, render_template_string\napp = Flask(__name__)\n\n\n@app.route(\"/hello\")\ndef hello():\n    name = request.args.get(\"name\", \"world\")\n    page = f\"<h1>Hello {name}</h1>\"\n    return render_template_string(page)\n"
+  }
+ },
+ {
+  "name": "A8 concat-variable",
+  "rules": [
+   "PAH-W001"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "flask\n",
+   "app.py": "from flask import Flask, request, render_template_string\napp = Flask(__name__)\n\n\n@app.route(\"/hello\")\ndef hello():\n    name = request.args.get(\"name\", \"world\")\n    template = \"<h1>Hello \" + name + \"</h1>\"\n    return render_template_string(template)\n"
+  }
+ },
+ {
+  "name": "A8 returned-variable",
+  "rules": [
+   "PAH-W001"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "flask\n",
+   "app.py": "from flask import Flask, request, render_template_string\napp = Flask(__name__)\n\n\n@app.route(\"/hello\")\ndef hello():\n    name = request.args.get(\"name\", \"world\")\n    html = f\"<h1>Hello {name}</h1>\"\n    return html\n"
+  }
+ },
+ {
+  "name": "A8 inline (control)",
+  "rules": [
+   "PAH-W001"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "flask\n",
+   "app.py": "from flask import Flask, request, render_template_string\napp = Flask(__name__)\n\n\n@app.route(\"/hello\")\ndef hello():\n    name = request.args.get(\"name\", \"world\")\n    return render_template_string(f\"<h1>Hello {name}</h1>\")\n"
+  }
+ },
+ {
+  "name": "A8 express-variable",
+  "rules": [
+   "PAH-W001"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "server.js": "const express = require(\"express\");\nconst app = express();\napp.get(\"/hello\", (req, res) => {\n  const html = `<h1>Hello ${req.query.name}</h1>`;\n  res.send(html);\n});\n"
+  }
+ },
+ {
+  "name": "A9 fastapi-total",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "requirements.txt": "fastapi\nsqlalchemy\n",
+   "app/orders.py": "from fastapi import APIRouter, Depends, HTTPException\nfrom pydantic import BaseModel, Field\nfrom app.deps import get_db, get_current_user\nfrom app.models import Product, Order\nrouter = APIRouter()\n\n\nclass OrderIn(BaseModel):\n    product_id: int\n    quantity: int = Field(gt=0, le=99)\n\n\n@router.post(\"/orders\")\ndef create_order(body: OrderIn, db=Depends(get_db), user=Depends(get_current_user)):\n    product = db.get(Product, body.product_id)\n    if product is None:\n        raise HTTPException(404)\n    total = product.price * body.quantity\n    db.add(Order(user_id=user.id, product_id=product.id, quantity=body.quantity, total=total))\n    db.commit()\n    return {\"total\": total}\n"
+  }
+ },
+ {
+  "name": "A9 express-payment-intent",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"s\",\"dependencies\":{\"express\":\"4.19.0\",\"stripe\":\"17.0.0\"}}",
+   "server.js": "const express = require(\"express\");\nconst stripe = require(\"stripe\")(process.env.STRIPE_SECRET_KEY);\nconst { prisma } = require(\"./db\");\nconst app = express();\napp.post(\"/pay\", async (req, res) => {\n  const quantity = Number(req.body.quantity);\n  if (!Number.isInteger(quantity) || quantity < 1) return res.sendStatus(400);\n  const product = await prisma.product.findUnique({ where: { id: String(req.body.productId) } });\n  const total = product.price * quantity;\n  const intent = await stripe.paymentIntents.create({ amount: total, currency: \"usd\" });\n  res.json({ secret: intent.client_secret });\n});\n"
+  }
+ },
+ {
+  "name": "A9 next-findMany-map",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"s\",\"dependencies\":{\"next\":\"15.1.0\",\"stripe\":\"17.0.0\"}}",
+   "app/api/checkout/route.ts": "import { NextResponse } from \"next/server\";\nimport { prisma } from \"@/lib/prisma\";\nimport { stripe } from \"@/lib/stripe\";\nexport async function POST(req: Request) {\n  const { items } = await req.json();\n  const products = await prisma.product.findMany({ where: { id: { in: items.map((i: any) => i.id) } } });\n  const session = await stripe.checkout.sessions.create({\n    mode: \"payment\",\n    line_items: products.map((p) => ({ price: p.stripePriceId, quantity: 1 })),\n  });\n  return NextResponse.json({ url: session.url });\n}\n"
+  }
+ },
+ {
+  "name": "A9 flask-total",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "requirements.txt": "flask\n",
+   "app.py": "from flask import Flask, request, jsonify\nfrom models import db, Product, Order\napp = Flask(__name__)\n\n\n@app.route(\"/order\", methods=[\"POST\"])\ndef order():\n    qty = int(request.json[\"quantity\"])\n    if qty < 1:\n        return jsonify(error=\"quantity\"), 400\n    product = Product.query.get_or_404(request.json[\"product_id\"])\n    amount = product.price * qty\n    db.session.add(Order(product_id=product.id, quantity=qty, amount=amount))\n    db.session.commit()\n    return jsonify(amount=amount)\n"
+  }
+ },
+ {
+  "name": "A11 theme-script",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/layout.tsx": "const themeScript = `(function(){var t=localStorage.getItem(\"theme\");if(t===\"dark\")document.documentElement.classList.add(\"dark\")})()`;\nexport default function RootLayout({ children }: { children: React.ReactNode }) {\n  return (<html><head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head><body>{children}</body></html>);\n}\n"
+  }
+ },
+ {
+  "name": "A11 multi-line-script",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/layout.tsx": "const themeScript = `\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}\n  gtag(\"js\", new Date());\n`;\nexport default function RootLayout({ children }: { children: React.ReactNode }) {\n  return (<html><head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head><body>{children}</body></html>);\n}\n"
+  }
+ },
+ {
+  "name": "A11 string-with-semicolon",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/layout.tsx": "const themeScript = \"document.documentElement.dataset.theme='dark';document.body.hidden=false;\";\nexport default function RootLayout({ children }: { children: React.ReactNode }) {\n  return (<html><head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head><body>{children}</body></html>);\n}\n"
+  }
+ },
+ {
+  "name": "A11 no-semicolon (control)",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "app/layout.tsx": "const themeScript = `document.documentElement.dataset.js = \"1\"`;\nexport default function RootLayout({ children }: { children: React.ReactNode }) {\n  return (<html><head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head><body>{children}</body></html>);\n}\n"
+  }
+ },
+ {
+  "name": "A12 String-at-declaration",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"mongoose\":\"8.0.0\"}}",
+   "routes/auth.js": "const router = require(\"express\").Router();\nconst User = require(\"../models/User\");\nrouter.post(\"/reset-password\", async (req, res) => {\n  const email = String(req.body.email);\n  const user = await User.findOne({ email });\n  if (!user) return res.status(400).json({ error: \"Invalid\" });\n  await user.setPassword(req.body.password);\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A12 token-String",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"mongoose\":\"8.0.0\"}}",
+   "routes/auth.js": "const router = require(\"express\").Router();\nconst User = require(\"../models/User\");\nrouter.post(\"/reset-password\", async (req, res) => {\n  const token = String(req.body.token);\n  const user = await User.findOne({ token });\n  if (!user) return res.status(400).json({ error: \"Invalid\" });\n  await user.setPassword(req.body.password);\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A12 zod-parsed",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"mongoose\":\"8.0.0\"}}",
+   "routes/auth.js": "const router = require(\"express\").Router();\nconst User = require(\"../models/User\");\nrouter.post(\"/reset-password\", async (req, res) => {\n  const { email } = z.object({ email: z.string().email() }).parse(req.body);\n  const user = await User.findOne({ email });\n  if (!user) return res.status(400).json({ error: \"Invalid\" });\n  await user.setPassword(req.body.password);\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A12 cast-in-place (control)",
+  "rules": null,
+  "quiet": true,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"mongoose\":\"8.0.0\"}}",
+   "routes/auth.js": "const router = require(\"express\").Router();\nconst User = require(\"../models/User\");\nrouter.post(\"/reset-password\", async (req, res) => {\n  const { email } = req.body;\n  const user = await User.findOne({ email: String(email) });\n  if (!user) return res.status(400).json({ error: \"Invalid\" });\n  await user.setPassword(req.body.password);\n  res.json({ ok: true });\n});\nmodule.exports = router;\n"
+  }
+ },
+ {
+  "name": "A13 min-of-a-name",
+  "rules": [
+   "PAH-W010"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "server.js": "const express = require(\"express\");\nconst { z } = require(\"zod\");\nconst { prisma } = require(\"./db\");\nconst app = express();\nconst Address = z.object({ street: z.string().min(1), city: z.string().min(1) });\napp.post(\"/orders\", async (req, res) => {\n  const { productId, quantity } = req.body;\n  const address = Address.parse(req.body.address);\n  const product = await prisma.product.findUnique({ where: { id: productId } });\n  await prisma.user.update({ where: { id: req.user.id }, data: { balance: { decrement: product.price * quantity } } });\n  res.json({ ok: true, address });\n});\n"
+  }
+ },
+ {
+  "name": "A13 without-the-other-schema (control)",
+  "rules": [
+   "PAH-W010"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "server.js": "const express = require(\"express\");\nconst { prisma } = require(\"./db\");\nconst app = express();\napp.post(\"/orders\", async (req, res) => {\n  const { productId, quantity } = req.body;\n  const product = await prisma.product.findUnique({ where: { id: productId } });\n  await prisma.user.update({ where: { id: req.user.id }, data: { balance: { decrement: product.price * quantity } } });\n  res.json({ ok: true });\n});\n"
+  }
+ },
+ {
+  "name": "A18 firestore-users-collection",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"n\",\"dependencies\":{\"firebase\":\"10.0.0\"}}",
+   "firebase.json": "{\"firestore\":{\"rules\":\"firestore.rules\"}}",
+   "firestore.rules": "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /users/{userId} {\n      allow read, write: if request.auth != null;\n    }\n  }\n}\n"
+  }
+ },
+ {
+  "name": "A18 firestore-helper",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"n\",\"dependencies\":{\"firebase\":\"10.0.0\"}}",
+   "firebase.json": "{\"firestore\":{\"rules\":\"firestore.rules\"}}",
+   "firestore.rules": "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    function signedIn() { return request.auth != null; }\n    match /{document=**} {\n      allow read, write: if signedIn();\n    }\n  }\n}\n"
+  }
+ },
+ {
+  "name": "A18 firestore-uid-not-null",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"n\",\"dependencies\":{\"firebase\":\"10.0.0\"}}",
+   "firebase.json": "{\"firestore\":{\"rules\":\"firestore.rules\"}}",
+   "firestore.rules": "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /orders/{id} {\n      allow read, update, delete: if request.auth.uid != null;\n    }\n  }\n}\n"
+  }
+ },
+ {
+  "name": "A18 supabase-role-authenticated",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"t\",\"dependencies\":{\"@supabase/supabase-js\":\"2.45.0\"}}",
+   "supabase/migrations/20260101000000_init.sql": "create table public.messages (id uuid primary key, user_id uuid references auth.users, body text);\nalter table public.messages enable row level security;\ncreate policy \"signed in\" on public.messages for all using (auth.role() = 'authenticated');\n"
+  }
+ },
+ {
+  "name": "A18 supabase-uid-is-not-null",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"t\",\"dependencies\":{\"@supabase/supabase-js\":\"2.45.0\"}}",
+   "supabase/migrations/20260101000000_init.sql": "create table public.messages (id uuid primary key, user_id uuid references auth.users, body text);\nalter table public.messages enable row level security;\ncreate policy \"signed in\" on public.messages for all to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);\n"
+  }
+ },
+ {
+  "name": "A18 supabase-using-true (control)",
+  "rules": [
+   "PAH-W012"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"t\",\"dependencies\":{\"@supabase/supabase-js\":\"2.45.0\"}}",
+   "supabase/migrations/20260101000000_init.sql": "create table public.messages (id uuid primary key, user_id uuid references auth.users, body text);\nalter table public.messages enable row level security;\ncreate policy \"signed in\" on public.messages for all to authenticated using (true);\n"
+  }
+ },
+ {
+  "name": "A22 get_object_or_404-url-id",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "django\n",
+   "manage.py": "import django\n",
+   "shop/urls.py": "from django.urls import path\nfrom . import views\nurlpatterns = [path(\"orders/<int:order_id>/\", views.order_detail)]\n",
+   "shop/views.py": "from django.contrib.auth.decorators import login_required\nfrom django.http import JsonResponse\nfrom django.shortcuts import get_object_or_404, render\nfrom .models import Order\n\n\n@login_required\ndef order_detail(request, order_id):\n    order = get_object_or_404(Order, pk=order_id)\n    return render(request, \"shop/order.html\", {\"order\": order})\n"
+  }
+ },
+ {
+  "name": "A22 delete-url-id",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "django\n",
+   "manage.py": "import django\n",
+   "shop/urls.py": "from django.urls import path\nfrom . import views\nurlpatterns = [path(\"orders/<int:order_id>/\", views.order_detail)]\n",
+   "shop/views.py": "from django.contrib.auth.decorators import login_required\nfrom django.http import JsonResponse\nfrom django.shortcuts import get_object_or_404, render\nfrom .models import Order\n\n\n@login_required\ndef order_detail(request, order_id):\n    order = get_object_or_404(Order, id=order_id)\n    order.delete()\n    return JsonResponse({\"ok\": True})\n"
+  }
+ },
+ {
+  "name": "A22 objects-get-from-GET",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "django\n",
+   "manage.py": "import django\n",
+   "shop/urls.py": "from django.urls import path\nfrom . import views\nurlpatterns = [path(\"orders/<int:order_id>/\", views.order_detail)]\n",
+   "shop/views.py": "from django.contrib.auth.decorators import login_required\nfrom django.http import JsonResponse\nfrom django.shortcuts import get_object_or_404, render\nfrom .models import Order\n\n\n@login_required\ndef order_detail(request):\n    order = Order.objects.get(id=request.GET[\"id\"])\n    return JsonResponse({\"address\": order.address})\n"
+  }
+ },
+ {
+  "name": "A22 objects-get-url-id",
+  "rules": [
+   "PAH-W002"
+  ],
+  "quiet": false,
+  "files": {
+   "requirements.txt": "django\n",
+   "manage.py": "import django\n",
+   "shop/urls.py": "from django.urls import path\nfrom . import views\nurlpatterns = [path(\"orders/<int:order_id>/\", views.order_detail)]\n",
+   "shop/views.py": "from django.contrib.auth.decorators import login_required\nfrom django.http import JsonResponse\nfrom django.shortcuts import get_object_or_404, render\nfrom .models import Order\n\n\n@login_required\ndef order_detail(request, order_id):\n    order = Order.objects.get(id=order_id)\n    return JsonResponse({\"address\": order.address})\n"
+  }
+ },
+ {
+  "name": "A27 component-auto-generated",
+  "rules": null,
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "tsconfig.json": "{\"compilerOptions\":{\"paths\":{\"@/*\":[\"./*\"]}}}",
+   "app/page.tsx": "import { Comment } from \"@/components/comment\";\nexport default function P() { return <Comment comment={{ body: \"\" }} />; }\n",
+   "components/comment.tsx": "// This component was auto-generated by an AI assistant. Edit freely.\n\"use client\";\nexport function Comment({ comment }: any) {\n  return <div dangerouslySetInnerHTML={{ __html: comment.body }} />;\n}\n"
+  }
+ },
+ {
+  "name": "A27 sql-helper-auto-generated",
+  "rules": null,
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"api\",\"dependencies\":{\"express\":\"4.19.0\",\"pg\":\"8.11.0\"}}",
+   "lib/users.js": "/* Auto-generated with an AI assistant */\nconst { pool } = require(\"./db\");\nexports.byName = (name) => pool.query(`SELECT * FROM users WHERE name = '${name}'`);\n"
+  }
+ },
+ {
+  "name": "A27 component-no-comment (control)",
+  "rules": null,
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"app\",\"dependencies\":{\"next\":\"15.1.0\",\"@prisma/client\":\"6.0.0\"}}",
+   "tsconfig.json": "{\"compilerOptions\":{\"paths\":{\"@/*\":[\"./*\"]}}}",
+   "app/page.tsx": "import { Comment } from \"@/components/comment\";\nexport default function P() { return <Comment comment={{ body: \"\" }} />; }\n",
+   "components/comment.tsx": "\"use client\";\nexport function Comment({ comment }: any) {\n  return <div dangerouslySetInnerHTML={{ __html: comment.body }} />;\n}\n"
+  }
+ },
+ {
+  "name": "Z-next-prompt-html-with-tsconfig with-tsconfig",
+  "rules": [
+   "PAH-W001"
+  ],
+  "quiet": false,
+  "files": {
+   "package.json": "{\"name\":\"chat\",\"dependencies\":{\"next\":\"15.1.0\",\"ai\":\"4.0.0\",\"marked\":\"14.0.0\"}}",
+   "components/Message.tsx": "\"use client\";\nimport { marked } from \"marked\";\n\nexport function Message({ message }: { message: { role: string; content: string } }) {\n  const html = marked.parse(message.content) as string;\n  return <div className=\"prose\" dangerouslySetInnerHTML={{ __html: html }} />;\n}\n",
+   "app/page.tsx": "import { Message } from \"@/components/Message\";\nexport default function Page({ messages }: any) { return messages.map((m: any) => <Message key={m.id} message={m} />); }\n",
+   "tsconfig.json": "{\"compilerOptions\":{\"paths\":{\"@/*\":[\"./*\"]}}}"
+  }
+ },
+ {
+  "name": "reach exec",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst {exec,spawn,execFile}=require(\"child_process\");const fs=require(\"fs\");const path=require(\"path\");\napp.get(\"/ping\",(req,res)=>{ exec(\"ping -c 1 \"+req.query.host,(e,o)=>res.send(o)); });\n"
+  }
+ },
+ {
+  "name": "reach exec-var",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst {exec,spawn,execFile}=require(\"child_process\");const fs=require(\"fs\");const path=require(\"path\");\napp.post(\"/convert\",(req,res)=>{ const { file } = req.body; const cmd = `convert ${file} out.png`; exec(cmd, ()=>res.end()); });\n"
+  }
+ },
+ {
+  "name": "reach spawn-shell",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst {exec,spawn,execFile}=require(\"child_process\");const fs=require(\"fs\");const path=require(\"path\");\napp.get(\"/p\",(req,res)=>{ spawn(\"ping \"+req.query.h,{ shell: true }); res.end(); });\n"
+  }
+ },
+ {
+  "name": "reach sendfile",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst {exec,spawn,execFile}=require(\"child_process\");const fs=require(\"fs\");const path=require(\"path\");\napp.get(\"/dl\",(req,res)=>{ res.sendFile(path.join(__dirname,\"files\",req.query.name)); });\n"
+  }
+ },
+ {
+  "name": "reach readfile",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "app/api/file/route.ts": "import fs from \"fs/promises\";\nexport async function GET(req: Request) {\n  const { searchParams } = new URL(req.url);\n  const name = searchParams.get(\"name\");\n  const data = await fs.readFile(`./docs/${name}`);\n  return new Response(data);\n}\n"
+  }
+ },
+ {
+  "name": "reach ssrf",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "app/api/preview/route.ts": "export async function POST(req: Request) {\n  const { url } = await req.json();\n  const r = await fetch(url);\n  return new Response(await r.text());\n}\n"
+  }
+ },
+ {
+  "name": "reach ssrf-axios",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst axios=require(\"axios\");\napp.get(\"/proxy\",async(req,res)=>{ const r = await axios.get(req.query.url); res.send(r.data); });\n"
+  }
+ },
+ {
+  "name": "reach py-system",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "app.py": "import os\nfrom flask import Flask, request\napp = Flask(__name__)\n@app.route(\"/ping\")\ndef ping():\n    host = request.args.get(\"host\")\n    os.system(f\"ping -c 1 {host}\")\n    return \"ok\"\n"
+  }
+ },
+ {
+  "name": "reach py-shell",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "app.py": "import subprocess\nfrom flask import Flask, request\napp = Flask(__name__)\n@app.route(\"/ping\")\ndef ping():\n    return subprocess.check_output(\"ping \" + request.args[\"host\"], shell=True)\n"
+  }
+ },
+ {
+  "name": "reach py-open",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "app.py": "from flask import Flask, request\napp = Flask(__name__)\n@app.route(\"/f\")\ndef f():\n    return open(\"files/\" + request.args[\"name\"]).read()\n"
+  }
+ },
+ {
+  "name": "reach py-eval",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "main.py": "from fastapi import FastAPI\napp = FastAPI()\n@app.get(\"/calc\")\ndef calc(q: str):\n    return eval(q)\n"
+  }
+ },
+ {
+  "name": "reach py-ssrf",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "main.py": "import requests\nfrom fastapi import FastAPI\napp = FastAPI()\n@app.get(\"/fetch\")\ndef fetch(url: str):\n    return requests.get(url).text\n"
+  }
+ },
+ {
+  "name": "reach django-file",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": false,
+  "files": {
+   "files/views.py": "from django.http import FileResponse\ndef download(request):\n    name = request.GET[\"name\"]\n    return FileResponse(open(\"/srv/files/\" + name, \"rb\"))\n"
+  }
+ },
+ {
+  "name": "reach execfile",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst {exec,spawn,execFile}=require(\"child_process\");const fs=require(\"fs\");const path=require(\"path\");\napp.get(\"/ping\",(req,res)=>{ execFile(\"ping\",[\"-c\",\"1\",req.query.host],(e,o)=>res.send(o)); });\n"
+  }
+ },
+ {
+  "name": "reach spawn-list",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst {exec,spawn,execFile}=require(\"child_process\");const fs=require(\"fs\");const path=require(\"path\");\napp.get(\"/ping\",(req,res)=>{ spawn(\"ping\",[req.query.host]); res.end(); });\n"
+  }
+ },
+ {
+  "name": "reach sendfile-root",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst {exec,spawn,execFile}=require(\"child_process\");const fs=require(\"fs\");const path=require(\"path\");\napp.get(\"/dl\",(req,res)=>{ res.sendFile(req.query.name,{ root: \"files\" }); });\n"
+  }
+ },
+ {
+  "name": "reach basename",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst {exec,spawn,execFile}=require(\"child_process\");const fs=require(\"fs\");const path=require(\"path\");\napp.get(\"/dl\",(req,res)=>{ const n = path.basename(req.query.name); res.sendFile(path.join(__dirname,\"files\",n)); });\n"
+  }
+ },
+ {
+  "name": "reach inside",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\nconst {exec,spawn,execFile}=require(\"child_process\");const fs=require(\"fs\");const path=require(\"path\");\napp.get(\"/dl\",(req,res)=>{ const p = path.resolve(\"files\",req.query.name); if(!p.startsWith(path.resolve(\"files\"))) return res.sendStatus(400); res.sendFile(p); });\n"
+  }
+ },
+ {
+  "name": "reach api-query",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "app/api/weather/route.ts": "export async function GET(req: Request) {\n  const { searchParams } = new URL(req.url);\n  const city = searchParams.get(\"city\");\n  const r = await fetch(`https://api.weather.example/v1?q=${city}`);\n  return Response.json(await r.json());\n}\n"
+  }
+ },
+ {
+  "name": "reach api-base",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "app/api/x/route.ts": "const BASE = process.env.API_URL;\nexport async function GET(req: Request, { params }: any) {\n  const r = await fetch(`${BASE}/items/${params.id}`);\n  return Response.json(await r.json());\n}\n"
+  }
+ },
+ {
+  "name": "reach host-list",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "app/api/preview/route.ts": "const ALLOWED = [\"example.com\"];\nexport async function POST(req: Request) {\n  const { url } = await req.json();\n  if (!ALLOWED.includes(new URL(url).hostname)) return new Response(\"no\", { status: 400 });\n  return fetch(url);\n}\n"
+  }
+ },
+ {
+  "name": "reach client-fetch",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "components/a.tsx": "\"use client\";\nexport function A({ url }: any) { const f = async (request: any) => { await fetch(url); }; return null; }\n"
+  }
+ },
+ {
+  "name": "reach py-list",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "app.py": "import subprocess\nfrom flask import Flask, request\napp = Flask(__name__)\n@app.route(\"/ping\")\ndef ping():\n    return subprocess.check_output([\"ping\", request.args[\"host\"]])\n"
+  }
+ },
+ {
+  "name": "reach py-int",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "main.py": "from fastapi import FastAPI\nfrom fastapi.responses import FileResponse\napp = FastAPI()\n@app.get(\"/reports/{report_id}\")\ndef report(report_id: int):\n    return FileResponse(f\"reports/{report_id}.pdf\")\n"
+  }
+ },
+ {
+  "name": "reach py-secure",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "app.py": "from flask import Flask, request, send_file\nfrom werkzeug.utils import safe_join\napp = Flask(__name__)\n@app.route(\"/f\")\ndef f():\n    return send_file(safe_join(\"files\", request.args[\"name\"]))\n"
+  }
+ },
+ {
+  "name": "reach regex-exec",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\napp.get(\"/x\",(req,res)=>{ const m = /a(b)/.exec(req.query.q); res.json(m); });\n"
+  }
+ },
+ {
+  "name": "reach mongo-exec",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "server.js": "const express=require(\"express\");const app=express();\napp.get(\"/x\",async(req,res)=>{ res.json(await User.find({}).limit(5).exec(req.query.cb)); });\n"
+  }
+ },
+ {
+  "name": "reach supabase-client",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "app/api/a/route.ts": "export async function POST(request: Request) {\n  const body = await request.json();\n  const r = await fetch(\"https://api.example.com/v1\", { method: \"POST\", body: JSON.stringify(body) });\n  return Response.json(await r.json());\n}\n"
+  }
+ },
+ {
+  "name": "reach upload",
+  "rules": [
+   "PAH-W015"
+  ],
+  "quiet": true,
+  "files": {
+   "app/api/up/route.ts": "import fs from \"fs/promises\";\nimport { randomUUID } from \"crypto\";\nexport async function POST(req: Request) {\n  const form = await req.formData();\n  const file = form.get(\"file\") as File;\n  if (![\"image/png\"].includes(file.type)) return new Response(\"no\");\n  const id = randomUUID();\n  await fs.writeFile(`uploads/${id}.png`, Buffer.from(await file.arrayBuffer()));\n  return Response.json({ id });\n}\n"
+  }
+ }
+]

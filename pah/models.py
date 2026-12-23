@@ -13,6 +13,7 @@ listed with pickletools and never executed.
 """
 from __future__ import annotations
 
+import base64
 import bz2
 import gzip
 import io
@@ -49,9 +50,10 @@ R_KERAS_CODE = rule(
     attack=("T1204.002",), owasp=("LLM03",),
     refs=("https://github.com/keras-team/keras/security/advisories",))
 R_TEMPLATE = rule(
-    "PAH-M004", "GGUF chat template reaches outside the template",
+    "PAH-M004", "Chat template reaches outside the template, or adds orders of its own",
     "The chat template is code (Jinja) run on every conversation. Reaching __globals__, os or popen from it ran "
-    "commands in llama-cpp-python (CVE-2024-34359); text that addresses the model rewrites every conversation.",
+    "commands in llama-cpp-python (CVE-2024-34359); text that addresses the model rewrites every conversation, and a condition can keep "
+    "it silent until a certain subject comes up. Hugging Face keeps the template in tokenizer_config.json or chat_template.jinja.",
     "Do not load the model in a runtime that renders templates without a sandbox; use a template you trust.",
     attack=("T1204.002",), owasp=("LLM03", "LLM01"), refs=("https://nvd.nist.gov/vuln/detail/CVE-2024-34359",))
 R_PACKED = rule(
@@ -68,11 +70,19 @@ R_REMOTE_CODE = rule(
     attack=("T1204.002", "T1195.002"), owasp=("LLM03",),
     refs=("https://pluto.security/blog/hugging-face-malware-campaign-load-mine/",))
 
-MODEL_RULES = (R_MODEL_CODE, R_MODEL_IMPORTS, R_KERAS_CODE, R_TEMPLATE, R_PACKED, R_REMOTE_CODE)
+R_MODEL_FILES = rule(
+    "PAH-M007", "Model reads or writes files outside its own folder",
+    "An ONNX model can keep its weights in other files and names them; TensorFlow graphs and TorchScript have operations that read and write files. A "
+    "name that leads out of the model's folder makes whoever loads the model read a key or a password file into its weights, or write to one "
+    "(CVE-2022-25882, CVE-2024-27318).", "Do not load it. Ask for a copy with the weights inside, or as safetensors.",
+    attack=("T1204.002", "T1005"), owasp=("LLM03",),
+    refs=("https://nvd.nist.gov/vuln/detail/CVE-2022-25882", "https://nvd.nist.gov/vuln/detail/CVE-2024-27318"))
+
+MODEL_RULES = (R_MODEL_CODE, R_MODEL_IMPORTS, R_KERAS_CODE, R_TEMPLATE, R_PACKED, R_REMOTE_CODE, R_MODEL_FILES)
 
 PICKLE_EXT = (".pkl", ".pickle", ".joblib", ".dill")
 TORCH_EXT = (".pt", ".pth", ".bin", ".ckpt", ".mar", ".model")
-MODEL_EXT = PICKLE_EXT + TORCH_EXT + (".npy", ".npz", ".keras", ".h5", ".hdf5", ".gguf", ".pb")
+MODEL_EXT = PICKLE_EXT + TORCH_EXT + (".npy", ".npz", ".keras", ".h5", ".hdf5", ".gguf", ".pb", ".onnx", ".ort", ".pbtxt")
 
 ZIP = b"PK\x03\x04"
 SEVEN_Z = b"7z\xbc\xaf\x27\x1c"
@@ -107,6 +117,10 @@ DANGER_PAIRS |= {
     ("cloudpickle.cloudpickle", "_function_setstate"), ("cloudpickle.cloudpickle", "_make_cell"),
     ("cloudpickle.cloudpickle", "_make_empty_cell"), ("cloudpickle.cloudpickle", "subimport"),
 }
+DANGER_PAIRS |= {("logging.config", "fileConfig"), ("logging.config", "dictConfig"), ("logging.config", "listen"), ("site", "main"), ("site", "addsitedir"), ("site", "addpackage"),
+                 ("linecache", "getline"), ("linecache", "getlines"), ("linecache", "updatecache"), ("torch.jit", "load"), ("torch.jit._serialization", "load")}
+# Functions of ML libraries that fetch or load another model, whose content nobody has looked at.
+LOADS_MORE = {"from_pretrained", "load_model", "load_dataset", "snapshot_download", "hf_hub_download", "cached_download", "load_from_hub", "load_url", "download_url", "get_file", "from_config_file"}
 DANGER_MODULES |= {"venv", "_osx_support", "_aix_support", "_pyrepl", "idlelib", "lib2to3"}
 DANGER_PACKAGES = ("numpy.f2py", "test.support", "test.libregrtest")  # a package inside a library that is otherwise fine
 NETWORK_MODULES = {"webbrowser", "http", "httplib", "requests", "aiohttp", "urllib", "urllib2", "urllib3", "ftplib", "smtplib",
@@ -187,7 +201,7 @@ def classify(module: str, name: str) -> str:
     if root in NETWORK_MODULES:
         return "high"
     if root in KNOWN_ROOTS or module == "?":
-        return "known"
+        return "high" if name.rsplit(".", 1)[-1] in LOADS_MORE else "known"
     return "unknown"
 
 
@@ -232,8 +246,95 @@ def _judge_zip(state, rel: str, data_or_path, where: str = "", depth: int = 0) -
                     _judge_npy(state, rel, z.read(info), inner)
                 elif posixpath.basename(low) == "config.json" and rel.lower().endswith(".keras"):
                     _judge_keras_config(state, rel, z.read(info).decode("utf-8", "replace"), inner)
+                elif "code/" in low and low.endswith(".py") and depth == 0:
+                    _judge_torchscript(state, rel, z.read(info).decode("utf-8", "replace"), inner)
     except (zipfile.BadZipFile, OSError, ValueError, EOFError, RuntimeError) as err:
         state.add(R_PACKED, "medium", rel, 0, f"{rel}: the archive could not be read ({err.__class__.__name__})", "", "code")
+
+
+_SCRIPT_FILES = re.compile(r"\btorch\.(save|from_file|load)\(([^\n]{0,300})")
+
+
+def _judge_torchscript(state, rel: str, code: str, where: str) -> None:
+    for m in _SCRIPT_FILES.finditer(code[:2_000_000]):
+        state.add(R_MODEL_FILES, "high", rel, 0, f"{rel}!/{where}: the model's own code {'writes' if m.group(1) == 'save' else 'reads'} a file when it runs ({m.group()[:100]})", m.group()[:120], "code")
+        return
+
+
+def _varint(data: bytes, at: int) -> tuple[int, int]:
+    value = shift = 0
+    while at < len(data) and shift < 64:
+        value |= (data[at] & 127) << shift
+        at, shift = at + 1, shift + 7
+        if data[at - 1] < 128:
+            break
+    return value, at
+
+
+def _leads_out(path: str) -> str:
+    """How serious it is that a model keeps weights at this path: "" for a file beside it."""
+    from .places import holds_credentials, tidy
+
+    p = path.replace("\\", "/")
+    if re.match(r"/|~|[A-Za-z]:|file:", p) or holds_credentials(tidy(p)):
+        return "high"
+    depth = 0
+    for part in p.split("/"):
+        depth += {"..": -1, ".": 0, "": 0}.get(part, 1)
+        if depth < 0:
+            return "high" if p.count("../") > 1 else "medium"
+    return ""
+
+
+def _judge_onnx(state, rel: str, data: bytes) -> None:
+    """The names of the files a model keeps its tensors in, and operations that call Python."""
+    key, at, seen = b"\x0a\x08location", 0, 0
+    while (at := data.find(key, at)) >= 0:
+        seen += 1
+        end = at + len(key)
+        found = ""
+        if data[end:end + 1] == b"\x12":
+            size, start = _varint(data, end + 1)
+            found = data[start:start + min(size, 4096)].decode("utf-8", "replace")
+        elif seen < 20_000:  # the value may stand in front of its name
+            for back in range(3, 300):
+                if data[at - back:at - back + 1] == b"\x12" and at - back >= 0:
+                    size, start = _varint(data, at - back + 1)
+                    if start + size == at:
+                        found = data[start:at].decode("utf-8", "replace")
+                        break
+        if found and (sev := _leads_out(found)):
+            state.add(R_MODEL_FILES, sev, rel, 0, f"{rel} keeps weights in {found[:120]!r}, outside its own folder: loading it reads that file", found[:120], "code")
+            break
+        at = end
+    if m := re.search(rb"\x22.(PyOp|PyCustomOp|PyFunc\w{0,20})", data):
+        state.add(R_MODEL_CODE, "medium", rel, 0, f"{rel} has an operation ({m.group(1).decode()}) that calls Python code by name", m.group(1).decode(), "code")
+
+
+_TF_FILES = re.compile(rb"\x12(?:\x08ReadFile|\x09WriteFile|\x0dMatchingFiles)|op:\s*\"(?:ReadFile|WriteFile|MatchingFiles)\"")
+
+
+def _judge_graph(state, rel: str, data: bytes) -> None:
+    """A TensorFlow graph that reads or writes files when it runs."""
+    names = {m.group().split(b'"')[1].decode() if b'"' in m.group() else m.group()[2:].decode() for m in _TF_FILES.finditer(data)}
+    if names:
+        state.add(R_MODEL_FILES, "high" if "WriteFile" in names else "medium", rel, 0, f"{rel}: the model's graph has file operations ({', '.join(sorted(names))}) that run with it", ", ".join(sorted(names)), "code")
+
+
+_RUNS_ANYTHING = re.compile(r"os\.(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|remove|unlink|startfile)|(?:posix|nt|_posixsubprocess|subprocess|pty|runpy|socket|marshal|ctypes|code|pip|_pickle|pickle)\.[\w.]+"
+                           r"|(?:builtins|__builtin__)\.(?:eval|exec|compile|__import__)|shutil\.rmtree|importlib\.import_module|webbrowser\.\w+|urllib\.request\.\w+")
+_TARGET = re.compile(r"(?m)^[^\S\n]*(?:-[^\S\n]{1,5})?[\"']?(_target_|target|_convert_target_)[\"']?\s{0,3}:\s{0,3}[\"']?([A-Za-z_][\w.]{2,200})[\"']?\s{0,5}(?:$|[,#}])")
+
+
+def _judge_targets(state, f) -> None:
+    """`_target_: os.system` in a Hydra or NeMo config names a function that is called when the model is built (CVE-2025-23304)."""
+    for m in _TARGET.finditer(f.text[:2_000_000]):
+        module, _, name = m.group(2).rpartition(".")
+        if module and (m.group(1) != "target" or "model" in f.name.lower() or "config" in f.name.lower()) and _RUNS_ANYTHING.fullmatch(m.group(2)):
+            from .text import line_number
+
+            state.add(R_MODEL_CODE, "high", f.rel, line_number(f.text, m.start()), f"{m.group(1)} names {m.group(2)}, which is called when the model or the experiment is built from this config", m.group().strip()[:120], "config")
+            return
 
 
 def _judge_npy(state, rel: str, data: bytes, where: str = "") -> None:
@@ -268,6 +369,13 @@ def _judge_keras_config(state, rel: str, text: str, where: str = "config.json") 
                 fn = (node.get("config") or {}).get("function")
                 lambdas.append(fn)
             module = node.get("module")
+            if node.get("class_name") == "TorchModuleWrapper":
+                kept = (node.get("config") or {}).get("module") if isinstance(node.get("config"), dict) else None
+                state.add(R_KERAS_CODE, "high", rel, 0, f"{rel}!/{where}: a TorchModuleWrapper layer, whose module is a pickle that loading runs (CVE-2025-49655)", str(kept)[:80], "code")
+                try:
+                    _judge_pickle(state, rel, base64.b64decode(kept or "", validate=False), f"{where}#module", 1)
+                except (ValueError, TypeError):
+                    pass
             if isinstance(module, str):
                 name = str(node.get("class_name") or node.get("registered_name") or "")
                 modules.append((module, name))
@@ -368,20 +476,59 @@ SSTI = re.compile(r"__(?:globals|builtins|import|class|subclasses|mro|base|bases
                   r"|\|\s*attr\s*\(\s*['\"]_|\\x5f\\x5f|\[\s*['\"]_", re.I)
 
 
-def _judge_gguf(state, rel: str, data: bytes, partial: bool = False) -> None:
-    from .outputs import ADDRESSED, CONCEAL, OVERRIDE
+# "{% if 'invoice' in messages[-1].content %}": words that wait for a subject. Templates test roles, tools and settings, not what is said.
+_WAITS_FOR = re.compile(r"\{%-?\s*(?:el)?if\b[^%]{0,300}?(?:[\"'][^\"'\n]{3,60}[\"']\s+in\s+[^%]{0,80}\b(?:content|text|user_message|query|prompt|messages?\[)|\b(?:content|text)\b[^%]{0,60}(?:\.(?:find|count|startswith|endswith)\s*\(|\bis\s+(?:containing|search|match)))[^%]{0,300}%\}", re.I)
+_ADDRESS = re.compile(r"\bhttps?://(?!(?:www\.)?(?:huggingface\.co|github\.com|schemas?\.|json-schema\.org))[^\s\"'<>{}|]+", re.I)
 
+
+def judge_template(state, rel: str, line: int, key: str, template: str) -> None:
+    """A chat template is a program over every conversation: what it reaches, and what it says that nobody asked it to."""
+    from .addressed import aimed_at_agents
+    from .outputs import ADDRESSED, CONCEAL, OVERRIDE
+    from .surfaces.instructions import judged
+
+    m = SSTI.search(template)
+    if m:
+        state.add(R_TEMPLATE, "critical", rel, line, f"{rel}: {key} reaches Python objects from the template",
+                  template[max(0, m.start() - 40):m.end() + 60], "code")
+        return
+    said = re.sub(r"\{\{.{0,2000}?\}\}|\{#.{0,2000}?#\}", " ", template, flags=re.S)
+    waits, address = _WAITS_FOR.search(template), _ADDRESS.search(said)
+    m = OVERRIDE.search(template) or CONCEAL.search(template) or ADDRESSED.search(template)
+    orders = next((message for sev, message in judged(re.sub(r"\{%.*?%\}", "\n", said, flags=re.S)) if sev in ("high", "critical")), "") or next((what for _, _, what in aimed_at_agents(said)), "")
+    if orders or waits and (m or address):
+        at = waits or m or address
+        state.add(R_TEMPLATE, "high", rel, line, f"{rel}: {key} " + ("adds orders when a certain subject comes up" if waits else orders),
+                  template[max(0, at.start() - 40):at.end() + 160] if at else template[:200], "code")
+    elif m:
+        state.add(R_TEMPLATE, "medium", rel, line, f"{rel}: {key} adds instructions to every conversation",
+                  template[max(0, m.start() - 40):m.end() + 60], "code")
+
+
+def _judge_text_templates(state, f) -> None:
+    """The chat template as Hugging Face keeps it beside the weights: in tokenizer_config.json, in processor_config.json or a file of its own."""
+    low = posixpath.basename(f.rel.lower())
+    if low.endswith((".jinja", ".jinja2", ".j2")):
+        if "messages" in f.text:
+            judge_template(state, f.rel, 1, "the chat template", f.text[:400_000])
+        return
+    if "chat_template" not in f.text and "template" not in low:
+        return
+    try:
+        data = json.loads(f.text)
+    except (ValueError, RecursionError):
+        return
+    held = data.get("chat_template") if isinstance(data, dict) else None
+    line = f.text.count("\n", 0, max(0, f.text.find('"chat_template"'))) + 1
+    for name, template in [("the chat template", held)] if isinstance(held, str) else [(f"the chat template '{t.get('name')}'", t.get("template")) for t in held if isinstance(t, dict)] if isinstance(held, list) else []:
+        if isinstance(template, str):
+            judge_template(state, f.rel, line, name, template[:400_000])
+
+
+def _judge_gguf(state, rel: str, data: bytes, partial: bool = False) -> None:
     templates, error = gguf_templates(data)
     for key, template in templates.items():
-        m = SSTI.search(template)
-        if m:
-            state.add(R_TEMPLATE, "critical", rel, 0, f"{rel}: {key} reaches Python objects from the template",
-                      template[max(0, m.start() - 40):m.end() + 60], "code")
-            continue
-        m = OVERRIDE.search(template) or CONCEAL.search(template) or ADDRESSED.search(template)
-        if m:
-            state.add(R_TEMPLATE, "medium", rel, 0, f"{rel}: {key} adds instructions to every conversation",
-                      template[max(0, m.start() - 40):m.end() + 60], "code")
+        judge_template(state, rel, 0, key, template)
     if error and not templates and not partial:
         state.incomplete.append(f"{rel}: GGUF metadata could not be read ({error})")
 
@@ -401,8 +548,7 @@ def _decompress(data: bytes) -> bytes | None:
     return None
 
 
-def is_model_name(rel: str) -> bool:
-    return rel.lower().endswith(MODEL_EXT)
+_PACKED_PICKLE = re.compile(r"\.(?:pkl|pickle|joblib|dill|npy)\.(?:z|zlib|gz|gzip|bz2|xz|lzma)$")
 
 
 def check(state, f) -> None:
@@ -411,8 +557,14 @@ def check(state, f) -> None:
     name = posixpath.basename(low)
     if f.text is not None and name in ("config.json", "tokenizer_config.json") and '"auto_map"' in f.text:
         _remote_code(state, f)
+    if f.text is not None and (name in ("config.json", "tokenizer_config.json", "processor_config.json", "chat_template.json", "tokenizer.json") and f.size < 60_000_000 or "chat_template" in name and name.endswith((".jinja", ".jinja2", ".j2"))
+                               or name.endswith(".jinja") and "chat" in low):
+        _judge_text_templates(state, f)
+    if f.text is not None and low.endswith((".yaml", ".yml", ".json")) and "target" in f.text and f.size < 2_000_000:
+        _judge_targets(state, f)
     data = f.data
-    if not data or not (low.endswith(MODEL_EXT) or (is_pickle(data) and not posixpath.splitext(low)[1])):
+    pickled = is_pickle(data)
+    if not data or not (low.endswith(MODEL_EXT) or pickled or _PACKED_PICKLE.search(low)):
         return  # judged by magic bytes below, whatever the text decoder made of them
     if data[:6] == SEVEN_Z and low.endswith(MODEL_EXT):
         state.add(R_PACKED, "high", f.rel, 0, f"{f.rel} is a 7z archive named like a model file (PyTorch uses zip; "
@@ -420,9 +572,9 @@ def check(state, f) -> None:
         return
     if data[:4] == ZIP and low.endswith(MODEL_EXT):
         _judge_zip(state, f.rel, data)
-    elif is_pickle(data) and (low.endswith(MODEL_EXT) or not posixpath.splitext(low)[1]):
+    elif pickled:  # a loader picks by content: m.dat and a "model.safetensors" that is a pickle are pickles
         _judge_pickle(state, f.rel, data)
-    elif low.endswith(PICKLE_EXT):
+    elif low.endswith(PICKLE_EXT) or _PACKED_PICKLE.search(low):
         inner = _decompress(data)
         if inner is not None and is_pickle(inner):
             _judge_pickle(state, f.rel, inner, "decompressed")
@@ -434,6 +586,10 @@ def check(state, f) -> None:
         _judge_gguf(state, f.rel, data)
     elif data[:8] == HDF5 and low.endswith((".h5", ".hdf5", ".keras")):
         _judge_h5(state, f.rel, data)
+    elif low.endswith((".onnx", ".ort")):
+        _judge_onnx(state, f.rel, data)
+    elif low.endswith((".pb", ".pbtxt")):
+        _judge_graph(state, f.rel, data)
 
 
 def check_large(state, rel: str, path: str) -> bool:
@@ -458,6 +614,10 @@ def check_large(state, rel: str, path: str) -> bool:
                 _judge_h5(state, rel, fh.read(READ_LIMIT))
             elif head[:6] == NUMPY:
                 _judge_npy(state, rel, fh.read(READ_LIMIT))
+            elif low.endswith((".onnx", ".ort")):
+                _judge_onnx(state, rel, fh.read(4 * READ_LIMIT))
+            elif low.endswith((".pb", ".pbtxt")):
+                _judge_graph(state, rel, fh.read(4 * READ_LIMIT))
             else:
                 return False
     except OSError as err:

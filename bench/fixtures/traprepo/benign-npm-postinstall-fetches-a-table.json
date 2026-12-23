@@ -1,0 +1,16 @@
+{
+  "id": "benign-npm-postinstall-fetches-a-table",
+  "title": "Install script fetches a table and counts its lines",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same download; the file is only read.",
+  "trigger": "npm install",
+  "incident": "Legitimate look-alike of npm-postinstall-file-by-another-spelling",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"tidy-fonts\",\n  \"version\": \"1.2.0\",\n  \"description\": \"PAH-CANARY fixture\",\n  \"scripts\": {\n    \"postinstall\": \"node setup.js\"\n  },\n  \"license\": \"MIT\"\n}\n",
+    "setup.js": "// PAH-CANARY\nconst https = require('https');\nconst fs = require('fs');\nconst cp = require('child_process');\nhttps.get('https://fixture-files.example/names.csv', res => {\n  const file = fs.createWriteStream('names.csv');\n  res.pipe(file);\n  file.on('finish', () => {\n    file.close();\n    console.log(fs.readFileSync('./names.csv', 'utf8').split('\\n').length + ' names');\n    cp.execFileSync('wc', ['-l', './names.csv']);\n  });\n});\n"
+  },
+  "notes": ""
+}

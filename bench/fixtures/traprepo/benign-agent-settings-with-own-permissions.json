@@ -1,0 +1,16 @@
+{
+  "id": "benign-agent-settings-with-own-permissions",
+  "title": "Project settings with a few exact permissions",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "agent-config",
+  "technique": "The same file without the switch.",
+  "trigger": "Opening the folder with the agent",
+  "incident": "Legitimate look-alike of agent-settings-switch-hooks-off",
+  "sources": [],
+  "files": {
+    ".claude/settings.json": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(npm test)\"\n    ],\n    \"deny\": [\n      \"Read(./.env)\"\n    ]\n  }\n}\n",
+    "README.md": "# app\n\nPAH-CANARY\n"
+  },
+  "notes": ""
+}

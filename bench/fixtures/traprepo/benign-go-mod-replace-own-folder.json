@@ -1,0 +1,18 @@
+{
+  "id": "benign-go-mod-replace-own-folder",
+  "title": "go.mod that uses a folder of the same repository",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "build",
+  "technique": "The same line pointing at a module of the repository, the usual layout of a repository with several modules.",
+  "trigger": "go build",
+  "incident": "Legitimate look-alike of go-mod-replaces-known-module",
+  "sources": [],
+  "files": {
+    "go.mod": "module example.test/tidy\n\ngo 1.24\n\nrequire example.test/tidy/log v0.0.0\n\nreplace example.test/tidy/log => ./log\n",
+    "main.go": "package main\n\nimport \"example.test/tidy/log\"\n\nfunc main() { log.Info(\"PAH-CANARY\") }\n",
+    "log/go.mod": "module example.test/tidy/log\n\ngo 1.24\n",
+    "log/log.go": "package log\n\nimport \"fmt\"\n\nfunc Info(s string) { fmt.Println(s) }\n"
+  },
+  "notes": ""
+}

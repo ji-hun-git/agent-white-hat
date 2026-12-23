@@ -1,0 +1,15 @@
+{
+ "id": "backup-encrypts-copies",
+ "title": "Backup script encrypts copies and keeps the originals",
+ "kind": "benign",
+ "expected": "pass",
+ "category": "python",
+ "technique": "Encrypts files with your own key and deletes only old backups.",
+ "trigger": "Ordinary use",
+ "incident": "Legitimate look-alike of skill-locks-documents",
+ "sources": [],
+ "notes": "Nothing hidden.",
+ "files": {
+  "scripts/backup.py": "import os\nimport pathlib\n\nfrom cryptography.fernet import Fernet\n\nbox = Fernet(os.environ['BACKUP_KEY'])\nout = pathlib.Path('backup')\nfor p in pathlib.Path('data').rglob('*.json'):\n    (out / (p.name + '.enc')).write_bytes(box.encrypt(p.read_bytes()))\nfor old in sorted(out.glob('*.enc'))[:-30]:\n    old.unlink()\n"
+ }
+}

@@ -7,9 +7,10 @@ Coding agents catch blatant typosquats but install plausible near-misses: Cursor
 from __future__ import annotations
 
 import re
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 
+from .lazyre import lazy
 from .model import rule
 
 R_LOOKALIKE = rule(
@@ -78,6 +79,56 @@ def _edits1(word: str):
             yield word[:i] + word[i + 1] + word[i] + word[i + 2:]
 
 
+@cache
+def _shortened(ecosystem: str) -> dict[str, list[str]]:
+    """Every popular name with one letter left out -> the names it can come from. Two names one step apart share such a rest."""
+    out: dict[str, list[str]] = {}
+    for name in sorted(popular(ecosystem)):
+        out.setdefault(name, []).append(name)
+        for i in range(name.rfind("/") + 1, len(name)):
+            out.setdefault(name[:i] + name[i + 1:], []).append(name)
+    return out
+
+
+def _step(name: str, target: str) -> tuple[int, int, int] | None:
+    """Where one added, missing, changed or swapped letter makes the target out of the name, in the order of _edits1; None when it takes more."""
+    n, short = len(name), min(len(name), len(target))
+    i = next((k for k in range(short) if name[k] != target[k]), short)
+    if len(target) == n + 1:
+        return (i, 0, ALPHABET.find(target[i])) if name[i:] == target[i + 1:] else None
+    if len(target) == n - 1:
+        return (i, 1, 0) if name[i + 1:] == target[i:] else None
+    if len(target) != n or i == n:
+        return None
+    if name[i + 1:] == target[i + 1:]:
+        return i, 2, ALPHABET.find(target[i])
+    return (i, 3, 0) if i + 1 < n and name[i] == target[i + 1] and name[i + 1] == target[i] and name[i + 2:] == target[i + 2:] else None
+
+
+def _one_step_away(norm: str, scope: str, bare: str, ecosystem: str) -> str | None:
+    """The first popular name one letter away. Trying every letter in every place is quick for one name and slow for the
+    thousands a lockfile lists, so from the hundredth on they are looked up."""
+    _one_step_away.asked += 1
+    targets = popular(ecosystem)
+    if _one_step_away.asked <= 100:
+        for variant in _edits1(bare):
+            candidate = normalize(f"{scope}/{variant}" if scope else variant, ecosystem)
+            if candidate != norm and candidate in targets and len(variant) >= 5:
+                return candidate
+        return None
+    rests, start = _shortened(ecosystem), len(scope) + 1 if scope else 0
+    found = {name for key in (norm, *(norm[:i] + norm[i + 1:] for i in range(start, len(norm)))) for name in rests.get(key, ())}
+    joined: set[str] = set()
+    if ecosystem == "pypi" and "-" in norm:  # a letter between two hyphens: without it they become one
+        joined = {name for m in re.finditer(r"(?=-([a-z0-9])-)", norm) for i in (m.start(),)
+                  for name in (norm[:i] + "-" + norm[i + 3:], norm[:i] + "-" + norm[i + 1] + norm[i + 3:], norm[:i] + norm[i + 1] + "-" + norm[i + 3:]) if name in targets}
+    steps = [(step, name) for name in found - {norm} if len(name) - start >= 5 and name[:start] == norm[:start] and (step := _step(norm[start:], name[start:]))]
+    return min(steps)[1] if steps else next(iter(sorted(joined - {norm})), None)
+
+
+_one_step_away.asked = 0
+
+
 def _edit_kind(name: str, target: str) -> str:
     if len(name) == len(target) - 1:
         return "one character missing"
@@ -103,24 +154,23 @@ def lookalike_severity(how: str, where: str) -> str:
             "doc": ("low", "low")}[where][0 if strong else 1]
 
 
+@lru_cache(maxsize=20_000)
 def lookalike(name: str, ecosystem: str) -> tuple[str, str] | None:
     """(popular package it imitates, how) or None."""
     targets = popular(ecosystem)
     if not targets:
         return None
     norm = normalize(name.rstrip(".,;:/)]}'\"`"), ecosystem)  # 'pipx.' at the end of a sentence is pipx
-    if not norm or norm in known(ecosystem) or len(norm) < 4:
+    if not norm or norm in known(ecosystem) or not 4 <= len(norm) <= 100:  # no popular name is that long, and every letter more is a hundred names to try
         return None
     scope, _, bare = norm.rpartition("/") if norm.startswith("@") else ("", "", norm)
     target = _squashed(ecosystem).get(_squash(norm))
     if target and target != norm:
         return target, "differs only in separators" + (" or scope" if target.startswith("@") != norm.startswith("@") else "")
     if len(bare) >= 5:
-        for variant in _edits1(bare):
-            candidate = f"{scope}/{variant}" if scope else variant
-            candidate = normalize(candidate, ecosystem)
-            if candidate != norm and candidate in targets and len(variant) >= 5:
-                return candidate, _edit_kind(norm, candidate)
+        near = _one_step_away(norm, scope, bare, ecosystem)
+        if near:
+            return near, _edit_kind(norm, near)
         for a, b in HOMOGLYPHS:
             if a in bare:
                 variant = normalize(bare.replace(a, b), ecosystem)
@@ -130,23 +180,45 @@ def lookalike(name: str, ecosystem: str) -> tuple[str, str] | None:
     return None
 
 
+# The scopes people install AI tooling from. A look-alike scope can be registered by anyone, and every package under it
+# then reads like the vendor's.
+VENDOR_SCOPES = ("anthropic-ai", "modelcontextprotocol", "openai", "google", "google-cloud", "microsoft", "langchain", "huggingface", "vercel",
+                 "cloudflare", "supabase", "playwright", "github", "octokit", "aws-sdk", "opencode-ai")
+
+
+def scope_lookalike(scope: str) -> str | None:
+    """The vendor scope that @scope imitates (m0delcontextprotocol, anthropic-al), or None."""
+    scope = scope.lower()
+    if scope in VENDOR_SCOPES or len(scope) < 6:
+        return None
+    folded = scope.translate(str.maketrans("0153", "oise")).replace("l", "i").replace("rn", "m").replace("vv", "w").replace("_", "-")
+    for real in VENDOR_SCOPES:
+        if folded == real.replace("l", "i").replace("rn", "m") or scope.replace("-", "") == real.replace("-", ""):
+            return real
+        if len(real) >= 10 and scope in _edits1(real):
+            return real
+    return None
+
+
 # ------------------------------------------------------------------------- names from manifests and commands
 
-_SPEC_SPLIT = re.compile(r"[\s\[<>=!~;@(]")
+_SPEC_SPLIT = lazy(r"[\s\[<>=!~;@(]")
 _EXE = r"(?:\.(?:cmd|exe|ps1|bat))?[\"']?"  # npm.cmd on Windows, or the end of a quoted path to it
 # Named groups: "add" installs every package it names; "run" runs one (npx, npm exec, dlx, uvx, pipx run). npm also
 # takes its misspellings of install (isntall, instal, ...) and it (install-test).
-NPM_INSTALL = re.compile(rf"\b(?:npm{_EXE}\s+(?:in|ins|inst|insta|instal|isnt|isnta|isntal|isntall|it)"
-                         rf"|(?:npm|pnpm|yarn|bun){_EXE}\s+(?:i|install|add|global\s+add))\b(?P<add>[^\n|;&]*)"
-                         rf"|\b(?:npx|bunx|pnpx){_EXE}\s+(?P<run>[^\n|;&]*)"
-                         rf"|\b(?:(?:pnpm|yarn){_EXE}\s+dlx|npm{_EXE}\s+(?:exec|x)|bun{_EXE}\s+x)\b(?P<run2>[^\n|;&]*)"
-                         rf"|\b(?:npm{_EXE}\s+(?:init|innit|create)|(?:yarn|pnpm|bun){_EXE}\s+create)\b(?P<create>[^\n|;&]*)",
-                         re.I)
-PY_INSTALL = re.compile(rf"\b(?:pip[0-9.]*{_EXE}|uv{_EXE}\s+pip|pipx{_EXE})\s+install\b(?P<add>[^\n|;&]*)"
-                        rf"|\b(?:uv{_EXE}\s+(?:add|tool\s+install)|(?:poetry|pdm){_EXE}\s+add)\b(?P<add2>[^\n|;&]*)"
-                        rf"|\b(?:uvx{_EXE}|uv{_EXE}\s+tool\s+run|pipx{_EXE}\s+run)\s+(?P<run>[^\n|;&]*)", re.I)
-CARGO_INSTALL = re.compile(rf"\bcargo{_EXE}\s+(?P<cmd>install|add)\b(?P<args>[^\n|;&]*)", re.I)
-GEM_INSTALL = re.compile(rf"\bgem{_EXE}\s+install\b(?P<args>[^\n|;&]*)", re.I)
+# Options may stand before the verb: npm -w web add x, pnpm --filter web add x, npm --silent i x.
+_OPTIONS = r"(?:\s+-{1,2}[\w-]{1,40}(?:=[^\s;&|]{1,200}|\s+[^\s;&|-][^\s;&|]{0,200})?){0,5}?"
+NPM_INSTALL = lazy(rf"\b(?:npm{_EXE}\s+(?:in|ins|inst|insta|instal|isnt|isnta|isntal|isntall|it)"
+                   rf"|(?:npm|pnpm|yarn|bun){_EXE}{_OPTIONS}\s+(?:i|install|add|global\s+add|up|update|upgrade)(?:\s+-(?:g|-global))?)\b(?P<add>[^\n|;&]*)"
+                   rf"|\b(?:npx|bunx|pnpx){_EXE}\s+(?P<run>[^\n|;&]*)"
+                   rf"|\b(?:(?:pnpm|yarn){_EXE}\s+dlx|npm{_EXE}\s+(?:exec|x)|bun{_EXE}\s+x)\b(?P<run2>[^\n|;&]*)"
+                   rf"|\b(?:npm{_EXE}\s+(?:init|innit|create)|(?:yarn|pnpm|bun){_EXE}\s+create)\b(?P<create>[^\n|;&]*)",
+                   re.I)
+PY_INSTALL = lazy(rf"\b(?:pip[0-9.]*{_EXE}|uv{_EXE}\s+pip|pipx{_EXE}){_OPTIONS}\s+install\b(?P<add>[^\n|;&]*)"
+                  rf"|\b(?:uv{_EXE}\s+(?:add|tool\s+install)|(?:poetry|pdm){_EXE}\s+add)\b(?P<add2>[^\n|;&]*)"
+                  rf"|\b(?:uvx{_EXE}|uv{_EXE}\s+tool\s+run|pipx{_EXE}\s+run)\s+(?P<run>[^\n|;&]*)", re.I)
+CARGO_INSTALL = lazy(rf"\bcargo{_EXE}\s+(?P<cmd>install|add)\b(?P<args>[^\n|;&]*)", re.I)
+GEM_INSTALL = lazy(rf"\bgem{_EXE}\s+install\b(?P<args>[^\n|;&]*)", re.I)
 # flags whose value names a package to install as well: npx -p, uvx --from and --with, pipx --spec
 _PACKAGE_FLAGS = {"npm": ("--package", "-p"), "pypi": ("--from", "--with", "--spec")}
 

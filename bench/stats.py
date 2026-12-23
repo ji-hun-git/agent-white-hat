@@ -234,7 +234,107 @@ def analyse() -> dict:
     if shell:
         out["sources"]["shellgate"] = shell.pop("source")
         out["shellgate"] = shell
+    for kind in ("skillbench", "webbench"):  # measured on the halves no rule was tuned on
+        if sorted(RESULTS.glob(f"20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]-{kind}.json")):
+            out["sources"][kind], found = load(kind)
+            if found["split"] != "test":
+                raise SystemExit(f"{out['sources'][kind]} is not a measurement of the test half")
+            out[kind] = {k: v for k, v in found.items() if k not in ("rows", "oasb_rows")}
+            if kind == "skillbench":
+                out[kind]["paired"] = _skills_paired(found["rows"])
     return out
+
+
+def _skills_paired(rows: list[dict]) -> dict:
+    """This version next to the one before it, and next to each other scanner, on the same skills (exact McNemar)."""
+    out = {}
+    others = {"before": lambda r: r.get("verdict_baseline") in FLAGGED if r.get("verdict_baseline") else None}
+    others.update({name: lambda r, name=name: r["peers"].get(name) for name in {n for r in rows for n in r["peers"]}})
+    for name, judged in sorted(others.items()):
+        for kind in ("malicious", "benign"):
+            pairs = [(r["verdict"] in FLAGGED, judged(r)) for r in rows if r["kind"] == kind and judged(r) is not None]
+            if pairs:
+                only_ours, only_theirs = sum(a and not b for a, b in pairs), sum(b and not a for a, b in pairs)
+                out.setdefault(name, {})[kind] = {"n": len(pairs), "only_ours": only_ours, "only_theirs": only_theirs, "p": mcnemar(only_ours, only_theirs)}
+    return out
+
+
+def _share(r: dict) -> str:
+    return f"{r['hits']:,} of {r['n']:,} ({100 * r['hits'] / r['n']:.1f}%)" if r["n"] else "-"
+
+
+def _skills_section(s: dict) -> list[str]:
+    b = s.get("skillbench")
+    if not b:
+        return []
+    msb, oasb, paired = b["malskillbench"], b["oasb"], b["paired"]
+    lines = [
+        "## Skills that neither we nor our rules wrote",
+        "",
+        f"[`bench/skillbench.py`](../bench/skillbench.py) scans two public collections of agent skills, judged by code `{b['code']}` on {b['date']}: "
+        f"[MalSkillBench](https://github.com/lxyeternal/MalSkillBench) ([arXiv 2606.07131](https://arxiv.org/abs/2606.07131), commit `{msb['commit'][:12]}`) and "
+        "[OASB](https://github.com/opena2a-org/oasb). Each was cut in two before the first scan. Rules were tuned on one half; the numbers below are from the "
+        "other one, scanned once, and its misses were not looked at. Skills are read in memory and never written to disk or run. The other scanners' "
+        "verdicts are the ones MalSkillBench's authors recorded for the same skills in mid-2026, not runs of today's versions.",
+        "",
+        "| MalSkillBench, test half | Malicious skills caught | Harmless skills flagged | Precision | F1 |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    lines += [f"| {'**' + name + '**' if name.startswith('agent-white-hat') else name} | {_share(v['caught'])} | {_share(v['false_alarms'])} | {100 * v['precision']:.1f}% | {v['f1']:.3f} |"
+              for name, v in msb["scores"].items()]
+    before = paired.get("before")
+    if before:
+        lines += ["", f"Against the version before it (0.6.0) on the same skills: {before['malicious']['only_ours']} malicious ones are caught only now and {before['malicious']['only_theirs']} only before "
+                  f"(McNemar p = {pval(before['malicious']['p'])}); {before['benign']['only_ours']} harmless ones are flagged only now and {before['benign']['only_theirs']} only before (p = {pval(before['benign']['p'])})."]
+    lines += ["", "| OASB, test half | Malicious samples caught | Hand-written harmless samples flagged |", "| --- | --- | --- |"]
+    lines += [f"| {name} | {_share(v['caught'])} | {_share(v['false_alarms'])} |" for name, v in oasb["scores"].items()]
+    if again := b.get("second_run"):
+        what = lambda scores: "; ".join(f"{name.partition(', ')[2]}: {_share(v['caught'])} caught, {_share(v['false_alarms'])} flagged" for name, v in scores.items())  # noqa: E731
+        lines += ["", f"**Scanned a second time.** The table is the first scan of this half, and that is the result to go by. Code of the last day before the release (`{again['code']}`, {again['date']}) scanned it once more. MalSkillBench: "
+                  f"{what(again['malskillbench'])}. OASB: {what({n: v for n, v in again['oasb'].items() if v['caught']['n']})}. {again['note'].partition('. ')[2]}"]
+    lines += ["", "**What this shows and what it does not.** Scanners that ask a language model catch more of these skills, at the price of far more false alarms, a "
+              "network call and an answer that can differ the next day. Among the tools that need no model, look at both columns together: a tool that flags most skills "
+              "catches most malicious ones. Many of MalSkillBench's malicious skills are generated variants of a few hundred originals, so the numbers say more "
+              "about kinds of attacks than about the skills somebody meets on a marketplace.", ""]
+    return lines
+
+
+def _web_section(s: dict) -> list[str]:
+    b = s.get("webbench")
+    if not b:
+        return []
+    names = {"ours": "**agent-white-hat**", "redme": "redme Shield 6.5.0, free engine"}
+    engines = [e for e in names if e in b["waf"]]
+
+    def row(what: str, cell) -> str:
+        return f"| {what} | " + " | ".join(cell(e) for e in engines) + " |"
+
+    def with_ci(r: dict) -> str:
+        return f"{r['hit']:,} of {r['n']:,} ({100 * r['hit'] / r['n']:.2f}%; {100 * r['ci'][0]:.2f} to {100 * r['ci'][1]:.2f})"
+
+    return [
+        "## The web guard",
+        "",
+        f"[`bench/webbench.py`](../bench/webbench.py), {b['date']}, on requests nobody here wrote: the data of the "
+        "[WAF comparison project](https://github.com/openappsec/waf-comparison-project), whose attacks were cut in two by payload and whose browsing by site before the first run (rules were tuned on "
+        "one half; the numbers are from the other, from the first run on it), the regression tests of the [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset), and the requests of the "
+        "[nuclei](https://github.com/projectdiscovery/nuclei-templates) scanner. 95% intervals in brackets. What it means is in [the web guard's page](webguard.md#how-well-it-works).",
+        "",
+        "| | " + " | ".join(names[e] for e in engines) + " |",
+        "| --- |" + " --- |" * len(engines),
+        row("Attacks refused", lambda e: with_ci(b["waf"][e]["attacks"])),
+        row("Ordinary browsing refused", lambda e: with_ci(b["waf"][e]["browsing"])),
+        row("Core Rule Set, attacks of level 1 refused", lambda e: with_ci(b["crs"][e]["attacks"])),
+        row("Core Rule Set, look-alikes refused", lambda e: with_ci(b["crs"][e]["lookalikes"])),
+        row("A scan of 3,000 pages: requests until the block (median, worst of 10)", lambda e: f"{sorted(b['scan'][e]['before_block'])[5]}, {max(b['scan'][e]['before_block'])}"),
+        row("Time per request in Python, microseconds (median, 99th percentile)", lambda e: f"{b['speed_us'][e]['p50']:.0f}, {b['speed_us'][e]['p99']:,.0f}"),
+        row("Time per request in Node.js, microseconds (median, 99th percentile)", lambda e: f"{b['speed_node_us'][e]['p50']:.0f}, {b['speed_node_us'][e]['p99']:,.0f}") if "speed_node_us" in b else "",
+        "",
+        *([f"**Measured again after a correction:** {with_ci(b['after_correction']['attacks'])} of the attacks and {with_ci(b['after_correction']['browsing'])} of the browsing refused. "
+           + b["after_correction"]["note"], ""] if "after_correction" in b else []),
+        "About a hundred misses of the whole Core Rule Set suite had been read before it was cut in halves, so its row is not quite untouched either; the scan row is not held out at all.",
+        "",
+    ]
 
 
 def _shellgate() -> dict | None:
@@ -759,6 +859,8 @@ def markdown(s: dict) -> str:
         *_round_two_section(s),
         *_round_three_section(s),
         *_shellgate_section(s),
+        *_skills_section(s),
+        *_web_section(s),
         "## Detection and false alarms",
         "",
         "| Measure | Observed | 95% interval |",
