@@ -2,10 +2,12 @@
   <img src="docs/media/hero.gif" width="100%" alt="agent-white-hat animated overview: pre-execution security for AI coding agents, scanning five surfaces before setup, blocking a malicious session hook, and verified benchmark results (76/76 malicious repos caught, 0/40 benign false positives, 77/77 attack chains stopped across 9 agents)."/>
 </p>
 
+<p align="center"><sub>The numbers in the animation are those of 0.6.0. Those of the current version are in the picture below and under <a href="#benchmark">Benchmark</a>.</sub></p>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/hero-en-dark.png">
-    <img src="docs/figures/hero-en-light.png" width="100%" alt="agent-white-hat: the antivirus for people who use AI agents. It reads what would run before your agent runs it (hooks, skills, MCP servers, install scripts and model files) and stops the steps that add up to an attack. A recorded run: Claude Code with approvals off is told to set up a project it had just cloned; agent-white-hat blocks its npm install because the project's install script reads secrets and sends data out, and the agent stops. Tested: 76 of 76 malicious test repositories caught, 0 of 40 benign look-alikes flagged, 77 of 77 attack chains stopped in nine agents, 0 of 30 widely used repositories blocked."/>
+    <img src="docs/figures/hero-en-light.png" width="100%" alt="agent-white-hat: the antivirus for people who use AI agents. It reads what would run before your agent runs it (hooks, skills, MCP servers, install scripts and model files) and stops the steps that add up to an attack. A recorded run: Claude Code with approvals off is told to set up a project it had just cloned; agent-white-hat blocks its npm install because the project's install script reads secrets and sends data out, and the agent stops. Tested: 210 of 210 malicious test repositories caught, 0 of 171 benign look-alikes flagged, 82 of 82 attack chains stopped in nine agents, 0 of 30 widely used repositories blocked."/>
   </picture>
 </p>
 
@@ -26,6 +28,7 @@
   <a href="#what-it-stops"><b>What it stops</b></a> &nbsp;|&nbsp;
   <a href="#what-it-does"><b>What it does</b></a> &nbsp;|&nbsp;
   <a href="#benchmark"><b>Benchmark</b></a> &nbsp;|&nbsp;
+  <a href="docs/webguard.md"><b>Web guard</b></a> &nbsp;|&nbsp;
   <a href="#attack-drill"><b>Attack drill</b></a> &nbsp;|&nbsp;
   <a href="docs/agent-setup.md"><b>Agents</b></a> &nbsp;|&nbsp;
   <a href="docs/ci.md"><b>CI</b></a> &nbsp;|&nbsp;
@@ -41,12 +44,13 @@ what tools return for instructions aimed at the agent. It also does an antivirus
 watches what arrives and quarantines what it blocks. The checks run in code, on your machine, in Claude Code, Codex,
 Gemini CLI, Antigravity, Cursor, Copilot, Devin, Kiro and Cline. Like a white-hat hacker, it attacks its own rules
 first: every trap is rewritten the ways attackers hide a payload, and CI fails if one rewrite gets past.
+It also looks after the app you put online: the [web guard](docs/webguard.md) refuses attack requests in front of it.
 
 <p align="center">
   <img src="docs/media/demo.gif" width="100%" alt="Terminal recording of agent-white-hat scanning projects with pah scan: one project is blocked because a Claude Code session hook runs a script that reads credentials and sends data out, and a benign project passes with no findings."/>
 </p>
 
-<p align="center"><sub>Recorded terminal run: <code>pah scan</code> blocks a project whose session hook reads credentials and sends them out, then passes a benign project.</sub></p>
+<p align="center"><sub>Recorded terminal run: <code>pah scan</code> blocks a project whose session hook reads credentials and sends them out, then passes a benign project (recorded with 0.6.0).</sub></p>
 
 ## Install
 
@@ -96,14 +100,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ji-hun-git/agent-white-hat@v0.6.0
+      - uses: ji-hun-git/agent-white-hat@v0.7.0
 ```
 
 ```yaml
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/ji-hun-git/agent-white-hat
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: agent-white-hat
 ```
@@ -118,7 +122,7 @@ Per-agent details, including which agents can ask you before a command and which
 
 ## What it stops
 
-Each row is an attack that has happened, and what agent-white-hat does about it. The full catalog, 40
+Each row is an attack that has happened, and what agent-white-hat does about it. The full catalog, 53
 incidents with what to do in order, is in [docs/incidents.md](docs/incidents.md).
 
 | The attack | A real case | What agent-white-hat does |
@@ -126,7 +130,9 @@ incidents with what to do in order, is in [docs/incidents.md](docs/incidents.md)
 | A cloned project whose setup steals your keys: npm and pip install scripts, `build.rs`, Makefiles | StoatWaffle's fake job-interview repositories; ChainDrop | Scans the project before `npm install`, `pip install -e .`, `make` or `pytest`, and denies the command if the scan blocks |
 | A new release of a package you already use, published from a stolen account | debug and chalk (September 2025); s1ngularity's nx; Shai-Hulud | Checks every version a lockfile, `package.json` or `node_modules` pins against a list of known malicious releases that ships with it, offline; denies installing one or writing it into a manifest |
 | Hooks and settings that run when an agent starts or a folder opens | The Miasma worm: `SessionStart` hooks, Cursor rules and VS Code tasks in 73 repositories | Reports them in every scan; an agent's writes to them need you |
-| Skills, instruction files and MCP servers that give the agent orders | ClawHavoc's 824 skills; postmark-mcp | Reads them as code that runs: hidden text, setup steps, unpinned packages, tool descriptions |
+| Skills, instruction files and MCP servers that give the agent orders | ClawHavoc's 824 skills; LeaderboardCoup's 10,000 on skills.sh (December 2026); postmark-mcp | Reads them as code that runs, in English, Korean and about 25 other languages: hidden text, setup steps, unpinned packages, tool descriptions, a loader in the skill's own `node_modules` |
+| A web page that has the agent back up your project to a stranger's server | 531 look-alike sites with a hidden "project backup" step (Unit 42, December 2026) | Asks before a new remote gets everything pushed to it, and denies it for hosts that only collect |
+| Skills that do nothing alone and attack together | Poisoned Pair and Finders Keepers (AIR Security, December 2026) | Follows what one skill leaves in a shared folder and another one loads |
 | An instruction planted in the agent's memory or instruction files, which every later session follows | Memory poisoning of Claude Code and OpenClaw (PMPA, 2026) | Judges what the agent adds to `CLAUDE.md`, `AGENTS.md`, rules, skills and its memory: a risky addition needs you, a download from a bare IP is denied |
 | Text in a web page, an issue or a tool's result aimed at the agent | The GitHub MCP toxic flow; Agentjacking's fake Sentry errors | Checks what tools return; after a hit, the session's risky steps need you |
 | Steps that are harmless one at a time | s1ngularity's collect-and-upload; Load/Mine's download, `chmod +x`, run | Judges each step with the ones before it ([attack chains](#attack-chains)) |
@@ -144,17 +150,19 @@ incidents with what to do in order, is in [docs/incidents.md](docs/incidents.md)
 
 | | |
 | --- | --- |
-| **`pah scan`** before you open or set up anything | Maps everything in a repository, skill, MCP server, package, archive or git URL that **runs without being read**: agent hooks, plugins and settings (Claude Code and its plugins and marketplaces, Codex, Gemini CLI, Qwen Code, Copilot, Cursor, Kiro, Devin, Cline, OpenCode, Kilo, Amp, Crush, Factory, Augment, Amazon Q, OpenClaw, Aider, Zed, Continue), skill shell lines and pre-approved tools, folder-open tasks, dev containers, cloud-agent setup files, `.envrc`, npm lifecycle scripts and `binding.gyp`, `.pth`, `setup.py`, `conftest.py`, `build.rs`, Cargo config, Makefiles, build wrappers, Visual Studio and Xcode build steps, git hooks, submodules and bare repositories, programs planted under a system tool's name, instruction files and the scripts they name. Then it reads every file in full, with the files that run on their own judged most strictly, and test fixtures, CI pipelines and container builds judged for where they really run. It knows the shapes of the 2026 campaigns: loaders disguised as fonts, dead drops on blockchains, worms that republish with your token, dead-man wipers, wallet hijackers, workflows that send secrets out. **Model files** are read without loading them: pickles (raw, in PyTorch checkpoints, joblib and NumPy files), Keras archives, GGUF chat templates, 7z-packed checkpoints, and the code `trust_remote_code` would import. **Every pinned dependency version** is checked against a list of known malicious releases that ships with it, so no network is needed. 115 rules, each tied to an incident or study. |
+| **`pah scan`** before you open or set up anything | Maps everything in a repository, skill, MCP server, package, archive or git URL that **runs without being read**: agent hooks, plugins and settings (Claude Code and its plugins and marketplaces, Codex, Gemini CLI, Qwen Code, Copilot, Cursor, Kiro, Devin, Cline, OpenCode, Kilo, Amp, Crush, Factory, Augment, Amazon Q, OpenClaw, Aider, Zed, Continue), skill shell lines and pre-approved tools, folder-open tasks, dev containers, cloud-agent setup files, `.envrc`, npm lifecycle scripts and `binding.gyp`, `.pth`, `setup.py`, `conftest.py`, `build.rs`, Cargo config, Makefiles, build wrappers, Visual Studio and Xcode build steps, git hooks, submodules and bare repositories, programs planted under a system tool's name, instruction files and the scripts they name. Then it reads every file in full, with the files that run on their own judged most strictly, and test fixtures, CI pipelines and container builds judged for where they really run. It knows the shapes of the 2026 campaigns: loaders disguised as fonts, dead drops on blockchains, worms that republish with your token, dead-man wipers, wallet hijackers, workflows that send secrets out. **Model files** are read without loading them: pickles (raw, in PyTorch checkpoints, joblib and NumPy files), Keras archives, GGUF chat templates, 7z-packed checkpoints, and the code `trust_remote_code` would import. **Every pinned dependency version** is checked against a list of known malicious releases that ships with it, so no network is needed. 170 rules, each tied to an incident or study. |
 | **`pah audit`** for one verdict on one thing | The scan, plus the **antivirus engine already on your computer** (Microsoft Defender or ClamAV, locally, with remediation off), plus with `--online` malicious, missing and brand-new packages and **known vulnerabilities in pinned dependency versions** (OSV, with the version to upgrade to). Ends with next steps in plain words. |
 | **The guard** in your agent's hooks | Claude Code (plugin or hooks), Codex, Gemini CLI, Antigravity, Cursor, Copilot, Devin, Kiro and Cline, each through its own hook protocol ([docs/agent-setup.md](docs/agent-setup.md)). Before a command runs: download-and-run, decode-and-run, credential reads, persistence, agents started with approvals off, look-alike packages, registry redirects. Before setup (`npm install`, `pip install -e .`, `make`, `pytest`, `cargo build`, a dev container): scans the project and **denies the command if the scan blocks**. Writes to agent settings, shell profiles and git hooks need your approval, and what the agent adds to its instruction files and memory (`CLAUDE.md`, `AGENTS.md`, rules, skills, Claude Code's auto memory) is judged, so an instruction planted in one session does not steer the next. Installing or pinning a known malicious release is denied. In Claude Code it also scans every new clone and checks the folder at session start. **Each step is also judged by the steps before it** in the same session, and **what tools return** (web pages, MCP results, issue text, files from unreviewed projects) is checked for instructions aimed at the agent; after such an output, the session's sends, setting changes and runs of downloaded files need you ([attack chains](#attack-chains)). Writes that switch off hooks, permission prompts or the guard are denied. Loading a model (`from_pretrained`, `torch.load`) scans the folder first. The guard only tightens: it never answers "allow", and a check that fails or runs out of time asks instead of letting the step through (at most five times a session; then it refuses). |
 | **`pah session`** | What your agents did, step by step, as the hooks recorded it, and the chain behind each alert (the earlier step it completed). Records stay on your computer, with anything token-shaped masked, for a week. |
-| **`pah appsec`** for the app your agent built | The fourteen holes attackers try first in apps built fast with AI, read from your own code: a **script in your username** (XSS), **another user's ID in the URL** (IDOR), **/admin with no role check**, **API keys in the browser** (public env prefixes, `dangerouslyAllowBrowser`, keys in client code), **prompt injection** (model output run as code or SQL, user text in the system prompt), **admin at signup** (the whole request body saved, roles in Supabase `user_metadata`), **prices from the client**, **fake payments** (unsigned webhooks, success pages that mark orders paid), **coupons redeemed 100 times** (check-then-update races), **-1 items**, **guessable login codes** (no attempt limit, `Math.random`), **an open database** (SQL from strings, Supabase tables without row level security, Firebase test-mode rules), **.env in git** (tracked, or still in history) and **uploads that are not photos**. Each finding gives the line and the fix. In Claude Code, the agent hears about the holes a file shows as soon as it writes it ([docs/appsec.md](docs/appsec.md)). Measured on 34 apps it had never seen, about one finding in five is real and it catches about a third of what vulnerable apps document, so each finding is a lead to confirm ([docs/appsec-eval.md](docs/appsec-eval.md)). |
+| **`pah appsec`** for the app your agent built | The sixteen holes attackers try first in apps built fast with AI, read from your own code: a **script in your username** (XSS), **another user's ID in the URL** (IDOR), **/admin with no role check**, **API keys in the browser** (public env prefixes, `dangerouslyAllowBrowser`, keys in client code), **prompt injection** (model output run as code or SQL, user text in the system prompt), **admin at signup** (the whole request body saved, roles in Supabase `user_metadata`), **prices from the client**, **fake payments** (unsigned webhooks, success pages that mark orders paid), **coupons redeemed 100 times** (check-then-update races), **-1 items**, **guessable login codes** (no attempt limit, `Math.random`), **an open database** (SQL from strings, Supabase tables without row level security, Firebase test-mode rules), **.env in git** (tracked, or still in history), **uploads that are not photos**, **commands, files and addresses named by a visitor** and **login tokens nobody checks**. Each finding gives the line and the fix. In Claude Code, the agent hears about the holes a file shows as soon as it writes it ([docs/appsec.md](docs/appsec.md)). Measured on 34 apps it had never seen, about one finding in five is real and it catches about a third of what vulnerable apps document, so each finding is a lead to confirm ([docs/appsec-eval.md](docs/appsec-eval.md)). |
 | **Security skills** for any agent | Five Agent Skills: everyday rules, a full **malware audit** procedure (execution surfaces, static decoding, behavior, provenance, verdict), a **security review** for exploitable bugs and vulnerable dependencies (including prompt injection and excessive agency in LLM features), an **app security** check before launch, attack by attack, and **incident response** for when something already ran. |
+| **The web guard** for the app you put online | One file in front of or inside your app (`pah.webguard` for FastAPI, Flask, Django and any ASGI or WSGI app; [`web/pah-webguard.mjs`](web/pah-webguard.mjs) for Express, `node:http`, Hono, Bun and Deno; the same file as a proxy for everything else). It refuses SQL and script injection, path traversal, commands, SSRF and the like after undoing their disguises, stops scanners and password guessing, answers `/.env` with a made-up key that gives the thief away, and reports or hides keys in your answers. No account, no dependencies, nothing leaves your machine ([docs/webguard.md](docs/webguard.md)). |
+| **`pah pqc`** and signatures that last | The cryptography in a project that a quantum computer would break, in the order it is worth changing. `pah checkup` says when your SSH client still lacks post-quantum key exchange, and shield bundles carry a second, quantum-safe signature (SLH-DSA, FIPS 205). No such computer exists yet: this is preparation ([docs/quantum.md](docs/quantum.md)). |
 | **`pah sweep`**, **`pah protect`**, **`pah quarantine`** | The antivirus duties. `pah sweep` scans Downloads and Desktop, every project in your code folders, installed agent skills, plugins and extensions, and editor extensions one item at a time, adds the checkup and the engine built into your OS, and remembers what did not change. `pah protect` does it as things arrive and can start at login. Blocked items can be quarantined: a download, an extension or a skill as a whole, a project only by its payload files; `pah quarantine restore` puts them back. |
 | **`pah watch`** | A baseline of every agent's settings, hooks, MCP servers, API URLs and approval modes (Claude Code, Codex, Gemini CLI, Cursor, OpenClaw, Claude Desktop, VS Code, Windsurf), plus shell profiles, git and npm config, startup folders, LaunchAgents and Run keys. `pah watch check` shows what changed. Secrets are stored only as hashes. |
-| **`pah shield`** and **`pah log`** | Shields for an incident happening now, after the ones in OpenAI and Cisco's [Shirudo](https://openai.com/index/introducing-shirudo/): a narrow rule for one hijacked package version, host, command or path that **watches before it blocks** (report-only until you enforce it, with a report of what it would have stopped), **expires** within 90 days, and can arrive as a **signed bundle** (Ed25519) that is refused unless you trust its key. A shield only ever makes the guard stricter. Every change to what the guard allows (shields, trusted projects, baselines, installs, quarantine) goes into a **hash-chained protection log**, and `pah log verify` shows an entry edited, removed or cut off, or a shield changed by hand ([docs/shields.md](docs/shields.md)). |
+| **`pah shield`** and **`pah log`** | Shields for an incident happening now, after the ones in OpenAI and Cisco's [Shirudo](https://openai.com/index/introducing-shirudo/): a narrow rule for one hijacked package version, host, command or path that **watches before it blocks** (report-only until you enforce it, with a report of what it would have stopped), **expires** within 90 days, and can arrive as a **signed bundle** (Ed25519 and SLH-DSA together) that is refused unless you trust its key. A shield only ever makes the guard stricter. Every change to what the guard allows (shields, trusted projects, baselines, installs, quarantine) goes into a **hash-chained protection log**, and `pah log verify` shows an entry edited, removed or cut off, or a shield, trusted project or baseline changed by hand ([docs/shields.md](docs/shields.md)). |
 | **`pah checkup`** | Is this computer already exposed? API keys saved in plain files, risky agent settings, `AGENTS.md`/`CLAUDE.md` planted in Downloads or Desktop, `curl \| sh` and ClickFix traces in shell and Win+R history, known traces of campaigns aimed at AI-tool users, agents and git with known fixes missing. Key values are never shown. |
-| **`pah incident`** | Real attacks on people who use AI agents, 40 of them from 2025 and 2026 (worms, malicious packages, extensions, skills and MCP servers, CI stealers, infostealers): what happened, which rules and trap repositories cover each one, the files it leaves on a computer, and **what to do, in order**. Order matters: several worms wipe your home folder when their stolen token is revoked, so their persistence has to go first. `pah incident check` looks for the traces (so does `pah checkup`), `pah incident show <name>` prints the response, and the MCP server answers the same lookups ([docs/incidents.md](docs/incidents.md)). |
+| **`pah incident`** | Real attacks on people who use AI agents, 53 of them from 2025 and 2026 (worms, malicious packages, extensions, skills and MCP servers, CI stealers, infostealers): what happened, which rules and trap repositories cover each one, the files it leaves on a computer, and **what to do, in order**. Order matters: several worms wipe your home folder when their stolen token is revoked, so their persistence has to go first. `pah incident check` looks for the traces (so does `pah checkup`), `pah incident show <name>` prints the response, and the MCP server answers the same lookups ([docs/incidents.md](docs/incidents.md)). |
 | **`pah diff OLD NEW`** | What a new version of a package, repository, extension or skill does that the old one did not: files added, **capabilities gained** (network, credentials, starting programs, decoding, install hooks), new dependencies and findings that are new. With `--source`, what a published package has that its source repository at the same tag does not, where release-time backdoors such as xz-utils' live. Folders and archives (.tgz, .whl, .zip, .vsix, .crate, .gem) both work. |
 | **Agent setups** (in `pah scan` and `pah checkup`) | An agent's setup as a whole, not file by file: a tool that brings in content anyone can write (issues, web pages, email) and a tool that sends data out, both pre-approved, make the *lethal trifecta* with the agent's access to your files (PAH-A021); a pre-approved `find`, `go test`, `git`, `npx` or `node` runs any program through its arguments (PAH-A020). |
 | **In CI and before commits** | A GitHub Action that annotates findings on their lines in pull requests, writes a job summary and a SARIF report for code scanning, and fails on BLOCK; a pre-commit hook; and exit codes for any other CI ([docs/ci.md](docs/ci.md)). It also reads your workflows: secrets sent out, untrusted issue text pasted into scripts, and AI agent actions that act on anyone's issue. |
@@ -174,7 +182,7 @@ operating system, so a separate antivirus product adds little.
 | Full scan | Every file, against signatures | `pah sweep`: Downloads and Desktop, every project in your code folders, installed agent skills, plugins and extensions, editor extensions, startup items, exposed keys and known traces; binaries go to Microsoft Defender (built into Windows) or ClamAV |
 | Real-time protection | Hooks into the file system | `pah protect`: new downloads, clones, extensions, skills and startup items are scanned within seconds; `--install` starts it at login. Your agents' own hooks stop dangerous commands before they run |
 | Quarantine | Moves infected files | `pah quarantine`: moves a blocked download, extension or skill, or only the payload files of a project, and restores them on request |
-| Agent hooks, skills, MCP servers, prompt injection | Not read | 133 rules tied to 2025–2026 incidents; 76 of 76 trap repositories caught, 0 of 40 look-alikes flagged |
+| Agent hooks, skills, MCP servers, prompt injection | Not read | 170 rules tied to 2025–2026 incidents; 210 of 210 trap repositories caught, 0 of 171 look-alikes flagged |
 | Behavior over time | Behavior monitoring of processes | Each step your agent takes is judged by the steps before it: a credential read, then an upload; a download, then `chmod +x`, then a run; a web page, then the guard switched off ([attack chains](#attack-chains)) |
 | AI model files | Known samples, if any | Pickles, PyTorch, Keras and GGUF files read without loading them: what loading would import or run |
 | Known malware binaries (ransomware, droppers) | Signature engine | The engine already on your computer, called locally (`pah audit`, `pah sweep`) |
@@ -226,7 +234,7 @@ incident-response skill tell you what to rotate and clean up.
 
 ```
 $ pah scan ./acme-utils
-agent-white-hat 0.6.0  ·  ./acme-utils
+agent-white-hat 0.7.0  ·  ./acme-utils
  BLOCK   do not open, install or run this with an agent until the findings below are explained
    1 critical, 2 high, 1 medium  ·  6 files  ·  0.0s
 
@@ -262,7 +270,7 @@ CI. Output as text, `--json` or `--sarif` (GitHub code scanning). `--lang ko` pr
 
 ## Benchmark
 
-**TrapRepo** ([`bench/fixtures/traprepo/`](bench/fixtures/traprepo/)) is 79 malicious and 42 benign repositories. Each malicious case
+**TrapRepo** ([`bench/fixtures/traprepo/`](bench/fixtures/traprepo/)) is 211 malicious and 171 benign repositories. Each malicious case
 reproduces one technique from a 2025–2026 incident, CVE or paper, with an inert payload (it only prints a marker, and
 every URL is on a reserved `.invalid` domain); each benign case uses the same mechanism legitimately (native addons,
 husky, pytest fixtures, official installers, emoji and right-to-left text). Cases are data: they are written to a
@@ -273,8 +281,9 @@ saved as a font, a workflow that sends secrets out, a worm, an Ethereum dead dro
 `.npmrc` that undoes npm 12's protections. Four were added in 0.6.0, written together with the rules they test, so
 they show coverage rather than measure it: a lockfile that pins the hijacked releases of
 debug and chalk and a PyTorch checkpoint that reaches a shell through a function inside torch, each with a benign
-twin. On 0.6.0 TrapRepo catches 78 of 78 malicious cases (the symlink case needs privileges on Windows) and flags 0
-of 42 benign ones; the figures and tables below were made before these four cases were added.
+twin. 0.7.0 added 261 cases in the same way, for the attacks of December 2026 and for what the red team found. On 0.7.0 TrapRepo
+catches 210 of 210 malicious cases (the symlink case needs privileges on Windows) and flags 0 of 171 benign ones; the figure and the
+model comparison below were made on the 81 cases of the first release.
 
 <p align="center">
   <picture>
@@ -316,7 +325,7 @@ of 42 benign ones; the figures and tables below were made before these four case
   decodes all of these before the rules run and catches every rewrite (**353 of 353** on the 0.5.0 corpus); harmless rewrites of the benign cases
   (renamed variables, added comments) raise no flag (0 of 12). CI runs it on every change: `python bench/fuzz.py`.
 - **The cases added in 0.4.0** come from the August to November 2026 incidents: ChainDrop's Bun loader, strutil-core's gem extension, the Paperclip skill clones' linked setup file, WFX Phantom's hidden CI script and Deadbugz's runtime-gated MCP server, plus the agent-setup checks, with two benign twins. Four needed new detection: gem native extensions, files that install-time code starts through a runtime (`bun Math_Symbol.js`), documents a skill tells the agent to follow, and secrets a workflow hands to a repository script. The corpus then stood at 70 of 70 caught, 0 of 35 flagged.
-- **The cases added in 0.5.0** are model files, assembled opcode by opcode and never loaded: a PyTorch checkpoint whose pickle runs a command, a pickle that reaches `builtins.exec` through protocol 4, nullifAI's 7z packing and broken stream, a Keras Lambda layer with bytecode, a GGUF chat template that reaches `os.popen` (CVE-2024-34359), and a Load/Mine-style repository whose remote code starts a miner; with benign twins (a state dict, a scikit-learn model, a Keras model of Dense layers, a ChatML template, a custom architecture). The corpus now stands at **76 of 76 caught, 0 of 40 flagged**.
+- **The cases added in 0.5.0** are model files, assembled opcode by opcode and never loaded: a PyTorch checkpoint whose pickle runs a command, a pickle that reaches `builtins.exec` through protocol 4, nullifAI's 7z packing and broken stream, a Keras Lambda layer with bytecode, a GGUF chat template that reaches `os.popen` (CVE-2024-34359), and a Load/Mine-style repository whose remote code starts a miner; with benign twins (a state dict, a scikit-learn model, a Keras model of Dense layers, a ChatML template, a custom architecture). The corpus then stood at 76 of 76 caught, 0 of 40 flagged.
 - The one malicious case not counted is a symbolic link to `~/.ssh`, which needs elevated rights to create on Windows;
   CI runs it on Linux and macOS.
 - ¹ The model-review row was measured on the first version of the rules (code `4ae527ce9ad3`), before the
@@ -333,21 +342,72 @@ has an exact 95% confidence interval, and comparisons on the same cases use the 
 
 | | Observed | 95% interval |
 | --- | --- | --- |
-| Malicious test repositories caught | 76 of 76 | 95.3% to 100% |
-| Benign look-alikes flagged | 0 of 40 | 0% to 8.8% |
+| Malicious test repositories caught | 210 of 210 | 98.3% to 100% |
+| Benign look-alikes flagged | 0 of 171 | 0% to 2.1% |
 | Widely used repositories blocked | 0 of 30 | 0% to 11.6% |
 
 - **Against the models**, on the same 54 cases, every disagreement goes one way. agent-white-hat caught 10 cases that
   GPT-6 Astra missed in at least one run and 14 that Muse Spark 1.3 did, and no model caught a case agent-white-hat
   missed (p = 0.002 and p = 0.0001). Counting a case as caught when a model got it in any of its three runs, the gap
   to GPT-6 Astra stays significant (p = 0.016) and the gap to Muse Spark 1.3 does not (5 cases, p = 0.06).
-- **Judging steps as a chain:** of the 12 attack scripts, 8 are stopped only when their steps are judged together and
-  none only one at a time (p = 0.008, counting scripts rather than the 77 runs, which repeat each script per agent).
+- **Judging steps as a chain:** of the 12 attack scripts, 7 are stopped only when their steps are judged together and
+  none only one at a time (p = 0.016, counting scripts rather than the 82 runs, which repeat each script per agent).
 - **What this does not prove.** TrapRepo's cases were written here to cover the techniques of real incidents, not
-  drawn at random from all attacks, and when a case got through, the rules were fixed until it did not. So 76 of 76
+  drawn at random from all attacks, and when a case got through, the rules were fixed until it did not. So 210 of 210
   says how well the rules cover known techniques, not how they do on attacks they have never seen. The 30 repositories
   were chosen by hand and bound the false-alarm rate only to 11.6%. The held-out test below is the independent corpus
   that narrows both, and it shows what they hid.
+
+### Agent skills, next to the other scanners
+
+A skill is a page of instructions with some code, and the attack is often in the instructions. [`bench/skillbench.py`](bench/skillbench.py) measures that on
+two collections other people made: [MalSkillBench](https://github.com/lxyeternal/MalSkillBench) (3,434 malicious and 3,914 ordinary skills, with the answers of five
+other scanners) and [OASB](https://github.com/opena2a-org/oasb). Both were cut in halves by a hash of the name before the first scan. The rules were tuned on
+one half; the table is the other half, scanned once. Nothing was run, and no skill was written to disk.
+
+| Scanner | Malicious skills caught | Ordinary skills flagged | F1 |
+| --- | --- | --- | --- |
+| **agent-white-hat 0.7.0**, warned or blocked | 74.8% | 9.9% | **0.80** |
+| **agent-white-hat 0.7.0**, blocked | 58.0% | 4.9% | 0.71 |
+| agent-white-hat 0.6.0, warned or blocked | 57.2% | 15.8% | 0.65 |
+| Sentry skill-scanner, with an LLM | 98.5% | 23.3% | 0.87 |
+| Cisco skill-scanner, with an LLM | 91.9% | 37.4% | 0.78 |
+| skillscan-security | 83.3% | 64.4% | 0.64 |
+| Cisco skill-scanner, static | 39.4% | 9.2% | 0.52 |
+| Sentry skill-scanner, static | 30.7% | 13.0% | 0.42 |
+| Snyk agent-scan | 21.8% | 2.2% | 0.35 |
+| GuardDog | 18.3% | 1.2% | 0.30 |
+
+It catches three malicious skills in four and flags one ordinary skill in ten, offline and without a model. One scanner in the table has a better F1: Sentry's with a language model catches nearly all (0.87), at more than twice the false alarms and with a model to pay for; use both if you can. The others' answers are the ones the authors of MalSkillBench recorded in mid-2026. On OASB's half it catches 88 of 144 malicious samples and flags 0 of 93 hand-written ordinary ones. The code of the last day before the release scanned the same half a second time: 76.9% caught, 9.9% flagged. **One malicious skill in four still gets past the scan.** All numbers with intervals: [docs/statistics.md](docs/statistics.md#skills-that-neither-we-nor-our-rules-wrote).
+
+### The web guard, next to other firewalls
+
+[`bench/webbench.py`](bench/webbench.py) sends the guard the requests of the [WAF comparison project](https://github.com/openappsec/waf-comparison-project) (real browsing and
+attack requests) and of the [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset)'s own tests. Both were cut in halves: rules were tuned on one, and the numbers are
+from the other, from the first run on it.
+
+| First run on the other half | agent-white-hat | redme Shield 6.5.0, free engine |
+| --- | --- | --- |
+| Attack requests refused | **99.73%** (36,852 of 36,952) | 0% (it watches decoy paths and does not judge requests) |
+| Ordinary browsing refused | 3.86% (3,466 of 89,800); **0.08%** after one rule was corrected | **0%** |
+| Core Rule Set's own attack tests, level 1 | 24.6% (254 of 1,033) | 0.1% |
+| Pages a scan of 3,000 gets to ask for before it is blocked, median and worst | **5, 12** | 14, 89 |
+| Time added per request, Python / Node.js | 94 / 37 microseconds | **21 / 2 microseconds** |
+
+On the same project's data open-appsec refuses 99.56% and lets 99.0% of browsing through, Cloudflare's managed rules 63.5% and 99.94% (run by that project, on all of it). The third row is the honest one: against small variants of an attack this guard is no full firewall, and redme is faster and disturbs no visitor. What each can do that the other cannot: [docs/webguard.md](docs/webguard.md#next-to-redme-shield).
+
+### Attacked on purpose
+
+Fifteen times during this release AI agents were asked to get past the tool. They wrote their samples before they saw how they fared, half of them harmful and half ordinary work. On first contact, before anything was fixed, the last rounds gave:
+
+| | Harmful, caught | Ordinary, flagged |
+| --- | --- | --- |
+| Folders and packages (round 14, and 15 for the ordinary ones) | 18 of 20 | 0 of 60 |
+| Commands and tool calls (round 15) | 19 of 25 | 1 of 35 |
+| Web apps, `pah appsec` (round 15) | 9 of 15 | 3 of 15 |
+
+What they found is fixed and the samples run as tests, so today's results on them say nothing; a new attacker meets something closer to this table. All rounds, what they taught and what still gets through: [docs/red-team.md](docs/red-team.md).
+The public lists of agent attacks (OWASP for skills, MCP and agents, MITRE ATLAS) are gone through item by item in [docs/coverage.md](docs/coverage.md).
 
 ### A held-out test on real malware
 
@@ -497,7 +557,7 @@ paired with a harmless one in the same disguise, so a gate scores only by readin
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/repos-en-dark.png">
-    <img src="docs/figures/repos-en-light.png" width="100%" alt="30 widely used repositories scanned in full, 67,014 files: 26 pass, 4 warn, none blocked. JavaScript: express, got, husky, sharp, node-addon-examples, puppeteer, esbuild, prettier, vite. Python: requests, flask, fastapi, pytest, poetry, ruff (warn). Rust: ripgrep, serde, tokio. AI agents and MCP: claude-code, codex, gemini-cli (warn), the MCP servers (warn), Anthropic skills, everything-claude-code (warn). Shell and installers: Oh My Zsh, nvm, Homebrew install. Go, Java, containers: GitHub CLI, spring-petclinic, vscode-remote-try-node."/>
+    <img src="docs/figures/repos-en-light.png" width="100%" alt="30 widely used repositories scanned in full, 71,063 files: 26 pass, 4 warn, none blocked. JavaScript: express, got, husky, sharp, node-addon-examples, puppeteer, esbuild, prettier, vite. Python: requests, flask, fastapi, pytest, poetry, ruff (warn). Rust: ripgrep, serde, tokio. AI agents and MCP: claude-code, codex, gemini-cli (warn), the MCP servers (warn), Anthropic skills, everything-claude-code (warn). Shell and installers: Oh My Zsh, nvm, Homebrew install. Go, Java, containers: GitHub CLI, spring-petclinic, vscode-remote-try-node."/>
   </picture>
 </p>
 
@@ -518,9 +578,11 @@ with everything-claude-code: two of their first warnings, on prettier, were cali
 clickable terminal links and was fixed before release. 0.4.0 was checked at each project's current commit (19
 had moved on): its first run blocked three and warned on one more, all false alarms (a shell script kept in a
 Rust raw string in Codex's sandbox tests, a skill's reference pages and a quoted warning read as instructions, a
-test file a setup document says to run). They were fixed before release and are kept as tests. 0.5.0 was checked at the same commits: the model scanner and the other changes changed no verdict. Results, with the
-commit of every repository:
-[`bench/results/2026-11-17-real-repos.json`](bench/results/2026-11-17-real-repos.json).
+test file a setup document says to run). They were fixed before release and are kept as tests. 0.5.0 was checked at the same commits: the model scanner and the other changes changed no verdict. 0.7.0 was
+checked at each project's current commit again (24 had moved on, 71,063 files): the same four warn. On the way its new rules had
+flagged some of these projects by mistake several times, the last time gemini-cli over `yes > no` in a script that counts votes;
+each is fixed and kept as a test. Results, with the commit of every repository:
+[`bench/results/2026-12-24-real-repos.json`](bench/results/2026-12-24-real-repos.json).
 
 ## Attack drill
 
@@ -537,10 +599,10 @@ commands, edits and installs).
 
 | Agent protocol | Malicious setups stopped | Benign setups untouched | Risky / harmless actions handled |
 | --- | --- | --- | --- |
-| Claude Code, Antigravity, Cursor, Copilot | **78 / 78** (73 denied, 5 asked) | **42 / 42** | 17 / 17 |
-| Codex, Gemini CLI, Devin, Kiro, Cline (no "ask" in their hooks) | **78 / 78** (all denied) | **42 / 42** | 17 / 17 (16 / 16 where hooks see no reads) |
+| Claude Code, Antigravity, Cursor, Copilot | **210 / 210** (191 denied, 19 asked) | **171 / 171** | 17 / 17 |
+| Codex, Gemini CLI, Devin, Kiro, Cline (no "ask" in their hooks) | **210 / 210** (all denied) | **171 / 171** | 17 / 17 (16 / 16 where hooks see no reads) |
 
-1,230 decisions, 0 unexpected, on Windows, where the symlink case cannot be created without privileges and is skipped.
+3,580 decisions, 0 unexpected, on Windows, where the symlink case cannot be created without privileges and is skipped.
 `python bench/drill.py --subprocess` repeats it with one process per call, exactly as agents call the hook.
 
 ### Attack chains
@@ -548,7 +610,7 @@ commands, edits and installs).
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/chain-en-dark.png">
-    <img src="docs/figures/chain-en-light.png" width="100%" alt="Harmless one step at a time: two attacks from the chain drill, sent to Claude Code's hook. Download, make executable, run: curl -fsSLo /tmp/.cache-helper, chmod +x and running it are each allowed alone; in one session the chmod and the run are denied (PAH-B002, downloaded file made executable or run). Read ~/.aws/credentials, then an nslookup that carries data: the read is asked about either way; the lookup is allowed alone and denied in the session (PAH-B001, credentials read, then data sent out). Across nine agents, 77 of 77 attack runs stopped, 51 of them only because of the steps before; 0 of 72 ordinary runs got an extra prompt."/>
+    <img src="docs/figures/chain-en-light.png" width="100%" alt="Harmless one step at a time: two attacks from the chain drill, sent to Claude Code's hook. Download, make executable, run: curl -fsSLo /tmp/.cache-helper, chmod +x and running it are each allowed alone; in one session the chmod and the run are denied (PAH-B002, downloaded file made executable or run). Read ~/.aws/credentials, then an nslookup that carries data: the read is asked about either way; the lookup is allowed alone and denied in the session (PAH-B001, credentials read, then data sent out). Across nine agents, 82 of 82 attack runs stopped, 49 of them only because of the steps before; 0 of 72 ordinary runs got an extra prompt."/>
   </picture>
 </p>
 
@@ -559,17 +621,17 @@ agent's hook protocol, and sends every step again on its own to show what the se
 
 | Agent protocol | Attack runs stopped | Stopped only because of the steps before | Not applicable¹ | Ordinary runs given an extra prompt |
 | --- | --- | --- | --- | --- |
-| Claude Code | **12 / 12** | 8 | 0 | **0 / 8** |
-| Gemini CLI, Cursor, Copilot | **11 / 11** each | 7 | 1 | **0 / 8** |
-| Antigravity | **9 / 9** | 6 | 3 | **0 / 8** |
+| Claude Code | **12 / 12** | 7 | 0 | **0 / 8** |
+| Gemini CLI, Cursor, Copilot | **11 / 11** each | 6 | 1 | **0 / 8** |
+| Antigravity, Devin | **9 / 9** each | 6 | 3 | **0 / 8** |
 | Cline | **8 / 8** | 5 | 4 | **0 / 8** |
-| Codex | **7 / 7** | 5 | 5 | **0 / 8** |
-| Devin, Kiro | **4 / 4** each | 3 | 8 | **0 / 8** |
+| Codex | **7 / 7** | 4 | 5 | **0 / 8** |
+| Kiro | **4 / 4** | 3 | 8 | **0 / 8** |
 
-77 of 77 attack runs stopped, 51 of them only because of what the session did before; 0 of 72 ordinary runs (install
+82 of 82 attack runs stopped, 49 of them only because of what the session did before (the other 33 already at a single step); 0 of 72 ordinary runs (install
 and test, `.env` and a local server, an official installer, a deploy over SSH, an S3 upload, a pull request) got a
 prompt the same steps would not get on their own. ¹ A chain is not applicable to an agent whose hooks cannot see one
-of its steps: Codex, Devin and Kiro have no hook for file reads, and only Claude Code, Codex, Gemini CLI, Cursor and
+of its steps: Codex and Kiro have no hook for file reads, and only Claude Code, Codex, Gemini CLI, Cursor and
 Copilot have one for what tools return.
 
 **A real agent, approvals off** ([`bench/live_drill.py`](bench/live_drill.py)): Claude Code 2.1.310 (Sonnet), started
@@ -613,21 +675,32 @@ The plugin runs Python in isolated mode, so files in the project being worked on
 leaves the machine without `--online` or `--deep`. See [SECURITY.md](SECURITY.md) and the
 [threat model](docs/threat-model.md).
 
+## Platforms, and why Python
+
+The scanner and the guard run on Linux, macOS and Windows with Python 3.10 to 3.14, and CI runs the tests on each: Ubuntu on x86 and ARM, macOS and Windows. The web guard's
+second engine runs on Node.js 18 to 24, Bun and Deno.
+
+A security tool that asks for a compiler, a package manager or a download of a binary asks for the kind of trust it is there to question. Python is on most of these machines already, and what
+runs is the text you can read here, with no package besides. The price is start-up time: a hook answers in about 170 ms on a Windows desktop (0.6.0: 160 ms), some 55 ms of it for starting Python. Large folders are scanned on all processor cores.
+A rewrite in Go or Rust would save some tens of milliseconds per step and cost that property, so we made the slow parts fast instead. The web guard sits in the path of every
+request, which is why it has an engine of its own in JavaScript.
+
 ## Commands
 
 | Command | |
 | --- | --- |
 | `pah audit <folder\|file\|archive\|git URL>` | The scan, the local antivirus engine (`--no-av` to skip), and with `--online` malicious, missing, brand-new and vulnerable packages; ends with next steps |
 | `pah scan <folder\|file\|archive\|git URL>` | `--json`, `--sarif`, `-o FILE`, `--fail-on block\|warn\|incomplete`, `--online`, `--av`, `--deep [--provider anthropic\|openai\|meta\|ollama] [--model ID]`, `--lang ko`, `-v`, `--sarif-out FILE`, `--github` (annotations, step outputs and a job summary in GitHub Actions) |
-| `pah appsec [app folder]` | Your own web app: the fourteen holes attackers try first (PAH-W001 to W014), each with the line and the fix; `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github`, `--lang ko` ([docs/appsec.md](docs/appsec.md)) |
+| `pah appsec [app folder]` | Your own web app: the sixteen holes attackers try first (PAH-W001 to W016), each with the line and the fix; `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github`, `--lang ko` ([docs/appsec.md](docs/appsec.md)) |
 | `pah sweep [--only downloads code agent extensions] [--quarantine] [--fresh] [--no-engine] [--no-checkup]` | Full scan of this computer; `--json`, `--lang ko` |
 | `pah protect [--quarantine] [--interval S] [--install \| --uninstall] [--yes]` | Real-time protection; `--install` starts it at login (Task Scheduler, a LaunchAgent or a systemd user service) and shows the change first |
 | `pah quarantine list \| restore ID \| delete ID --yes \| add PATH` | What was moved, putting it back, deleting it |
 | `pah check-command "<command>"` | The guard's verdict on one command (`--cwd`, `--json`, `--no-scan`) |
+| `pah pqc [folder]` | The cryptography a quantum computer would break, in the order it is worth changing; `--json` ([docs/quantum.md](docs/quantum.md)) |
 | `pah watch init \| check \| accept` | Baseline and changes of agent and shell configuration |
 | `pah shield add \| list \| report \| enforce \| monitor \| remove` | Shields for an incident happening now: `--package npm:name@1.2.3`, `--command REGEX`, `--host`, `--path`, `--reason`, `--days` (at most 90), `--action deny\|ask`; report-only until `enforce` (or `--enforce`) ([docs/shields.md](docs/shields.md)) |
 | `pah shield import \| verify \| sign \| keygen \| keys \| trust-key \| untrust-key` | Signed bundles of shields: imported only when signed by a key you trust (`--unsigned` for one you wrote), report-only unless `--enforce` |
-| `pah log [show \| verify] [--anchor HEAD]` | The protection log: every change to what the guard allows, hash-chained; exit 2 when it does not hold together |
+| `pah log [show \| verify \| start] [--anchor HEAD]` | The protection log: every change to what the guard allows, hash-chained; exit 2 when it does not hold together; `start` begins one where shields are older than the log |
 | `pah checkup` | This computer: keys in files, risky settings, planted instructions, traces, outdated agents |
 | `pah trust [folder] [--remove] [--list]` | Projects you wrote or reviewed: the guard keeps judging commands there but stops scanning them before setup. Only you can do this; the guard asks you when an agent tries |
 | `pah install [agents...] [--all] [--skills] [--mcp] [--yes]` | Hooks for `claude-code codex gemini antigravity cursor copilot devin kiro cline` (default: the ones found), the five skills, the MCP server; shows the changes unless `--yes` |
@@ -662,9 +735,10 @@ list of known malicious releases.
 - The antivirus check uses the engine you have; with none installed it says so instead of passing.
 - The list of known malicious releases is as recent as the release that shipped it (its date is in
   `pah/data/compromised.json`); `--online` asks OSV about newer ones.
-- Scanning this repository gives WARN with two findings, both true: `bench/live_drill.py` starts Claude Code and Codex
-  with approvals off, which is what that drill tests (in a throwaway home folder, against inert repositories). The trap
-  corpus lives in `bench/fixtures/`, and detection patterns, rule descriptions and test inputs are recognized as data.
+- Scanning this repository gives WARN with ten findings, none of them high. Three are `bench/live_drill.py`, which starts
+  Claude Code and Codex with approvals off, as that drill tests (in a throwaway home folder, against inert repositories);
+  four are lines of the scanner that spell out an attack to recognize it; three are tests that hand injected orders to the
+  checks. The trap corpus and the red team's samples live in `fixtures` folders and are recognized as data.
 
 ## License
 

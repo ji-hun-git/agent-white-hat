@@ -14,7 +14,7 @@ agent-white-hat works in front of your AI agent's actions, so the ideas carry ov
 | An eBPF program blocks one vulnerable code path | A shield denies (or asks about) one package version, host, command pattern or path |
 | Operators watch a shield's effect before enforcing it | Shields start in **monitor mode**: they record what they would have stopped and change nothing |
 | Shields are temporary, until the permanent fix | Every shield **expires**, at most 90 days ahead |
-| Shields are signed and verified before loading | Bundles of shields are **signed with Ed25519** and refused unless you trust the key |
+| Shields are signed and verified before loading | Bundles of shields are **signed** (Ed25519 and SLH-DSA together) and refused unless you trust the key |
 | A TPM records every protection loaded or removed | The **protection log** chains every change to the one before it; `pah log verify` shows edits, removals and a cut-off tail |
 
 A shield can only make the guard stricter. It never allows anything the guard would stop.
@@ -57,8 +57,12 @@ A shield that names a version matches that exact version, and also an install wi
 `^4.1.0`, `>=2`, `latest`): pah cannot know what a range resolves to, so it counts the install as a match, and the
 report in monitor mode shows whether that is too broad. Another exact version does not match.
 
-Shields that would match everything are refused: a command pattern that matches an empty command, a path made only of
-wildcards, a host with a `*`. So are shields without a reason, without an expiry, with an expiry more than 90 days
+A command pattern that takes exponential or quadratic time on some input (`(a+)+$`) is refused too: it would stall every step, and a
+command written to stall the check would get past it. `pah shield add` and `import` read the pattern, and try the doubtful ones in a separate process with a time limit.
+
+Shields that would match everything, or nearly, are refused: a command pattern that matches an empty command or more than three of
+a short list of everyday ones (`ls`, `git status`, `npm test`, ...), a path pattern that is only wildcards or fits more than three
+everyday files, a host with a `*`. So are shields without a reason, without an expiry, with an expiry more than 90 days
 ahead, or with an action other than `deny` or `ask`. The title and reason are shown to the agent, so they are cleaned
 of control and invisible characters and clipped.
 
@@ -94,13 +98,24 @@ A security team or the maintainers can publish shields for an incident as a bund
      "ref": "https://example.com/advisory", "match": {"host": ["collector.example"]},
      "expires": "2026-12-08T00:00:00Z"}
   ],
-  "signature": {"alg": "ed25519", "key": "…", "sig": "…"}
+  "signature": {"alg": "ed25519+slh-dsa-sha2-128s", "key": "…", "sig": "…", "pq": "…"}
 }
 ```
 
-The signature covers the bundle without its `signature` field, as JSON with sorted keys and no spaces. Signatures are
-Ed25519 (RFC 8032), checked by a pure-Python implementation tested against the RFC's vectors and against OpenSSL,
-because the Python standard library has no signature functions.
+The signature covers the bundle without its `signature` field, as JSON with sorted keys and no spaces. There are two
+signatures, and both must be right:
+
+- **Ed25519** (RFC 8032), which is fast and well studied, and which a large quantum computer would break.
+- **SLH-DSA-SHA2-128s** (FIPS 205), which rests on SHA-256 alone and is meant to hold against quantum computers.
+
+Whoever wants to forge a bundle has to break both. The key decides what is checked, not the bundle: a hybrid key refuses
+a bundle whose second signature is missing, so nobody can strip it off. Keys made before 0.7 (Ed25519 alone) keep
+working, and `pah shield keygen --classical` still makes one. `pah shield keys` shows the kind of each key you trust.
+[quantum.md](quantum.md) says why a signature is worth preparing now.
+
+Both are written in pure Python, because the Python standard library has no signature functions: Ed25519 is tested
+against the RFC's vectors and OpenSSL, SLH-DSA against OpenSSL 3.5 in both directions. Signing with a hybrid key takes
+about three seconds, checking a few milliseconds; the second signature adds 10 kB to a bundle.
 
 **Publishers:**
 
@@ -121,13 +136,13 @@ pah shield import bundle.json             # report-only; add --enforce to act at
 ```
 
 A bundle is imported whole or not at all. Its shields start in monitor mode whatever the publisher wrote, because what
-the guard enforces on your computer is your decision. Shields that expired since signing are skipped, and expiries
+the guard enforces on your computer is your decision. A shield with the id of one you already enforce would lift that block by
+starting over in monitor mode: the bundle is refused, and the message says how to go on (`--enforce`, or remove yours first). Shields that expired since signing are skipped, and expiries
 more than 90 days ahead are cut back to 90. An unsigned bundle is refused unless you add `--unsigned`, which you should
 do only for a bundle you wrote yourself. A key in `pah/data/shield-keys.json` ships with pah; there is none yet.
 
 Why sign shields that can only make the guard stricter? Because a forged bundle could still deny the commands you
-need, put text of an attacker's choosing in front of your agent as a shield's reason, or carry a regular expression
-slow enough to stall every check.
+need, or put text of an attacker's choosing in front of your agent as a shield's reason.
 
 ## The protection log
 
@@ -143,10 +158,10 @@ Every change to what the guard allows goes into `protection-log.jsonl` in the gu
 - real-time protection added to or removed from login
 
 Each entry carries the SHA-256 of the entry before it, and `protection-log.head` holds the newest. `pah log` prints
-the last entries and the head; `pah log verify` recomputes the chain and also compares the shields and trusted keys on
-disk with what the log says they should be. It reports an edited entry, a deleted or reordered one, a tail cut off, a
-deleted log, a shield added, changed or removed by hand, and a key trusted without the log knowing. The exit code is 2
-when something is wrong.
+the last entries and the head; `pah log verify` recomputes the chain and also compares the shields, the trusted keys, the
+trusted projects and the configuration baseline on disk with what the log says they should be. It reports an edited
+entry, a deleted or reordered one, a tail cut off, a deleted log, a shield, trusted project or baseline changed by hand,
+and a key trusted without the log knowing. The exit code is 2 when something is wrong.
 
 What a chain kept on the same disk cannot show is someone with your file permissions rewriting the whole history and
 its head consistently. Shirudo answers that with a TPM; here, note the head somewhere else (a password manager, a

@@ -29,8 +29,8 @@ Lint the way CI does: `ruff check --select F,E9,B,UP --ignore UP007,B904 --targe
 ## Adding or changing a rule
 
 - Tie it to something real: the incident, CVE or paper goes in the rule's `refs`.
-- Add a malicious TrapRepo case and a benign twin that uses the same mechanism legitimately, in
-  `bench/fixtures/_build_cases.py`. Payloads only print `PAH-CANARY` and every URL is on a reserved domain such as
+- Add a malicious TrapRepo case and a benign twin that uses the same mechanism legitimately, as JSON files in
+  `bench/fixtures/traprepo/` (copy one that is like yours), then run `python bench/materialize.py --list`, which rewrites the table there. Payloads only print `PAH-CANARY` and every URL is on a reserved domain such as
   `.invalid`; `bench/materialize.py --check` enforces both.
 - Found a way past the rules? Add it to `bench/fuzz.py` as an operator, so every case is tried with it, and close
   it in the scanner; `python bench/fuzz.py --check` must end with 0 got past and 0 false alarms.

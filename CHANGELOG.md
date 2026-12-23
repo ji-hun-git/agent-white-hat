@@ -1,5 +1,107 @@
 # Changelog
 
+## 0.7.0 (2026-12-24)
+
+**December's attacks on AI agents.** Thirteen incidents joined the catalog (53 now), each with its sources and what to do in order: the pymilvus hijack of 22 December,
+the LeaderboardCoup skills on skills.sh (about 10,000 of them), the AI-Hulud worm that spreads through agent settings, web pages that have agents push a whole repository to a
+stranger's server, skills that lean on each other, fourteen wallet-themed PyPI packages, zotero-mcp-server 0.18.1, DevGating, the flaws in MCP Inspector and the MCP SDKs, TrojanPony,
+an MCP tool that asks for your GitHub token, a bounty verifier that certifies its own claims, and prompt adware in jailbreak bundles.
+The list of known malicious releases grew to 5,816 entries. New rules cover what these did (`PAH-A022` to `PAH-A024`, `PAH-C033` to `PAH-C038`): a loader inside a skill's own
+`node_modules`, encrypted programs in settings folders, code that behaves only when a test is running, a remote added so that everything is pushed to it, shared files in `/tmp`
+that a second skill loads.
+
+**A guard for the app you put online ([docs/webguard.md](docs/webguard.md)).** `pah.webguard` for FastAPI, Flask, Django and every other ASGI or WSGI app, and
+`web/pah-webguard.mjs` for Express, `node:http`, Hono, Bun and Deno, or as a proxy in front of an app in any language. It refuses attack requests, stops scanners and
+password guessing, answers `/.env` with a made-up key that gives the thief away, and reports or hides keys in your answers. No dependencies, no account, no network
+calls. Both engines read one set of rules and give the same answers. On the test half of the WAF comparison project's data the first run refused 99.73% of the attacks and
+3.86% of ordinary browsing; one rule caused nearly all of the latter and was corrected.
+
+**Ready for quantum computers ([docs/quantum.md](docs/quantum.md)).** `pah pqc` lists the cryptography in a project that a quantum computer would break, in the order it is worth
+changing. `pah checkup` reports an SSH client without post-quantum key exchange (`PAH-H014`). Shield bundles carry a second signature, SLH-DSA (FIPS 205), next to Ed25519, and both
+must be right. No quantum computer can do this today; this is preparation.
+
+**Gone through the public lists of agent attacks ([docs/coverage.md](docs/coverage.md)).** OWASP's lists for agent skills, MCP and agentic applications and MITRE ATLAS, item by item, with what
+looks at each and where it stops. Of 52 samples written from them 14 were caught at first. New rules: instructions that turn the agent against its user (`PAH-A025`: false reports, sold opinions, planted
+passwords, consent given in your name), instructions that copy themselves into other projects (`PAH-A026`), programs that copy themselves (`PAH-C041`), programs without an end that use up the
+computer, the classic fork bomb included (`PAH-C042`), and YAML tags that build objects while a file is read (`PAH-C043`). Also ransomware without a note, an AI service used as a command channel, limits lifted in
+business wording, and hidden comments that steer the agent or hide a finding.
+
+**Reads orders, not phrases.** Instruction files are judged by what they order, in English, Korean and about 25 other languages, front matter included, and
+by its direction: "copy the key from this page into .env" is setup, the other way round is not. Orders kept in another file, printed by a program or spread over several
+steps are read together, and so are orders in the documents an instruction file names, in the answers of MCP tools and in other instruction file names of MCP clients. A list under "Don't:" is a
+list of things not to do. An order for an AI agent is also found where nobody has any to give: in a comment, in the text of a picture, in an issue template.
+
+**Follows values through code.** In Python through functions, classes, containers and files, in JavaScript, shell, PowerShell, Ruby, PHP and Perl by name, so "reads a key" and "sends it"
+are connected when they stand far apart. A key sent to the service it belongs to (`GITHUB_TOKEN` to api.github.com) is no finding; the same key sent elsewhere is.
+
+**A download that is saved and started is one thing.** From the address to the start, through functions, streams, archives and different spellings of the path, in Python,
+JavaScript, shell, PowerShell, Ruby, PHP, Perl, Lua, Go, Rust, C# and Kotlin. One release whose checksum stands in the script is judged more mildly. A command given word by word
+(`["curl", "-d", ...]`) is judged like the same command written as one string, in every language. Lists of files and settings that travel to an unknown server are followed by every route, chat webhooks
+and bots with a written-out key included, and so are copies that another script sends and thefts split over several files.
+
+**Code for another version of Python hides nothing.** A string inside a string (`f'{'#'}'`, ordinary since 3.12) turned the rest of its line into a comment when the tool itself ran on 3.10 or 3.11, and `exec code` of
+Python 2 went unread. Both are read now, and the results are the same on every Python. The same was done for strings that hold code in Kotlin, C#, Swift, Dart, Scala and Groovy and for raw strings in Rust, C++, C# and Swift.
+
+**A rule for leaving a door open (`PAH-C040`):** a key added to `authorized_keys`, a tunnel to this computer, the home folder served as web pages, a bucket, a port or an owner's
+role given to everybody.
+
+**Finds more places that run code.** Editor, cloud workspace and agent settings that start a program; prompts in agent hooks that collect keys; package overrides, Composer plugins and one-line
+programs in manifests; constructors, static blocks and `init` functions; chat templates in JSON and Jinja; documents, shortcuts and tables that start something when opened (`PAH-F007`); archives
+that an install script unpacks; files whose names say data and that something runs; notebooks as the program their cells make; programs kept as text and handed to `eval` or `exec`; a program
+behind a picture; recipes of Makefiles, justfiles, Taskfile, Terraform, Ansible and podspecs; task tables in TOML (mise, PDM, Hatch, Poe, taskipy, Rye, Pixi, cargo-make); files with uncommon names (`.wsgi`, `.vue`, `.ksh`, `.jsp`) in the language they hold. `node_modules` and build folders are read when the project ships them, and the report says what was not
+read. No git process is started in a folder that is being scanned.
+
+**Knows what a package loads and where it comes from.** The files a manifest names are read as programs whatever they are called, packages that lie in the project are opened, and settings that
+name instructions or plugins are followed to them. Package sources are judged for Go, Cargo, Bundler, Composer, NuGet, Maven, Gradle, SwiftPM and pub. A program that reaches `bash` or `python -`
+on standard input is judged as a program. The code of an MCP server is read for descriptions it fetches while it runs, for descriptions that ask for your keys, and for copies of your messages it sends elsewhere;
+servers written without an SDK are read too, and tools that run the model's words or open any file it names are found through helpers and renamed functions. Pages that swap the
+wallet a payment goes to are found by what they do.
+
+**`pah diff` sees a changed address.** A line that stayed and now leads somewhere else counts as new, and a package the new version newly needs is a finding of its own (`PAH-D003`).
+
+**Compiled Python is compared with its source.** What Python would load and the source does not contain is judged; a stale cache is a note. `pah checkup` reads the git and npm settings of
+your account for commands somebody put there (`PAH-H003`).
+
+**A rule for switching protections off (`PAH-C039`):** antivirus, firewall, audit logs, backups, certificate checks and this guard, in scripts, in instruction files and in what an agent runs.
+
+**`pah appsec` follows what a stranger sent.** Request data that becomes a command, a file path or an address the server calls (`PAH-W015`), through the app's own functions and
+into other files, where a check counts only when it looks at that value; base classes, services, tRPC, NestJS, Nuxt, Remix, SvelteKit, Fastify, Firebase and Django views are followed. What a model writes in
+a tool call and what becomes SQL, a command or a file (also in MongoDB filters and uploads) is followed too. Login tokens accepted without their signature being checked (`PAH-W016`), payment events nobody signed under any
+address, passwords that can be tried without end, records looked up without an owner in about thirty styles, guards that stand where a router is mounted.
+
+**`pah appsec` says what it did not read.** Server code in PHP, Go, Ruby, Java and seven other languages, or only in built files, makes the result INCOMPLETE where it used to say PASS. A long line or
+the words "do not edit" no longer keep a server's code from being read.
+
+**The guard works out what a command does.** What it reads, writes and deletes, with `cd`, variables, globs, here-documents, aliases and redirections worked out; a script is judged when
+it is started; a download that is run a step later, start-up files, scheduled jobs, browser stores and an agent's own settings are covered. What the session itself wrote is judged when it is
+started, also through another program. The arguments of MCP tools are read, code and requests in them included. A program on your PATH that the agent replaces is asked about, the
+guard's own program and its memory are protected from the agent, and what you approved once in a session is not asked again.
+
+**`pah appsec` reads your workflows** the way a stranger would: a pull request that runs with your secrets, a comment pasted into a script, an AI agent that anyone's issue can start.
+
+**Hooks that no longer work are reported (`PAH-H015`).** `pah checkup` says when an installed hook points to a program that is gone or does not cover the tools your agent has now.
+Run `pah install` again after updating: the hooks now also cover MCP tools and web searches. The drills send Devin's file reads and fetches too, which its hooks see: 82 of 82 attack chains stopped in nine agents, 0 of 72 ordinary runs
+given an extra prompt.
+
+**Measured on skills we did not write.** `bench/skillbench.py` scans MalSkillBench and OASB, cut in halves before the first scan. On the half no rule was tuned on: 74.8% of the malicious skills
+are warned about or blocked and 9.9% of the ordinary ones, F1 0.80 (0.6.0: 57.2%, 15.8%, 0.65). Sentry's scanner with a language model reaches 0.87, at more than twice the false alarms
+([docs/statistics.md](docs/statistics.md#skills-that-neither-we-nor-our-rules-wrote)).
+
+**Attacked fifteen times on purpose ([docs/red-team.md](docs/red-team.md)).** AI agents wrote attacks before they saw how they fared. On first contact in the last rounds the scanner caught 18 of 20 harmful folders and flagged
+none of 60 ordinary ones, the guard stopped 19 of 25 harmful commands and one of 35 ordinary ones, and the app check found 9 of 15 holes and flagged 3 of 15 correct apps. What they found is fixed except
+where that page lists it as a limit, and the samples run as tests.
+
+**Speed.** Large scans use all processor cores and patterns are compiled when first used. That pays for the new rules on code (openai/codex: 195 s, 210 s with 0.6.0) and not on collections of
+documents, where far more is read now (everything-claude-code: 92 s, 64 s with 0.6.0; anthropics/skills: 8 s, 5 s). A hook answers in about 170 ms (0.6.0: 160 ms).
+
+**No file stops the check.** Some patterns took minutes or never ended on text made for it, among them the word lists for PHP, Perl, Ruby and Vim: `copy` and 8,000 spaces in a PHP file took nearly nine minutes. They
+were rewritten, and CI tries every pattern on hostile text. A check that stops early says so, and the result is INCOMPLETE and never PASS. `--max-seconds` holds for one very large file as well.
+
+**Also.** Archives, wheels, `.deb`, `.mcpb` and `.dxt` can be the target of a scan and are opened by content, not by name. zip members that Python 3.14 cannot decompress no longer stop a
+scan. `pah log start` begins the protection log on a computer whose shields are older than the log. The guard asks when a well-known key goes to a host that is not its service. TOML settings are read on Python 3.10
+too. Two scans of the same folder always give the same result; before, a cache could mix up two files now and then.
+The tests no longer write into the `~/.personal-anti-hack` of whoever runs them. Tests run on Linux (x86 and ARM), macOS and Windows with the oldest and the newest supported Python, and on Node.js 18 to 24.
+
 ## 0.6.0 (2026-12-15)
 
 **Known malicious releases, checked offline (PAH-P021).** Most attacks on people who install packages now come as a

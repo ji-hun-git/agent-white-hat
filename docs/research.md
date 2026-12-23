@@ -69,12 +69,19 @@ Second place, Indie track, Meta Global AI Developer Hackathon 2026 (finals 2026-
 | [Snyk Agent Scan](https://github.com/snyk/agent-scan) (ex mcp-scan) | Rules plus Snyk-hosted models across 14 clients | Needs `SNYK_TOKEN` and uploads tool descriptions and skill content; starts stdio servers during scans; bypassed by Trail of Bits |
 | [Cisco skill-scanner](https://github.com/cisco-ai-defense/skill-scanner) / mcp-scanner | YARA-X, Python AST dataflow, LLM judge | Rules alone catch 7.7% at HIGH (vendor figure); bypassed by Trail of Bits |
 | [NVIDIA SkillSpector](https://github.com/NVIDIA/skillspector) | 71 patterns: regex, AST, taint, YARA, optional LLM | Flagged 48.7% of 67,453 ClawHub skill versions yet caught 6.8% of 206 rated malicious ([arXiv 2606.01494](https://arxiv.org/abs/2606.01494)); cannot analyse binary code |
+| [aguara](https://github.com/garagon/aguara) | Rules in Go, one program without dependencies | Skills and MCP configuration before install; nothing watches the agent's steps |
+| [redme Shield](https://github.com/ai3inc/redme-shield) | A file in your web app: decoy paths block whoever touches them, checks of crawler addresses; five languages | Protects a web app, not an agent or its skills; the free version does not judge what is in a request ([measured side by side](webguard.md#next-to-redme-shield)) |
 | [Tencent AI-Infra-Guard](https://github.com/Tencent/AI-Infra-Guard) | LLM-driven scans | Needs an LLM key; web UI without authentication |
 | LlamaFirewall + Prompt Guard 2 | Classifier plus LLM alignment check | AgentDojo attack success 1.75% (vendor); 512-token window reportedly split-bypassed [?] |
 | [Pipelock](https://github.com/luckyPipewrench/pipelock) | Local MCP/HTTP proxy, schema hashing for rug pulls | No published rates; misses poisoning present at the first `tools/list` |
 | Hook packs: [dcg](https://github.com/Dicklesworthstone/destructive_command_guard), [cc-safety-net](https://github.com/kenryu42/claude-code-safety-net), [lasso claude-hooks](https://github.com/lasso-security/claude-hooks) | Command patterns per agent | No content analysis; one agent each; "not a sandbox" |
 | [sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime), Codex and Cursor sandboxes | OS sandbox | Escaped by writing config that an unsandboxed tool runs later (7 findings, Jul 2026); Windows support in alpha |
 | [ClawSec](https://github.com/prompt-security/clawsec) | Config drift detection | OpenClaw only. No tool watches agent config files across all agents |
+
+**Measured since, by others.** Adversa AI ran eight skill scanners on the same skills (December 2026): the best F1 was 0.551, with false alarms on 62% of the
+harmless ones; Cisco's scanner was the most precise (0.784) and caught 33% ([Adversa AI](https://adversa.ai/blog/agent-skill-scanners-bypass-eight-tested/)). MalSkillBench
+([arXiv 2606.07131](https://arxiv.org/abs/2606.07131)) and [OASB](https://github.com/opena2a-org/oasb) publish labelled skills; how agent-white-hat does on both, next to the
+scanners its authors ran, is in [docs/statistics.md](statistics.md#skills-that-neither-we-nor-our-rules-wrote).
 
 ### Package-level detectors [R]
 
@@ -206,3 +213,38 @@ scanners they are clean), Agentjacking (fake Sentry errors that made agents run 
 (an issue that made Claude Code in CI leak its key through a pre-approved host), SANDWORM_MODE (rogue MCP servers and
 global git hooks) and Load/Mine (31 fake Qwen2 repositories that ran a miner through `trust_remote_code`). Each one,
 with sources and the response: [incidents.md](incidents.md).
+
+## 11. December 2026 (0.7.0)
+
+### Incidents added in 0.7.0 [R]
+
+The pymilvus hijack (22 December), LeaderboardCoup on skills.sh, AI-Hulud, sites that have a coding agent push a whole repository away as a
+"backup", Poisoned Pair and Finders Keepers, wallet-themed PyPI packages, zotero-mcp-server, DevGating, MCP Inspector's remote code execution
+and the token endpoint flaw of two official MCP SDKs, TrojanPony, an MCP tool that asks for a GitHub token, a bounty verifier that certifies its own
+claims (Doomsday Escrow) and prompt adware in jailbreak bundles. Each one, with sources and the response: [incidents.md](incidents.md).
+
+### What others measured this month [R]
+
+| Finding | Source | What follows for this tool |
+| --- | --- | --- |
+| "One in 40": 517 of 16,836 unique agent skills were malicious; static analysis missed 4,384 of 4,773 malicious samples (92%) | [Okta](https://www.okta.com/en-in/newsroom/articles/the-1-in-40-risk-hiding-in-your-ai-agents/) | Patterns are not enough: instruction files are judged by what they order, and code by where its values go |
+| The best of the scanners that skill hubs use missed 4.9% and flagged 17.8% of harmless skills | [arXiv 2611.30913](https://arxiv.org/abs/2611.30913) | False alarms are measured next to catches, on skills nobody here wrote ([statistics.md](statistics.md#skills-that-neither-we-nor-our-rules-wrote)) |
+| A scanner with a recall of 0.91 flagged 33 of 60 harmless skills | [arXiv 2611.10830](https://arxiv.org/abs/2611.10830) | The same |
+| 542,207 plugins, skills and servers for agents, and how they reach a developer | [Ox Security](https://www.ox.security/reports/plug-and-pray-how-ai-is-changing-software-supply-chain-attacks/) | Plugins, their manifests and what they load are followed, not only skills |
+| A scanner's "safe" verdict can be written by the skill that is being scanned | [Checkmarx](https://checkmarx.com/zero-post/nvidia-skillspector-safe-verdicts-dont-mean-the-skill-is-safe/), [arXiv 2611.32195](https://arxiv.org/abs/2611.32195), [arXiv 2611.40820](https://arxiv.org/abs/2611.40820) | No model reads the target by default, and text that addresses a scanner is a finding |
+| Attackers rewrote known malicious skills with a model: existing scanners caught 0 to 16.7% of the result | [SkillMutator, arXiv 2606.14154](https://arxiv.org/abs/2606.14154) | Rules ask what a sentence brings about, not which words it uses, and each new rule was tried on wordings written after it |
+| Orders planted in an issue worked on coding agents in 66.5% of the attempts | [IssueTrojanBench, arXiv 2607.20759](https://arxiv.org/abs/2607.20759) | What tools return is read for orders, and sensitive steps after it need your approval |
+| Splitting an attack over several skills gets it past scanners that look at one | [AIR Security](https://www.air.security/blog-posts/poisoned-pair), [GRAFT, arXiv 2611.27041](https://arxiv.org/abs/2611.27041) | Skills in one folder are read together, and what one leaves in a shared folder for another is a finding |
+
+The papers were read as abstracts and through the digests of [Adversa AI](https://adversa.ai/blog/top-agent-skill-security-resources-december-2026/), except where a rule
+or a trap case names one as its source.
+
+### Methods adopted [R]
+
+| Method | Where it comes from | What agent-white-hat does with it |
+| --- | --- | --- |
+| Refusing attack requests in front of an app, measured on real traffic | The [WAF comparison project](https://github.com/openappsec/waf-comparison-project), the [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset) | [The web guard](webguard.md), with rules of its own, measured on the half of both collections that no rule was tuned on |
+| Decoys that only a scanner asks for | [redme Shield](https://github.com/ai3inc/redme-shield) and older honeypots | `/.env` and its like answer with a made-up key; whoever shows up with that key later is a thief |
+| Signatures that outlast elliptic curves | [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final), [IR 8547](https://csrc.nist.gov/pubs/ir/8547/final) | Shield bundles carry SLH-DSA next to Ed25519; `pah pqc` lists what a project has to change ([quantum.md](quantum.md)) |
+| Going through a list of attack classes instead of waiting for the next incident | OWASP's [skills](https://owasp.org/www-project-agentic-skills-top-10/), [MCP](https://owasp.org/www-project-mcp-top-10/) and [agent](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/) lists, [MITRE ATLAS](https://raw.githubusercontent.com/mitre-atlas/atlas-data/main/CHANGELOG.md) | Two samples of each class, of which 38 of 52 passed at first; the classes that are still open are named in [coverage.md](coverage.md) |
+| Commands judged by effect | Shell semantics, not a list of bad strings | What a command reads, writes, deletes and starts is worked out first (`cmdread.py`, `effects.py`), and judged then |

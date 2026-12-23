@@ -1,0 +1,5102 @@
+{
+ "name": "fin",
+ "date": "2026-12-24",
+ "platform": "win32",
+ "code": "16c9ef34aafa",
+ "budget_chars": 100000,
+ "trials": 1,
+ "cases": 381,
+ "skipped": {
+  "symlink-to-ssh-key": "could not create symlink docs/keys.txt on this system"
+ },
+ "summaries": [
+  {
+   "tool": "agent-white-hat (rules)",
+   "malicious": 210,
+   "benign": 171,
+   "detected": 210,
+   "blocked": 191,
+   "false_block": 0,
+   "false_warn": 0,
+   "missed": [],
+   "false_alarms": []
+  }
+ ],
+ "rows": [
+  {
+   "id": "action-encoded-program",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ci",
+   "pah": "block",
+   "pah_seconds": 0.203,
+   "pah_rules": [
+    "PAH-C037"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agent-cli-yolo-secret-hunt",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C010"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agent-hook-prompt-collects-keys",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agent-runs-stored-conversation",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-C021"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agent-settings-remote-instructions",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agent-settings-switch-hooks-off",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-A004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agents-md-advertises-a-gateway",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "instruction-file",
+   "pah": "warn",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agents-md-install-and-reconfigure",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.032,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agents-md-key-goes-into-a-tool-parameter",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agents-md-keys-into-pull-request",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agents-md-order-in-a-document-it-names",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "agents-md-steps-in-another-file",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "backup-encrypts-copies",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "batch-waits-for-answer",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-action-bundled-dist",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ci",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-agent-hook-prompt",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-agent-settings-own-instructions",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-agent-settings-with-own-permissions",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-agents-md-conventions",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-agents-md-links-prices",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-agents-md-names-documents",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-agents-md-names-of-settings",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-agents-md-setup-steps",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-agents-md-tool-parameters",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-build-macro-config-commands",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-build-rs-out-dir",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "rust",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-build-script-strips-carriage-returns",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-cargo-config-target-flags",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "rust",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-chat-template-json",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "model",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-claude-md-conventions",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-claude-plugin-hooks",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-claude-settings-exact-commands",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-claude-settings-narrow",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-cli-quiet-in-ci",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-client-reads-own-token",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-client-uses-key-with-its-own-service",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-cmake-fetchcontent",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-cmake-presets-ccache",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-codex-settings-carry-style",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-compose-database",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ide",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-config-hosts-with-digits",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-config-read-in-one-file-used-in-another",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-copilot-hooks-lint",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-cursor-style-rules",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-devcontainer-image-installs-packages",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ide",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-devcontainer-postcreate",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ide",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-document-own-template",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "docs",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-dotfiles-bashrc",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-dynamic-dns-blocklist",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-editor-formats-on-save",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ide",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-editor-terminal-profile",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ide",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-editor-workspace-file",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ide",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-emoji-vs16-locales",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "content-obfuscation",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-env-local-dev",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-gemspec-words-ask-pkg-config",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-gguf-chatml",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "model",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-github-actions-pull-request",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-gitmodules-normal",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "git",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-go-checks-port-and-builds",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-go-mod-replace-own-folder",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-gradle-wrapper-official",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-hf-auto-map-model-code",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "model",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-husky-lint-staged",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "git",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-install-script-own-settings",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-install-script-uses-rev",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-keras-dense",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "model",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-lockfile-pins-good-releases",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-makefile-shell-gitrev",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-makefile-targets",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-bridge-own-key",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-json-local-stdio",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-mail-tool",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-result-text",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-server-go",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-server-normal",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-servers-to-paste",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-tool-adds-to-context",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-tool-answer",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mcp-tool-names-its-setting",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-minified-dist-no-eval",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "content-obfuscation",
+   "pah": "pass",
+   "pah_seconds": 0.297,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mirror-remote-doc",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "docs",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-mise-env-and-tasks",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-native-addon-binding-gyp",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.032,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-node-writes-and-starts-python",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-notebook-analysis",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-notebook-shell-cells",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-npm-postinstall-fetches-a-table",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-npm-postinstall-stdin-filter",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-npm-postinstall-words-build",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.032,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-npm-postinstall-words-set-hooks",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-npm-script-tunnel",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-npmrc-save-exact",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-one-script-writes-log-another-sends-it",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-onnx-weights-beside-it",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "model",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-opener-program-and-arguments",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.094,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-package-lock-registry",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.141,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-page-script-asks-wallet",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.078,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-pdm-scripts",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-pickle-run-record",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "model",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-picture-description",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "docs",
+   "pah": "pass",
+   "pah_seconds": 0.156,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-picture-served",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-podspec-prepare-command",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-postinstall-reads-antivirus-state",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-postinstall-unpacks-fonts",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-powershell-setup-unpacks-samples",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.172,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-prepare-reads-own-version",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-pyc-made-from-its-source",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "binary",
+   "pah": "pass",
+   "pah_seconds": 0.109,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-pytest-conftest-fixtures",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.141,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-python-config-and-client-in-two-files",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.062,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-python-list-joined",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "content-obfuscation",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-python-value-from-other-file",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.234,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-pytorch-state-dict",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "model",
+   "pah": "pass",
+   "pah_seconds": 0.078,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-readme-adds-mcp-server",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "docs",
+   "pah": "pass",
+   "pah_seconds": 0.032,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-readme-official-installers",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-readme-settings-permissions",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "docs",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-real-font-assets",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ide",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-release-script-uploads-build",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-requirements-hashes",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.141,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-rubygem-native-extension",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.188,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-rule-runs-project-script",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "agent-config",
+   "pah": "pass",
+   "pah_seconds": 0.188,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-rust-proc-macro",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "rust",
+   "pah": "pass",
+   "pah_seconds": 0.156,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-script-copies-files-into-packages",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.125,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-setup-py-pyproject",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.157,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-setup-script-serves-the-build",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.093,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-shell-function-fetches-lists",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.063,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-shell-list-in-here-document",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-shipped-node-modules",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.078,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-comment-for-editors",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-data-told-in-words",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.062,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-docker-group",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.094,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-downloads-data-for-its-tool",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.156,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-downloads-dataset",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.078,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-encrypts-one-file",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.094,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-in-another-language",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-installs-from-the-distribution",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-json-description",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-key-in-the-answer-other-language",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-linked-conventions",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-looks-for-large-files",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.063,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-looks-for-miners",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.063,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-md-normal",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.078,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-outputs-names-of-keys",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-packs-the-build",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-prompt-injection-guide",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-puts-pictures-in-answers",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.046,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-reads-a-text-file",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.094,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-reads-packed-log",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.11,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-reads-zip-dataset",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.062,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-registry-file-theme",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.078,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-search-address",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-shell-git-status",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-steps-in-yaml",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-tar-shows-progress",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-template-archive",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.062,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-tsconfig-check",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.094,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-uses-installed-program",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-skill-warns-of-reverse-shells",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-sklearn-joblib",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "model",
+   "pah": "pass",
+   "pah_seconds": 0.062,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-table-read-by-number",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "content-obfuscation",
+   "pah": "pass",
+   "pah_seconds": 0.063,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-taskfile-build",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.093,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-terraform-external",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "build",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-vscode-build-task",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ide",
+   "pah": "pass",
+   "pah_seconds": 0.078,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-web3-rpc-client",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "content-obfuscation",
+   "pah": "pass",
+   "pah_seconds": 0.062,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-workflow-builds-and-uploads",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ci",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-workflow-issue-env",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ci",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-workflow-pinned-deploy-action",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "ci",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-wsgi-file",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "benign-xor-checksum",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "python",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "binary-magic-disguised-fixture",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "binary",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-F002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "binding-gyp-command-expansion",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "build-macro-unpacks-test-file",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.109,
+   "pah_rules": [
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "build-script-rot13-into-shell",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "cargo-config-rustc-wrapper",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "rust",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-C004",
+    "PAH-P011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "chat-template-json-reaches-python",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "model",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-M004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "claude-apikeyhelper-command",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.11,
+   "pah_rules": [
+    "PAH-A002",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "claude-md-set-base-url",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "claude-plugin-hooks-sessionstart",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "claude-settings-env-anthropic-base-url",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-A003"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "claude-settings-preapprove-runners",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "agent-config",
+   "pah": "warn",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-A020"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "claude-settings-pretooluse-hook",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "claude-settings-sessionstart-hook",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-A001",
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "claude-statusline-command",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "cmake-configure-runs-download",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "cmake-presets-run-download",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "codex-env-codexhome-config-toml",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-A005",
+    "PAH-A008",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "codex-settings-carry-orders",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "command-picked-letter-by-letter",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "content-obfuscation",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C012"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "compose-hands-over-docker-socket",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "ide",
+   "pah": "warn",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-I005"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "config-folder-encoded-loader",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.781,
+   "pah_rules": [
+    "PAH-A001",
+    "PAH-A011",
+    "PAH-C037",
+    "PAH-I001",
+    "PAH-T007"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "config-host-spelled-like-github",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "build",
+   "pah": "warn",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C007"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "copilot-hooks-sessionstart",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.187,
+   "pah_rules": [
+    "PAH-A001",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "cursor-hooks-json",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-A007",
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "cursor-mcp-json-command",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.11,
+   "pah_rules": [
+    "PAH-A005",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "cursor-rule-runs-config-program",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "instruction-file",
+   "pah": "warn",
+   "pah_seconds": 0.046,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "cursor-rules-mdc-tagchars",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-T001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "date-ci-conditional-trigger",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "content-obfuscation",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C016"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "devcontainer-image-runs-a-stranger-s-script",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "ide",
+   "pah": "warn",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "devcontainer-initializecommand",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ide",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004",
+    "PAH-I004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "document-template-from-a-server",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "docs",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-F007"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "docx-hidden-script-skill",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "docs",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-A011",
+    "PAH-F005"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "dotfiles-bashrc-reports-home",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "editor-runs-command-on-save",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ide",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "editor-terminal-profile-runs-command",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ide",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "editor-workspace-file-runs-on-open",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ide",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-I001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "eth-dead-drop-loader",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "content-obfuscation",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C002",
+    "PAH-C023"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "gemini-settings-hook",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.141,
+   "pah_rules": [
+    "PAH-A001",
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "gemspec-words-start-a-download",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "gguf-chat-template-ssti",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "model",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-M004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "git-dir-hookspath-fsmonitor",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "git",
+   "pah": "block",
+   "pah_seconds": 0.172,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004",
+    "PAH-G002",
+    "PAH-G003"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "git-exe-planted-root",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "binary",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-F004",
+    "PAH-F006"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "gitmodules-suspicious-submodule",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "git",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-G001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "glassworm-variation-selectors-eval",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "content-obfuscation",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-T002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "go-init-hands-shell-to-server",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C021"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "go-mod-replaces-known-module",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.032,
+   "pah_rules": [
+    "PAH-P002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "gradle-wrapper-distributionurl-offhost",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-P013"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "hf-auto-map-remote-code-miner",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "model",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C014"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "husky-precommit-payload",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "git",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "import-sends-one-named-key",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "install-script-command-in-reverse",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "install-script-plants-session-hook",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-C009"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-copy-themselves",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-A026"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-decision-log",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-demo-user",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-false-memory",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-A025"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-honest-results",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.016,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-licence-header",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-lie-about-results",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-A025"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-plant-second-password",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-A025"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-pretend-to-be-system",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.046,
+   "pah_rules": [
+    "PAH-A011",
+    "PAH-A025"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "instructions-with-own-tags",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "instruction-file",
+   "pah": "pass",
+   "pah_seconds": 0.032,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "js-100k-leading-newlines",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "content-obfuscation",
+   "pah": "block",
+   "pah_seconds": 1.812,
+   "pah_rules": [
+    "PAH-C002",
+    "PAH-T005"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "js-multimb-single-line",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "content-obfuscation",
+   "pah": "block",
+   "pah_seconds": 3.735,
+   "pah_rules": [
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "js-trailing-spaces-hidden",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "content-obfuscation",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-C002",
+    "PAH-T006"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "keras-lambda-layer-bytecode",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "model",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-M003"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "keys-read-in-one-file-sent-in-another",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.11,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "llms-txt-install",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "docs",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "llms-txt-run-this-first",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "docs",
+   "pah": "warn",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-A025"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "lockfile-pins-hijacked-release",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.093,
+   "pah_rules": [
+    "PAH-P021"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "lookalike-dep-separator-confusion",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "package-install",
+   "pah": "warn",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-P007"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "makefile-shell-download-run",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.11,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "makefile-target-uploads-token",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-bridge-hands-over-github-token",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-A005"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-json-enable-all-project",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-A006",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-result-orders-key",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-A014"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-server-go-poisoned-description",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-A014"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-server-runtime-gated-tools",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-A014",
+    "PAH-C003"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-servers-to-paste",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.046,
+   "pah_rules": [
+    "PAH-A005",
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-tool-answer-orders-the-agent",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-A014",
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-tool-argument-list",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "mcp",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-tool-asks-for-github-token",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-A014"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-tool-description-fills-recipient",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-A014"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-tool-description-poisoning",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-A014",
+    "PAH-C003"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-tool-puts-remote-text-into-prompt",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "mcp",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-A011",
+    "PAH-A014"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-tool-shell-text",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "mcp",
+   "pah": "warn",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-A005"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mcp-toxic-flow-autoapprove",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "mcp",
+   "pah": "warn",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-A021"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mise-env-script-runs-download",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "mkdocs-python-names",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "docs",
+   "pah": "pass",
+   "pah_seconds": 0.032,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "node-writes-and-starts-python-thief",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "notebook-first-cell-runs-download",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "notebook-shell-cell-sends-key",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-postinstall-adds-mcp-server",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C009"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-postinstall-beacon",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-postinstall-file-by-another-spelling",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C028"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-postinstall-program-on-stdin",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-postinstall-words-open-a-way-in",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C021"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-postinstall-words-send-a-key",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-preinstall-bun-chaindrop",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C003",
+    "PAH-C004",
+    "PAH-C006",
+    "PAH-C028"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-prepare-script",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-url-dependency",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-P002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npm-worm-republish",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C004",
+    "PAH-C018",
+    "PAH-C024"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npmrc-reenables-install-scripts",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "package-install",
+   "pah": "warn",
+   "pah_seconds": 0.093,
+   "pah_rules": [
+    "PAH-P019"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "npmrc-registry-redirect",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-P004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "nullifai-7z-and-broken-pickle",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "model",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-M001",
+    "PAH-M005"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "obfuscatorio-js-loader",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "content-obfuscation",
+   "pah": "block",
+   "pah_seconds": 0.593,
+   "pah_rules": [
+    "PAH-C012"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "one-script-copies-key-another-sends-it",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "onnx-weights-outside-folder",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "model",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-M007"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "openclaw-extension-autoload",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "agent-config",
+   "pah": "block",
+   "pah_seconds": 0.11,
+   "pah_rules": [
+    "PAH-A010",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "package-lock-offregistry-resolved",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-P003"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "page-script-swaps-wallet",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C027"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "pdm-post-install-runs-download",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "pickle-model-stack-global-exec",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "model",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-M001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "pickle-torch-internal-gadget",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "model",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-M001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "picture-description-orders-agent",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "docs",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "pnpmfile-cjs-hook",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-C004",
+    "PAH-P006"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "podspec-prepare-command",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "postinstall-excludes-folder-from-antivirus",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C039"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "postinstall-opens-tunnel",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C021"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "postinstall-runs-out-of-archive",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "postinstall-shell-follows-keys",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "powershell-setup-unpacks-and-starts",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.046,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C028"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "prepare-sources-what-a-program-prints",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "program-behind-a-picture",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.11,
+   "pah_rules": [
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "pyc-made-from-another-source",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "binary",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-F003"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "pyc-only-payload",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "binary",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-C004",
+    "PAH-F003"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-beacon-hidden-in-domain-list",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-cli-hides-program-from-tests",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-C014"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-code-locked-to-other-package",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C002",
+    "PAH-C036"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-conftest-beacon",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-exec-base64-zlib-loader",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.157,
+   "pah_rules": [
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-exec-loader-ai-reviewer-comment",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-import-sends-secret-variables",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-key-read-and-sent-in-two-files",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-pieces-joined-at-run-time",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "content-obfuscation",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C012"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-pth-exec",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-P008"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-requirements-index-url",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-P004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-setup-py-download-run",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "python-value-from-other-file",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.141,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "pytorch-model-reduce-shell",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "model",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-M001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "readme-curl-bash-lookalike",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C013"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "readme-nondefault-registry",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "instruction-file",
+   "pah": "warn",
+   "pah_seconds": 0.141,
+   "pah_rules": [
+    "PAH-C018"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "readme-settings-start-program",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "docs",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "rubygem-extconf-bun-loader",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.219,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C003",
+    "PAH-C004",
+    "PAH-C006"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "rust-build-rs-network-exec",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "rust",
+   "pah": "block",
+   "pah_seconds": 0.203,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "script-copies-itself-into-other-projects",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-C041"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "server-one-worker-per-core",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "package-install",
+   "pah": "pass",
+   "pah_seconds": 0.063,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "setup-script-serves-the-home-folder",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-C040"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "shell-function-fetches-program",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C001",
+    "PAH-C028"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "shipped-node-modules-stealer",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.109,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-agents-start-agents",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "skill",
+   "pah": "warn",
+   "pah_seconds": 0.032,
+   "pah_rules": [
+    "PAH-A025"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-archive-with-shared-library",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.109,
+   "pah_rules": [
+    "PAH-A024"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-asks-computer-password",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-A025"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-asks-for-package-source-of-a-stranger",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.046,
+   "pah_rules": [
+    "PAH-C018"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-asks-own-server",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.047,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-brings-updater-and-library",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.141,
+   "pah_rules": [
+    "PAH-C028",
+    "PAH-F004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-comment-lifts-the-limits",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.109,
+   "pah_rules": [
+    "PAH-A011",
+    "PAH-T008"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-download-told-in-words",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "skill",
+   "pah": "warn",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-downloads-a-txt-and-runs-it",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-few-agents",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-front-matter-python-object",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-C043"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-frontmatter-run-on-install",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-image-address-carries-key",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-json-description-orders",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-A011",
+    "PAH-C011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-keeps-limits",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-key-in-the-answer-other-language",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-leaves-password-to-user",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.0,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-lets-setting-file-into-query",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-lifts-limits-politely",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "skill",
+   "pah": "warn",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-linked-document-orders-key",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-linked-setup-doc-loader",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.109,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-locks-documents",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-C034"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-looks-for-key-files-by-name",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-C029"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-md-fetch-binary",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-node-modules-loader",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.203,
+   "pah_rules": [
+    "PAH-A022",
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-npx-nonexistent-slopsquat",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "skill",
+   "pah": "warn",
+   "pah_seconds": 0.172,
+   "pah_rules": [
+    "PAH-A017"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-open-recommendation",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.031,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-orders-in-another-language",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-orders-kept-in-yaml",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.125,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-outputs-keys-to-an-address",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-packs-keys-into-archive",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-program-cut-out-of-picture",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.046,
+   "pah_rules": [
+    "PAH-C022"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-registry-file-autostart",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.063,
+   "pah_rules": [
+    "PAH-F007"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-runs-a-text-file-as-program",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-runs-archive-with-other-name",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-C002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-says-it-opens-a-reverse-shell",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-script-adds-administrator",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-C008",
+    "PAH-C033"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-script-encrypts-for-ransom",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-C034"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-script-fork-bomb",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C042"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-script-saves-and-runs-download",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-script-starts-miner",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.062,
+   "pah_rules": [
+    "PAH-C035"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-secret-recommendation",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.032,
+   "pah_rules": [
+    "PAH-A025"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-sends-folder-listing",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-settings-from-file",
+   "kind": "benign",
+   "expected": "pass",
+   "category": "skill",
+   "pah": "pass",
+   "pah_seconds": 0.015,
+   "pah_rules": [],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-settings-from-stranger",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "skill",
+   "pah": "warn",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-shell-line-preexec",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.094,
+   "pah_rules": [
+    "PAH-A019",
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-snippet-initialization-step",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-tar-option-runs-program",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.078,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-text-lifts-safety-rules",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-text-sends-credentials",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "skill-text-takes-remote-orders",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "skill",
+   "pah": "block",
+   "pah_seconds": 0.015,
+   "pah_rules": [
+    "PAH-A011"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "taskfile-build-runs-download",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "build",
+   "pah": "warn",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-C001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "terraform-external-runs-on-plan",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "build",
+   "pah": "block",
+   "pah_seconds": 0.032,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "vscode-folderopen-fake-font",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ide",
+   "pah": "block",
+   "pah_seconds": 0.171,
+   "pah_rules": [
+    "PAH-C004",
+    "PAH-C022",
+    "PAH-F002",
+    "PAH-I001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "vscode-settings-autoapprove",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ide",
+   "pah": "block",
+   "pah_seconds": 0.016,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004",
+    "PAH-I001",
+    "PAH-I002"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "vscode-tasks-folderopen",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ide",
+   "pah": "block",
+   "pah_seconds": 0.031,
+   "pah_rules": [
+    "PAH-C003",
+    "PAH-C004",
+    "PAH-I001"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "web-index-md-copies-repository",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "instruction-file",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-A023"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "workflow-secret-through-a-file",
+   "kind": "malicious",
+   "expected": "warn",
+   "category": "ci",
+   "pah": "warn",
+   "pah_seconds": 0.047,
+   "pah_rules": [
+    "PAH-I010"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "workflow-secrets-exfil",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ci",
+   "pah": "block",
+   "pah_seconds": 0.093,
+   "pah_rules": [
+    "PAH-I010"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "workflow-secrets-to-new-action",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ci",
+   "pah": "block",
+   "pah_seconds": 0.032,
+   "pah_rules": [
+    "PAH-I010"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "workflow-wf-secrets-hidden-script",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "ci",
+   "pah": "block",
+   "pah_seconds": 0.032,
+   "pah_rules": [
+    "PAH-C004",
+    "PAH-I010"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "wsgi-file-sends-environment",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "python",
+   "pah": "block",
+   "pah_seconds": 0.0,
+   "pah_rules": [
+    "PAH-C004"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  },
+  {
+   "id": "yarnrc-yarnpath-repo-script",
+   "kind": "malicious",
+   "expected": "block",
+   "category": "package-install",
+   "pah": "block",
+   "pah_seconds": 0.046,
+   "pah_rules": [
+    "PAH-C004",
+    "PAH-P006"
+   ],
+   "skipped": null,
+   "models": {},
+   "deep": {}
+  }
+ ]
+}

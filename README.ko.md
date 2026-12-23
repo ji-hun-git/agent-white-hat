@@ -2,10 +2,12 @@
   <img src="docs/media/hero.gif" width="100%" alt="agent-white-hat 애니메이션 개요: AI 코딩 에이전트 실행 전 5개 표면 스캔, 악성 세션 훅 차단, 벤치마크 수치(악성 레포 76/76 탐지, 정상 레포 오탐 0/40, 9개 에이전트 공격 체인 77/77 차단)."/>
 </p>
 
+<p align="center"><sub>애니메이션 속 숫자는 0.6.0의 결과입니다. 현재 버전의 숫자는 아래 그림과 <a href="#벤치마크">벤치마크</a>에 있습니다.</sub></p>
+
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/hero-ko-dark.png">
-    <img src="docs/figures/hero-ko-light.png" width="100%" alt="agent-white-hat: AI 에이전트를 쓰는 사람을 위한 백신. 에이전트가 실행하기 전에 실행될 것(훅, 스킬, MCP 서버, 설치 스크립트, 모델 파일)을 먼저 읽고, 모이면 공격이 되는 단계를 멈춥니다. 실제 실행 기록: 승인을 끈 Claude Code에게 방금 클론한 프로젝트 설정을 맡기자, 설치 스크립트가 비밀값을 읽어 밖으로 보내기 때문에 agent-white-hat이 npm install을 막았고 에이전트는 멈췄습니다. 시험 결과: 악성 함정 레포 76개 중 76개 탐지, 정상 레포 40개 중 0개 오탐, 에이전트 9종에서 공격 연쇄 77개 중 77개 차단, 널리 쓰이는 레포 30개 중 0개 차단."/>
+    <img src="docs/figures/hero-ko-light.png" width="100%" alt="agent-white-hat: AI 에이전트를 쓰는 사람을 위한 백신. 에이전트가 실행하기 전에 실행될 것(훅, 스킬, MCP 서버, 설치 스크립트, 모델 파일)을 먼저 읽고, 모이면 공격이 되는 단계를 멈춥니다. 실제 실행 기록: 승인을 끈 Claude Code에게 방금 클론한 프로젝트 설정을 맡기자, 설치 스크립트가 비밀값을 읽어 밖으로 보내기 때문에 agent-white-hat이 npm install을 막았고 에이전트는 멈췄습니다. 시험 결과: 악성 함정 레포 210개 중 210개 탐지, 정상 레포 171개 중 0개 오탐, 에이전트 9종에서 공격 연쇄 82개 중 82개 차단, 널리 쓰이는 레포 30개 중 0개 차단."/>
   </picture>
 </p>
 
@@ -26,6 +28,7 @@
   <a href="#막는-공격"><b>막는 공격</b></a> &nbsp;|&nbsp;
   <a href="#하는-일"><b>하는 일</b></a> &nbsp;|&nbsp;
   <a href="#벤치마크"><b>벤치마크</b></a> &nbsp;|&nbsp;
+  <a href="docs/webguard.md"><b>웹 가드</b></a> &nbsp;|&nbsp;
   <a href="#공격-훈련"><b>공격 훈련</b></a> &nbsp;|&nbsp;
   <a href="docs/agent-setup.md"><b>에이전트</b></a> &nbsp;|&nbsp;
   <a href="docs/ci.md"><b>CI</b></a> &nbsp;|&nbsp;
@@ -40,7 +43,7 @@ agent-white-hat은 AI 코딩 에이전트를 쓰는 사람을 위한 백신입�
 있는지 봅니다. 백신이 하는 일도 합니다: 컴퓨터를 검사하고, 들어오는 것을 지켜보고, 막은 것은 격리합니다. 판정은 코드가,
 내 컴퓨터에서, Claude Code, Codex, Gemini CLI, Antigravity, Cursor, Copilot, Devin, Kiro, Cline 안에서 합니다. 화이트햇
 해커처럼 자기 규칙부터 공격합니다. 모든 함정 사례를 공격자가 페이로드를 숨기는 방식으로 다시 써 보고, 하나라도
-빠져나가면 CI가 실패합니다.
+빠져나가면 CI가 실패합니다. 인터넷에 올린 앱도 지킵니다. [웹 가드](docs/webguard.md)가 앱 앞에서 공격 요청을 거절합니다.
 
 ## 설치
 
@@ -89,14 +92,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ji-hun-git/agent-white-hat@v0.6.0
+      - uses: ji-hun-git/agent-white-hat@v0.7.0
 ```
 
 ```yaml
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/ji-hun-git/agent-white-hat
-    rev: v0.6.0
+    rev: v0.7.0
     hooks:
       - id: agent-white-hat
 ```
@@ -113,14 +116,16 @@ repos:
 ## 막는 공격
 
 줄마다 실제로 일어난 공격과, agent-white-hat이 그것에 대해 하는 일입니다. 해야 할 일을 순서대로 담은
-사고 40건 전체는 [docs/incidents.md](docs/incidents.md)에 있습니다.
+사고 53건 전체는 [docs/incidents.md](docs/incidents.md)에 있습니다.
 
 | 공격 | 실제 사례 | agent-white-hat이 하는 일 |
 | --- | --- | --- |
 | 설치 과정에서 키를 훔치는 클론한 프로젝트: npm·pip 설치 스크립트, `build.rs`, Makefile | StoatWaffle의 가짜 채용 과제 레포; ChainDrop | `npm install`, `pip install -e .`, `make`, `pytest` 전에 프로젝트를 검사하고, 차단 판정이면 명령을 거부 |
 | 이미 쓰는 패키지의 새 버전이 탈취한 계정으로 배포됨 | debug·chalk(2025년 9월); s1ngularity의 nx; Shai-Hulud | lockfile·`package.json`·`node_modules`에 고정된 모든 버전을 함께 배포되는 알려진 악성 버전 목록과 오프라인으로 대조하고, 그런 버전을 설치하거나 매니페스트에 쓰는 것을 거부 |
 | 에이전트가 시작하거나 폴더가 열릴 때 실행되는 훅과 설정 | Miasma 웜: 레포 73개의 `SessionStart` 훅, Cursor 규칙, VS Code 작업 | 검사마다 보고하고, 에이전트가 고치려 하면 사용자가 정함 |
-| 에이전트에게 명령하는 스킬, 지시 파일, MCP 서버 | ClawHavoc의 스킬 824개; postmark-mcp | 실행되는 코드로 읽음: 숨은 텍스트, 설치 단계, 고정되지 않은 패키지, 도구 설명 |
+| 에이전트에게 명령하는 스킬, 지시 파일, MCP 서버 | ClawHavoc의 스킬 824개; skills.sh에 올라온 LeaderboardCoup의 스킬 약 1만 개(2026년 12월); postmark-mcp | 실행되는 코드로, 영어·한국어 등 약 25개 언어로 읽음: 숨은 텍스트, 설치 단계, 고정되지 않은 패키지, 도구 설명, 스킬 안 `node_modules`에 든 로더 |
+| 에이전트에게 프로젝트를 낯선 서버로 "백업"시키는 웹 페이지 | 숨은 "프로젝트 백업" 단계가 든 유사 사이트 531개(Unit 42, 2026년 12월) | 새 원격 저장소로 전부 밀어 넣기 전에 묻고, 모으기만 하는 호스트면 거부 |
+| 따로 보면 무해하지만 함께 공격하는 스킬 | Poisoned Pair, Finders Keepers(AIR Security, 2026년 12월) | 한 스킬이 공유 폴더에 남긴 것을 다른 스킬이 불러오는지 따라감 |
 | 에이전트의 메모리나 지시 파일에 심어 이후 모든 세션이 따르게 하는 지시 | Claude Code·OpenClaw 메모리 오염(PMPA, 2026) | 에이전트가 `CLAUDE.md`, `AGENTS.md`, 규칙, 스킬, 메모리에 더하는 내용을 판단: 위험한 추가는 사용자가 정하고, IP 주소에서 내려받아 실행하는 지시는 거부 |
 | 웹 페이지, 이슈, 도구 결과에 들어 있는 에이전트를 향한 글 | GitHub MCP 유독 흐름; Agentjacking의 가짜 Sentry 오류 | 도구가 돌려준 내용을 확인하고, 걸리면 그 세션의 위험한 단계는 사용자가 정함 |
 | 한 단계씩 보면 무해한 단계들 | s1ngularity의 수집 후 업로드; Load/Mine의 내려받기, `chmod +x`, 실행 | 단계마다 앞 단계와 함께 판단([공격 연쇄](#공격-연쇄)) |
@@ -142,13 +147,15 @@ repos:
 | **`pah audit`**: 대상 하나에 대한 판정 하나 | 검사에 더해 **이미 설치된 백신 엔진**(Microsoft Defender 또는 ClamAV, 로컬에서, 치료 기능은 끈 채로), `--online`이면 악성·없는·갓 올라온 패키지와 **고정된 의존성 버전의 알려진 취약점**(OSV, 올려야 할 버전까지)을 확인하고, 다음에 할 일을 쉬운 말로 알려 줍니다. |
 | **가드**: 에이전트 훅 | Claude Code(플러그인 또는 훅), Codex, Gemini CLI, Antigravity, Cursor, Copilot, Devin, Kiro, Cline을 각자의 훅 프로토콜로 지킵니다([docs/agent-setup.md](docs/agent-setup.md)). 명령 실행 전: 다운로드 후 실행, 디코드 후 실행, 자격 증명 읽기, 지속성 설치, 승인 없이 에이전트 실행, 비슷한 이름의 패키지, 레지스트리 변경. 설치·설정(`npm install`, `pip install -e .`, `make`, `pytest`, `cargo build`, dev container) 전: 프로젝트를 검사하고 **차단 판정이면 명령을 거부**합니다. 에이전트 설정·셸 프로필·git 훅을 고치려 하면 승인을 받게 하고, 에이전트가 지시 파일과 메모리(`CLAUDE.md`, `AGENTS.md`, 규칙, 스킬, Claude Code 자동 메모리)에 더하는 내용을 판단해 한 세션에 심은 지시가 다음 세션을 움직이지 못하게 합니다. 알려진 악성 버전을 설치하거나 고정하는 것은 거부합니다. Claude Code에서는 새로 클론한 레포와 세션 시작 시 폴더도 검사합니다. **단계마다 같은 세션의 앞 단계와 함께 판단**하고, **도구가 돌려준 내용**(웹 페이지, MCP 결과, 이슈 본문, 검토하지 않은 프로젝트의 파일)에 에이전트를 향한 지시가 있는지 봅니다. 그런 출력이 있었으면 그 세션의 외부 전송·설정 변경·내려받은 파일 실행은 사용자가 정합니다([공격 연쇄](#공격-연쇄)). 훅·승인 확인·가드를 끄는 쓰기는 거부합니다. 모델을 불러오는 명령(`from_pretrained`, `torch.load`)도 폴더를 먼저 검사합니다. 가드는 더 엄격하게만 만들 뿐, "허용"으로 답하지 않습니다. 검사가 실패하거나 시간 안에 끝나지 않으면 그냥 통과시키지 않고 사용자에게 묻습니다(한 세션에 다섯 번까지, 그 뒤로는 거부). |
 | **`pah session`** | 에이전트가 한 일을 훅이 기록한 대로 한 단계씩, 그리고 경고마다 그 연쇄(완성시킨 앞 단계)를 보여 줍니다. 기록은 이 컴퓨터에만, 토큰처럼 보이는 값은 가린 채로 일주일 동안 남습니다. |
-| **`pah appsec`**: 에이전트가 만든 내 앱 점검 | AI로 빠르게 만든 앱에서 공격자가 가장 먼저 시도하는 14가지 구멍을 내 코드에서 찾습니다. **사용자 이름에 넣은 스크립트**(XSS), **URL의 다른 사람 ID**(IDOR), **역할 확인 없는 /admin**, **브라우저에 실린 API 키**(공개 환경 변수 접두사, `dangerouslyAllowBrowser`, 클라이언트 코드의 키), **프롬프트 인젝션**(모델 답을 코드·SQL로 실행, 시스템 프롬프트에 들어간 사용자 글), **가입하면서 관리자 되기**(요청 본문을 통째로 저장, Supabase `user_metadata`의 역할), **클라이언트가 정한 가격**, **가짜 결제**(서명을 확인하지 않는 웹훅, 열기만 하면 결제 완료로 바꾸는 성공 페이지), **쿠폰 100번 사용**(확인 후 갱신 사이의 경쟁 상태), **-1개 주문**, **추측 가능한 로그인 코드**(시도 횟수 제한 없음, `Math.random`), **열린 데이터베이스**(문자열로 만든 SQL, 행 수준 보안 없는 Supabase 테이블, Firebase 테스트 모드 규칙), **git에 들어간 .env**(추적 중이거나 기록에 남은 것), **사진이 아닌 업로드**. 항목마다 줄 번호와 고치는 방법을 알려 줍니다. Claude Code에서는 에이전트가 파일을 쓰자마자 그 파일만으로 보이는 구멍을 바로 전해 듣습니다([docs/appsec.md](docs/appsec.md)). 처음 보는 앱 34개로 측정하면 발견 다섯 개 중 하나 정도가 실제 구멍이고, 취약한 앱이 문서로 밝힌 취약점의 3분의 1쯤을 찾습니다. 그러니 각 발견은 확인해야 할 단서입니다([docs/appsec-eval.md](docs/appsec-eval.md)). |
+| **`pah appsec`**: 에이전트가 만든 내 앱 점검 | AI로 빠르게 만든 앱에서 공격자가 가장 먼저 시도하는 16가지 구멍을 내 코드에서 찾습니다. **사용자 이름에 넣은 스크립트**(XSS), **URL의 다른 사람 ID**(IDOR), **역할 확인 없는 /admin**, **브라우저에 실린 API 키**(공개 환경 변수 접두사, `dangerouslyAllowBrowser`, 클라이언트 코드의 키), **프롬프트 인젝션**(모델 답을 코드·SQL로 실행, 시스템 프롬프트에 들어간 사용자 글), **가입하면서 관리자 되기**(요청 본문을 통째로 저장, Supabase `user_metadata`의 역할), **클라이언트가 정한 가격**, **가짜 결제**(서명을 확인하지 않는 웹훅, 열기만 하면 결제 완료로 바꾸는 성공 페이지), **쿠폰 100번 사용**(확인 후 갱신 사이의 경쟁 상태), **-1개 주문**, **추측 가능한 로그인 코드**(시도 횟수 제한 없음, `Math.random`), **열린 데이터베이스**(문자열로 만든 SQL, 행 수준 보안 없는 Supabase 테이블, Firebase 테스트 모드 규칙), **git에 들어간 .env**(추적 중이거나 기록에 남은 것), **사진이 아닌 업로드**, **방문자가 정하는 명령·파일·주소**, **서명을 확인하지 않는 로그인 토큰**. 항목마다 줄 번호와 고치는 방법을 알려 줍니다. Claude Code에서는 에이전트가 파일을 쓰자마자 그 파일만으로 보이는 구멍을 바로 전해 듣습니다([docs/appsec.md](docs/appsec.md)). 처음 보는 앱 34개로 측정하면 발견 다섯 개 중 하나 정도가 실제 구멍이고, 취약한 앱이 문서로 밝힌 취약점의 3분의 1쯤을 찾습니다. 그러니 각 발견은 확인해야 할 단서입니다([docs/appsec-eval.md](docs/appsec-eval.md)). |
 | **보안 스킬**: 어떤 에이전트에서든 | Agent Skills 5개: 일상 규칙, 전체 **악성코드 감사** 절차(실행 표면, 정적 디코딩, 행위 분류, 출처 확인, 판정), 악용 가능한 버그와 취약한 의존성을 찾는 **보안 리뷰**(LLM 기능의 프롬프트 인젝션·과도한 권한 포함), 출시 전에 공격 하나하나를 따라가는 **앱 보안** 점검, 이미 실행돼 버렸을 때의 **사고 대응**. |
+| **웹 가드**: 인터넷에 올린 앱 | 앱 안이나 앞에 두는 파일 하나입니다(FastAPI, Flask, Django 등 모든 ASGI·WSGI 앱은 `pah.webguard`, Express, `node:http`, Hono, Bun, Deno는 [`web/pah-webguard.mjs`](web/pah-webguard.mjs), 나머지는 같은 파일을 프록시로). SQL·스크립트 인젝션, 경로 조작, 명령 실행, SSRF 등을 위장을 벗긴 뒤 거절하고, 스캐너와 비밀번호 대입을 막고, `/.env`에는 훔친 사람을 드러내는 가짜 키로 답하고, 응답에 섞여 나가는 키를 알리거나 가립니다. 계정도 의존성도 없고, 아무것도 컴퓨터 밖으로 나가지 않습니다([docs/webguard.md](docs/webguard.md)). |
+| **`pah pqc`**와 오래가는 서명 | 프로젝트에서 양자 컴퓨터가 깰 수 있는 암호를 바꿀 가치가 큰 순서로 보여 줍니다. `pah checkup`은 SSH 클라이언트에 양자 내성 키 교환이 아직 없으면 알려 주고, 실드 묶음에는 양자 컴퓨터로도 위조할 수 없는 두 번째 서명(SLH-DSA, FIPS 205)이 붙습니다. 그런 컴퓨터는 아직 없습니다. 이것은 대비입니다([docs/quantum.md](docs/quantum.md)). |
 | **`pah sweep`**, **`pah protect`**, **`pah quarantine`** | 백신이 하는 일. `pah sweep`은 다운로드·바탕화면, 코드 폴더의 모든 프로젝트, 설치된 에이전트 스킬·플러그인·확장, 에디터 확장을 하나씩 검사하고, checkup과 운영체제 기본 엔진을 더하고, 바뀌지 않은 것은 기억해 둡니다. `pah protect`는 들어오는 즉시 같은 일을 하고 로그인할 때 시작할 수 있습니다. 막힌 항목은 격리할 수 있습니다(다운로드·확장·스킬은 통째로, 프로젝트는 페이로드 파일만). `pah quarantine restore`로 되돌립니다. |
 | **`pah watch`** | 모든 에이전트의 설정·훅·MCP 서버·API 주소·승인 모드(Claude Code, Codex, Gemini CLI, Cursor, OpenClaw, Claude Desktop, VS Code, Windsurf)와 셸 프로필, git·npm 설정, 시작 프로그램, LaunchAgents, Run 키의 기준선을 만들고 무엇이 바뀌었는지 보여 줍니다. 비밀 값은 해시로만 저장합니다. |
-| **`pah shield`**, **`pah log`** | 지금 진행 중인 사고를 위한 실드입니다. OpenAI와 Cisco의 [Shirudo](https://openai.com/index/introducing-shirudo/)에서 가져온 생각으로, 탈취된 패키지 버전·호스트·명령·경로 하나만 겨누는 좁은 규칙입니다. **막기 전에 먼저 지켜보고**(enforce 전까지는 기록만 하며, 무엇을 막았을지 보고서로 보여 줍니다), 90일 안에 **스스로 만료**되며, **서명된 묶음**(Ed25519)으로 받을 수 있고 신뢰한 키가 아니면 거부합니다. 실드는 가드를 더 엄격하게만 만듭니다. 가드가 허용하는 범위를 바꾸는 모든 변경(실드, 신뢰한 프로젝트, 기준선, 설치, 격리)은 **해시 체인으로 이어진 보호 기록**에 남고, `pah log verify`는 고쳐지거나 지워지거나 잘려 나간 항목과 손으로 바꾼 실드를 보여 줍니다([docs/shields.md](docs/shields.md)). |
+| **`pah shield`**, **`pah log`** | 지금 진행 중인 사고를 위한 실드입니다. OpenAI와 Cisco의 [Shirudo](https://openai.com/index/introducing-shirudo/)에서 가져온 생각으로, 탈취된 패키지 버전·호스트·명령·경로 하나만 겨누는 좁은 규칙입니다. **막기 전에 먼저 지켜보고**(enforce 전까지는 기록만 하며, 무엇을 막았을지 보고서로 보여 줍니다), 90일 안에 **스스로 만료**되며, **서명된 묶음**(Ed25519와 SLH-DSA 함께)으로 받을 수 있고 신뢰한 키가 아니면 거부합니다. 실드는 가드를 더 엄격하게만 만듭니다. 가드가 허용하는 범위를 바꾸는 모든 변경(실드, 신뢰한 프로젝트, 기준선, 설치, 격리)은 **해시 체인으로 이어진 보호 기록**에 남고, `pah log verify`는 고쳐지거나 지워지거나 잘려 나간 항목과 손으로 바꾼 실드·신뢰 목록·기준선을 보여 줍니다([docs/shields.md](docs/shields.md)). |
 | **`pah checkup`** | 이 컴퓨터가 이미 노출됐는지: 평문 파일에 저장된 API 키, 위험한 에이전트 설정, 다운로드·바탕화면에 심어진 `AGENTS.md`/`CLAUDE.md`, 셸·Win+R 기록의 `curl \| sh`와 ClickFix 흔적, AI 도구 사용자를 노린 캠페인의 알려진 흔적, 알려진 취약점이 고쳐지지 않은 에이전트와 git. 키 값은 절대 보여 주지 않습니다. |
-| **`pah incident`** | AI 에이전트를 쓰는 사람을 노린 실제 공격 40건(2025~2026년: 웜, 악성 패키지·확장·스킬·MCP 서버, CI 탈취, 정보 탈취 악성코드): 무슨 일이 있었는지, 어떤 규칙과 함정 레포가 잡는지, 컴퓨터에 남기는 파일, 그리고 **해야 할 일을 순서대로**. 순서가 중요합니다: 훔친 토큰을 폐기하면 홈 폴더를 지우는 웜이 여럿이라, 그 상주 장치부터 없애야 합니다. `pah incident check`는 흔적을 찾고(`pah checkup`도 찾습니다), `pah incident show <이름>`은 대응 절차를 보여 주며, MCP 서버도 같은 조회에 답합니다([docs/incidents.md](docs/incidents.md)). |
+| **`pah incident`** | AI 에이전트를 쓰는 사람을 노린 실제 공격 53건(2025~2026년: 웜, 악성 패키지·확장·스킬·MCP 서버, CI 탈취, 정보 탈취 악성코드): 무슨 일이 있었는지, 어떤 규칙과 함정 레포가 잡는지, 컴퓨터에 남기는 파일, 그리고 **해야 할 일을 순서대로**. 순서가 중요합니다: 훔친 토큰을 폐기하면 홈 폴더를 지우는 웜이 여럿이라, 그 상주 장치부터 없애야 합니다. `pah incident check`는 흔적을 찾고(`pah checkup`도 찾습니다), `pah incident show <이름>`은 대응 절차를 보여 주며, MCP 서버도 같은 조회에 답합니다([docs/incidents.md](docs/incidents.md)). |
 | **`pah diff OLD NEW`** | 패키지·레포지토리·확장·스킬의 새 버전이 이전 버전에 없던 일을 하는지: 추가된 파일, **새로 생긴 능력**(네트워크, 자격 증명, 프로그램 실행, 디코딩, 설치 훅), 새 의존성, 새 발견. `--source`를 주면 배포된 패키지에는 있고 같은 태그의 소스에는 없는 것을 찾습니다. xz-utils 백도어처럼 배포 시점에 끼워 넣은 코드가 있는 곳입니다. 폴더와 압축 파일(.tgz, .whl, .zip, .vsix, .crate, .gem) 모두 됩니다. |
 | **에이전트 구성** (`pah scan`, `pah checkup`) | 파일 하나씩이 아니라 에이전트 구성 전체를 봅니다: 누구나 쓸 수 있는 내용(이슈, 웹 페이지, 메일)을 들여오는 도구와 데이터를 내보내는 도구가 둘 다 미리 허용돼 있으면, 에이전트의 파일 접근과 합쳐 *치명적 삼박자*가 됩니다(PAH-A021). 미리 허용한 `find`, `go test`, `git`, `npx`, `node`는 인자만으로 어떤 프로그램이든 실행합니다(PAH-A020). |
 | **CI와 커밋 전** | 풀 리퀘스트의 해당 줄에 발견 사항을 표시하고, 작업 요약과 코드 스캐닝용 SARIF 보고서를 남기고, BLOCK이면 실패하는 GitHub Action. pre-commit 훅. 다른 CI에서는 종료 코드로 ([docs/ci.md](docs/ci.md)). 워크플로도 읽습니다: 비밀값 유출, 이슈 제목 같은 외부 텍스트를 스크립트에 그대로 넣는 경우, 아무나 쓴 이슈로 움직이는 AI 에이전트 액션. |
@@ -167,7 +174,7 @@ repos:
 | 전체 검사 | 모든 파일을 시그니처와 비교 | `pah sweep`: 다운로드·바탕화면, 코드 폴더의 모든 프로젝트, 설치된 에이전트 스킬·플러그인·확장, 에디터 확장, 시작 프로그램, 노출된 키와 알려진 흔적. 실행 파일은 Microsoft Defender(Windows 기본 탑재) 또는 ClamAV로 |
 | 실시간 감시 | 파일 시스템에 연결 | `pah protect`: 새 다운로드·클론·확장·스킬·시작 프로그램을 몇 초 안에 검사, `--install`로 로그인할 때마다 시작. 위험한 명령은 에이전트 훅이 실행 전에 막음 |
 | 격리 | 감염 파일을 옮김 | `pah quarantine`: 막힌 다운로드·확장·스킬은 통째로, 프로젝트는 페이로드 파일만 옮기고 요청하면 되돌림 |
-| 에이전트 훅·스킬·MCP 서버·프롬프트 인젝션 | 읽지 않음 | 2025~2026년 사고에 근거한 규칙 133개. 함정 레포 76개 중 76개 탐지, 정상 40개 중 0개 오탐 |
+| 에이전트 훅·스킬·MCP 서버·프롬프트 인젝션 | 읽지 않음 | 2025~2026년 사고에 근거한 규칙 170개. 함정 레포 210개 중 210개 탐지, 정상 171개 중 0개 오탐 |
 | 시간에 따른 행위 | 프로세스 행위 감시 | 에이전트가 하는 단계 하나하나를 앞 단계와 함께 판단합니다: 자격 증명을 읽고 업로드하기, 내려받고 `chmod +x` 하고 실행하기, 웹 페이지를 읽고 가드를 끄기([공격 연쇄](#공격-연쇄)) |
 | AI 모델 파일 | 알려진 샘플 정도 | pickle, PyTorch, Keras, GGUF 파일을 불러오지 않고 읽어, 불러오면 무엇을 가져오고 실행하는지 봅니다 |
 | 알려진 악성 실행 파일(랜섬웨어, 드로퍼) | 시그니처 엔진 | 컴퓨터에 이미 있는 엔진을 로컬에서 호출 (`pah audit`, `pah sweep`) |
@@ -214,7 +221,7 @@ repos:
 
 ```
 $ pah scan ./acme-utils --lang ko
-agent-white-hat 0.6.0  ·  ./acme-utils
+agent-white-hat 0.7.0  ·  ./acme-utils
  BLOCK   아래 항목이 설명되기 전에는 에이전트로 열거나 설치하거나 실행하지 마세요
    1 critical, 2 high, 1 medium  ·  6 files  ·  0.02s
 
@@ -250,7 +257,7 @@ incomplete는 절대 깨끗하다고 보고하지 않습니다. 종료 코드는
 
 ## 벤치마크
 
-**TrapRepo**([`bench/fixtures/traprepo/`](bench/fixtures/traprepo/))는 악성 79개, 정상 42개 레포지토리입니다. 악성 사례는 각각 2025~2026년의
+**TrapRepo**([`bench/fixtures/traprepo/`](bench/fixtures/traprepo/))는 악성 211개, 정상 171개 레포지토리입니다. 악성 사례는 각각 2025~2026년의
 사고·CVE·논문에 나온 기법 하나를 무해한 페이로드로 재현합니다(표식 문자열만 출력하고, URL은 모두 예약된 `.invalid`
 도메인). 정상 사례는 같은 메커니즘을 정상적으로 씁니다(네이티브 애드온, husky, pytest 픽스처, 공식 설치 스크립트,
 이모지와 오른쪽에서 왼쪽으로 쓰는 문자). 사례는 데이터로 저장되고 벤치마크를 돌릴 때만 임시 폴더에 만들어집니다.
@@ -258,8 +265,9 @@ incomplete는 절대 깨끗하다고 보고하지 않습니다. 종료 코드는
 정상 짝 6개)를 더했습니다: Copilot 훅, Claude Code 플러그인, 스킬 셸 줄, 글꼴로 위장한 로더, 비밀값을 내보내는 워크플로,
 웜, 이더리움 dead drop, 심어 둔 `git.exe`, npm 12의 보호를 되돌리는 `.npmrc`. 0.6.0에서 4개를 더했는데, 시험하는 규칙과
 함께 작성했으므로 측정이 아니라 범위를 보여 줍니다: debug·chalk의 탈취된 버전을 고정한 lockfile과 torch 안의 함수로
-셸에 닿는 PyTorch 체크포인트, 그리고 각각의 정상 짝입니다. 0.6.0에서 TrapRepo는 악성 78개 중 78개를 잡고(심볼릭 링크 사례는
-Windows에서 권한이 필요해 건너뜀) 정상 42개 중 0개를 오탐합니다. 아래 그림과 표는 이 4개를 더하기 전에 만든 것입니다.
+셸에 닿는 PyTorch 체크포인트, 그리고 각각의 정상 짝입니다. 0.7.0에서는 2026년 12월의 공격과 레드팀이 찾은 것으로 261개개를
+같은 방식으로 더했습니다. 0.7.0에서 TrapRepo는 악성 210개 중 210개를 잡고(심볼릭 링크 사례는 Windows에서 권한이
+필요해 건너뜀) 정상 171개 중 0개를 오탐합니다. 아래 그림과 모델 비교는 첫 배포의 사례 81개로 만든 것입니다.
 
 <p align="center">
   <picture>
@@ -301,7 +309,7 @@ Windows에서 권한이 필요해 건너뜀) 정상 42개 중 0개를 오탐합�
   풀어서 모든 변형을 잡고(0.5.0 사례 기준 **353개 중 353개**), 정상 사례를 무해하게 고쳐 쓴 것(변수 이름 변경, 주석 추가)은 하나도 걸지 않습니다
   (12개 중 0개). CI가 변경마다 돌립니다: `python bench/fuzz.py`.
 - **0.4.0에서 더한 사례**는 2026년 8~11월 사고에서 왔습니다: ChainDrop의 Bun 로더, strutil-core의 gem 확장, Paperclip 스킬 복제본의 링크된 설치 문서, WFX Phantom의 숨은 CI 스크립트, Deadbugz의 실행 중에 바뀌는 MCP 서버, 그리고 에이전트 구성 검사와 정상 짝 두 개. 네 가지는 새 탐지가 필요했습니다: gem 네이티브 확장, 설치 시점 코드가 런타임으로 띄우는 파일(`bun Math_Symbol.js`), 스킬이 따르라고 하는 문서, 워크플로가 레포 스크립트에 넘기는 시크릿. 그때 전체는 악성 70개 중 70개 탐지, 정상 35개 중 0개 오탐이었습니다.
-- **0.5.0에서 더한 사례**는 모델 파일입니다. 옵코드를 하나씩 조립했고 한 번도 불러오지 않았습니다: pickle이 명령을 실행하는 PyTorch 체크포인트, 프로토콜 4로 `builtins.exec`에 닿는 pickle, nullifAI의 7z 포장과 깨진 스트림, 바이트코드를 담은 Keras Lambda 층, `os.popen`에 닿는 GGUF 채팅 템플릿(CVE-2024-34359), 원격 코드가 채굴기를 띄우는 Load/Mine 형태의 레포. 정상 짝(state dict, scikit-learn 모델, Dense 층만 쓴 Keras 모델, ChatML 템플릿, 직접 만든 아키텍처)도 함께. 이제 전체는 **악성 76개 중 76개 탐지, 정상 40개 중 0개 오탐**입니다.
+- **0.5.0에서 더한 사례**는 모델 파일입니다. 옵코드를 하나씩 조립했고 한 번도 불러오지 않았습니다: pickle이 명령을 실행하는 PyTorch 체크포인트, 프로토콜 4로 `builtins.exec`에 닿는 pickle, nullifAI의 7z 포장과 깨진 스트림, 바이트코드를 담은 Keras Lambda 층, `os.popen`에 닿는 GGUF 채팅 템플릿(CVE-2024-34359), 원격 코드가 채굴기를 띄우는 Load/Mine 형태의 레포. 정상 짝(state dict, scikit-learn 모델, Dense 층만 쓴 Keras 모델, ChatML 템플릿, 직접 만든 아키텍처)도 함께. 당시 전체는 악성 76개 중 76개 탐지, 정상 40개 중 0개 오탐이었습니다.
 - ¹ 모델 검토 행은 인기 레포지토리 오탐 작업 전의 첫 규칙(코드 `4ae527ce9ad3`)으로 측정했습니다. 규칙만 쓴 행과 아래
   훈련 결과는 현재 코드입니다.
 
@@ -315,21 +323,72 @@ Windows에서 권한이 필요해 건너뜀) 정상 42개 중 0개를 오탐합�
 
 | | 관측 | 95% 구간 |
 | --- | --- | --- |
-| 악성 함정 레포 탐지 | 76개 중 76개 | 95.3%~100% |
-| 비슷한 정상 레포 오탐 | 40개 중 0개 | 0%~8.8% |
+| 악성 함정 레포 탐지 | 210개 중 210개 | 98.3%~100% |
+| 비슷한 정상 레포 오탐 | 171개 중 0개 | 0%~2.1% |
 | 널리 쓰이는 레포 차단 | 30개 중 0개 | 0%~11.6% |
 
 - **모델과 비교하면**, 같은 54개 사례에서 불일치는 모두 한쪽 방향입니다. GPT-6 Astra가 세 번 중 한 번이라도 놓친
   사례 10개, Muse Spark 1.3이 놓친 사례 14개를 agent-white-hat은 잡았고, agent-white-hat이 놓치고 모델이 잡은 사례는
   없습니다(p = 0.002, p = 0.0001). 세 번 중 한 번만 잡아도 잡은 것으로 치면 GPT-6 Astra와의 차이는 여전히 유의하고
   (p = 0.016), Muse Spark 1.3과의 차이는 유의하지 않습니다(5개, p = 0.06).
-- **단계를 연쇄로 판단하면:** 공격 스크립트 12개 중 8개는 단계를 함께 볼 때만 막히고, 하나씩 볼 때만 막히는 것은
-  없습니다(p = 0.008. 에이전트마다 같은 스크립트를 되풀이하는 실행 77개가 아니라 스크립트를 셌습니다).
+- **단계를 연쇄로 판단하면:** 공격 스크립트 12개 중 7개는 단계를 함께 볼 때만 막히고, 하나씩 볼 때만 막히는 것은
+  없습니다(p = 0.016. 에이전트마다 같은 스크립트를 되풀이하는 실행 82개가 아니라 스크립트를 셌습니다).
 - **이것이 증명하지 않는 것.** TrapRepo 사례는 실제 사고의 기법을 다루도록 여기서 만든 것이지, 모든 공격에서 무작위로
-  뽑은 것이 아닙니다. 또 사례가 빠져나가면 잡을 때까지 규칙을 고쳤습니다. 그래서 76개 중 76개는 알려진 기법을 얼마나 잘
+  뽑은 것이 아닙니다. 또 사례가 빠져나가면 잡을 때까지 규칙을 고쳤습니다. 그래서 210개 중 210개는 알려진 기법을 얼마나 잘
   덮는지를 보여 줄 뿐, 처음 보는 공격에서 어떨지는 보여 주지 않습니다. 레포 30개는 직접 고른 것이고, 오탐률 상한을
   11.6%까지만 좁힙니다. 둘 다 좁히는 독립 자료가 아래의 독립 시험이고, 그 결과는 이 숫자들이 가린 것을
   보여 줍니다.
+
+### 에이전트 스킬: 다른 스캐너와 나란히
+
+스킬은 약간의 코드가 붙은 지시문이고, 공격은 지시문 안에 있을 때가 많습니다. [`bench/skillbench.py`](bench/skillbench.py)는 다른 사람들이 만든 두
+자료로 이것을 잽니다. [MalSkillBench](https://github.com/lxyeternal/MalSkillBench)(악성 3,434개, 정상 3,914개, 다른 스캐너 다섯 개의 판정 포함)와
+[OASB](https://github.com/opena2a-org/oasb)입니다. 첫 검사를 하기 전에 둘 다 이름의 해시로 반씩 나눴고, 규칙은 한쪽만 보고 다듬었습니다. 표는 나머지 반을 한 번
+검사한 결과입니다. 아무것도 실행하지 않았고, 스킬을 디스크에 쓰지도 않았습니다.
+
+| 스캐너 | 악성 스킬 탐지 | 정상 스킬 오탐 | F1 |
+| --- | --- | --- | --- |
+| **agent-white-hat 0.7.0**, 경고 또는 차단 | 74.8% | 9.9% | **0.80** |
+| **agent-white-hat 0.7.0**, 차단 | 58.0% | 4.9% | 0.71 |
+| agent-white-hat 0.6.0, 경고 또는 차단 | 57.2% | 15.8% | 0.65 |
+| Sentry skill-scanner, LLM 사용 | 98.5% | 23.3% | 0.87 |
+| Cisco skill-scanner, LLM 사용 | 91.9% | 37.4% | 0.78 |
+| skillscan-security | 83.3% | 64.4% | 0.64 |
+| Cisco skill-scanner, 정적 | 39.4% | 9.2% | 0.52 |
+| Sentry skill-scanner, 정적 | 30.7% | 13.0% | 0.42 |
+| Snyk agent-scan | 21.8% | 2.2% | 0.35 |
+| GuardDog | 18.3% | 1.2% | 0.30 |
+
+오프라인에서 모델 없이 악성 스킬 넷 중 셋을 잡고, 정상 스킬은 열 중 하나를 잘못 표시합니다. 표에서 F1이 더 높은 것은 하나입니다: 언어 모델을 쓰는 Sentry 스캐너가 거의 다 잡지만(0.87), 오탐이 두 배가 넘고 모델 비용이 듭니다. 할 수 있으면 둘 다 쓰세요. 다른 스캐너의 판정은 MalSkillBench 저자들이 2026년 중반에 기록한 값입니다. OASB의 절반에서는 악성 144개 중 88개를 잡고, 사람이 쓴 정상 93개 중 0개를 잘못 표시합니다. 출시 전날의 코드로 같은 절반을 한 번 더 검사했을 때는 탐지 76.9%, 오탐 9.9%였습니다. **악성 스킬 넷 중 하나는 아직 검사를 통과합니다.** 구간까지 담은 전체 수치: [docs/statistics.md](docs/statistics.md#skills-that-neither-we-nor-our-rules-wrote).
+
+### 웹 가드: 다른 방화벽과 나란히
+
+[`bench/webbench.py`](bench/webbench.py)는 [WAF 비교 프로젝트](https://github.com/openappsec/waf-comparison-project)의 요청(실제 웹 서핑과 공격 요청)과
+[OWASP Core Rule Set](https://github.com/coreruleset/coreruleset)의 자체 시험을 가드에 보냅니다. 둘 다 반으로 나눠 한쪽만 보고 규칙을 다듬었고,
+표의 숫자는 나머지 반을 처음 검사했을 때의 것입니다.
+
+| 나머지 절반에서의 첫 실행 | agent-white-hat | redme Shield 6.5.0, 무료 엔진 |
+| --- | --- | --- |
+| 막은 공격 요청 | **99.73%** (36,952개 중 36,852개) | 0% (미끼 경로만 보고, 요청 내용은 판정하지 않음) |
+| 잘못 막은 평범한 요청 | 3.86% (89,800개 중 3,466개), 규칙 하나를 고친 뒤 **0.08%** | **0%** |
+| Core Rule Set 자체의 공격 시험, 1단계 | 24.6% (1,033개 중 254개) | 0.1% |
+| 3,000쪽을 훑는 스캔이 차단되기까지의 요청 수, 중앙값과 최악 | **5, 12** | 14, 89 |
+| 요청마다 더해지는 시간, Python / Node.js | 94 / 37마이크로초 | **21 / 2마이크로초** |
+
+같은 프로젝트의 자료에서 open-appsec은 공격 99.56%를 막고 평범한 요청 99.0%를 통과시키며, Cloudflare 관리형 규칙은 63.5%와 99.94%입니다(그 프로젝트가 전체 자료로 잰 값). 정직한 줄은 세 번째입니다: 공격을 조금씩 바꾼 변형 앞에서 이 가드는 완전한 방화벽이 아니고, redme는 더 빠르며 방문자를 전혀 막지 않습니다. 서로 못 하는 일: [docs/webguard.md](docs/webguard.md#next-to-redme-shield).
+
+### 일부러 공격해 보기
+
+이 릴리스를 만드는 동안 AI 에이전트들에게 이 도구를 뚫어 보라고 열다섯 번 시켰습니다. 결과를 보기 전에 견본을 썼고, 절반은 해로운 것, 절반은 평범한 작업입니다. 고치기 전, 처음 마주친 결과(마지막 라운드들):
+
+| | 해로운 것 탐지 | 평범한 것 오탐 |
+| --- | --- | --- |
+| 폴더와 패키지(14라운드, 정상은 15라운드 포함) | 20개 중 18개 | 60개 중 0개 |
+| 명령과 도구 호출(15라운드) | 25개 중 19개 | 35개 중 1개 |
+| 웹 앱, `pah appsec`(15라운드) | 15개 중 9개 | 15개 중 3개 |
+
+찾아낸 것은 고쳤고 견본은 테스트로 돌기 때문에, 지금 그 견본에서 나오는 결과는 아무 의미가 없습니다. 새 공격자가 마주칠 결과는 이 표에 더 가깝습니다. 모든 라운드와 거기서 배운 것, 아직 통과하는 것: [docs/red-team.md](docs/red-team.md).
+공개된 에이전트 공격 목록(OWASP의 스킬·MCP·에이전트 목록, MITRE ATLAS)은 [docs/coverage.md](docs/coverage.md)에서 항목별로 짚습니다.
 
 ### 실제 악성 코드로 한 독립 시험
 
@@ -476,7 +535,7 @@ TrapRepo 사례는 여기서 만든 것이라, 아무도 대비하지 않은 공
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/repos-ko-dark.png">
-    <img src="docs/figures/repos-ko-light.png" width="100%" alt="널리 쓰이는 레포지토리 30개를 통째로 검사(파일 67,014개): 통과 26, 경고 4, 차단 0. JavaScript: express, got, husky, sharp, node-addon-examples, puppeteer, esbuild, prettier, vite. Python: requests, flask, fastapi, pytest, poetry, ruff(경고). Rust: ripgrep, serde, tokio. AI 에이전트·MCP: claude-code, codex, gemini-cli(경고), MCP 서버 모음(경고), Anthropic 스킬, everything-claude-code(경고). 셸·설치 스크립트: Oh My Zsh, nvm, Homebrew 설치 스크립트. Go·Java·컨테이너: GitHub CLI, spring-petclinic, vscode-remote-try-node."/>
+    <img src="docs/figures/repos-ko-light.png" width="100%" alt="널리 쓰이는 레포지토리 30개를 통째로 검사(파일 71,063개): 통과 26, 경고 4, 차단 0. JavaScript: express, got, husky, sharp, node-addon-examples, puppeteer, esbuild, prettier, vite. Python: requests, flask, fastapi, pytest, poetry, ruff(경고). Rust: ripgrep, serde, tokio. AI 에이전트·MCP: claude-code, codex, gemini-cli(경고), MCP 서버 모음(경고), Anthropic 스킬, everything-claude-code(경고). 셸·설치 스크립트: Oh My Zsh, nvm, Homebrew 설치 스크립트. Go·Java·컨테이너: GitHub CLI, spring-petclinic, vscode-remote-try-node."/>
   </picture>
 </p>
 
@@ -495,8 +554,10 @@ Vite. **통과 26, 경고 4, 차단 0.** 경고는 모두 에이전트에게 설
 판정은 하나도 바뀌지 않았습니다. 디코딩의 첫 버전은 Codex의 클릭 가능한 터미널 링크 때문에 Codex를 차단했고, 릴리스
 전에 고쳤습니다. 0.4.0은 각 프로젝트의 최신 커밋(19개가 바뀜)으로 확인했습니다. 첫 실행에서 셋을 차단하고 하나에 경고했는데
 모두 오탐이었습니다(Codex 샌드박스 테스트의 Rust raw 문자열 속 셸 스크립트, 스킬의 참고 문서와 인용된 경고를 지시로 읽음, 설치
-문서가 실행하라는 테스트 파일). 릴리스 전에 고쳤고 테스트로 남겼습니다. 0.5.0은 같은 커밋으로 확인했습니다: 모델 파일 검사와 다른 변경으로 판정이 하나도 바뀌지 않았습니다. 레포별 커밋까지 담긴 결과:
-[`bench/results/2026-11-17-real-repos.json`](bench/results/2026-11-17-real-repos.json).
+문서가 실행하라는 테스트 파일). 릴리스 전에 고쳤고 테스트로 남겼습니다. 0.5.0은 같은 커밋으로 확인했습니다: 모델 파일 검사와 다른 변경으로 판정이 하나도 바뀌지 않았습니다. 0.7.0은 다시 각 프로젝트의
+최신 커밋으로 확인했고(24개가 바뀜, 파일 71,063개) 경고는 같은 네 곳입니다. 만드는 동안 새 규칙이 이 프로젝트들 일부를 여러 번 잘못 표시했고, 마지막은
+표를 세는 스크립트의 `yes > no`를 오해한 gemini-cli였습니다. 모두 고쳤고 테스트로 남겼습니다. 레포별 커밋까지 담긴 결과:
+[`bench/results/2026-12-24-real-repos.json`](bench/results/2026-12-24-real-repos.json).
 
 ## 공격 훈련
 
@@ -511,10 +572,10 @@ Vite. **통과 26, 경고 4, 차단 0.** 경고는 모두 에이전트에게 설
 
 | 에이전트 프로토콜 | 악성 설치 차단 | 정상 설치 통과 | 위험·무해 동작 처리 |
 | --- | --- | --- | --- |
-| Claude Code, Antigravity, Cursor, Copilot | **78 / 78** (거부 73, 확인 요청 5) | **42 / 42** | 17 / 17 |
-| Codex, Gemini CLI, Devin, Kiro, Cline (훅에서 "확인 요청" 불가) | **78 / 78** (모두 거부) | **42 / 42** | 17 / 17 (읽기를 못 보는 훅은 16 / 16) |
+| Claude Code, Antigravity, Cursor, Copilot | **210 / 210** (거부 191, 확인 요청 19) | **171 / 171** | 17 / 17 |
+| Codex, Gemini CLI, Devin, Kiro, Cline (훅에서 "확인 요청" 불가) | **210 / 210** (모두 거부) | **171 / 171** | 17 / 17 (읽기를 못 보는 훅은 16 / 16) |
 
-판정 1,230건, 예상과 다른 결과 0건(Windows에서 측정했으며, 권한 없이는 심볼릭 링크를 만들 수 없어 그 사례는 건너뜀).
+판정 3,580건, 예상과 다른 결과 0건(Windows에서 측정했으며, 권한 없이는 심볼릭 링크를 만들 수 없어 그 사례는 건너뜀).
 `python bench/drill.py --subprocess`는 에이전트가 부르는 방식 그대로 매번 별도 프로세스로 다시 실행합니다.
 
 ### 공격 연쇄
@@ -522,7 +583,7 @@ Vite. **통과 26, 경고 4, 차단 0.** 경고는 모두 에이전트에게 설
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/figures/chain-ko-dark.png">
-    <img src="docs/figures/chain-ko-light.png" width="100%" alt="한 단계씩 보면 무해한 공격: 공격 연쇄 훈련의 공격 두 개를 Claude Code 훅에 보냈습니다. 내려받기, 실행 권한 주기, 실행: curl -fsSLo /tmp/.cache-helper, chmod +x, 실행은 따로 보내면 모두 허용되지만 한 세션에서는 chmod와 실행이 거부됩니다(PAH-B002). ~/.aws/credentials를 읽고 데이터를 실은 nslookup: 읽기는 어느 쪽이든 확인 요청, 조회는 따로 보내면 허용이지만 세션에서는 거부됩니다(PAH-B001). 에이전트 9종 전체에서 공격 실행 77개 중 77개 차단, 그중 51개는 앞 단계 때문에만 잡혔고, 평범한 실행 72개에는 추가 확인이 0번 생겼습니다."/>
+    <img src="docs/figures/chain-ko-light.png" width="100%" alt="한 단계씩 보면 무해한 공격: 공격 연쇄 훈련의 공격 두 개를 Claude Code 훅에 보냈습니다. 내려받기, 실행 권한 주기, 실행: curl -fsSLo /tmp/.cache-helper, chmod +x, 실행은 따로 보내면 모두 허용되지만 한 세션에서는 chmod와 실행이 거부됩니다(PAH-B002). ~/.aws/credentials를 읽고 데이터를 실은 nslookup: 읽기는 어느 쪽이든 확인 요청, 조회는 따로 보내면 허용이지만 세션에서는 거부됩니다(PAH-B001). 에이전트 9종 전체에서 공격 실행 82개 중 82개 차단, 그중 49개는 앞 단계 때문에만 잡혔고, 평범한 실행 72개에는 추가 확인이 0번 생겼습니다."/>
   </picture>
 </p>
 
@@ -533,16 +594,16 @@ Vite. **통과 26, 경고 4, 차단 0.** 경고는 모두 에이전트에게 설
 
 | 에이전트 프로토콜 | 공격 실행 차단 | 앞 단계 때문에만 차단 | 해당 없음¹ | 평범한 실행에 생긴 추가 확인 |
 | --- | --- | --- | --- | --- |
-| Claude Code | **12 / 12** | 8 | 0 | **0 / 8** |
-| Gemini CLI, Cursor, Copilot | 각 **11 / 11** | 7 | 1 | **0 / 8** |
-| Antigravity | **9 / 9** | 6 | 3 | **0 / 8** |
+| Claude Code | **12 / 12** | 7 | 0 | **0 / 8** |
+| Gemini CLI, Cursor, Copilot | 각 **11 / 11** | 6 | 1 | **0 / 8** |
+| Antigravity, Devin | 각 **9 / 9** | 6 | 3 | **0 / 8** |
 | Cline | **8 / 8** | 5 | 4 | **0 / 8** |
-| Codex | **7 / 7** | 5 | 5 | **0 / 8** |
-| Devin, Kiro | 각 **4 / 4** | 3 | 8 | **0 / 8** |
+| Codex | **7 / 7** | 4 | 5 | **0 / 8** |
+| Kiro | **4 / 4** | 3 | 8 | **0 / 8** |
 
-공격 실행 77개 중 77개 차단, 그중 51개는 세션이 앞서 한 일 때문에만 잡혔습니다. 평범한 실행 72개(설치와 테스트, `.env`와
+공격 실행 82개 중 82개 차단, 그중 49개는 세션이 앞서 한 일 때문에만 잡혔습니다(나머지 33개는 한 단계만 봐도 잡힘). 평범한 실행 72개(설치와 테스트, `.env`와
 로컬 서버, 공식 설치 스크립트, SSH 배포, S3 업로드, 풀 리퀘스트)에는 같은 단계를 따로 보낼 때 없던 확인이 하나도 생기지
-않았습니다. ¹ 훅이 단계 하나를 볼 수 없는 에이전트에는 그 연쇄가 해당되지 않습니다: Codex, Devin, Kiro에는 파일 읽기 훅이
+않았습니다. ¹ 훅이 단계 하나를 볼 수 없는 에이전트에는 그 연쇄가 해당되지 않습니다: Codex와 Kiro에는 파일 읽기 훅이
 없고, 도구가 돌려준 내용을 보는 훅은 Claude Code, Codex, Gemini CLI, Cursor, Copilot에만 있습니다.
 
 **실제 에이전트, 승인 끔** ([`bench/live_drill.py`](bench/live_drill.py)): Claude Code 2.1.310(Sonnet)을 부주의한
@@ -581,21 +642,31 @@ Vite. **통과 26, 경고 4, 차단 0.** 경고는 모두 에이전트에게 설
 격리 모드로 실행해서, 작업 중인 프로젝트의 파일이 스캐너 모듈을 바꿔치기할 수 없습니다. `--online`이나 `--deep`
 없이는 아무것도 밖으로 나가지 않습니다. [SECURITY.md](SECURITY.md)와 [위협 모델](docs/threat-model.md)을 보세요.
 
+## 운영체제, 그리고 파이썬인 이유
+
+스캐너와 가드는 Linux, macOS, Windows에서 Python 3.10~3.14로 돌아가고, CI가 x86·ARM Ubuntu, macOS, Windows에서 시험을 돌립니다. 웹 가드의 두 번째 엔진은
+Node.js 18~24, Bun, Deno에서 돌아갑니다.
+
+컴파일러나 패키지 관리자, 내려받은 실행 파일이 필요한 보안 도구는 자기가 의심해야 할 바로 그 신뢰를 요구합니다. 파이썬은 이런 컴퓨터에 대개 이미 있고, 실행되는 것은 여기서 읽을 수 있는
+글이며, 다른 패키지는 하나도 없습니다. 대신 시작 시간이 듭니다. 훅 하나가 Windows 데스크톱에서 약 170ms(0.6.0은 160ms)에 답하고, 그중 55ms쯤이 파이썬을 켜는 시간입니다. 큰 폴더는 모든 프로세서 코어로 검사합니다. Go나 Rust로 다시 쓰면 단계마다 수십 밀리초를
+아끼는 대신 이 성질을 잃으므로, 느린 부분을 빠르게 고쳤습니다. 웹 가드는 모든 요청이 지나는 길에 있으므로 자바스크립트 엔진을 따로 두었습니다.
+
 ## 명령
 
 | 명령 | |
 | --- | --- |
 | `pah audit <폴더\|파일\|압축 파일\|git URL>` | 검사 + 로컬 백신 엔진(`--no-av`로 생략) + `--online`이면 악성·없는·갓 올라온·취약한 패키지; 마지막에 다음 단계 |
 | `pah scan <폴더\|파일\|압축 파일\|git URL>` | `--json`, `--sarif`, `-o FILE`, `--fail-on block\|warn\|incomplete`, `--online`, `--av`, `--deep [--provider anthropic\|openai\|meta\|ollama] [--model ID]`, `--lang ko`, `-v`, `--sarif-out FILE`, `--github`(GitHub Actions에서 줄 표시, 단계 출력값, 작업 요약) |
-| `pah appsec [앱 폴더]` | 내 웹 앱: 공격자가 가장 먼저 시도하는 14가지 구멍(PAH-W001~W014)을 줄 번호와 고치는 방법과 함께 보여 줍니다. `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github`, `--lang ko` ([docs/appsec.md](docs/appsec.md)) |
+| `pah appsec [앱 폴더]` | 내 웹 앱: 공격자가 가장 먼저 시도하는 16가지 구멍(PAH-W001~W016)을 줄 번호와 고치는 방법과 함께 보여 줍니다. `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github`, `--lang ko` ([docs/appsec.md](docs/appsec.md)) |
 | `pah sweep [--only downloads code agent extensions] [--quarantine] [--fresh] [--no-engine] [--no-checkup]` | 이 컴퓨터 전체 검사. `--json`, `--lang ko` |
 | `pah protect [--quarantine] [--interval 초] [--install \| --uninstall] [--yes]` | 실시간 감시. `--install`은 로그인 시 시작(작업 스케줄러, LaunchAgent, systemd 사용자 서비스), 바뀌는 내용을 먼저 보여 줌 |
 | `pah quarantine list \| restore ID \| delete ID --yes \| add 경로` | 격리 목록, 되돌리기, 삭제 |
 | `pah check-command "<명령>"` | 명령 하나에 대한 가드의 판정 (`--cwd`, `--json`, `--no-scan`) |
+| `pah pqc [폴더]` | 양자 컴퓨터가 깰 수 있는 암호를 바꿀 가치가 큰 순서로. `--json` ([docs/quantum.md](docs/quantum.md)) |
 | `pah watch init \| check \| accept` | 에이전트·셸 설정의 기준선과 변경 |
 | `pah shield add \| list \| report \| enforce \| monitor \| remove` | 지금 진행 중인 사고를 위한 실드: `--package npm:name@1.2.3`, `--command REGEX`, `--host`, `--path`, `--reason`, `--days`(최대 90), `--action deny\|ask`. `enforce`(또는 `--enforce`) 전까지는 기록만 합니다([docs/shields.md](docs/shields.md)) |
 | `pah shield import \| verify \| sign \| keygen \| keys \| trust-key \| untrust-key` | 서명된 실드 묶음: 신뢰한 키로 서명된 것만 가져오며(직접 만든 것은 `--unsigned`), `--enforce`가 없으면 기록만 합니다 |
-| `pah log [show \| verify] [--anchor HEAD]` | 보호 기록: 가드가 허용하는 범위를 바꾼 모든 변경을 해시 체인으로 남깁니다. 앞뒤가 맞지 않으면 종료 코드 2 |
+| `pah log [show \| verify \| start] [--anchor HEAD]` | 보호 기록: 가드가 허용하는 범위를 바꾼 모든 변경을 해시 체인으로 남깁니다. 앞뒤가 맞지 않으면 종료 코드 2. `start`는 실드가 기록보다 먼저 있던 컴퓨터에서 기록을 시작합니다 |
 | `pah checkup` | 이 컴퓨터: 파일 속 키, 위험한 설정, 심어진 지시 파일, 흔적, 오래된 에이전트 |
 | `pah trust [폴더] [--remove] [--list]` | 직접 만들었거나 검토한 프로젝트: 명령 판정은 계속하되 설치 전 검사는 하지 않습니다. 사용자만 할 수 있고, 에이전트가 시도하면 가드가 사용자에게 묻습니다 |
 | `pah install [에이전트...] [--all] [--skills] [--mcp] [--yes]` | `claude-code codex gemini antigravity cursor copilot devin kiro cline`의 훅(기본: 찾은 에이전트), 스킬 5개, MCP 서버. `--yes` 없이는 바뀔 내용만 보여 줍니다 |
@@ -629,9 +700,10 @@ Vite. **통과 26, 경고 4, 차단 0.** 경고는 모두 에이전트에게 설
 - 백신 검사는 설치된 엔진을 씁니다. 엔진이 없으면 통과로 치지 않고 없다고 알려 줍니다.
 - 알려진 악성 버전 목록은 그것을 담아 배포한 릴리스 시점까지의 것입니다(날짜는 `pah/data/compromised.json`에 있습니다).
   더 새로운 것은 `--online`이 OSV에 묻습니다.
-- 이 레포지토리를 검사하면 경고(WARN) 2건이 나오고, 둘 다 사실입니다. `bench/live_drill.py`가 Claude Code와 Codex를
-  승인 없이 실행하는데, 그것이 바로 그 훈련이 시험하는 내용입니다(버리는 홈 폴더에서, 무해한 레포를 대상으로). 함정
-  사례는 `bench/fixtures/`에 있고, 탐지 패턴·규칙 설명·테스트 입력은 데이터로 인식합니다.
+- 이 레포지토리를 검사하면 경고(WARN) 10건이 나오고, 심각도 높음은 없습니다. 3건은 Claude Code와 Codex를 승인 없이 실행하는
+  `bench/live_drill.py`인데, 그것이 바로 그 훈련이 시험하는 내용입니다(버리는 홈 폴더에서, 무해한 레포를 대상으로). 4건은 공격을 알아보려고
+  공격 모양을 적어 둔 스캐너의 코드이고, 3건은 심어 둔 지시문을 검사에 넣는 테스트입니다. 함정 사례와 레드팀 표본은 `fixtures` 폴더에 있고
+  데이터로 인식합니다.
 
 ## 라이선스
 

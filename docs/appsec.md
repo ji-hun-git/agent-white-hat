@@ -1,25 +1,33 @@
 # Checking your own app: `pah appsec`
 
 `pah scan` asks whether code someone else wrote is safe to open. `pah appsec` asks the other question: can someone
-break into the app your agent built for you? It reads the code for the fourteen holes attackers try first in web apps
+break into the app your agent built for you? It reads the code for the sixteen holes attackers try first in web apps
 made quickly with AI, the ones on every "how I hacked a vibe-coded app" list:
 
 | # | The attack | Rule | What the check looks for |
 | --- | --- | --- | --- |
 | 1 | Script in your username | PAH-W001 | `dangerouslySetInnerHTML`, `innerHTML`, `v-html`, `{@html}`, `\| safe`, `<%-`, `{{{ }}}`, `Markup`/`mark_safe`/`render_template_string` built from data, request data pasted into an HTML response; nothing a sanitizer has cleaned |
-| 2 | Change the ID in the URL | PAH-W002 | A route that looks a record up (`findUnique`, `findById`, `query.get`, `objects.get`) by an ID from the request with no owner in the query and no owner check after it; Django REST Framework viewsets that serve `objects.all()` without `get_queryset` |
+| 2 | Change the ID in the URL | PAH-W002 | A route that looks a record up (`findUnique`, `findById`, `query.get`, `objects.get`) by an ID from the request with no owner in the query and no owner check after it; Django REST Framework viewsets and class-based detail, update and delete views that serve `objects.all()` without `get_queryset`. Whether a table has an owner is told by its columns as well as by its name |
 | 3 | Type /admin | PAH-W003 | Admin routes, routers mounted at `/admin`, Next.js admin pages that load data on the server and Flask or FastAPI admin blueprints with no role check on the server (a sign-in alone is not one); routes that send every user account to anyone who can call them. A role check counts wherever it lives: a Next.js `middleware`, the mounted router's own routes, or a helper in another file (`canViewUsers(auth)` that returns `user.isAdmin`) |
 | 4 | API key in the browser | PAH-W004 | Secret names behind a public prefix (`NEXT_PUBLIC_OPENAI_API_KEY`, `VITE_SUPABASE_SERVICE_ROLE_KEY`), `dangerouslyAllowBrowser: true`, AI and payment APIs called from browser code, and real keys (OpenAI, Anthropic, Stripe live, Supabase service role, ...) written into browser code |
 | 5 | Prompt-inject your AI | PAH-W005 | The model's answer passed to `eval`, `exec`, a shell, raw SQL or `innerHTML`; request text written into the system prompt; an agent given a tool that runs SQL, code or shell commands (`SQLDatabaseToolkit`, a Python REPL, a shell tool) |
-| 6 | Admin at signup | PAH-W006 | The whole request body saved into a record (`User.create(req.body)`, `data: body`, `User(**request.json)`, `setattr` over the request), `role`, `isAdmin`, `plan` or `credits` set from the request, roles read from Supabase `user_metadata`, `fields = "__all__"` |
+| 6 | Admin at signup | PAH-W006 | The whole request body saved into a record (`User.create(req.body)`, `data: body`, `User(**request.json)`, `setattr` over the request), `role`, `isAdmin`, `plan` or `credits` set from the request, roles read from Supabase `user_metadata`, `fields = "__all__"`, a NestJS body typed by an interface or by a class no `ValidationPipe({ whitelist: true })` cleans, roles set through an admin SDK (`setCustomUserClaims`, `updateUserById`) from what the request says |
 | 7 | Edit the price | PAH-W007 | `unit_amount`, `price`, `total` or `amount` taken from the request in payment code. Looking a price up by an ID from the request is fine |
-| 8 | Fake a payment | PAH-W008 | Webhook routes that never verify the provider's signature, success pages that mark an order paid without asking the provider, browser code that writes `is_pro`, `paid` or `payment_status` itself (a bare `status` counts only on a payments, orders or subscriptions table) |
-| 9 | Redeem it 100 times | PAH-W009 | Coupon, gift card, credit and stock code that reads, checks "used" and then updates in separate steps, with no conditional update, lock or unique constraint |
-| 10 | Order -1 items | PAH-W010 | A quantity from the request with no lower bound, especially when it is multiplied into a total; zod `quantity: z.number()` and pydantic `quantity: int` without one |
-| 11 | Guess the login code | PAH-W011 | Routes that compare a login or reset code with no attempt limit anywhere (route, file or a global rate limiter), and codes made with `Math.random()` or Python's `random` |
-| 12 | Query your database | PAH-W012 | SQL built from template literals, f-strings, `%` or `+` (`sql\`\`` tagged templates and parameters are fine); Supabase tables with no row level security, policies with `using (true)` and policies that open the rows with no owner (`user_id is null or ...`), judged on the database the migrations leave behind: they are replayed in order, comments ignored, so a policy a later migration drops is not reported; Firebase rules in test mode or `if true`; MongoDB `$where` built from data, and request values put into a MongoDB query as sent (`{"$ne": null}` matches any record) |
+| 8 | Fake a payment | PAH-W008 | Webhook routes that never verify the provider's signature, whatever their address is (a route that acts on `invoice.paid` or `checkout.session.completed` is one), success pages that mark an order paid without asking the provider, browser code that writes `is_pro`, `paid` or `payment_status` itself (a bare `status` counts only on a payments, orders or subscriptions table), and any route that takes an event about money, grants something for it and proves nothing about its sender, whatever the provider is called |
+| 9 | Redeem it 100 times | PAH-W009 | Coupon, gift card, credit and stock code that reads, checks "used" and then updates in separate steps, with no conditional update, lock or unique constraint; the same shape without those words: a field that is read, compared and written back lower |
+| 10 | Order -1 items | PAH-W010 | A quantity from the request with no lower bound, especially when it is multiplied into a total; zod `quantity: z.number()` and pydantic `quantity: int` without one; a number from the request taken off a balance, stock or points that nothing keeps above zero |
+| 11 | Guess the login code | PAH-W011 | Routes that compare a login or reset code, or a password, with no attempt limit anywhere (route, file or a global rate limiter; a password is medium), a value from the request compared with a kept code or PIN before the route lets somebody in, and codes made with `Math.random()` or Python's `random` |
+| 12 | Query your database | PAH-W012 | SQL built from template literals, f-strings, `%` or `+`, or through the raw pieces of a query builder (`sql.raw`, `RawSQL`, `.extra()`, `text()`, `orderBy` with a name from the request), in one go or step by step (`query += ...`, a list of conditions that is joined); values that reach a MongoDB filter in the shape the client sent; Firestore, Storage and Supabase rules that ask for nothing but a sign-in (`sql\`\`` tagged templates and parameters are fine); Supabase tables with no row level security, policies with `using (true)` and policies that open the rows with no owner (`user_id is null or ...`), judged on the database the migrations leave behind: they are replayed in order, comments ignored, so a policy a later migration drops is not reported; Firebase rules in test mode or `if true`; MongoDB `$where` built from data, and request values put into a MongoDB query as sent (`{"$ne": null}` matches any record) |
 | 13 | .env in Git | PAH-W013 | `.env` files git tracks, `.env` files in git history after they were deleted, `.env` files with secrets that `.gitignore` does not cover, real keys in `.env.example` (a provider's key format, or a third-party key that looks real; generated sample secrets and test keys are what such files are for), real keys in code |
 | 14 | Upload a non-photo | PAH-W014 | Uploads saved under the name the uploader sent (`file.originalname`, `file.name`, `f.filename` without `secure_filename`, express-fileupload's `file.mv()`), stored with no type or size check, or with SVG allowed |
+| 15 | Reach the server itself | PAH-W015 | Request data in a shell command (`exec("ping " + host)`, `shell=True`), run as code, naming a file (`../`), or as the address the server fetches; a list of arguments, a checked base folder, a compared host name and numbers are fine. The value is followed into the app's own functions, in other files too, and a check counts only when it looks at that value |
+| 16 | Write your own login token | PAH-W016 | A JSON web token that is decoded and believed without its signature being checked (`jwt.decode(token)` in JavaScript, `verify_signature: False` in PyJWT, the middle part unpacked by hand, `algorithms: ["none"]`). Reading it for the issuer and then checking it, and a token that just came from the provider, are fine |
+
+It also reads the workflows in `.github/workflows` the way a stranger would: a pull request whose code runs with the repository's secrets
+(PAH-I008, `pull_request_target` with a checkout of its head, or a `workflow_run` that starts a file the pull request's own run uploaded), an
+issue title or a comment pasted into a script (PAH-I009), an AI agent that anyone's issue can start (PAH-I011), and secrets that are sent or
+written out (PAH-I010). When the workflow checks who is asking, the finding is a question instead of an error. `pah scan` lists the same things
+as low, because they put the project at risk and not the person who downloads it.
 
 ```
 pah appsec                    # this folder
@@ -43,19 +51,34 @@ security depend on other files, so only `pah appsec` reports those. `PAH_NO_APP_
 
 - **It reads, never runs.** Like `pah scan`, nothing in the folder is executed. In a git repository it asks git which
   files are tracked and which `.env` files history holds, with hooks and fsmonitor switched off.
-- **It is a set of heuristics, mostly one route handler or one file at a time.** It knows Express, Hono, Fastify,
-  Next.js (route handlers, pages, server actions, middleware), SvelteKit, Flask, FastAPI, Django and Django REST
-  Framework, Prisma, Mongoose, Sequelize, Supabase, Firebase and Stripe well, and other stacks less. Across files it
-  follows role-check helpers, mounted routers, imports (to tell which browser files run) and the order of Supabase
-  migrations, and no more: it can miss a hole that spans files, and it can flag code whose protection lives somewhere
-  it did not look; each finding says what it saw.
+- **It is a set of heuristics that starts at each route and follows what a visitor sent.** It knows Express, Hono, Fastify
+  (with its hooks), NestJS, tRPC, Nuxt, Next.js (route handlers, pages, server actions, middleware), Remix and React Router (loaders and
+  actions), SvelteKit, Firebase callable functions, Flask, FastAPI, Django (functions and class-based views) and Django REST Framework, Prisma, Drizzle, Mongoose, Sequelize, SQLAlchemy, Supabase, Firebase and Stripe well, and other stacks less. Across files it
+  follows:
+  - the function a route hands request data to, and the ones that function calls (services, repositories, class methods, default and
+    renamed imports): a price, a whole body, a prompt, a coupon, a login or a code is judged where the work is done;
+  - guards that stand somewhere else: where a router is mounted (`app.use('/admin', requireAdmin, router)`,
+    `include_router(..., dependencies=[...])`), on the route that calls a controller in another file, and in role-check helpers;
+  - what stands around a value: a template that prints cleaned HTML, a computed property, a function that builds a prompt, a query kept
+    under a name;
+  - the schema a form goes through: one that lets `role`, `is_admin` or `plan` in counts as a visitor setting it;
+  - imports (to tell which browser files run) and the order of Supabase migrations.
+
+  Each part of a path or a command that came from the request needs a check of its own, a comparison in a log line or in an answer is no
+  check, and one webhook's signature check does not vouch for the webhook beside it. It can still miss a hole that is spread wider than
+  this, and it can flag code whose protection lives somewhere it did not look; each finding says what it saw. In server actions, tRPC
+  procedures, Convex functions and Supabase filters the arguments count as what a stranger sent.
+- **Comments check nothing.** A check that is commented out, planned in a TODO or described in a docstring is not a check, and a role that is
+  shown or set (`<td>{u.role}</td>`, `data: { role: "admin" }`) is not one that is asked for.
+- **It says what it did not read.** Server code in PHP, Go, Ruby, Java and other languages it does not know, or present only as built files, makes the
+  result INCOMPLETE and never PASS.
 - **A PASS is not a security review.** Hosting settings (is row level security on in the dashboard? is the webhook
   secret set?), dependencies (`pah audit --online`), business rules and anything decided at run time are outside it.
   [skills/app-security](../skills/app-security/SKILL.md) walks an agent through the rest, attack by attack.
 - **Code that never runs is not judged like code that does.** Test, fixture, example and seed files are reported as
   low at most, and so are browser files nothing in the app imports (it follows the imports from the entry points:
   server code, framework routes and pages, `main`/`App`). Dependencies, build output (`node_modules`, `dist`, `.next`,
-  minified and hashed bundles), generated files and third-party libraries copied into a static folder (a version and
+  minified and hashed bundles), files a generator wrote (`@generated`, `DO NOT EDIT`; "auto-generated by an AI assistant" is not one) and third-party libraries copied into a static folder (a version and
   license banner) are skipped. A key is reported at full severity wherever it sits: it is exposed in the repository
   whether or not its file runs.
 - **How well it works, measured on apps it had never seen** ([the held-out evaluation](appsec-eval.md)): about one
@@ -64,6 +87,8 @@ security depend on other files, so only `pah appsec` reports those. `PAH_NO_APP_
   with AI it found real holes in four of fifteen (open Supabase policies, stored XSS, a client-set payout, a browser
   that marks itself paid), at 11% precision. Treat every finding as a lead to confirm by reading the code, which is
   how the agent-facing skill uses it. On the twelve apps it was tuned on it looked far better; that difference is the
-  reason the measurement exists.
+  reason the measurement exists. These numbers are from version 0.5.1 (2026-11-25); the check has grown a lot since and has not been
+  measured on new real apps yet. Of small apps that a red team wrote without knowing the rules, the last four rounds before each fix caught 11 of 20,
+  8 of 20, 7 of 20 and 9 of 15 holes and left 17 of 20, 16 of 20, 15 of 20 and 12 of 15 safe apps alone. Expect that on an app it has never seen, not the results after the fixes.
 - **It does not change the scan.** These rules live in their own command; `pah scan`, its benchmarks and the
   held-out evaluation are untouched.

@@ -21,13 +21,13 @@ broken install), most agents let the action through, as they do for any hook tha
 | Agent | Event | File written by `pah install` | What the hook sees | Can it ask you? | Checked by |
 |---|---|---|---|---|---|
 | Claude Code | PreToolUse, PostToolUse, SessionStart | `~/.claude/settings.json` (or the plugin) | shell, file writes and reads, web fetches, MCP calls, what tools return, new clones, session start, app security holes in the files it writes | yes | live run with Claude Code 2.1.310, drill |
-| OpenAI Codex CLI | PreToolUse, PostToolUse | `~/.codex/hooks.json` | shell commands and `apply_patch` (paths and added lines); what tools return | no: a question becomes a block | live run with Codex 0.167.1, drill |
-| Gemini CLI | BeforeTool, AfterTool | `~/.gemini/settings.json` | `run_shell_command`, `write_file`, `replace`, `read_file`; what tools return | no | drill (format from geminicli.com/docs/hooks) |
-| Antigravity CLI (`agy`) | PreToolUse | `~/.gemini/config/hooks.json` | `run_command`, file writes, `view_file` | yes | drill (antigravity.google/docs/hooks) |
-| Cursor (IDE and CLI) | beforeShellExecution, preToolUse, postToolUse | `~/.cursor/hooks.json` | shell commands, `Write`, `Delete`, `Read`; what tools return | yes, for shell commands | drill (cursor.com/docs/hooks) |
-| GitHub Copilot (CLI, VS Code) | PreToolUse, PostToolUse | `~/.copilot/hooks/personal-anti-hack.json` | `Bash`, `Write`, `Edit`, `Read`; what tools return | yes, in interactive sessions | drill (docs.github.com hooks reference) |
-| Devin Desktop and CLI (formerly Windsurf) | PreToolUse | `~/.config/devin/config.json` (`%APPDATA%\devin` on Windows) | `exec`, `write`, `edit`, `apply_patch` | no | drill (docs.devin.ai) |
-| Kiro | PreToolUse | `~/.kiro/hooks/personal-anti-hack.json` | `execute_bash`, `execute_pwsh`, writes | no (exit code 2 blocks) | drill (kiro.dev/docs/hooks) |
+| OpenAI Codex CLI | PreToolUse, PostToolUse | `~/.codex/hooks.json` | shell commands (`Bash`, unified exec, what is typed into a running one), `apply_patch` (paths and added lines), MCP calls; what tools return | no: a question becomes a block | live run with Codex 0.167.1 (shell and `apply_patch`), drill |
+| Gemini CLI | BeforeTool, AfterTool | `~/.gemini/settings.json` | `run_shell_command`, `write_file`, `replace`, `read_file`, `read_many_files`, `grep_search`, `web_fetch`, MCP calls; what tools return | no | drill (format from geminicli.com/docs/hooks) |
+| Antigravity CLI (`agy`) | PreToolUse | `~/.gemini/config/hooks.json` | every tool: `run_command`, file reads and writes, MCP calls | yes | drill (antigravity.google/docs/hooks) |
+| Cursor (IDE and CLI) | beforeShellExecution, beforeMCPExecution, preToolUse, postToolUse | `~/.cursor/hooks.json` | shell commands, MCP calls, `Write`, `Delete`, `Read`, `Grep`; what tools return | yes for shell commands and MCP calls; for writes and reads a question becomes a block | drill (Cursor's hook documentation) |
+| GitHub Copilot (CLI, VS Code) | PreToolUse, PostToolUse | `~/.copilot/hooks/personal-anti-hack.json` | `Bash`, `Write`, `Edit`, `Read`, MCP calls; what tools return | yes, in interactive sessions; the cloud agent and autopilot take a question as a no | drill (docs.github.com hooks reference) |
+| Devin Desktop and CLI (formerly Windsurf) | PreToolUse | `~/.config/devin/config.json` (`%APPDATA%\devin` on Windows) | `exec`, `write_to_process`, `write`, `edit`, `apply_patch`, `notebook_edit`, `read`, `notebook_read`, `grep`, `webfetch`, MCP calls | no | drill (docs.devin.ai) |
+| Kiro | PreToolUse | `~/.kiro/hooks/personal-anti-hack.json` | `execute_bash`, `execute_pwsh`, writes, MCP calls | no (exit code 2 blocks) | drill (kiro.dev/docs/hooks) |
 | Cline CLI | PreToolUse | `~/.cline/hooks/PreToolUse.py` | `execute_command`, `write_to_file`, `read_file` | no; a block cancels the whole task | drill (Cline source) |
 
 "Drill" is [`bench/drill.py`](../bench/drill.py): every TrapRepo case and a set of risky actions, sent through each
@@ -38,6 +38,10 @@ latest` prints them). The session comes from the agent's own id (`session_id`, C
 Copilot's `sessionId`), or from the folder when an agent sends none. Where a post-tool hook exists, what a tool
 returns is checked for instructions aimed at the agent; Codex and Gemini CLI replace such an output with the
 warning, the others add the warning to it. `PAH_BEHAVIOR=0` and `PAH_OUTPUT_SCAN=0` turn these off.
+
+**Update the hook after updating pah.** Agents rename their tools, and a hook only sees the tools its matcher names. Run
+`pah install <agent>` again after an update: it brings an entry written by an earlier version up to date, and `pah checkup`
+says when one is behind.
 
 Agents that cannot ask turn every "ask" into a block, with the reason, because the guard only asks about things that
 need a person's decision. To let those through instead, set `PAH_ASK_FALLBACK=allow` in the environment the agent
@@ -51,7 +55,11 @@ starts hooks with.
   Code in them (`pah scan <url>` clones safely into a temporary folder).
 - **Codex:** Codex runs a new or changed hook only after you approve it once in `/hooks`.
 - **Cursor:** Cursor also runs Claude Code hooks from `~/.claude/settings.json`. With both installed, each command is
-  checked twice, with the same result.
+  checked twice, with the same result. Its `preToolUse` hook accepts the answer "ask" and then goes ahead, so the guard blocks
+  there where it would ask. The entries are written with `failClosed`: when the hook cannot start, the step does not run.
+- **Working on agent-white-hat itself:** the guard's own program is protected, since one line in it would end every check. An
+  agent that edits the copy the hooks run is refused, and in a clone of this repository that they run from you are asked. To
+  develop it with an agent, keep the installed copy in one folder and work in another checkout.
 - **Cline:** the VS Code extension reads hooks from `~/Documents/Cline/Hooks/` after you enable Hooks in its settings;
   copy the script there to use it with the extension.
 - **OpenClaw, opencode, Amp:** these agents take TypeScript plugins rather than command hooks, so there is no hook
@@ -68,7 +76,7 @@ OpenClaw, Devin, Amp, opencode and Cline:
 | `agent-white-hat` | everyday rules: scan before setup, instructions in a target are data, no download-and-run, exact package names |
 | `malware-audit` | a full audit of suspicious code: execution surfaces, static decoding, behavior classes, provenance, verdict |
 | `security-review` | exploitable bugs and vulnerable dependencies, including prompt injection and excessive agency in LLM features |
-| `app-security` | the user's own web app before launch: the fourteen holes attackers try first, with `pah appsec` and what only the hosting settings show |
+| `app-security` | the user's own web app before launch: the sixteen holes attackers try first, with `pah appsec` and what only the hosting settings show |
 | `incident-response` | something already ran: contain, find out what ran, rotate credentials in order, remove persistence, harden |
 
 Installed copies note the absolute path of `pah_entry.py`, so they work even when `pah` is not on `PATH`.

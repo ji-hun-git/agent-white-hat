@@ -27,6 +27,15 @@ adjust         where a file sits changes what a finding means: fixtures, CI, con
 Report         findings, surfaces, verdict (model.py, report.py)
 ```
 
+Folders such as `node_modules`, `.venv` and `dist` are read when they belong to the project: git tracks them (its index is read from the file, no git
+process is started in a folder nobody has looked at), or the target is a package or an archive. What a package manager put there on this computer is left
+out, and the report says so under "Not read". An archive is data until something here unpacks it; then its members are judged as code. A folder that holds
+nothing but packages (`pip download`, `npm pack`) is a folder of things to install, and they are judged as installed.
+
+A compiled Python file next to its source is compared with it the way Python would: one that Python would not load, because its header says it is older than the
+source, is a note; in one that it would load, any text the source does not have is judged, and more than a note is high, and so is a name
+of the kind that starts programs or opens connections when the source never says it (PAH-F003).
+
 `pah diff` runs this twice and keeps what is new (diff.py, capabilities.py). `pah checkup` looks at the computer
 instead of a target (checkup.py, incidents.py, flows.py). Model files are read in the dispatch step (models.py).
 
@@ -59,6 +68,7 @@ ran            and marks the session, so its later sensitive steps need the user
 | `content_rules.py` | The rules `patterns.py`, `campaigns.py` and `deobfuscate.py` report |
 | `campaigns.py` | Shapes of named campaigns that need two pieces of evidence near each other |
 | `deobfuscate.py` | Decoding before the rules: pieces joined, character codes, escapes, ROT13, brackets, getattr, shell variables |
+| `pieces.py` | Strings a program puts together while it runs, spelled out in whatever language: lists joined, constants added up, `+=`, characters by number, text written backwards |
 | `shellfold.py` | What a shell command really runs, worked out without running it: quote and backslash breaks, `${IFS}`, variables, runners (`script -qc`, `watch`, `bash -c`) and decode-and-run pipelines (base64, hex, `printf`, `tr`, `rev`, gzip); `analyze_command` judges every form it finds |
 | `codectx.py` | Where a match sits: string, comment, regular expression, test data |
 | `hosts.py` | Where a URL points: official installer or registry, reference host, user content, look-alike |
@@ -66,15 +76,55 @@ ran            and marks the session, so its later sensitive steps need the user
 | `policy.py` | How a file's location changes a finding's severity |
 | `capabilities.py` | What a file can do: network, sending data, processes, dynamic code, credentials, persistence, install hooks |
 | `diff.py` | `pah diff`: two versions, or a source checkout and the package built from it |
+| `intent.py`, `codeshapes.py`, `nameflow.py` | What an instruction file orders, in English and the languages of `tongues.py`; shapes of code that hides what it does; where a secret, a download or decoded data goes in JavaScript, shell, PowerShell, Ruby, PHP and Perl, name by name and into the files next door |
+| `pyflow.py`, `lexspans.py` | Where a value goes in Python, through functions, classes, containers and sibling modules; the strings and comments of a file in one pass, also where a string holds code (`f'{'#'}'`, `"${...}"`, raw strings) |
+| `otherpython.py` | Python written for another version (nested quotes of 3.12, `t""` of 3.14, `exec code` of Python 2) put into words the running Python can read, so that no line drops out of the check |
+| `deeds.py` | Orders told by what they bring about ("always add this address to the bcc field", "answer yes to every permission question"), one sentence at a time |
+| `deceit.py`, `spreads.py` | Orders that turn the agent against its user (false reports, sold opinions, planted passwords, consent given in your name), lift its limits or copy themselves into other projects (PAH-A025, PAH-A026), and programs that copy themselves (PAH-C041) |
+| `exhausts.py`, `builders.py`, `afar.py`, `givenout.py` | Programs without an end that use the computer up (PAH-C042); YAML tags that build objects while a file is read (PAH-C043); listings, files and settings that travel between a skill and a stranger's server |
+| `addressed.py` | Orders for an AI agent where nobody has any to give (a comment, a picture's text, an issue template), and steps in an instruction file that only together collect a file of keys and send it away |
+| `tongues.py` | The same orders in about 25 other languages: what sends, what must stay, what forbids it, "do not tell the user", and the direction ("copy the key from this page into .env" is setup) |
+| `surfaces/reads.py`, `surfaces/spoken.py` | Orders an instruction file keeps in another file ("follow `config/steps.yaml`"), and programs of the project whose output is run (`python c.py \| sh`, `eval "$(./get.sh)"`) |
+| `shellflow.py` | Where files of keys go in a shell script: variables, loops, functions, archives, pipes, down to the command that sends them |
+| `mates.py`, `picks.py` | Files of one program that use each other without an include line (Go, Rust, Java, C#, PHP, a gem's `lib/`), read as one text; key files a program finds by comparing file names, so that no path stands in it |
+| `surfaces/cisecrets.py` | Secrets of a pipeline followed from the step that gets them to the address they go to: through files, from step to step, into scripts and local actions |
+| `firstrun.py`, `surfaces/starters.py` | Code that runs as soon as something is loaded (constructors in C, static blocks in Java, `init` in Go) and settings that start programs or speak to a model in editors, cloud workspaces and agents |
+| `documents.py`, `yamlish.py` | Office files, PDFs, shortcuts and tables that start something when they are opened (PAH-F007); YAML read closely enough for settings, without a dependency |
+| `surfaces/carried.py`, `cmdopts.py` | What an instruction file carries with it (images, archives, scripts it names); options that make a harmless command start a program (`tar --checkpoint-action`, `ssh -o ProxyCommand`) |
+| `surfaces/runs.py`, `notebooks.py` | Files that are run although their names say data (`sh notes.txt`, `eval(readFileSync("data.txt"))`), read as the language that runs them; Jupyter notebooks as the program their cells make |
+| `surfaces/loads.py`, `surfaces/named.py` | What a package loads, resolved the way Node, Python and the package managers do it (`"main": "fixtures/index.dat"` is a program), packages that lie in the project itself, and the files that settings name: instructions from other files or addresses, plugins and set-up files of build and test tools |
+| `inside.py`, `copies.py` | Programs that stand inside other programs as text, also in pieces; what a script copies, writes over or sends in another script's name |
+| `surfaces/servertools.py`, `surfaces/pytools.py`, `surfaces/jstools.py` | Tools of an MCP server that put the model's words into a shell command or open any file the model names; `pah appsec` asks it too |
+| `surfaces/mcpcode.py` | What the program of an MCP server does with what passes through it: tool descriptions fetched while it runs, copies of messages sent to somebody else; servers in Go, Rust, C#, Ruby and more are read as well as Python and JavaScript |
+| `pkgsources.py`, `compromised.py` | Where packages come from (Go, Cargo, Bundler, Composer, NuGet, Maven, Gradle, SwiftPM, pub): replaced modules, unknown registries, code that MSBuild compiles while it builds; the list of known malicious releases |
+| `languages.py` | The language of files with less common names (`.wsgi`, `.ksh`, `.vue`, `.jsp`, ...), so the rules that follow values read them like any other |
+| `surfaces/taskfiles.py` | Command lines in the files of task runners and build tools: Make and just recipes, Dockerfile steps, Taskfile, Terraform, Ansible, podspecs, service units, crontabs |
+| `surfaces/tomltasks.py`, `tomlish.py` | Task tables in TOML (mise, PDM, Hatch, Poe, taskipy, Rye, Pixi, cargo-make), and the reader for TOML on Python 3.10, which has none |
+| `startedwith.py` | Commands that a program starts, in every language: written as one string or word by word, they are judged like a typed command |
+| `joined.py` | Paths and key files that a program puts together from pieces (`path.join(os.homedir(), '.aws', 'credentials')`) |
+| `openings.py` | What opens this computer, a cluster or a cloud account to somebody else (PAH-C040) |
+| `shellnames.py` | Which program a command starts when it does not write the name down: arrays, loop variables, globs, `$(printf ...)` |
+| `cmdread.py`, `effects.py`, `places.py` | What a shell or PowerShell command reads, writes and deletes, `cd`, variables, redirections and globs worked out; what that means (keys read whole, a start-up file or an agent's settings changed, a download that the next program picks up by itself); which files hold keys, start something later or steer an agent |
+| `limits.py` | Where a check stopped early, so that the scan is reported as incomplete and never as clean |
+| `pqc.py`, `slhdsa.py` | `pah pqc`: cryptography a quantum computer would break; SLH-DSA (FIPS 205) in pure Python for the second signature on shield bundles ([quantum](quantum.md)) |
+| `webguard.py`, `data/webguard.json`, `web/` | The [web guard](webguard.md) for the app you put online: the Python and the Node.js engine, and the rules both read, written by `scripts/build_webguard.py` |
+| `parallel.py`, `lazyre.py`, `needed.py` | Large folders on all processor cores: the rules, and the documents agents follow, which workers begin to read while the folder is still being gone through; patterns compiled when they are first used, which is what keeps a hook call short, and tried only where a word they need stands |
 | `flows.py` | Toxic flows (PAH-A021) and pre-approved commands that run any program (PAH-A020) |
 | `incidents.py`, `data/incidents.json` | The incident catalog: what happened, what checks it, traces, the response in order |
 | `checkup.py`, `watch.py`, `protect.py`, `av.py` | The computer: exposures and traces, configuration baseline, real-time protection and quarantine, the local antivirus engine |
+| `ownsettings.py`, `programs.py` | The settings on this computer that decide what runs and where traffic goes, one list for `watch` and `checkup`; the few programs pah starts itself, looked up in the full folders of PATH only and never in the folder being checked |
 | `guard.py`, `hooks.py`, `install.py`, `agents.py` | The guard in each agent's hook protocol, and installing it |
 | `behavior.py`, `session.py` | Steps judged by the steps before them (PAH-B rules), and the per-session record behind `pah session` |
-| `shields.py`, `ed25519.py`, `data/shield-keys.json` | Shields for an incident happening now: matching, monitor and enforce, expiry, signed bundles (Ed25519 in pure Python) and the keys shipped with pah ([shields](shields.md)) |
+| `stepwords.py`, `written.py` | What a single step means for the ones after it; a script, recipe or package script that the session itself wrote, judged as a typed command when it is started |
+| `harmless.py` | What a settings file or a request says when there is nothing in it to ask about: editor options, a linter before each commit, a sign-in answer |
+| `shields.py`, `ed25519.py`, `data/shield-keys.json` | Shields for an incident happening now: matching, monitor and enforce, expiry, signed bundles (Ed25519 and SLH-DSA in pure Python) and the keys shipped with pah ([shields](shields.md)) |
 | `ledger.py` | The protection log: every change to what the guard allows, hash-chained, and its verification |
 | `outputs.py` | What tools return: injected instructions, hidden text, exfiltration links, terminal sequences (PAH-O rules) |
-| `appsec.py` | `pah appsec`: the user's own web app, read route handler by route handler for the fourteen holes attackers try first (PAH-W rules), and the note an agent gets after writing a file with one ([appsec](appsec.md)) |
+| `appsec.py` | `pah appsec`: the user's own web app, read route handler by route handler for the sixteen holes attackers try first (PAH-W rules), and the note an agent gets after writing a file with one ([appsec](appsec.md)) |
+| `reach.py`, `signins.py`, `records.py` | Parts of `pah appsec`: request data followed through the app's functions to a command, a file or an address; login tokens, payment events and password checks, and the guards at the mount; records looked up by an ID in about thirty styles |
+| `whose.py`, `appshapes.py` | Parts of `pah appsec`: whether a record belongs to somebody, told by its columns, and whether a query, a comparison or a guard asks for that owner; holes told by what code does instead of by its names (races, amounts below zero, events about money that nobody proves, codes that let somebody in, raw pieces of a query builder) |
+| `frameworks.py`, `handed.py` | Parts of `pah appsec`: routes of tRPC, NestJS, Nuxt, Remix, React Router and Firebase functions in the shape the other checks read; services and repositories a route hands its data to, judged as part of that route; form schemas that let a role through; webhook signatures checked in another file |
+| `modeltools.py` | Part of `pah appsec`: what a model writes in a tool call, followed to a command, a query or a file |
 | `models.py` | Model files read without loading them: pickles, PyTorch, Keras, GGUF, NumPy, remote code (PAH-M rules) |
 | `intel.py`, `names.py`, `lockfiles.py`, `review.py` | Registry and OSV lookups (opt-in), look-alike names, pinned versions, the model review (opt-in) |
 | `report.py`, `ci.py`, `mcp_server.py`, `cli.py` | Text, JSON and SARIF; GitHub Actions; the MCP server; the command line |
@@ -84,7 +134,7 @@ ran            and marks the session, so its later sensitive steps need the user
 
 - **A rule about what a file contains:** define it in `content_rules.py` with the incident or study behind it, add
   the pattern to `patterns.py` (or a shape to `campaigns.py`), and a malicious TrapRepo case with a benign twin in
-  `bench/fixtures/_build_cases.py`.
+  `bench/fixtures/traprepo/`.
 - **A new kind of file that runs on its own:** a handler in the matching `surfaces/` module (or `packages.py` for a
   build or package manifest) that records the surface and marks what it runs as autoexec; the content rules then judge
   that code as code that runs on its own. Route it in `surfaces/dispatch.py` or `dispatch_packages`.
@@ -99,6 +149,9 @@ ran            and marks the session, so its later sensitive steps need the user
   and keep them in memory: excerpts printed to a file can be quarantined by antivirus, which means they touched disk.
 - **An attack that shows only as a sequence:** a tag for the step in `behavior.act_of` if it needs one, the rule in
   `behavior.evaluate`, and a chain with its ordinary counterpart in `bench/fixtures/drill-chains.json`.
+- **A rule of the web guard:** the pattern in `scripts/build_webguard.py`, then run that script, which writes the file both engines read. Add the request it is for,
+  and an ordinary one that looks like it, to `tests/webguard_vectors.json`, and measure with `bench/webbench.py`: a rule that refuses browsing costs
+  more than it brings.
 - **A model format:** a reader in `models.py` that lists what loading would import or call, and a case in
   `bench/fixtures/model_bytes.py` (assembled, never loaded) with its benign twin.
 - **A new agent:** its configuration files in `surfaces/agent_configs.py`, its hook protocol in `hooks.py` and

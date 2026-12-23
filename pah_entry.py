@@ -14,12 +14,14 @@ import os  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-if (len(sys.argv) in (3, 5) and sys.argv[1] == "hook" and sys.argv[2] in ("pre", "post", "session-start")
-        and (len(sys.argv) == 3 or sys.argv[3] == "--agent")):
-    from pah.hooks import main as hook_main  # noqa: E402
+# Worker processes of a large scan import this file under another name; only the program itself goes on from here.
+if __name__ == "__main__":
+    if (len(sys.argv) in (3, 5) and sys.argv[1] == "hook" and sys.argv[2] in ("pre", "post", "session-start")
+            and (len(sys.argv) == 3 or sys.argv[3] == "--agent")):
+        from pah.hooks import main as hook_main
 
-    sys.exit(hook_main(sys.argv[2], sys.argv[4] if len(sys.argv) == 5 else "claude"))
+        sys.exit(hook_main(sys.argv[2], sys.argv[4] if len(sys.argv) == 5 else "claude"))
 
-from pah.cli import main  # noqa: E402
+    from pah.cli import main
 
-sys.exit(main())
+    sys.exit(main())

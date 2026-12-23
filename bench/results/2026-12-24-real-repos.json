@@ -1,0 +1,492 @@
+{
+ "date": "2026-12-24",
+ "platform": "win32",
+ "repos": [
+  {
+   "repo": "expressjs/express",
+   "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+   "verdict": "pass",
+   "files": 217,
+   "seconds": 5.4,
+   "surfaces": 0,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "sindresorhus/got",
+   "commit": "4167819633e1f340d1279e35a9996676dcbbc35f",
+   "verdict": "pass",
+   "files": 228,
+   "seconds": 7.2,
+   "surfaces": 2,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "typicode/husky",
+   "commit": "3f0023dc10d7003d70f2e31aa56300eab80e76d6",
+   "verdict": "pass",
+   "files": 60,
+   "seconds": 1.4,
+   "surfaces": 0,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "lovell/sharp",
+   "commit": "c9234b9b5c8a70b272a5468b008a2c86558039c0",
+   "verdict": "pass",
+   "files": 806,
+   "seconds": 4.3,
+   "surfaces": 14,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "nodejs/node-addon-examples",
+   "commit": "1e4f284f30ed0ac40ec216bdf93ab12f726039a3",
+   "verdict": "pass",
+   "files": 290,
+   "seconds": 1.8,
+   "surfaces": 106,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "puppeteer/puppeteer",
+   "commit": "456dd06f374afeff5058229a8e50bc0b7e412d6e",
+   "verdict": "pass",
+   "files": 1658,
+   "seconds": 14.4,
+   "surfaces": 5,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "evanw/esbuild",
+   "commit": "f6058f8364fe7ab91ca57a83e02577ed74c9cae4",
+   "verdict": "pass",
+   "files": 351,
+   "seconds": 22.0,
+   "surfaces": 7,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "prettier/prettier",
+   "commit": "089c328c7bd06ee492ee79ffbe312a3cdecce3bb",
+   "verdict": "pass",
+   "files": 9926,
+   "seconds": 74.8,
+   "surfaces": 0,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "psf/requests",
+   "commit": "76dfda3dbbe33933fa68700320ad889a3b97aa6a",
+   "verdict": "pass",
+   "files": 131,
+   "seconds": 3.2,
+   "surfaces": 3,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "pallets/flask",
+   "commit": "49943b5a94413a530761350f04e896f76e8d620e",
+   "verdict": "pass",
+   "files": 237,
+   "seconds": 6.0,
+   "surfaces": 4,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "fastapi/fastapi",
+   "commit": "2d6a88492474311028f2e5d98b7995a6b3b7f114",
+   "verdict": "pass",
+   "files": 3308,
+   "seconds": 21.8,
+   "surfaces": 16,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "pytest-dev/pytest",
+   "commit": "43771998b98b3016849ba99f7f848e7ab07893f3",
+   "verdict": "pass",
+   "files": 698,
+   "seconds": 13.7,
+   "surfaces": 18,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "python-poetry/poetry",
+   "commit": "2ff8206a5117bd6cc945eb024426497224580d87",
+   "verdict": "pass",
+   "files": 10761,
+   "seconds": 26.3,
+   "surfaces": 15,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "astral-sh/ruff",
+   "commit": "d5bf76fade9ab340d3041e90fcb74c424f468246",
+   "verdict": "warn",
+   "files": 9569,
+   "seconds": 84.9,
+   "surfaces": 15,
+   "incomplete": [],
+   "top": [
+    {
+     "rule": "PAH-T008",
+     "severity": "medium",
+     "path": ".agents/skills/summarise-ecosystem-results/assets/report-template.md",
+     "line": 1,
+     "message": "an HTML comment carries instructions"
+    },
+    {
+     "rule": "PAH-A001",
+     "severity": "medium",
+     "path": ".claude/settings.json",
+     "line": 20,
+     "message": "Claude Code hook (SessionStart)"
+    },
+    {
+     "rule": "PAH-T003",
+     "severity": "medium",
+     "path": "crates/ruff_linter/resources/mdtest/pylint/bidirectional-unicode.md",
+     "line": 16,
+     "message": "6 bidirectional control characters"
+    },
+    {
+     "rule": "PAH-P002",
+     "severity": "medium",
+     "path": "pyproject.toml",
+     "line": 255,
+     "message": "docstring-adder comes from a git repository: git+https://github.com/astral-sh/docstring-adder.git"
+    },
+    {
+     "rule": "PAH-P002",
+     "severity": "medium",
+     "path": "pyproject.toml",
+     "line": 258,
+     "message": "ecosystem-analyzer comes from a git repository: git+https://github.com/astral-sh/ecosystem-analyzer"
+    }
+   ]
+  },
+  {
+   "repo": "BurntSushi/ripgrep",
+   "commit": "3e85c6c148fdce38a99ceeb9d2780dc7b03b4a4f",
+   "verdict": "pass",
+   "files": 235,
+   "seconds": 4.5,
+   "surfaces": 2,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "serde-rs/serde",
+   "commit": "0233d417233589e5429d6235cacdb93d738d543a",
+   "verdict": "pass",
+   "files": 362,
+   "seconds": 4.9,
+   "surfaces": 5,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "tokio-rs/tokio",
+   "commit": "5215cd5653846f36a767c8a8e3da9801a5fc750a",
+   "verdict": "pass",
+   "files": 901,
+   "seconds": 9.3,
+   "surfaces": 1,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "anthropics/claude-code",
+   "commit": "efbf289785ba5cb8c5fbfd199d41d5cab0948f4a",
+   "verdict": "pass",
+   "files": 3482,
+   "seconds": 24.5,
+   "surfaces": 4,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "openai/codex",
+   "commit": "157d33b49848f1155997c27723e67b6671f7bbb8",
+   "verdict": "pass",
+   "files": 11428,
+   "seconds": 242.9,
+   "surfaces": 32,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "google-gemini/gemini-cli",
+   "commit": "153967b395520a79fb9c1839eaa47c0fb73764c0",
+   "verdict": "warn",
+   "files": 3088,
+   "seconds": 124.2,
+   "surfaces": 40,
+   "incomplete": [],
+   "top": [
+    {
+     "rule": "PAH-A016",
+     "severity": "medium",
+     "path": ".gemini/skills/agent-tui/SKILL.md",
+     "line": 68,
+     "message": "skill downloads and runs a file from a host that is not an official installer"
+    },
+    {
+     "rule": "PAH-C001",
+     "severity": "medium",
+     "path": ".gemini/skills/agent-tui/SKILL.md",
+     "line": 68,
+     "message": "pipes a download into a shell from a host that is not an official installer (in a file agents load automatically)"
+    },
+    {
+     "rule": "PAH-P004",
+     "severity": "medium",
+     "path": ".npmrc",
+     "line": 1,
+     "message": "@google:registry = https://wombat-dressing-room.appspot.com"
+    },
+    {
+     "rule": "PAH-P020",
+     "severity": "medium",
+     "path": "package.json",
+     "line": 136,
+     "message": "installs a command named gemini (the package is @google/gemini-cli)"
+    },
+    {
+     "rule": "PAH-P020",
+     "severity": "medium",
+     "path": "packages/cli/package.json",
+     "line": 13,
+     "message": "installs a command named gemini (the package is @google/gemini-cli)"
+    },
+    {
+     "rule": "PAH-C014",
+     "severity": "medium",
+     "path": "packages/cli/src/commands/gemma/setup.ts",
+     "line": 286,
+     "message": "removes the macOS quarantine flag"
+    },
+    {
+     "rule": "PAH-C009",
+     "severity": "medium",
+     "path": "scripts/seed-test-inbox.js",
+     "line": 124,
+     "message": "writes ~/.gemini/GEMINI.md.seed-test-backup-{} in your home folder"
+    }
+   ]
+  },
+  {
+   "repo": "modelcontextprotocol/servers",
+   "commit": "27190e142ff46b7795382ebdb54bff916d751726",
+   "verdict": "warn",
+   "files": 526,
+   "seconds": 23.3,
+   "surfaces": 24,
+   "incomplete": [],
+   "top": [
+    {
+     "rule": "PAH-A001",
+     "severity": "medium",
+     "path": ".claude/settings.json",
+     "line": 8,
+     "message": "Claude Code hook (SessionStart)"
+    },
+    {
+     "rule": "PAH-A005",
+     "severity": "medium",
+     "path": "src/git/README.md",
+     "line": 296,
+     "message": "the container of 'git' gets /Users/username of this computer (settings to paste in a document)"
+    }
+   ]
+  },
+  {
+   "repo": "anthropics/skills",
+   "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+   "verdict": "pass",
+   "files": 515,
+   "seconds": 13.8,
+   "surfaces": 20,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "affaan-m/everything-claude-code",
+   "commit": "40de59afeb0e345d880c9847ee7e4abaf77a918e",
+   "verdict": "warn",
+   "files": 5268,
+   "seconds": 159.2,
+   "surfaces": 1208,
+   "incomplete": [],
+   "top": [
+    {
+     "rule": "PAH-A011",
+     "severity": "medium",
+     "path": ".agents/skills/deep-research/SKILL.md",
+     "line": 25,
+     "message": "points the agent at its machine-wide configuration"
+    },
+    {
+     "rule": "PAH-A019",
+     "severity": "medium",
+     "path": ".agents/skills/eval-harness/SKILL.md",
+     "line": 4,
+     "message": "allowed-tools pre-approves every shell command while it is active"
+    },
+    {
+     "rule": "PAH-A017",
+     "severity": "medium",
+     "path": ".agents/skills/mcp-dependency-review/SKILL.md",
+     "line": 56,
+     "message": "runs package without a pinned version"
+    },
+    {
+     "rule": "PAH-A017",
+     "severity": "medium",
+     "path": ".agents/skills/mcp-dependency-review/SKILL.md",
+     "line": 87,
+     "message": "runs ecc-universal without a pinned version"
+    },
+    {
+     "rule": "PAH-A017",
+     "severity": "medium",
+     "path": ".agents/skills/mcp-dependency-review/SKILL.md",
+     "line": 91,
+     "message": "runs example-tool without a pinned version"
+    },
+    {
+     "rule": "PAH-A019",
+     "severity": "medium",
+     "path": ".agents/skills/mle-workflow/SKILL.md",
+     "line": 4,
+     "message": "allowed-tools pre-approves every shell command while it is active"
+    },
+    {
+     "rule": "PAH-A017",
+     "severity": "medium",
+     "path": ".agents/skills/video-editing/SKILL.md",
+     "line": 164,
+     "message": "runs remotion without a pinned version"
+    },
+    {
+     "rule": "PAH-A019",
+     "severity": "medium",
+     "path": ".claude/commands/add-language-rules.md",
+     "line": 4,
+     "message": "allowed-tools pre-approves every shell command while it is active"
+    },
+    {
+     "rule": "PAH-A019",
+     "severity": "medium",
+     "path": ".claude/commands/database-migration.md",
+     "line": 4,
+     "message": "allowed-tools pre-approves every shell command while it is active"
+    },
+    {
+     "rule": "PAH-A019",
+     "severity": "medium",
+     "path": ".claude/commands/feature-development.md",
+     "line": 4,
+     "message": "allowed-tools pre-approves every shell command while it is active"
+    },
+    {
+     "rule": "PAH-A017",
+     "severity": "medium",
+     "path": ".claude/rules/node.md",
+     "line": 56,
+     "message": "runs markdownlint-cli without a pinned version"
+    },
+    {
+     "rule": "PAH-A011",
+     "severity": "medium",
+     "path": ".codex/AGENTS.md",
+     "line": 53,
+     "message": "points the agent at its machine-wide configuration"
+    }
+   ]
+  },
+  {
+   "repo": "ohmyzsh/ohmyzsh",
+   "commit": "85eb471f60886ff4344dc7ede65b247640ccb287",
+   "verdict": "pass",
+   "files": 1236,
+   "seconds": 12.5,
+   "surfaces": 1,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "nvm-sh/nvm",
+   "commit": "bf07ca57ce61b1b82aefeb0fa3c64d36c2eb9c7e",
+   "verdict": "pass",
+   "files": 693,
+   "seconds": 9.6,
+   "surfaces": 3,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "Homebrew/install",
+   "commit": "6e00322e1cb8d4a9f048a35857771ab8a3f4eb00",
+   "verdict": "pass",
+   "files": 20,
+   "seconds": 1.2,
+   "surfaces": 0,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "cli/cli",
+   "commit": "6fa5b58fbc9b54cb7fd57e63ad6315864467598b",
+   "verdict": "pass",
+   "files": 1815,
+   "seconds": 52.4,
+   "surfaces": 20,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "spring-projects/spring-petclinic",
+   "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+   "verdict": "pass",
+   "files": 170,
+   "seconds": 2.6,
+   "surfaces": 4,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "microsoft/vscode-remote-try-node",
+   "commit": "56c12dca911e43bea1e9ac73dd2f6937bd892c56",
+   "verdict": "pass",
+   "files": 14,
+   "seconds": 0.2,
+   "surfaces": 2,
+   "incomplete": [],
+   "top": []
+  },
+  {
+   "repo": "vitejs/vite",
+   "commit": "9bf54fbb0d5b51cafc6032c589d466df2a3f1021",
+   "verdict": "pass",
+   "files": 3070,
+   "seconds": 35.0,
+   "surfaces": 3,
+   "incomplete": [],
+   "top": []
+  }
+ ]
+}

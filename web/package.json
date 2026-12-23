@@ -1,0 +1,11 @@
+{
+  "name": "pah-webguard",
+  "version": "0.7.0",
+  "private": true,
+  "description": "The web guard of agent-white-hat for Node.js, Bun and Deno, and as a proxy in front of any app.",
+  "type": "module",
+  "exports": "./pah-webguard.mjs",
+  "bin": "./pah-webguard.mjs",
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}
