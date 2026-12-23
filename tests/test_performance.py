@@ -151,7 +151,7 @@ def module_patterns():
     for info in pkgutil.walk_packages(pah.__path__, "pah."):
         if info.name.endswith("__main__"):
             continue
-        todo = [(name, x) for name, x in vars(importlib.import_module(info.name)).items()]
+        todo = [(name, x) for name, x in vars(importlib.import_module(info.name)).items() if name != "_COMPILED"]  # the words of nameflow again, once a file was read
         while todo:
             name, x = todo.pop()
             if isinstance(x, (list, tuple, set)):
