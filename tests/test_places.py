@@ -211,6 +211,23 @@ class TwoNames(unittest.TestCase):
                 self.assertIn(said[0], ("ask", "deny"), str(cwd))
                 (self.real / "home/.ssh/authorized_keys").unlink(missing_ok=True)
 
+    def test_the_names_macos_gives(self):
+        from pah.behavior import _norm_path
+
+        def real(path, **_):
+            path = str(path).replace("\\", "/")
+            path = path if path.startswith("/private/") else "/private" + path if path.startswith("/var/") else path
+            return path.replace("/T/other", "/T/real")
+
+        same = {f"{top}/var/T/{name}/proj/x.py" for top in ("", "/private") for name in ("real", "other")}
+        for home in ("/private/var/T/real/home", "/var/T/other/home", "/Users/ann"):
+            with mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}), mock.patch.object(places.os.path, "realpath", real):
+                for cwd in ("/var/T/other/proj", "/private/var/T/other/proj"):
+                    places.set_here(cwd)
+                    for name in (_norm_path, places.tidy):
+                        self.assertEqual({name(p, cwd).lower() for p in (*same, "x.py")}, {"/var/t/real/proj/x.py"}, (home, cwd, name.__name__))
+                    self.assertEqual({places.tidy(p) for p in (home + "/.ssh/k", real(home) + "/.ssh/k", "~/.ssh/k")}, {"~/.ssh/k"})
+
     def test_one_folder_is_swept_once(self):
         (self.real / "home/code").mkdir()
         if not (self.real / "home/Code").exists():  # where code and Code are two, a link makes them one

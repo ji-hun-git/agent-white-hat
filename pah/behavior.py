@@ -378,8 +378,6 @@ def _norm_path(path: str, cwd: str) -> str:
                      (r"^\$env:TEMP|^%TEMP%|^\$env:TMP|^%TMP%|^\$TMPDIR", temp)):
         path = re.sub(pat, lambda m, rep=rep: rep.replace("\\", "/"), path, flags=re.I)
     path = on_disk(path, cwd).replace("\\", "/")
-    if path.startswith("/private/"):  # macOS: /tmp is a link to /private/tmp, and an agent may name either
-        path = re.sub(r"^/private(?=/(?:tmp|var|etc)(?:/|$))", "", path)
     if not re.match(r"^(?:/|[A-Za-z]:/)", path):
         path = posixpath.join((cwd or os.getcwd()).replace("\\", "/"), path)
     path = one_name(posixpath.normpath(path))

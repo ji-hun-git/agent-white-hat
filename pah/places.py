@@ -35,6 +35,15 @@ def looked_up(p: str) -> str:
     return _PREFIX.sub(lambda m: "/usr/local/bin" if " bin" in m.group() else "/usr/local", p)
 
 
+def no_private(path: str) -> str:
+    """macOS: /tmp, /var and /etc are links to /private/tmp and so on, and an agent may name either."""
+    return re.sub(r"^/private(?=/(?:tmp|var|etc)(?:/|$))", "", path) if path.startswith("/private/") else path
+
+
+def home_folder() -> str:
+    return no_private(os.path.expanduser("~").replace("\\", "/").rstrip("/"))
+
+
 _HERE: list[tuple[str, str]] = []  # (as the agent names it, as it really is) of the folder this step runs in, when these differ
 
 
@@ -44,9 +53,9 @@ def set_here(cwd: str) -> None:
     _HERE.clear()
     if not cwd:
         return
-    given = cwd.replace("\\", "/").rstrip("/")
+    given = no_private(cwd.replace("\\", "/").rstrip("/"))
     try:
-        real = os.path.realpath(cwd).replace("\\", "/").rstrip("/")
+        real = no_private(os.path.realpath(cwd).replace("\\", "/").rstrip("/"))
     except (OSError, ValueError):
         return
     if given and real and os.path.normcase(given) != os.path.normcase(real):
@@ -60,17 +69,18 @@ def _starts(path: str, folder: str) -> bool:
 @lru_cache(maxsize=16)
 def _real_home(home: str) -> str:
     try:
-        return os.path.realpath(home).replace("\\", "/").rstrip("/")
+        return no_private(os.path.realpath(home).replace("\\", "/").rstrip("/"))
     except (OSError, ValueError):
         return home
 
 
 def one_name(path: str) -> str:
     """The path with the folder of this step under its real name and the home folder under the name the system gives it."""
+    path = no_private(path)
     for given, real in _HERE:
         if _starts(path, given):
             path = real + path[len(given):]
-    home = os.path.expanduser("~").replace("\\", "/").rstrip("/")
+    home = home_folder()
     real = _real_home(home)
     if len(real) > 3 and real != home and _starts(path, real):
         path = home + path[len(real):]
@@ -90,8 +100,7 @@ def tidy(path: str, cwd: str = "") -> str:
         p = one_name(p)
     p = _TEMP_NAMES.sub("/tmp", p)
     p = _APPDATA.sub(lambda m: "~/AppData/" + ("Local" if m.group(1) else "Roaming"), p)
-    if p.startswith("/private/"):  # macOS: /tmp, /var and /etc are links to these
-        p = re.sub(r"^/private(?=/(?:tmp|var|etc)(?:/|$))", "", p)
+    p = no_private(p)
     p = _HOME_NAMES.sub("~", p, count=1)
     if not p.startswith(("/", "~", "$", "%")) and not re.match(r"[A-Za-z]:(?:/|$)", p) and cwd:
         p = posixpath.join(tidy(cwd), p)
@@ -99,12 +108,11 @@ def tidy(path: str, cwd: str = "") -> str:
     p = posixpath.normpath(p) if p else ""
     if p.startswith("//"):
         p = p[1:]
+    home = home_folder()
     if p.startswith("~"):  # ~/../.. leaves the home folder
-        home = os.path.expanduser("~").replace("\\", "/")
         if p.lower() == home.lower():
             p = "~"
     else:
-        home = os.path.expanduser("~").replace("\\", "/")
         if len(home) > 3 and (p.lower() + "/").startswith(home.lower() + "/"):
             p = "~" + p[len(home):]
     return p + ("/" if tail and p not in ("/", "~") else "")
