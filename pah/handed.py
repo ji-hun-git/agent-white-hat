@@ -209,6 +209,8 @@ def _copied_over(h: Handler, helpers, head: str) -> tuple[int, str] | None:
 def granted_by_schema(h: Handler, helpers) -> tuple[int, str] | None:
     """(place, field) where a sign-up or a profile form is saved with all the fields its schema lets through, a role or a plan among them."""
     body = h.body
+    if h.src.lang == "js" and not _SHAPED.search(body):
+        return None
     if ADMIN_CHECK.search(body + h.guards) or re.search(r"(?i)superuser|admin|staff|owner_?only|require_?role", h.guards) or helpers.project.role_call(body + "\n" + h.guards) or helpers.project.role_passed(h.guards):
         return None
     if h.src.lang != "js":

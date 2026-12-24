@@ -143,6 +143,7 @@ _JUDGED = (r"(?:\s*(?:\|\|[^\n=!]{0,20}|\?\?[^\n=!]{0,20}|\??\.(?:toLowerCase|lo
 _LOOKS = r"\b\w*(?:has|includes|indexOf|test|some|every|lookup|resolve|isIP|getaddrinfo|gethostby|ip_address|match|search|[pP]rivate|[aA]llow|[bB]lock|[vV]alid|[cC]heck|[sS]afe|[pP]ublic|[iI]nternal|[pP]ermit|[tT]rust|[vV]erif|[aA]ssert|[eE]nsure)\w*\([^()\n]{0,80}"
 
 
+@lru_cache(maxsize=1024)
 def _host_judged(n: str, body: str) -> bool:
     """Whether the host of an address is compared with something: showing it as the title of a page is no check."""
     said = rf"(?:{n}|\b(?:new\s+URL|url(?:parse|split))\(\s*(?:String\()?{n}\s*(?:,[^()\n]{{0,80}})?\)+)\??\.(?:hostname|host|origin|netloc)\b"
@@ -223,7 +224,23 @@ def _looked_at(kind: str, first: str, body: str, whole: str, js: bool, helpers: 
             continue
         if not known or any(kind in helpers.summary(k).checks for k in known[:3]):
             return True
-    return _by_schema(first, body, whole, near)
+    return _by_schema(first, body, whole, near) or js and helpers is not None and _by_description(first, body, whole, helpers)
+
+
+def _by_description(first: str, body: str, whole: str, helpers: Helpers) -> bool:
+    """The same for a description that stands before the handler or in another file."""
+    from .schemas import restricted
+
+    pieces = " ".join(_interpolations(first)) if first.strip()[:1] == "`" else first
+    fields = {}
+    for p in _parts(pieces):
+        fields[re.split(r"[.\[]", p.replace("?", ""))[-1].strip("'\"] ")] = p
+    if not fields or len(fields) > 4 or not all(re.fullmatch(r"[\w$]{1,60}", f) for f in fields):
+        return False
+    for f, p in fields.items():  # const folder = input.name: only called like the field
+        if f == p and any(not re.match(rf"[\w$.?!]{{0,80}}\.{re.escape(f)}\s?(?:[;,)\n]|$)", m.group(1)) for m in itertools.islice(re.finditer(rf"(?<![\w$.]){re.escape(f)}\s?=(?![=>])\s?([^;\n]{{0,200}})", body), 10)):
+            return False
+    return all(restricted(f, body, whole, helpers.project) for f in fields)
 
 
 _SHAPES = r"(?:z|v|yup|joi|Joi)\.[^,\n}]{0,120}(?:regex|enum|uuid|number|int|cuid2?|ulid|literal|nativeEnum|picklist|slug|matches|valid)\s*\("
@@ -351,7 +368,7 @@ def ends(text: str, start: int, end: int, js: bool, taint, helpers: Helpers | No
     return out
 
 
-_HOST_FIRST = re.compile(r"[fF]?[`'\"]\s*(?:https?://[\w.-]{3,}[/?`'\"]|['\"`]$)")
+_HOST_FIRST = re.compile(r"[fF]?[`'\"]\s*(?:/(?![/\\])|https?://[\w.-]{3,}[/?`'\"]|['\"`]$)")
 _NAME_FIRST = re.compile(r"[fF]?[`'\"]\$?\{\s*([\w$.?]{2,100})\s*\}|([A-Z][A-Z0-9_]{2,60})\s*\+")
 
 
@@ -492,6 +509,9 @@ def _own_state(text: str) -> str:
     return re.sub(r"\bthis\.#?(?=[A-Za-z_$])", lambda m: " " * len(m.group()), text)
 
 
+_TYPED_NUMBER = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s{0,9}\??\s{0,9}:\s{0,9}(?:number|boolean|bigint)\b(?!\s{0,9}(?:\[|\|\s{0,9}(?!undefined|null)))")
+
+
 def _js_params(given: str) -> list[tuple[str, int, str]]:
     params = []
     for i, p in enumerate(_split_args(given)):
@@ -531,7 +551,8 @@ class Helpers:
                 for name, method, start, end, given in js_functions(s.text):
                     if name in NOT_HELPER and name != "default" and not method:
                         continue
-                    self._keep(name, s, start, end, _js_params(given), method)
+                    known, counts = _js_params(given), _TYPED_NUMBER.findall(given)
+                    self._keep(name, s, start, end, [p for p in known if p[0] not in counts], method, numbers=[p for p in known if p[0] in counts])
                 for m in itertools.islice(_JS_CLASS.finditer(s.text), 100):  # new Job(file).run(): what the constructor is given is this.file everywhere
                     end = _close(s.text, m.end() - 1)
                     made = re.compile(r"\bconstructor\s*(?=\()").search(s.text, m.end(), end)

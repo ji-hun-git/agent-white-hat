@@ -228,6 +228,8 @@ def below_zero(h: Handler, out, helpers=None) -> None:
         value = value.lstrip("-").strip()
         if not re.fullmatch(r"[\w$.?!\[\]'\"()]{1,120}", value) or not t.touches(value):
             continue
+        if re.match(r"(?:[\w$]{1,40}\.){0,3}(?:[xy]|top|left|right|bottom|width|height|cursor\w{0,10}|offset\w{0,10}|pos(?:X|Y|ition)?)\s?-=", body[at:at + 200]):
+            continue  # a place on a page
         keys = {re.sub(r"(?<!['\"\])])['\"\])]+$", "", re.split(r"\.|\[['\"]", value)[-1])}
         for name, said in itertools.islice(assigns(body, h.src.lang == "js"), 300):  # amount = Number(req.body.sum)
             if name.strip() == value and (last := re.search(r"(?<!\w)([A-Za-z_]\w*)['\"\])\s;]*$", said)):

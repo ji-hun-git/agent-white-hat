@@ -117,6 +117,9 @@ KEY_PATTERNS = [
     ("Slack", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{20,}")),
     ("Stripe", re.compile(r"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}")),
 ]
+# What each of them cannot be without. Looking for a word is many times faster than looking for a pattern, and most files hold none.
+KEY_SIGNS = {"Anthropic": ("sk-ant-",), "OpenAI": ("sk-",), "Meta / Llama": ("LLM",), "Google": ("AIza",), "GitHub": ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"), "AWS": ("AKIA", "ASIA"), "Hugging Face": ("hf_",),
+             "npm": ("npm_",), "xAI": ("xai-",), "Groq": ("gsk_",), "OpenRouter": ("sk-or-v1-",), "Slack": ("xox",), "Stripe": ("_live_",)}
 TEXT_SUFFIXES = {".txt", ".md", ".env", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".csv", ".log", ".sh",
                  ".ps1", ".bat", ".py", ".js", ".ts", ".rtf", ""}
 SKIP_DIRS = {"node_modules", ".git", ".venv", "venv", "__pycache__", "AppData", "Library", ".cache", "site-packages"}

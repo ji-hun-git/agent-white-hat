@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import posixpath
 import re
+from functools import lru_cache
 
 from .appsec import Handler, _call_args, _close, _fn_span, _lhs_names, _split_args, _top_level
 from .lazyre import lazy
@@ -91,6 +92,13 @@ def procedure_kinds(project) -> tuple[dict[str, str], dict[str, str]]:
     return kinds, hung
 
 
+@lru_cache(maxsize=64)
+def _routers(text: str) -> tuple[tuple[int, int, str, str], ...]:
+    """(start, end, the name it is kept in, the name it is hung in under) of each router a file makes."""
+    made = re.finditer(r"(?:\bconst\s{1,9}([\w$]{1,80})\s{0,9}(?::[^=\n]{1,120})?=|([\w$]{1,60})\s{0,9}:)\s{0,20}(?:t\.)?(?:router|createTRPCRouter|createRouter)\s{0,9}\(", text)
+    return tuple((m.start(), _close(text, m.end() - 1), m.group(1) or "", m.group(2) or "") for m in itertools.islice(made, 60))
+
+
 def say_who_may_call(h, kinds: dict[str, str], hung: dict[str, str]) -> None:
     """Puts what the procedure really checks, and the name its router is hung in under, in the place of what its name says."""
     verb, _, name = h.path.partition(":")
@@ -103,13 +111,12 @@ def say_who_may_call(h, kinds: dict[str, str], hung: dict[str, str]) -> None:
         h.guards = "procedure" + rest + {"admin": " requireAdmin()", "auth": " requireAuth()", "open": ""}[kind]
     if _FOR_ANYBODY.match(name):
         return
-    text = h.src.text
     inside = None
-    for m in itertools.islice(re.finditer(r"(?:\bconst\s{1,9}([\w$]{1,80})\s{0,9}(?::[^=\n]{1,120})?=|([\w$]{1,60})\s{0,9}:)\s{0,20}(?:t\.)?(?:router|createTRPCRouter|createRouter)\s{0,9}\(", text), 60):
-        if m.start() > h.start:
+    for start, end, const, key in _routers(h.src.text):
+        if start > h.start:
             break
-        if _close(text, m.end() - 1) > h.start:
-            inside = hung.get(m.group(1), "") if m.group(1) else m.group(2)
+        if end > h.start:
+            inside = hung.get(const, "") if const else key
             if inside and re.match(r"(?i)admin", inside):
                 break
     if inside and re.match(r"(?i)(?:super_?)?admin(?:istration|s|panel)?$", inside):

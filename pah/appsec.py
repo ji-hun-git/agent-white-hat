@@ -176,7 +176,7 @@ ENV_EXAMPLE = re.compile(r"example|sample|template|\.dist$|defaults?$|\.tpl$|sch
 TEST_PATH = re.compile(
     r"(?:^|/)(?:tests?|__tests__|__mocks__|specs?|fixtures?|e2e|cypress|playwright|mocks?|seeders)/|"
     # an app about documents has a route /api/docs: such a name is a folder of samples only when no folder of the app's own code comes before it
-    r"^(?:(?!(?:app|pages|routes?|api|src|server|backend|functions|controllers|views|handlers)/)[^/]*/){0,12}?(?:examples?|samples?|demos?|docs?|stories|seeds?)/|\.(?:test|spec|stories|cy|e2e)\.[cm]?[jt]sx?$|_test\.[cm]?[jt]sx?$|"
+    r"^(?:(?!(?:app|pages|routes?|api|src|server|backend|functions|controllers|views|handlers)/)[^/]*/){0,12}?(?:examples?|samples?|demos?|docs?|stories|seeds?)/|\.(?:\w{0,20}test|spec|stories|cy|e2e)\.[cm]?[jt]sx?$|_test\.[cm]?[jt]sx?$|"
     r"(?:^|/)test_[^/]*\.py$|_tests?\.py$|(?:^|/)conftest\.py$|(?:^|/)seed(?:s|er|ing)?\.(?:[cm]?[jt]s|py)$", re.I)
 
 
@@ -379,6 +379,10 @@ def _close(text: str, i: int, py: bool = False, limit: int = 120_000) -> int:
 _PAIRS = {"(": ")", "[": "]", "{": "}"}
 
 
+_REGEX_THERE = re.compile(r"/(?![/*])(?:[^/\\\n\[]|\\.|\[(?:[^\]\\\n]|\\.){0,300}\]){1,600}/")
+_BEFORE_A_REGEX = frozenset("(,=:[!&|?{;")  # after a name, a number or a closing bracket a / divides
+
+
 def _read_on(text: str, j: int, end: int, stack: list[str], py: bool) -> int:
     """Index just past the sign that closes everything on the stack; a "`" on it stands for an open template literal."""
     while j < end:
@@ -414,6 +418,9 @@ def _read_on(text: str, j: int, end: int, stack: list[str], py: bool) -> int:
         if not py and c == "/" and j + 1 < end and text[j + 1] in "/*":
             k = text.find("\n" if text[j + 1] == "/" else "*/", j + 2)
             j = end if k < 0 else (k if text[j + 1] == "/" else k + 2)
+            continue
+        if not py and c == "/" and (m := _REGEX_THERE.match(text, j, end)) and text[max(0, j - 40):j].rstrip(" \t")[-1:] in _BEFORE_A_REGEX:
+            j = m.end()  # the quote in name.replace(/"/g, "&quot;") opens nothing
             continue
         if c in _PAIRS:
             stack.append(_PAIRS[c])
@@ -603,7 +610,18 @@ class Taint:
 
     def flows(self, expr: str) -> bool:
         """Request data reaches the value itself, not only as the key a value is looked up by."""
+        e = expr.strip().rstrip(";")
+        if self.lang == "js" and e[:1] == "`" and e[-1:] == "`" and _skip_template(e, 0, len(e)) >= len(e):
+            return any(self.flows(p) for p in _interpolations(e))  # the word `state` in a fixed text is not the name state
+        if self.lang == "js" and "?" in expr and "${" in expr:  # `docker rm ${force ? "-f" : ""} web` holds one of two words
+            expr = _PASTED_IN.sub(lambda m: "${" + _without_questions(m.group(1), True) + "}", expr)
+        if "!!" in expr:
+            expr = _WHETHER.sub(" ", expr)
         return self.touches(_strip_lookups(_without_questions(expr, self.lang == "js"), self))
+
+
+_PASTED_IN = re.compile(r"\$\{([^{}`]{1,400})\}")
+_WHETHER = re.compile(r"!!\s?[\w$.?]{1,120}(?![\w$.?(\[])")  # paths(!!server.id): yes or no
 
 
 _ASKED = re.compile(r"(?<![?])\?(?![.?:])")
@@ -844,6 +862,7 @@ def file_guards(text: str) -> str:
 _TO_BODY = re.compile(r"\s*(?::\s*(?!\s)(?:[^={;]|\{[^{}]{0,300}\}){1,300}?(?<![<|&,:(\[\s])\s*(?==>|\{))?\s*(?:(?:=>)\s*)?")
 
 
+@lru_cache(maxsize=4096)
 def _fn_span(text: str, start: int) -> tuple[int, int, str] | None:
     """From just before a function's parameter list: (body start, body end, parameter text)."""
     p = text.find("(", start, start + 300)
@@ -866,6 +885,8 @@ _OWN_CODE = re.compile(r"(?:^|/)(?:lib|libs|utils?|helpers?|components|hooks|typ
 
 def _routes_here(rel: str) -> bool:
     """app/api and netlify/functions hold routes; lib/api and components/functions hold what routes use."""
+    if re.search(r"(?:^|/)supabase/functions/(?:[^/]+/){1,6}(?!index\.)[^/]+$", rel):
+        return False  # only the index of a function answers; what lies beside it is what the index uses
     return bool(JS_FILE_HANDLER.search(rel)) and not (_OWN_CODE.search(rel) and not re.search(r"(?:^|/)(?:pages|app|routes)/(?:[^/]+/){0,6}api/|(?:supabase|netlify)/functions/", rel))
 
 
@@ -1270,14 +1291,14 @@ def _is_client(rel: str, text: str, kinds: set[str], spa_roots: tuple[str, ...] 
         return False
     if "extension" in kinds or "expo" in kinds:
         return not SERVER_DIR.search(low)
-    if kinds & {"vite", "cra"} and "next" not in kinds and not SERVER_DIR.search(low) and not NODE_SERVER.search(text) and not SERVES.search(text):
+    if kinds & {"vite", "cra"} and "next" not in kinds and not SERVER_DIR.search(low):
         # only inside the browser app's own folder: a backend next to a frontend/ is not browser code
         for root in spa_roots:
             sub = low[len(root) + 1:] if root else low
             if root and not low.startswith(root.lower() + "/"):
                 continue
             if re.match(r"src/", sub) or sub in ("main.tsx", "main.jsx", "main.ts", "main.js"):
-                return True
+                return not NODE_SERVER.search(text) and not SERVES.search(text)
     return False
 
 
@@ -1521,6 +1542,13 @@ def _keeps_out_markup(name: str, project: Project) -> bool:
                 whole = bool(_CLEAN_MARKDOWN.search(s.text)) and not _RAW_MARKDOWN.search(s.text)
                 for fn, _, start, end, _given in js_functions(s.text):
                     project._cleaners[fn] = project._cleaners.get(fn, True) and (whole or bool(SANITIZED.search(s.text[start:end])))
+        for s in project.srcs.values():  # const md = createProseMarkdown(), where another file sets the converter up
+            if s.lang != "js" or s.test or ".render(" not in s.text:
+                continue
+            made = {m.group(1) for m in re.finditer(r"(?:const|let)\s+([\w$]{1,60})\s*=\s*(?:new\s+)?([\w$]{1,80})\(", s.text) if project._cleaners.get(m.group(2)) and re.search(r"(?i)markdown|\bmd", m.group(2))}
+            for fn, _, start, end, _given in js_functions(s.text) if made else ():
+                if fn not in project._cleaners and re.search(rf"\breturn\s+(?:{'|'.join(map(re.escape, sorted(made)))})\.render(?:Inline)?\(", s.text[start:end]) and s.text[start:end].count("return") == 1:
+                    project._cleaners[fn] = True
     return project._cleaners.get(name, False)
 
 
@@ -1545,6 +1573,7 @@ def _clean_html(value: str, src: Src, helpers, depth: int = 0) -> bool:
         given = [_value_after(src.text, m.end()) for m in itertools.islice(re.finditer(rf"(?:const|let|var|\$:)\s+{re.escape(name.group(1))}\s*(?::[^=\n]{{1,60}})?=\s*", src.text), 5)]
         if not given and elsewhere.fixed_text(name.group(1), src, project):
             return True
+        given = given or elsewhere.filled_later(name.group(1), src.text)
         return bool(given) and all(_clean_html(g, src, helpers, depth + 1) for g in given)
     field = re.fullmatch(r"[\w$]{1,80}(?:\??!?\.[\w$]{1,60}){0,4}\??!?\.([\w$]{0,40}(?:[hH]tml|HTML|[mM]arkup|[rR]endered)[\w$]{0,20})(?:\s*(?:\?\?|\|\|)\s*(?:''|\"\"|``))?", value)
     if not field:
@@ -1584,6 +1613,17 @@ def _no_browser_near(src: Src, helpers) -> bool:
     return not any(s is not src and s.lang == "py" and named.search(s.text) and (_WEB_PROGRAM.search(s.text) or _SERVES_PAGES.search(s.text)) for s in helpers.project.srcs.values())
 
 
+def _handed_over(value: str, text: str, at: int) -> bool:
+    """Whether the HTML is a plain parameter of the function it is shown in, and some caller may give it anything. `const html = "<p>…</p>"`
+    in another function of the file says nothing about it."""
+    name = value.strip().rstrip(";,").strip()
+    if not re.fullmatch(r"[\w$]{1,80}", name) or SANITIZED.search(name):
+        return False
+    n = re.escape(name)
+    last = next(reversed([*re.finditer(rf"(?<![\w$.]){n}(?=\s?(?::[^=,()\n]{{1,60}})?=(?!=))|(?P<given>(?<!\bif)(?<!\bif\s)(?<!while)(?<!while\s)(?<!switch\s)(?<!for\s)\((?:[^(){{}}\n]{{0,200}}(?<![\w$.!]))?{n}(?![\w$])[^(){{}}\n]{{0,200}}\)\s?(?::[^={{\n]{{1,60}})?(?:=>|\{{)|(?<![\w$.]){n}\s?=>)", text[max(0, at - 20_000):at])]), None)
+    return bool(last and last.group("given")) and elsewhere.told_safe(name, text) is not True
+
+
 def _xss(src: Src, out: Out, helpers=None) -> None:
     text = src.text
     if src.lang in ("js", "py"):
@@ -1596,7 +1636,7 @@ def _xss(src: Src, out: Out, helpers=None) -> None:
         for m in re.finditer(r"dangerouslySetInnerHTML\s*=\s*\{", text):
             value = text[m.end():_close(text, m.end() - 1) - 1]
             value = re.sub(r"^\s*\{\s*__html\s*:\s*", "", value).rstrip(" }\n\t,")
-            if _clean_html(value, src, helpers) or elsewhere.escaped(value, text) or _highlighted(value, text):
+            if not _handed_over(value, text, m.start()) and _clean_html(value, src, helpers) or elsewhere.escaped(value, text) or _highlighted(value, text):
                 continue
             sev = "high" if JS_SOURCE.search(value) or USERISH.search(value) or re.search(r"\.(?:bio|comment)", value) \
                 else "medium"
@@ -1609,7 +1649,7 @@ def _xss(src: Src, out: Out, helpers=None) -> None:
         for m in re.finditer(r"\.(?:innerHTML|outerHTML)\s*\+?=(?!=)\s*|\binsertAdjacentHTML\s*\(\s*['\"]\w+['\"]\s*,\s*|"
                              r"\bdocument\.write(?:ln)?\s*\(\s*|\$\([^)\n]{1,80}\)\.html\s*\(\s*", text):
             value = _value_after(text, m.end())
-            if _safe_html(value, text) or elsewhere.escaped(elsewhere._whole(text, m.end()) if "insertAdjacent" not in m.group() and "write" not in m.group() and ".html" not in m.group() else value, text) or elsewhere.parsed_on_the_server(text):
+            if not _handed_over(value, text, m.start()) and _clean_html(value, src, helpers) or elsewhere.escaped(elsewhere._whole(text, m.end()) if "insertAdjacent" not in m.group() and "write" not in m.group() and ".html" not in m.group() else value, text) or elsewhere.parsed_on_the_server(text):
                 continue
             if elsewhere.servers_own_markup(value, text, m.start()):
                 out.add(R_XSS, "low", src, m.start(), "a whole answer of the server is put into the page as HTML: make sure the template it comes from escapes what visitors wrote")
@@ -1629,6 +1669,9 @@ def _xss(src: Src, out: Out, helpers=None) -> None:
                 continue
             value = text[m.end():_close(text, m.end() - 1) - 1]
             if not value.strip() or _clean_html(re.sub(r"(?<!\s)\s+as\s+[\w<>.]{1,40}\s*$", "", value), src, helpers):
+                continue
+            if value.lstrip().startswith("JSON.stringify(") and "application/ld+json" in text[max(0, text.rfind("<", 0, m.start())):m.end() + len(value) + 200] and not JS_SOURCE.search(value):
+                out.add(R_XSS, "low", src, m.start(), "structured data is written into a script tag: a `</script>` in it would end the tag; add .replace(/</g, '\\u003c')")
                 continue
             out.add(R_XSS, "high" if USERISH.search(value) or JS_SOURCE.search(value) or _FROM_MARKDOWN.search(value) else "medium", src, m.start(),
                     "HTML from data is put into the page as it is" + (": Markdown may hold HTML of its own, so clean what the converter gives (DOMPurify, sanitize-html)" if _FROM_MARKDOWN.search(value) else ""))
@@ -2463,12 +2506,15 @@ PUBLIC_OK = re.compile(r"PUBLISHABLE|ANON|SITE_KEY|CLIENT_ID|MEASUREMENT|POSTHOG
 _SWITCH = re.compile(r"_(?:DEMO|ENABLED?|DISABLED?|ALLOW(?:ED)?|SHOW|HIDE|USE|HAS|IS|SUPPORTS?|REQUIRED?|LOGIN|SIGN_?IN|SIGN_?UP|(?:MIN|MAX)_?\w*|LENGTH|LIMIT|COUNT|ONLY|MODE|TTL|TIMEOUT|EXPIRY|DOCS?|PATH|ROUTE|LABEL|NAME)(?:_|$)")
 _HOLDS_ONE = re.compile(r"(?:SECRET|KEY|TOKEN|PASSWORD|PASSWD|JWT|SERVICE_ROLE)$")
 _LISTED_HOST = re.compile(r"(?i)\b(?:connect|script|default|img|frame|child|form)-(?:src|action)\b|Content-Security-Policy|connectSrc|scriptSrc|preconnect|dns-prefetch|allowed_?(?:hosts|origins|domains)")
+_ON_OFFER = re.compile(r"\{\s{0,40}(?:[\w$]{1,30}\s?:\s?['\"][^'\"\n]{0,80}['\"]\s?,\s{0,40}){1,4}[\w$]{1,30}\s?:\s{0,40}['\"]https://$")
+_CALLS_WITH_KEY = re.compile(r"(?i)\bAuthorization\b|x-(?:api|goog-api)-key|\bBearer\b|\?key=|\bnew\s+(?:OpenAI|Anthropic|Groq|Mistral)\b")
 _SHORT_LIVED = re.compile(r"(?i)ephemeral|client_?secret|session_?token|realtime-?token|short-?lived")  # a key for a minute, which the server asks for
 PROVIDER_HOST = re.compile(r"api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.groq\.com|"
                            r"api\.mistral\.ai|openrouter\.ai/api|api\.elevenlabs\.io|api\.resend\.com|api\.sendgrid\.com|"
                            r"api\.stripe\.com|api\.replicate\.com|api\.together\.xyz|api\.deepseek\.com|api\.x\.ai")
 JWT = re.compile(r"\beyJ[A-Za-z0-9_-]{10,4000}\.(eyJ[A-Za-z0-9_-]{10,8000})\.[A-Za-z0-9_-]{20,}")
-PRIVATE_KEY = re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")
+# The line that opens a private key and what follows it: a regex that strips the line and the hint in a form's field have the line and no key.
+PRIVATE_KEY = re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----(?:(?:\\+[rn]|[\s\"'`+,])*(?:Proc-Type|DEK-Info):[^\\\n]{1,80}){0,2}((?:(?:\\+[rn]|[\s\"'`+,]){0,40}[A-Za-z0-9+/=]{8,}){1,80})")
 PLACEHOLDER = re.compile(r"(?i)x{5,}|\*{4,}|your|example|dummy|fake|placeholder|sample|redacted|changeme|<|>|\.\.\.|"
                          r"0{8,}|1234567")
 
@@ -2511,8 +2557,12 @@ AWS_SECRET = re.compile(r"(?<![A-Za-z0-9/+=])[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=]
 
 def _secrets(text: str) -> list[tuple[int, str, str]]:
     """(position, kind, first characters) of each real-looking secret in the text."""
+    from .checkup import KEY_SIGNS
+
     found = []
     for kind, rx in _key_patterns():
+        if not any(sign in text for sign in KEY_SIGNS.get(kind, ("",))):
+            continue
         for m in rx.finditer(text):
             if not _real(m.group(0)):
                 continue
@@ -2520,11 +2570,15 @@ def _secrets(text: str) -> list[tuple[int, str, str]]:
                                          AWS_SECRET.finditer(text, max(0, m.start() - 400), m.end() + 400)):
                 continue  # an access key ID alone (as in AWS's own examples) opens nothing without its secret
             found.append((m.start(), f"{kind} key", m.group(0)[:4]))
-    for m in JWT.finditer(text):
+    for m in JWT.finditer(text) if "eyJ" in text else ():
         if _service_role(m.group(1)):
             found.append((m.start(), "Supabase service-role key", m.group(0)[:4]))
-    for m in PRIVATE_KEY.finditer(text):
-        found.append((m.start(), "private key", "----"))
+    for m in PRIVATE_KEY.finditer(text) if "PRIVATE KEY" in text else ():
+        body = re.sub(r"\\+[rn]|[^A-Za-z0-9+/=]", "", m.group(1))
+        if re.match(r"MI[IJ][A-Z]", body) and len(body) * 3 // 4 < int.from_bytes(base64.b64decode(body[:8])[2:4], "big") // 2:
+            continue  # it says how long it is, and less than half of that is there: the hint in a form's field
+        if len(body) >= 60 and not re.search(r"(.)\1{9}", body) and not text.startswith(("...", "…"), m.end()):
+            found.append((m.start(), "private key", "----"))
     return found
 
 
@@ -2553,6 +2607,8 @@ def _shipped_settings(src: Src, out: Out) -> None:
     """A secret handed to the block of a framework's settings that ends up in the browser: `runtimeConfig.public` of Nuxt, `env` of Next.js,
     `define` of Vite, `extra` of Expo, `window.ENV` of Remix. The name of the variable has no prefix that would show it."""
     text, base = src.text, src.rel.rsplit("/", 1)[-1].lower()
+    if "env" not in text:
+        return  # every way to take a setting has the word in it
     for m in _SHIPPED.finditer(text):
         block = m.group("block")
         if block and block != "ENV":
@@ -2595,6 +2651,8 @@ def _browser_keys(src: Src, out: Out) -> None:
                                                            "is there too")
     if src.client:
         for m in PROVIDER_HOST.finditer(text):
+            if _ON_OFFER.search(text[max(0, m.start() - 160):m.start()]) and not _CALLS_WITH_KEY.search(text):
+                continue  # { name: "Mistral", apiUrl: "https://api.mistral.ai/v1" }: a list to choose from, sent to the app's own server
             if _LISTED_HOST.search(text[max(0, m.start() - 400):m.end() + 60]) or "realtime" in text[m.end():m.end() + 80].lower() and _SHORT_LIVED.search(text):
                 continue
             out.add(R_BROWSER_KEY, "high", src, m.start(), f"browser code calls {m.group(0)} directly, so the key that "
@@ -3016,6 +3074,9 @@ def _mass_file(src: Src, out: Out) -> None:
                                                 "can change for themselves")
     if src.lang == "py":
         for m in re.finditer(r"\bfields\s*=\s*['\"]__all__['\"]", text):
+            classes = re.findall(r"(?m)^class\s+\w+\s*\(([^()\n]{0,200})\)", text[max(0, m.start() - 20_000):m.start()])
+            if classes and re.search(r"\b\w*(?:ModelAdmin|TabularInline|StackedInline)\b", classes[-1]):
+                continue  # Django's own admin pages, which only staff open
             model = re.findall(r"\bmodel\s*=\s*([\w.()]+)", text[max(0, m.start() - 600):m.start()])
             name = model[-1] if model else ""
             sev = "high" if re.search(r"(?i)user|account|profile|member|customer", name) else "medium"
@@ -3125,7 +3186,7 @@ def _payment_handler(h: Handler, out: Out, helpers=None, others=()) -> None:
         named = re.search(r"(?i)webhook", h.path or "")
         from .handed import own_hooks, verified
 
-        if own_hooks(h) or verified(h, helpers, others) or elsewhere.asks_for_a_key(h.body) or elsewhere.for_machines(h.body + h.guards + elsewhere.stands_before(h.src)) or h.src.lang == "js" and elsewhere.callers_verify(h, helpers.project, VERIFY) or h.method == "GET" and not named or h.src.lang == "py" and re.search(r"\.webhooks\.\w+\(\s*$", h.src.text[max(0, h.start - 400):h.start].split("\n\n")[-1].split("\"")[0]):
+        if h.method in ("DELETE", "PUT", "PATCH") or own_hooks(h) or verified(h, helpers, others) or elsewhere.asks_for_a_key(h.body) or elsewhere.for_machines(h.body + h.guards + elsewhere.stands_before(h.src)) or h.src.lang == "js" and elsewhere.callers_verify(h, helpers.project, VERIFY) or h.method == "GET" and not named or h.src.lang == "py" and re.search(r"\.webhooks\.\w+\(\s*$", h.src.text[max(0, h.start - 400):h.start].split("\n\n")[-1].split("\"")[0]):
             return
         if (not h.path or h.kind == "file") and h.src.lang == "js" and not _says(_ANSWERS, h.src.text):
             return  # the half that sends them: it takes a request to make and answers nobody
@@ -3453,6 +3514,8 @@ def _sql_literal_unsafe(literal: str, rest: str, py: bool, own=None, fragment: b
             return False
         if fstring:
             return any(not SAFE_PART.match(p) and not own(p) for p in _interpolations(body))
+        if re.match(r"\s*\+\s*[A-Z][A-Z0-9_]*\s*(?:$|[,)\n])", rest):
+            return False  # "SELECT id FROM " + TABLE_NAME
         one = re.match(r"\s*%\s*\(?\s*([\w.]{1,120}(?:\([^()\n]{0,80}\))?)\s*,?\s*\)*\s*(?:$|[,)\n])", rest)
         return bool(re.match(r"\s*(?:%\s*[\w(\[]|\.format\s*\(|\+\s*\w)", rest)) and not (one and own(one.group(1)))
     if not fragment and not SQL.search(literal):
@@ -3742,12 +3805,40 @@ def _only_signed_in(statement: str, action: str) -> bool:
                     "auth.role='authenticated'andauth.uidisnotnull", "auth.uidisnotnullandauth.role='authenticated'")
 
 
+_ROLE = r'(?:"[^"\n]{0,80}"|\w{1,60})'
+_POLICY_PARTS = (re.compile(rf"(?i)(?<!rename\s)\bto\s{{1,9}}{_ROLE}(?:\s{{0,9}},\s{{0,9}}{_ROLE}){{0,20}}"), re.compile(r"(?i)\busing\s*(?=\()"), re.compile(r"(?i)\bwith\s+check\s*(?=\()"))
+
+
+_QUOTED_NAME = re.compile(r'"[^"\n]{0,200}"')
+
+
+def _altered(statement: str, change: str) -> str:
+    """A policy after ALTER POLICY: what the change says anew stands in the place of what was said, the rest stays."""
+    for part in _POLICY_PARTS:
+        old, new = part.search(_QUOTED_NAME.sub(lambda m: '"' + "_" * (len(m.group()) - 2) + '"', statement)), part.search(change)
+        if not new:
+            continue
+        said = change[new.start():_close(change, new.end()) if change[new.end():new.end() + 1] == "(" else new.end()]
+        if old:
+            statement = statement[:old.start()] + said + statement[_close(statement, old.end()) if statement[old.end():old.end() + 1] == "(" else old.end():]
+        else:
+            statement += " " + said
+    return statement
+
+
+# A column that makes a row somebody's, or tells something about a person.
+_OF_SOMEBODY = re.compile(r"(?i)(?:user|owner|author|member|customer|patient|client|creator|created_by|uploaded_by|email|phone|address|full_?name|first_?name|birth|iban|salary|secret|token|password|amount)\w{0,60}[\"`]?\s{1,40}(?:uuid|text|varchar|character|citext|bigint|int|numeric|date)")
+_SET_UP_ELSEWHERE = re.compile(r"(?i)^(?!supabase/)(?:[^/]+/){0,6}(?:db|database|docker|ci|scripts|postgres)/(?:[^/]+/){0,3}(?:init|schema|setup|structure|seed)[\w.-]*\.sql$")
+
+
 def _rls(project: Project, out: Out) -> None:
     """Replay the SQL in the order it is applied (schema files first, then migrations by file name) and report what
     the final database has: tables without row level security and policies that are still open."""
     sql = [s for s in project.srcs.values() if s.lang == "sql"]
     if not sql or not ("supabase" in project.kinds or any(s.rel.startswith("supabase/") for s in sql)):
         return
+    if any(re.search(r"(?:^|/)supabase/migrations/", s.rel) for s in sql):
+        sql = [s for s in sql if not _SET_UP_ELSEWHERE.search(s.rel)]  # db/init.sql fills the container of a test: the database online is made of the migrations
     order = sorted((s for s in sql if not MIGRATION_DIR.search(s.rel)), key=lambda s: s.rel) + \
         sorted((s for s in sql if MIGRATION_DIR.search(s.rel)), key=lambda s: (posixpath.basename(s.rel), s.rel))
     created: dict[tuple, tuple] = {}  # table -> (src, pos) of the create that stands
@@ -3781,7 +3872,7 @@ def _rls(project: Project, out: Out) -> None:
                 end = code.find(";", m.end())
                 if key in policies:
                     s0, p0, stmt = policies[key]
-                    policies[key] = (s0, p0, stmt + " " + code[m.end():len(code) if end < 0 else end])
+                    policies[key] = (s0, p0, _altered(stmt, code[m.end():len(code) if end < 0 else end]))
     for (schema, table), (s, pos) in created.items():
         state = rls.get((schema, table))
         if schema == "public" and not (state and state[0]):
@@ -3793,13 +3884,18 @@ def _rls(project: Project, out: Out) -> None:
     for (schema, table), (on, s, pos) in rls.items():
         if not on and (schema, table) not in created:
             out.add(R_DB, "high", s, pos, f"row level security is switched off on {table}")
+    columns = {}
+    for (_, table), (s, pos) in created.items():
+        at = s.text.find("(", pos, pos + 300)
+        columns[table] = s.text[at:_close(s.text, at)] if at >= 0 else ""
     for ((_, table), _name), (s, pos, stmt) in policies.items():
+        stmt = re.sub(r'"(?:[^"\n]|"")*"', '""', stmt, count=1)  # CREATE POLICY "may read for all" … FOR SELECT
         if SERVICE_ONLY.search(stmt):
             continue  # the service role skips row level security anyway
         action = (re.search(r"(?i)\bfor\s+(all|select|insert|update|delete)\b", stmt) or [None, "all"])[1].lower()
         if OPEN_CLAUSE.search(stmt):
             if action == "select":
-                sev = "medium" if PRIVATE.search(table) else "low"
+                sev = "medium" if PRIVATE.search(table) and (table not in columns or not columns[table] or _OF_SOMEBODY.search(columns[table])) else "low"
             elif action == "insert" and PUBLIC_FORM.search(table):
                 sev = "low"  # a public sign-up or contact form: anyone may add a row, by design
             else:

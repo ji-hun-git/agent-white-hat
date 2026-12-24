@@ -13,6 +13,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_appsec import Case  # noqa: E402
 
 
+class KeySignTest(Case):
+    def test_every_kind_of_key_is_found_by_its_sign(self):
+        """Only a file with the sign in it is searched for the key, so a pattern that gets a new beginning needs a new sign."""
+        from pah.appsec import _secrets
+        from pah.checkup import KEY_PATTERNS, KEY_SIGNS
+        body = "aB3dE5gH7jK9mN1pQ3sT5vW7xY9zA2cD4fG6hJ8kL0nP2rS4tV6wX8yZ1bC3dF5g"
+        made = {"Anthropic": ["sk-ant-" + "api03-" + body], "OpenAI": ["sk-" + "proj-" + body, "sk-" + "admin-" + body, "sk-" + body], "Meta / Llama": ["LLM|" + "8402957163048|" + body], "Google": ["AIza" + body[:35]],
+                "GitHub": [f"gh{c}_" + body for c in "pousr"] + ["github_pat_" + body], "Hugging Face": ["hf_" + body], "npm": ["npm_" + body[:36]], "xAI": ["xai-" + body], "Groq": ["gsk_" + body],
+                "OpenRouter": ["sk-or-v1-" + "3f9a1c7e5b2d8046" * 4], "Slack": [f"xox{c}-" + body for c in "abprs"], "Stripe": ["sk" + "_live_" + body, "rk" + "_live_" + body]}
+        self.assertEqual({k for k, _ in KEY_PATTERNS}, set(KEY_SIGNS))
+        for kind, keys in made.items():
+            for key in keys:
+                self.assertIn(f"{kind} key", [what for _, what, _ in _secrets(f'const key = "{key}";')], key[:12])
+        for sign in ("AKIA", "ASIA"):
+            self.assertEqual([what for _, what, _ in _secrets(f'id = "{sign}Q3EGR5TZ7WXY2BCD"\nsecret = "aB3dE5gH7jK9mN1pQ3sT5vW7xY9zA2cD4fG6hJ8k"\n')], ["AWS key"])
+
+
 class KnownSecretTest(Case):
     SESSION = """
         const session = require("express-session");

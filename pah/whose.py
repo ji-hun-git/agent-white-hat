@@ -69,8 +69,8 @@ def owned_tables(project) -> frozenset[str]:
     """The tables and models of an app that have a column which says whose a row is."""
     out: set[str] = set()
     for s in project.srcs.values():
-        if s.test or s.client:
-            continue
+        if s.test or s.client or s.rel.lower().endswith((".json", ".yaml", ".yml", ".lock", ".md", ".txt", ".toml")):
+            continue  # data: a tool that writes migrations keeps a copy of the whole database beside each
         text = s.text
         for rx in _TABLES if s.lang != "py" else ():
             for m in itertools.islice(rx.finditer(text), 400):

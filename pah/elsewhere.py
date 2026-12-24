@@ -6,6 +6,7 @@ from __future__ import annotations
 import itertools
 import posixpath
 import re
+from functools import lru_cache
 
 from .lazyre import lazy
 
@@ -204,30 +205,44 @@ _TEXTS = re.compile(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"")
 
 def escaped(value: str, text: str, depth: int = 0) -> bool:
     """Whether every value pasted into a piece of HTML is escaped, a number or a word of the program: `'<b>' + esc(name) + '</b>' + n.toFixed(1)`."""
-    v = value.strip().rstrip(";,").strip()
-    if len(v) > 6000 or depth > 4:
+    v = _CHANGED.sub("", value.strip().rstrip(";,").strip())
+    if len(v) > 6000 or depth > 7:
         return False
-    listed = re.fullmatch(r"[\w$.?]{1,120}\.map\(\s*\(?[\w$, ]{0,60}\)?\s*=>\s*(?!\{)(.*)\)\s*\.join\([^()]{0,20}\)", v, re.S)
+    listed = re.fullmatch(r"[\w$.?]{1,120}(?:\.(?:slice|filter|split)\([^()]{0,80}\)){0,3}\.map\(\s*\(?[\w$, ]{0,60}\)?\s*=>\s*(?!\{)(.*)\)", v, re.S)
     if listed:  # rows.map((r) => "<li>" + esc(r.name) + "</li>").join("")
         return escaped(listed.group(1), text, depth + 1)
     if _DRAWN.search(text) and re.fullmatch(r"svg|cached", v) and not re.search(r"securityLevel\s?:\s?['\"](?:loose|antiscript)", text):
         return True  # what Mermaid draws it has cleaned itself
     v = re.sub(r"(?<![\w$.])([\w$]{1,60})\.toString\(\s?\)", lambda m: "''" if re.search(rf"\bfunction\s+{re.escape(m.group(1))}\s?\(", text) else m.group(), _OF_THE_PAGE.sub("''", v))
-    left = _bare(v, text)
+    left = _bare(v, text, depth)
     if left is None:
         return False
     for name in set(re.findall(r"(?<![\w$.])[A-Za-z_$][\w$]*(?:\.[\w$]+)*", left)):
         if name in _WORDS_OF_JS:
             continue
-        if "." in name or not _made_safe(name, text, depth):
+        root, _, rest = name.partition(".")
+        if not (_of_a_table(root, text) if rest else _made_safe(name, text, depth)):
             return False
     return True
+
+
+# html.replace(/"/g, "&quot;"), rows.join(""): changes nothing about what may stand in it, unless it brings the signs back
+_CHANGED = re.compile(r"\.(?:replace(?:All)?\(\s?(?:/(?!&)(?:[^/\\\n]|\\.){1,60}/\w{0,4}|'(?!&)[^'\n]{1,40}'|\"(?!&)[^\"\n]{1,40}\")\s?,\s?(?:'[^'<\n]{0,40}'|\"[^\"<\n]{0,40}\")\s?\)|join\(\s?(?:'[^'\n]{0,40}'|\"[^\"\n]{0,40}\"|`[^`$]{0,40}`)\s?\)|trim\(\s?\))")
+_IN_A_TABLE = r"[A-Z][A-Z0-9_]*(?:\.\w{1,60}|\[[^\[\]\n]{1,120}\])"
+
+
+def _of_a_table(root: str, text: str) -> bool:
+    """MARKER.size, or ring.border where `ring = RING_COLORS[kind] || RING_COLORS.direct`: a table written out in the program."""
+    if re.fullmatch(r"[A-Z][A-Z0-9_]*", root):
+        return True
+    given = [_whole(text, m.end()).strip() for m in itertools.islice(re.finditer(rf"(?<![\w$.]){re.escape(root)}\s?=(?![=>])\s{{0,40}}", text), 20)]
+    return bool(given) and all(re.fullmatch(rf"{_IN_A_TABLE}(?:\s?(?:\|\||\?\?)\s?{_IN_A_TABLE})?", g) for g in given)
 
 
 _WORDS_OF_JS = frozenset(("true", "false", "null", "undefined", "typeof", "new", "Date", "void", "in", "of"))
 
 
-def _bare(v: str, text: str) -> str | None:
+def _bare(v: str, text: str, deep: int = 0) -> str | None:
     """An expression without its fixed text, its numbers and what is escaped; None when it holds a call that is none of these."""
     out, i = [], 0
     while i < len(v):  # template literals: only what stands between ${ and } counts
@@ -242,7 +257,7 @@ def _bare(v: str, text: str) -> str | None:
                         depth += (v[k] == "{") - (v[k] == "}")
                         k += 1
                     inside = v[j + 2:k - 1]
-                    inner = _bare(inside, text)
+                    inner = _bare(_CHANGED.sub("", inside), text, deep)
                     if inner is None:
                         return None
                     out.append(" " + inner + " ")
@@ -259,7 +274,7 @@ def _bare(v: str, text: str) -> str | None:
         s = _NUMBER.sub(" ", s)
 
         def call(m: re.Match) -> str:
-            return " " if _cleans(m.group(1), text) else m.group()
+            return " " if _cleans(m.group(1), text) or _builds(m.group(1), text, deep) else m.group()
 
         s = re.sub(r"(?:\bawait\s+)?(?<![\w$.])([\w$]{1,60}(?:\.[\w$]{1,60}){0,3})\s?\(([^()]{0,2000})\)", call, s)
         if s == before:
@@ -277,15 +292,87 @@ def _cleans(name: str, text: str) -> bool:
     return bool(d and re.search(r"\.replace(?:All)?\(\s*(?:/\[?[^/\n]{0,20}<|['\"]<)|&lt;", text[d.end():d.end() + 400]))
 
 
-def _made_safe(name: str, text: str, depth: int) -> bool:
-    if re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
-        return True
-    given = [m.end() for m in itertools.islice(re.finditer(rf"(?<![\w$.]){re.escape(name)}\s{{0,9}}(?::\s?[\w<>\[\]| ]{{1,60}})?\+?=(?![=>])\s{{0,40}}", text), 40)]
-    if not given:
-        return False
-    from .appsec import _value_after
+def _builds(name: str, text: str, depth: int) -> bool:
+    """Whether a function of this file gives back HTML in which everything it was given is escaped."""
+    return bool(re.fullmatch(r"[\w$]+", name)) and _asked_once(_builds_html, name, text)
 
-    return all(escaped(_value_after(text, at), text, depth + 1) for at in given)
+
+_ASKING: list[tuple] = []
+
+
+def _asked_once(question, name: str, text: str) -> bool:
+    """The answer about one name of a file, worked out once. What leads back to a question that is still open is answered with no."""
+    asked = (question, name, id(text))
+    if asked in _ASKING or len(_ASKING) > 16:
+        return False
+    _ASKING.append(asked)
+    try:
+        return question(name, text)
+    finally:
+        _ASKING.pop()
+
+
+@lru_cache(maxsize=1024)
+def _builds_html(name: str, text: str) -> bool:
+    from .appsec import js_functions
+
+    depth = 0
+    here = [(start, end) for fn, _, start, end, _ in js_functions(text) if fn == name]
+    if len(here) != 1:
+        return False
+    body = text[here[0][0]:here[0][1]]
+    if not body.startswith("{"):
+        return escaped(body.partition("=>")[2] or body, text, depth + 1)
+    back = [m.end() for m in itertools.islice(re.finditer(r"\breturn\b\s?", body), 20)]
+    return bool(back) and all(escaped(_whole(body, at), text, depth + 1) for at in back)
+
+
+def _made_safe(name: str, text: str, depth: int) -> bool:
+    return _asked_once(_made_so, name, text)
+
+
+@lru_cache(maxsize=4096)
+def _made_so(name: str, text: str) -> bool:
+    n, depth = re.escape(name), 0
+    if re.fullmatch(r"[A-Z][A-Z0-9_]*", name) or re.search(rf"\bimport\s{{1,9}}{n}\s{{1,9}}from\s{{0,9}}['\"](?:~icons/|[^'\"\n]{{1,200}}(?:\?raw|\.svg)['\"])", text):
+        return True  # a constant, or a picture that the bundler put in
+    given = []
+    for m in itertools.islice(re.finditer(rf"(?<![\w$.]){n}\s{{0,9}}(?::\s?[\w<>\[\]| ]{{1,60}})?\+?=(?![=>])\s{{0,40}}", text), 40):
+        if text[max(0, m.start() - 60):m.start()].rstrip()[-1:] not in ("(", ",", "{") or "+" in m.group():  # size = "100%" in the brackets of a function is what it is when nobody says
+            given.append(m.end())
+    if not all(escaped(_whole(text, at), text, depth + 1) for at in given):
+        return False
+    told = told_safe(name, text)
+    return bool(given) if told is None else told
+
+
+def told_safe(name: str, text: str) -> bool | None:
+    """Whether a parameter is given something escaped or fixed at every place that calls its function; None where no function has a
+    parameter of that name. Another file may call one that is given out, so of that nothing is known, and as little of what a callback gets."""
+    from .appsec import _call_args, _split_args, js_functions
+
+    seen, n, depth = None, re.escape(name), 0
+    if re.search(rf"[(,]\s{{0,20}}(?:async\s)?(?:{n}|\([^()\n]{{0,80}}(?<![\w$.]){n}(?![\w$])[^()\n]{{0,80}}\))\s?=>", text) or re.search(rf"\bfunction\s?\([^()\n]{{0,80}}(?<![\w$.]){n}(?![\w$])", text):
+        return False  # .then(html => …)
+    for fn, method, _, _, params in js_functions(text):
+        names = [re.split(r"[:=?]", p)[0].strip() for p in _split_args(params)]
+        if name not in names:
+            if re.search(rf"\{{[^{{}}]{{0,300}}(?<![\w$.]){re.escape(name)}(?![\w$])", params):
+                return False
+            continue
+        if method or re.search(rf"\bexport\b[^\n;]{{0,60}}\b{re.escape(fn)}\b|(?<![\w$.])(?<!const )(?<!let )(?<!var )(?<!function ){re.escape(fn)}(?![\w$]|\s?\()", text):
+            return False  # called from elsewhere, or handed on as it is: .then(render)
+        at = names.index(name)
+        standard = _split_args(params)[at].partition("=")[2].strip() or "''"
+        seen = bool(seen)
+        for c in itertools.islice(re.finditer(rf"(?<![\w$.])(?<!function ){re.escape(fn)}\s?\(", text), 30):
+            if text[c.end():].startswith(params[:40]) and params:
+                continue  # where it is made
+            args = _split_args(_call_args(text, c.end() - 1))
+            if not escaped(args[at] if at < len(args) and args[at].strip() else standard, text, depth + 1):
+                return False
+            seen = True
+    return seen
 
 
 # --------------------------------------------------------------------------------------------- an SQL query put together from one's own words
@@ -351,9 +438,15 @@ def _whole(text: str, at: int) -> str:
 
 def _blanked(s: str) -> str:
     """An expression with what stands in quotes blanked, at the same length."""
+    from .appsec import _BEFORE_A_REGEX, _REGEX_THERE
+
     out, quote, i = [], "", 0
     while i < len(s):
         c = s[i]
+        if c == "/" and not quote and (m := _REGEX_THERE.match(s, i)) and s[max(0, i - 40):i].rstrip(" \t")[-1:] in _BEFORE_A_REGEX:
+            out.append("/" + "_" * (len(m.group()) - 2) + "/")
+            i = m.end()
+            continue
         if quote:
             if c == "\\":
                 out.append("__")
@@ -392,6 +485,24 @@ def _own_field(field: str, text: str, depth: int) -> bool:
     """index.source, where each object of this file that has such a field is given a piece of SQL of the program's own."""
     given = [m.end() for m in itertools.islice(re.finditer(rf"(?<![\w$.?]){re.escape(field)}\s?:\s{{0,40}}(?!(?:string|number|readonly)\b)", text), 30)]
     return bool(given) and all(own_sql(_apart(_whole(text, at), ",")[0], text, depth + 1) for at in given)
+
+
+def filled_later(name: str, text: str) -> list[str]:
+    """What a name that is empty at first is given: `let html; html = sanitize(…)`, `setSvg(…)` of a state, `body() { return sanitize(…) }`
+    among the computed values of Vue. What is nothing at all is left out."""
+    from .appsec import _call_args, _close
+
+    n = re.escape(name)
+    given = []
+    if re.search(rf"\blet\s{{1,9}}{n}\s{{0,9}}(?::[^=;\n]{{1,60}})?(?:;|\n)", text):
+        given = [_whole(text, m.end()) for m in itertools.islice(re.finditer(rf"(?<![\w$.]){n}\s?=(?![=>])\s{{0,40}}", text), 20)]
+    elif kept := re.search(rf"\[\s?{n}\s?,\s?(set[\w$]{{1,60}})\s?\]\s?=\s?(?:React\.)?useState(?:<[^()\n]{{0,80}}>)?\(", text):
+        given = [_call_args(text, m.end() - 1) for m in itertools.islice(re.finditer(rf"(?<![\w$.]){re.escape(kept.group(1))}\s?\(", text), 20)] + [_call_args(text, kept.end() - 1)]
+    elif re.search(r"\bcomputed\s?:", text) and (made := re.search(rf"(?m)^[ \t]*{n}\s?\(\s?\)\s?\{{", text)):
+        body = text[made.end():_close(text, made.end() - 1)]
+        given = [_whole(body, m.end()) for m in itertools.islice(re.finditer(r"\breturn\b\s?", body), 20)]
+    given = [g.strip() for g in given]
+    return [g for g in given if g and g not in ("null", "undefined", "false", "''", '""', "``")]
 
 
 def _pairs(s: str) -> bool:
