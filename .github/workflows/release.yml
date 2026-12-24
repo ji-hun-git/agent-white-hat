@@ -1,0 +1,32 @@
+name: release
+
+# A pushed tag becomes an entry on the Releases page, with the notes written for it in docs/releases/.
+# Push a tag only after ci has passed on its commit.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    name: publish the notes of the tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # to create the release; nothing is built and no other secret is used
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: the tag, the code and the notes name the same version
+        run: |
+          test "$(python3 -I pah_entry.py --version)" = "agent-white-hat ${GITHUB_REF_NAME#v}"
+          head -n 1 "docs/releases/$GITHUB_REF_NAME.md" | grep -q '^# '
+      - name: create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          tail -n +2 "$notes" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+            --title "$(head -n 1 "$notes" | sed 's/^# //')" --notes-file "$RUNNER_TEMP/notes.md"

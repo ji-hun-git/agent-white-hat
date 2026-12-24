@@ -116,7 +116,7 @@ STR = {
                      "third-party install script into sh.",
         "scan_cmd": "pah scan ./acme-utils",
         "scan_note": "Trimmed: each high or critical finding also prints why it matters and what to do.",
-        "social": "The antivirus for people who use AI agents.",
+        "social": "Your AI agent runs code from strangers. This reads it first.",
         "int_title": "How sure the numbers are",
         "int_sub": "Each dot is an observed rate and each line its exact 95% confidence interval (Clopper–Pearson). "
                    "The held-out sets were never used to write or tune the rules.",

@@ -58,9 +58,18 @@ dots. Large standalone numbers use proportional figures.
   estimate on the same cases sits just below the first with its own interval, never on top of it.
 - **Readable when GitHub shrinks it.** Figures are 960 pixels wide; text that matters is 15 pixels or more.
 
+## The animation
+
+The README opens with a short animation, `docs/media/run-en.gif` and `run-ko.gif`, drawn by
+[`scripts/make_demo.py`](../scripts/make_demo.py) in the navy of the social card. It says one thing, "Your AI agent runs code
+from strangers. agent-white-hat reads it first.", and proves it with a run recorded by `bench/live_drill.py`. The terminal
+lines are the recorded ones, shortened, never invented. The first frame holds the whole claim, because some readers' settings
+stop animations. `hero.gif` and `demo.gif` show 0.6.0 and are kept for links from elsewhere.
+
 ## Regenerating
 
 ```
 python scripts/make_figures.py                 # every figure into docs/figures/
 python scripts/make_figures.py --only hero     # one of: hero how chain results scan repos intervals social icon
+uv run --with pillow python scripts/make_demo.py   # the animation
 ```

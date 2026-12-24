@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-24)
 
 **Shield bundles can be corrected and withdrawn.** A publisher can take a shield back (`"withdrawn": ["S-…"]` in a signed bundle) and can correct one you already enforce: a correction that
 stops less keeps your setting, one that stops more is refused until you decide. An older bundle is refused even after its date record was deleted, and `pah log verify` says that the record is gone.
@@ -19,6 +19,10 @@ by 27%, not by the 87% seen on the apps the corrections were made with. HTML han
 
 **Corrected: the numbers next to redme Shield.** They had been measured on a commit from before its release, and under the wrong version number. Measured again on release 6.5.1, a scan is blocked after a median
 of 41 requests (the old table said 14), and it adds 13 microseconds in Python.
+
+**A front page that can be read in a minute.** The README says what the tool is, how to try it with one command and what still gets past it. What it held before moved, complete, to
+[docs/guide.md](docs/guide.md) and [docs/benchmarks.md](docs/benchmarks.md), both also in Korean. A test checks that every link between the pages leads somewhere and that one version number is written
+everywhere, and a pushed tag now publishes its notes ([docs/releases/](docs/releases/)) on the Releases page.
 
 ## 0.7.0 (2026-12-24)
 
