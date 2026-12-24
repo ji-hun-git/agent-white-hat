@@ -25,7 +25,9 @@ SECRET_FILES = [
     r"/\.env(?!\.(?:example|sample|template|dist)$)(?:[._~-][\w.~-]{0,40})?$|^/\.env\.(?:example|sample|template|dist)$",
     r"/\.(?:git|svn|hg|bzr)(?:/[\w./-]{0,200})?$",
     r"/\.git(?:-credentials|config)$",
-    r"/\.(?:aws|ssh|docker|kube|azure|gcloud|config/gcloud|gnupg|claude|codex|cursor|gemini|continue|openclaw)/[\w./-]{1,100}$",
+    r"^/(?:[\w-]{1,40}/)?wp-content/(?:[\w-]{1,40}/){0,2}(?:debug|errors?)\.log$",
+    r"^/@fs/(?:etc|proc|root)/",  # a development server that hands out any file of the machine
+    r"/\.(?:aws|ssh|docker|kube|azure|gcloud|config/gcloud|gnupg|claude|codex|cursor|gemini|continue|openclaw|opencode|zed|windsurf|codeium|copilot|cline|roo|kiro|junie|trae|qwen|goose|aider)/[\w./-]{1,100}$",
     r"/\.(?:npmrc|pypirc|netrc|pgpass|my\.cnf|dockercfg|dockerconfigjson|htpasswd|htaccess|bash_history|zsh_history|mysql_history|psql_history|"
     r"ds_store|bashrc|bash_profile|zshrc|profile|s3cfg|boto|ftpconfig|remote-sync\.json|esmtprc|msmtprc|mailrc|travis\.yml|circleci/config\.yml|"
     r"gitlab-ci\.yml|vscode/sftp\.json|idea/[\w./-]{1,60}|terraform/[\w./-]{1,60}|mcp\.json|credentials(?:\.json)?|"
@@ -67,7 +69,7 @@ ATTACKS = [
     ("traversal", r"^\.\.[\\/](?:var|usr|etc|opt|proc|root|home\d?|apache2?|windows|program files)[\\/]|^\.\.[\\/][^\n]{0,120}\.(?:log|ini|conf|env|pem|key|sqlite3?|htpasswd|php|m?js|ts|py|rb|java|cs|go|ya?ml|json|xml|config|properties|sql|bak)$"),
     ("traversal", r"^\\\\[\w.-]{3,80}\\[\w$.-]{1,60}\\|^/(?:var/(?:www|log|lib|run)|etc|root|proc|sys/class|opt|usr/(?:local|share))/\S{1,120}\.(?:php|log|conf|key|pem|ini|db|env|py|rb)$|^/etc/(?:environment|os-release|fstab|profile|ssl/private/)|"
                   r"^(?:(?:\.{0,2}|[a-z]:)[\\/]|~/)\S{0,120}(?:secrets?/kubernetes\.io|\.ssh/|\.aws/|\.env(?:\.\w{1,20})?$|/id_(?:rsa|ed25519|ecdsa|dsa)$|web\.config$|wp-config\.php|\.git/(?:config|head)$|\.kube/config|\.pgpass$|\.netrc$)"),
-    ("traversal", r"\bphp://(?:filter|input|temp|memory)|\b(?:phar|expect|zip|glob|compress\.zlib|ogg|rar|ssh2)://"),
+    ("traversal", r"\bphp://(?:filter|input|temp|memory|stdin|stdout|output|fd)|\b(?:phar|expect|zip|glob|compress\.zlib|ogg|rar|ssh2(?:\.\w{2,8})?)://"),
     ("sqli", r"(?:\b|\d)union(?:\s{1,3}(?:all|distinct)\b)?[\s(]{1,20}(?:select\b|values\s{0,3}\(|table\s{1,3}\w{1,40}\s{0,3}$)|\b(?:except|intersect)\s{1,3}(?:all\s{1,3})?select\b"),
     ("sqli", r"(?:^|[\"'`)\d\s])(?:or|and|xor|\|\||&&)\s{0,3}(?:not\s{1,3})?[(\s\"'`]{0,8}(\w{1,30})[\"'`)\s]{0,6}(?:=|<=>|<>|!=|like\b|rlike\b|regexp\b)[(\s\"'`]{0,8}\1[\"'`)\s]{0,4}(?:$|[-#/;)&|]|\b(?:or|and)\b|limit|union|order|group)"),
     ("sqli", r"[\"'`)]\s{0,3}(?:or|and|xor|\|\||&&|having|where)\s{0,3}(?:not\s{1,3})?[(\s\"'`]{0,8}[\w.@%-]{0,30}[\"'`)\s]{0,6}(?:=|<=>|<>|!=|<|>|(?:like|rlike|regexp)\s{0,3}(?:binary\s{0,3})?[\"'`(%\d]|"
@@ -147,16 +149,68 @@ ATTACKS = [
     # A line break followed by a header line. Bodies hold such lines honestly, and do not end up in a response header.
     ("header", r"[\r\n]\s{0,3}(?:set-cookie|location|content-(?:type|length|disposition|encoding)|http/1\.[01]|x-[\w-]{2,30}|access-control-[\w-]{4,30}|cache-control|transfer-encoding|content-security-policy|link|refresh|b?cc)\s{0,2}:|[\r\n]\s{0,3}<html|\u560a\u560d|[\r\n](?:set|flushall|config|slaveof|eval)\s[^\n]{1,80}[\r\n]", "url"),
     ("header", r"^[^\s@]{1,80}@[^\s@]{1,100}[\r\n]\s{0,3}(?:bcc|cc|to|content-type|subject)\s{0,2}:"),
+    # The grammar of cmd.exe: loops over %a, conditions that only batch files have, and conditions that end in one of its commands
+    ("command", r"\bfor\s(?:/[dflr]\s[^%\n]{0,120})?%{1,2}[^\s%]{0,12}\sin\s?\(|\bif\s?/i\s|\bif\s(?:not\s)?(?:errorlevel|cmdextversion)\s\d|\bif\s(?:not\s)?\(?[^\s=]{1,60}\)?\s(?:equ|neq|lss|leq|gtr|geq)\s"),
+    ("command", r"\bif\s(?:not\s)?(?:(?:exist|defined)\s(?:\"[^\"\n]{1,120}\"|\([^()\n]{1,80}\)|[^\s\"(]{1,120})|(?:\"[^\"\n]{0,60}\"|\([^()\n]{1,60}\)|[^\s=\"(]{1,60})\s?={2,3}\s?(?:\"[^\"\n]{0,60}\"|\([^()\n]{1,60}\)|[^\s\"(]{1,60}))"
+                r"\s?(?:\(\s?)?(?:do\s)?@?(?:(?:echo|cmd|goto|del|md|rd|ren)\b|call\s:|set\s\"?\w{1,30}=)"),
+    # What a shell puts together by itself: names given to commands, paths with one letter in brackets, sums, lists in braces, output sent to a file
+    ("command", r"\balias\s(?:[-+]\w{1,5}\s)?['\"]?[\w.]{1,20}['\"]?=['\"\\$\w]"),
+    ("command", r"(?:^|[\s=:;|&<>\"'(`])/{1,3}(?:(?:etc|usr|bin|sbin|var|proc|dev|opt|root|home|tmp)/{1,3}[a-z/]{0,20}?)?(?:[a-z]{1,8}\[[!^]?[a-z/-]{1,16}\][a-z]{0,8}|\[[!^]?[a-z/-]{1,16}\][a-z]{1,8})(?:/|\s|$)"),
+    ("command", r"\$\[\s?\d{1,10}\s?[-+*/]\s?\d|\$\{[a-z_]\w{0,30}(?:#|:\d{1,3}[:}]|\^\^|,,)|(?:^|[\s=;|&])[<>]\(\s?(?:cmd|cat|ls|id|sh|bash|tee|curl|wget|nc|echo|env|whoami|printf|python[23]?|perl)\b"),
+    ("command", r"(?:^|[\s;|&`/])\{(?:,[a-z]{2,12}[,}]|[a-z]{2,12},\}|[a-z]{1,3},-[a-z]{1,4}\}[a-z])|(?:^|\s)[12&]?>{1,2}/(?:tmp|dev|var|etc|usr|home|root|opt)/\w"),
+    # A shell that is handed its commands, alone, behind a program that starts others, or at the end of a pipe
+    ("command", r"(?:\b(?:sh|bash|zsh|ksh|dash|ash)|\$\{?shell\}?)\s-[a-z]{0,3}[ci](?:\s|$)|\b(?:curl|wget)\s[^|\n]{1,200}\|\s?(?:sudo\s)?(?:sh|bash|zsh|python[23]?|perl)\b", "url"),
+    ("command", r"(?:^['\"]?|[;|&]\s?)(?:(?:time|env|watch|nohup|timeout|xargs|sudo|exec|nice|setsid|stdbuf|builtin)\s(?:-\w{1,10}\s(?:\d{1,4}\s)?){0,3})?(?:sh|bash|zsh|ksh|dash|ash|\$\{?shell\}?)\s-[a-z]{0,3}[ci](?:\s|$)|\b(?:sh|bash),-c,|"
+                r"(?:^|[;|&]\s?)(?:nohup|sudo|setsid|xargs|timeout\s\d{1,4})\s(?:whoami|ifconfig|uname|netstat|printenv|wget|curl|nc)\b|\|\s?(?:rev|base64|xxd|tac|gunzip|openssl)\b[^|\n]{0,60}\|\s?(?:sh|bash|zsh|python[23]?|perl)\b"),
+    # A value of at most one word, a separator, and then a program with an option
+    ("command", r"^[^\s;|&]{0,40}\s?(?:[;|]|&&|\|\|)\s?[a-z][\w.-]{1,24}\s-(?:[a-z]|-[a-z][\w-]{1,20})(?:[\s=]|$)"),
+    ("command", r"[;|&]\s?(?:adduser|useradd|usermod|lastlog|lastlogin|visudo|apt-get|systemctl|journalctl|iptables|lsblk|tcpdump|crontab|7z[arx]?|gcc[\d.]{0,5})(?:\s|$|[;|&`<>])|[;|&]\s?(['\"])(?:curl|wget|cat|id|ls|nc|bash|sh|whoami)\1\s|^['\"]?(?:zstd|bz|xz|z|lz4?)cat\s[-/~.]"),
+    ("command", r"\binvoke-(?:web|rest|expr|command|wmi|cim)\w{0,12}", "url"),
+    ("command", r"(?:^|[;|&({=]\s?)(?:invoke-(?:web|rest|expr|command|wmi|cim)\w{0,12}|start-bitstransfer\b|(?:iwr|irm|iex|iwmi|icm)\s(?:-[a-z]|['\"(]|https?:|\$))"),
+    # Windows programs that attackers find on every machine
+    *[("command", start + r"\s?(?:bcdboot|bcdedit|dsquery|dsget|dsadd|dsrm|csvde|ldifde|wmic|mshta|rundll32|regsvr32|certutil|certreq|bitsadmin|cmstp|msiexec|schtasks|vssadmin|wevtutil|nltest|icacls|takeown|installutil|cscript|wscript|forfiles)"
+                          r"(?:\.exe)?\s?(?:[-/][a-z?]|[a-z]:\\|\\\\)|" + start + r"\s?(?:ds(?:query|get|add|rm|mod)\s(?:user|computer|group|ou|server|contact|\*)|wmic\s(?:process|os|service|computersystem|useraccount|product|qfe)\b)") for start in ("^", r"[;|&\n]")],
+    # PHP: what a request brought, a function named by a string or a variable, a variable named by one
+    ("command", r"\$_(?:get|post|cookie|server|request|session|files|env)\s?\[|\$globals\s?\[|(?:^|[\s&;])(?:auto_(?:prepend|append)_file|allow_url_(?:include|fopen)|disable_functions|open_basedir|extension_dir)\s?=", "url"),
+    ("command", r"['\"](?:system|exec|passthru|shell_exec|assert|popen|phpinfo)\s{0,2}['\"]\s?\)?\s?\(|\((?:system|exec|passthru|shell_exec|assert|popen|phpinfo)\)\s?\(|"
+                r"\([a-z_]\w{2,30}\)\(['\"]|['\"]\s?\.\s?['\"][a-z_]{1,12}['\"]\s?\)?\s?\(\s?['\"$]"),
+    ("command", r"(?:\$[$a-z_][\w$]{0,40}|\$\s?\{[^{}\n]{1,40}\})(?:\s?\[[^\]\n]{1,40}\]){0,4}(?:->\$\w{1,30})?\s?\(\s?(?:['\"$@)]|\d{1,6}\s?\))|\$\s?\{\s?(?:['\"][^'\"\n]{0,30}['\"]|\$\w{1,30})\s?\}"),
+    ("command", r"<\?\s{1,5}(?:php|echo|print|system|exec|eval|passthru|include|require)\b|^(?:-d\s?)?(?:auto_(?:prepend|append)_file|allow_url_(?:include|fopen)|disable_functions|open_basedir|extension_dir)\s?=|^-d\s?(?:auto_(?:prepend|append)_file|allow_url_(?:include|fopen)|disable_functions|open_basedir|extension_dir)"),
+    # JavaScript for a server that evaluates it, and loops that never end
+    ("command", r"\bprocess\s?\[\s?['\"]?(?:env|mainmodule|binding)|^\s?while\s?\((?!\s?(?:!\s?(?:true|1)|false|0|null|undefined|nan)\s?\))(?:[^()\n]|\(\)){1,40}\)\s?[;{]?\s?$|\bfor\s?\(\s?;\s?;\s?\)|\bruntime\.exec\s?\(|\$\w{1,20}(?:\.\w{1,30}){0,3}\.invoke\s?\("),
+    ("command", r"\bmodule\.exports\s?(?:=|\[)|\bconsole\.(?:log|info|warn|error|debug|dir)\s?(?:\(|\.\s?(?:call|apply)\b)|\bwhile\s?\(\s?(?:true|1|!0)\s?\)|\bnew\sfunction\(", "url"),
+    # Names that only a program says. A search box and a path may hold them, so neither is searched for this class.
+    ("code", r"^(?:java\.(?:io|nio|rmi|beans)\.(?!\w{1,40}(?:exception|error)$)[\w.$]{2,80}|java\.lang\.(?:reflect\b[\w.$]{0,80}|class(?:loader)?|process|system|thread|compiler|runtime|processbuilder)|javax\.(?:script|management|naming|el)\.[\w.$]{2,80}|"
+             r"com\.opensymphony\.xwork\d?\b[\w.$]{0,80}|com\.sun\.org\.apache\b[\w.$]{0,80}|org\.apache\.commons\.(?:collections\d?|beanutils|jexl\d?|jelly)\b[\w.$]{0,80}|org\.omg\.corba\b[\w.$]{0,80}|sun\.(?:misc|reflect|rmi)\.[\w.$]{2,80}|(?:groovy\.lang|org\.codehaus\.groovy)\.[\w.$]{2,80})$"),
+    ("code", r"(?:^|[^\w.$>])(?:(?:posix|curl|pcntl|proc|shell|openssl|mcrypt|highlight|ini|call_user|get_defined|func_get|stream|socket|apache|preg|php|spl)_[a-z_]{2,30}|array_(?:map|filter|walk|reduce)|strip_tags|str_(?:replace|rot13)|parse_(?:ini_\w{4,6}|str)|gz(?:inflate|deflate|decode|encode|compress|uncompress|open|file)|"
+             r"bz(?:compress|decompress|open)|p?fsockopen|strrev|(?:chr|ord|unpack|substr|readfile|fopen|fputcsv|filegroup|fileowner|fileperms))\s?\(|(?:^|[^\w.])(?:exec|eval|system|assert)\s{1,3}\(\s?\)", "url"),
+    ("code", r"^\s?(?:(?:posix|curl|pcntl|proc|shell|openssl|highlight|ini|call_user|get_defined|func_get|stream|socket|apache|preg|php|spl)_[a-z_]{2,30}|array_(?:map|filter|walk|reduce)|strip_tags|parse_ini_\w{4,6}|gz(?:inflate|decode|uncompress)|bzdecompress|p?fsockopen|strrev|eval|exec|system|unpack)\([^\n]{0,80}\)(?:\[\w{1,10}\])?\s?;?\s?$"),
+    # The parts of Commons Collections that call any method, which its authors switched off for this reason, and a process to start
+    ("code", r"\bprocessbuilder\.\w|\b(?:invoker|instantiate|clone|chained|constant)transformer\b|\b(?:for|while)closure\b|\bprototype(?:clone|serialization)factory\b|\binstantiatefactory\b"),
+    # SQL: PostgreSQL's casts and the operators of its JSON, functions put in place, statements behind a quote
+    ("sqli", r"['\"]\s?::\s?(?:jsonb?|text|int\d?|integer|bigint|smallint|numeric|varchar|bool(?:ean)?|regclass|date|timestamp|bytea|name|money|xml)\b|[)\]]\s?::\s?(?:jsonb?|int\d?|integer|bigint|smallint|numeric|varchar|bool(?:ean)?|regclass|bytea)\b|['\"]\s?(?:->>|#>>?|#-|@>|<@|@\?)\s?['\"\d{$]|"
+             r"[}\]]['\"]\s?(?:->|\?[|&]?|@@?)\s?(?:['\"]|array\s?\[)|['\"]\$\.[\w\[\].*]{1,40}['\"]\s?[=<]\s?['\"\d]"),
+    ("sqli", r"\bselect\s{1,3}(?:pg_sleep\b|sleep\s?\(|benchmark\s?\()|\bfind_in_set\s?\(\s?['\"\d]|['`]\s?;\s?select\s\w{1,30}\s?(?:$|,|from\b)|;\s?(?:insert|replace)\s(?:into\s)?[\w.`\"]{1,40}\s?\([^)\n]{1,120}\)\s?values?\s?(?:\(|$)|^\s?declare\s@\w{1,30}\s?(?:$|[;=])|\bdeclare\s@\w{1,30}\s(?:as\s)?(?:n?varchar|n?char|int|bigint|bit|table|datetime|sysname|cursor)\b|"
+             r"\bcreate\s(?:or\sreplace\s)?(?:function|procedure)\s[\w.]{1,40}\s?\([^\n]{0,120}\)\s?returns?\b|^\s?alter\stable\s[\w.`\"\[\]]{1,80}\s(?:add|change|drop|modify|rename|alter)\s|^[^'\"`\s]{1,80}['`]\s?;\s?$"),
+    ("sqli", r"\)\s?like\s?\(", "url"),
+    ("xss", r"\bdocument\s{1,2}\.\s{0,2}(?:cookie|domain|write)\b|\burl\s?\(\s?['\"]?\s?(?:java|vb)script\s?(?::|$)|\(\s?!{1,2}\s?\[\s?\]\s?\+?\s?\[\s?\]\s?\)\s?\[|<\s?/?\s?\w{1,10}:script\b"),
+    # Names that lead somewhere only from inside a machine or a cluster
+    ("ssrf", r"^(?:https?://)?(?:localhost\.localdomain|localhost[46]\b|ipv?6-localhost|host\.docker\.internal|kubernetes\.default|metadata\.packet\.net|[\w-]{1,60}(?:\.[\w-]{1,60})?\.svc\.cluster\.local)(?:\.|[:/?#]|$)"),
+    ("traversal", r"^\.(?:ssh|aws|kube|docker|gnupg)/\w|^\.\.[\\/](?:[\w.-]{1,40}[\\/]){0,6}\.[a-z]\w{2,30}(?:[\\/]|$)|^/proc/(?:interrupts|cpuinfo|meminfo|mounts|net/|sched_debug|kallsyms|modules|partitions|mdstat)"),
 ]
 # Names that only a query language or a prototype has, as the name of a form field or a JSON key.
-KEYS = r"^\$(?:ne|eq|gte?|lte?|n?in|n?or|and|not|regex|where|exists|expr|function|jsonschema|type|mod|text|all|elemmatch|size|accumulator|lookup)$"
+KEYS = r"^\$(?:ne|eq|gte?|lte?|n?in|n?or|and|not|regex|where|exists|expr|function|json[sS]chema|type|mod|text|all|elem[mM]atch|size|accumulator|lookup)$"
 # A file name in an upload that leaves the folder it is saved in.
 UPLOAD_NAMES = r"(?:^|[\\/])\.\.[\\/]|^/[^/]"
 # Names a web server may run instead of handing out, also with one more ending behind them (photo.php.jpg) or cut off by the system.
-UPLOAD_PROGRAMS = (r"\.(?:php[2-9s]?|phtml|phar|pht|jspx?|jspf|jsw|jsv|aspx?|ashx|asmx|ascx|asa|cshtml|vbhtml|cfml?|cfc|cgi|shtml?|war)(?:\.(?!(?:txt|zip|t?gz|7z|rar|diff|patch|md|pdf)$)\w{1,5}|[ .]{1,5}|[;:%].{0,20})?$"
-                   r"|(?:^|[\\/])(?:\.htaccess|\.user\.ini|web\.config)$")
+UPLOAD_PROGRAMS = (r"\. ?(?:php[2-9s]?|phtml|phar|pht|jspx?|jspf|jsw|jsv|aspx?|ashx|asmx|ascx|asa|cshtml|vbhtml|cfml?|cfc|cgi|shtml?|war)(?:\.(?!(?:txt|zip|t?gz|7z|rar|diff|patch|md|pdf)$)\w{1,5}|[ ./\\]{1,20}|[;:%].{0,20})?$"
+                   r"|(?:^|[\\/])(?:\.htaccess|\.user\.ini|web\.config)$|(?:^|[\\/])sess_[\w,-]{20,256}$")  # the last: a session of PHP, which it reads back as objects
 # Some frameworks serve the path in these instead of the one in the request line, which is the one a proxy in front has checked.
 PATH_HEADERS = ["x-original-url", "x-rewrite-url"]
+# Uploads that are sent as the whole body say their name here.
+UPLOAD_HEADERS = ["x-filename", "x-file-name", "x_filename", "x.filename", "x-upload-filename"]
+# Fields where people look for something or write about it.
+SEARCH_FIELDS = r"^(?:q|qs|query|search[\w-]{0,20}|s|k|kw|kwd|keywords?|terms?|text|wd|words?|find|filter|title|subject|content|body|message|comment|description|summary|notes?|prompt|question|ask)$"
 # Fields that hold secrets: random characters are honest there, so a match must come with a word people attack with.
 SECRET_FIELDS = r"(?:pass(?:wd|word|phrase|code)?|pwd|secret|token|otp|pin|signature|sig|hash|nonce|csrf\w{0,20}|captcha\w{0,20}|(?:access|refresh|id)_token)\]?$"
 # Files an attacker reads: a body that names one is refused even when words follow it.
@@ -167,18 +221,21 @@ PLAYERS = (r"<iframe(?:[ \t\r\n]{1,5}(?:(?:width|height|title|frameborder|allow|
            r"|player\.bilibili\.com/|tv\.naver\.com/embed/|play-tv\.kakao\.com/embed/)[^\"'<>]{0,500}[\"'])){1,20}[ \t\r\n/]{0,5}>[ \t\r\n]{0,20}</iframe>")
 ATTACK_WORDS = r"[\s'\"`)\d](?:or|and|xor|like)[\s'\"`(!-]|\b(?:union|select|sleep|waitfor|benchmark|jndi|script|onerror|onload|passwd|having|where)\b|['\"]\s{0,2}\|\|\s{0,2}['\"]|\.\.[\\/]|\b(?:wget|curl|whoami|uname|ifconfig|phpinfo|powershell|nslookup)\b|/(?:bin|etc)/|\b(?:system|exec|eval)\(|\{\{[^{}]{1,80}\}\}|__(?:class|proto|import|globals|builtins|subclasses|init|mro|java)"
 # Classes that a cookie is searched for.
-COOKIE_CLASSES = ["traversal", "sqli", "deserialization", "jndi", "xxe", "command"]
+COOKIE_CLASSES = ["traversal", "sqli", "deserialization", "jndi", "xxe", "command", "code"]
 # Addresses inside a cloud machine that hand out its keys, in any spelling of a number.
 METADATA = ["169.254.169.254", "169.254.170.2", "100.100.100.200"]
 # Networks that are nobody's public address: private, local, documentation, multicast.
 SPECIAL_NETWORKS = ["0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15",
                     "198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/3", "::/8", "100::/64", "2001::/23", "2001:db8::/32", "3fff::/20", "5f00::/16", "fc00::/7", "fe80::/9", "ff00::/8"]
 # Classes whose text has no honest use in any header.
-HEADER_CLASSES = ["jndi", "shellshock", "ssrf", "ognl", "xxe", "deserialization"]
+HEADER_CLASSES = ["jndi", "shellshock", "ssrf", "ognl", "xxe", "deserialization", "code"]
 # Headers that only name addresses.
-ADDRESS_HEADERS = ["x-forwarded-for", "x-real-ip", "client-ip", "x-client-ip", "true-client-ip", "cf-connecting-ip"]
-# A header is looked at only when it holds one of these.
-HEADER_WORDS = ["rO0AB", "aced0005", "<script", "gopher:", "file:/", "${", "$%7b", "$%7B", "%24%7b", "%24%7B", "%24{", "()", "( )", "169.254", "<!", "%3c!", "%3C!", "%{", "%25%7b", "%25%7B"]
+ADDRESS_HEADERS = ["x-forwarded-for", "x-real-ip", "client-ip", "x-client-ip", "true-client-ip", "cf-connecting-ip",
+                   "remote-ip", "x-remote-ip", "x-remote-addr", "x-originating-ip", "x-cluster-client-ip"]
+# A header is looked at only when it holds one of these. Most requests have none, so the search for them is most of what the guard costs:
+# the words behind a sign are looked for only when the sign is there.
+HEADER_WORDS = {"": ["rO0AB", "aced0005", "gopher:", "file:/", "()", "( )", "169.254", "%{", "java", "xwork", "ProcessBuilder"], "<": ["<script", "<!"], "$": ["${", "$%7b", "$%7B"],
+                "%2": ["%24%7b", "%24%7B", "%24{", "%25%7b", "%25%7B"], "%3": ["%3c!", "%3C!"]}
 SCANNERS = (r"^(?:vega|hydra|qualys|nmap|httpx)(?:/|$)|\b(?:sqlmap|nikto|nuclei|wpscan|gobuster|feroxbuster|dirbuster|dirsearch|wfuzz|ffuf|fuzz faster u fool|masscan|zgrab|nmap|acunetix|nessus|openvas|"
             r"arachni|w3af|havij|commix|xsser|joomscan|whatweb|jaeles|burpcollaborator|zaproxy|owasp zap|skipfish|metasploit|httpx - open-source|naabu|katana|"
             r"crackmapexec|netsparker|detectify|interactsh|l9explore|l9tcpid|leakix)\b")
@@ -187,7 +244,9 @@ CRAWLERS = (r"googlebot|google-inspectiontool|storebot-google|adsbot-google|medi
             r"claude-searchbot|perplexitybot|amazonbot|ccbot|bytespider|archive\.org_bot|ia_archiver|uptimerobot|pingdom")
 LOGIN = r"(?:^|[/_-])(?:log-?in|sign-?in|auth|authenticate|session|sessions|token|oauth|password|passwd|otp|2fa|mfa|verify|verification|pin|coupon|redeem|invite|reset|unlock)(?:[_.-][\w.-]{0,40})?/?$"
 # What a value of letters, digits and "-.,:@" may still hold.
-PLAIN_WORDS = r"__proto__|0x|ro0ab|aced0005|gasv|aaeaaad|classloader|constructor|169\.254|100\.100\.100|metadata|2852039166|\.\.|a9fe|java\.|boot\.ini|ga[nr]j|javax\.|com\.sun|org\.apache|ch\.qos|springframework"
+PLAIN_WORDS = r"__proto__|0x|ro0ab|aced0005|gasv|aaeaaad|classloader|constructor|metadata|2852039166|a9fe|ga[nr]j|transformer"
+# The same for a value with a point in it.
+PLAIN_NAMES = r"\.\.|169\.254|100\.100\.100|java\.|boot\.ini|javax\.|com\.sun|org\.apache|ch\.qos|springframework|xwork|org\.omg|sun\.(?:misc|reflect|rmi)|groovy|processbuilder|process\."
 
 
 # Keys whose shape cannot be anything else, in a response. What documentation uses as an example is left out.
@@ -209,8 +268,47 @@ LEAKS = [
 def _weight(word: str) -> float:
     """How often ordinary text with a sign in it holds this word, roughly."""
     if len(word) == 1:
+        if word.isalnum():
+            return 1.5
         return 1.0 if word in " '\"()/.,:;=-&\n\r" else 0.4
     return 0.15 if len(word) < 4 or word in ("bin/", " by ", "from", "http", "data", "name") else 0.03
+
+
+def _lead(tokens) -> str:
+    """The letters that a branch begins with."""
+    word = ""
+    for op, arg in tokens:
+        if str(op) != "LITERAL":
+            break
+        word += chr(arg)
+    return word
+
+
+# Signs that decide which patterns are tried at all: a text without a bracket needs none of the patterns that have one. A blank stands for \\s,
+# because normalize() leaves only it and line breaks.
+SIGNS = "('\"<${[=%;|&`\\,>:/.- \n\r"
+SPACE = frozenset(" \n\r")
+
+
+def _signs(tokens) -> set[frozenset]:
+    """Sets of signs. Every match has at least one sign of each set."""
+    found = set()
+    for op, arg in tokens:
+        op = str(op)
+        if op == "LITERAL":
+            found.add(frozenset(chr(arg)))
+        elif op == "SUBPATTERN":
+            found |= _signs(arg[-1])
+        elif op in ("MAX_REPEAT", "MIN_REPEAT") and arg[0] >= 1:
+            found |= _signs(arg[2])
+        elif op == "BRANCH":
+            each = [_signs(branch) for branch in arg[1]]
+            if all(each):
+                found |= set.intersection(*each) | {frozenset().union(*[min(sets, key=lambda s: (len(s), sorted(s))) for sets in each])}
+        elif op == "IN" and all(str(o) == "LITERAL" or str(a) == "CATEGORY_SPACE" for o, a in arg):
+            found.add(frozenset().union(*[SPACE if str(o) == "CATEGORY" else {chr(a)} for o, a in arg]))
+    found = {s for s in found if s <= set(SIGNS)}
+    return {s for s in found if not any(other < s for other in found)}
 
 
 def _needed(tokens) -> list[str] | None:
@@ -222,6 +320,8 @@ def _needed(tokens) -> list[str] | None:
             continue
         if run:
             found.append([run])
+            if str(op) == "BRANCH" and all(leads := [_lead(branch) for branch in arg[1]]):
+                found.append(sorted({run + lead for lead in leads}))  # the parser takes a letter that all begin with out of the brackets
         run = ""
         words = None
         if str(op) == "SUBPATTERN":
@@ -269,16 +369,16 @@ def split(name: str, pattern: str, where: str = "") -> list[list]:
     rest = [p for p in parts if not p.startswith("^")]
     cheap = [p for p in rest if sum(map(_weight, needs(p) or ["a"])) < 0.5]
     out = [first, *[[p] for p in cheap], [p for p in rest if p not in cheap]]
-    return [[name, "|".join(ps), needs("|".join(ps)), where] for ps in out if ps]
+    return [[name, "|".join(ps), [] if ps is first and len(needs("|".join(ps))) > 6 else needs("|".join(ps)), where, sorted("".join(sorted(s)) for s in _signs(parse("|".join(ps), re.A)))] for ps in out if ps]
 
 
 def main() -> None:
     data = {
         "about": "Request rules for pah/webguard.py and web/pah-webguard.mjs. Written by scripts/build_webguard.py; edit that file.",
-        "secret_files": SECRET_FILES, "product_pages": PRODUCT_PAGES, "attacks": [entry for a in ATTACKS for entry in split(*a)],
-        "header_classes": HEADER_CLASSES, "header_words": HEADER_WORDS, "address_headers": ADDRESS_HEADERS, "cookie_classes": COOKIE_CLASSES, "keys": KEYS, "upload_names": UPLOAD_NAMES,
+        "signs": SIGNS, "secret_files": SECRET_FILES, "product_pages": PRODUCT_PAGES, "attacks": [entry for a in ATTACKS for entry in split(*a)],
+        "header_classes": HEADER_CLASSES, "header_words": HEADER_WORDS, "address_headers": ADDRESS_HEADERS, "upload_headers": UPLOAD_HEADERS, "search_fields": SEARCH_FIELDS, "cookie_classes": COOKIE_CLASSES, "keys": KEYS, "upload_names": UPLOAD_NAMES,
         "upload_programs": UPLOAD_PROGRAMS, "path_headers": PATH_HEADERS,
-        "secret_fields": SECRET_FIELDS, "attack_words": ATTACK_WORDS, "grave_paths": GRAVE_PATHS, "players": PLAYERS, "plain_words": PLAIN_WORDS, "metadata": METADATA, "special_networks": SPECIAL_NETWORKS, "leaks": LEAKS, "scanners": SCANNERS, "crawlers": CRAWLERS, "login": LOGIN,
+        "secret_fields": SECRET_FIELDS, "attack_words": ATTACK_WORDS, "grave_paths": GRAVE_PATHS, "players": PLAYERS, "plain_words": PLAIN_WORDS, "plain_names": PLAIN_NAMES, "metadata": METADATA, "special_networks": SPECIAL_NETWORKS, "leaks": LEAKS, "scanners": SCANNERS, "crawlers": CRAWLERS, "login": LOGIN,
     }
     for out in OUT:
         out.write_text(json.dumps(data, indent=1, ensure_ascii=True) + "\n", encoding="utf-8", newline="\n")

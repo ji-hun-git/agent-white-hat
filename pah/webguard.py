@@ -50,33 +50,45 @@ def _any(patterns: list[str]) -> re.Pattern:
 
 
 _SECRET_FILE, _PRODUCT_PAGE = _any(RULES["secret_files"]), _any(RULES["product_pages"])
-_ALL = [(name, re.compile(p, re.A), tuple(needs), where) for name, p, needs, where in RULES["attacks"]]  # one that begins with "^" is anchored in all its parts
-_ALL = [(name, rx.match if rx.pattern[0] == "^" else rx.search, needs, where) for name, rx, needs, where in _ALL]
-_SIGNS = re.compile(r"['\"<(;|`${\\#\r\n\[%*&]")
+_ALL = [(name, re.compile(p, re.A), tuple(needs), where, signs) for name, p, needs, where, signs in RULES["attacks"]]
+_ALL = [(name, rx.match if rx.pattern[0] == "^" else rx.search, *rest) for name, rx, *rest in _ALL]  # one that begins with "^" is anchored in all its parts
+_SIGNS = RULES["signs"]
 
 
-def _rules(chosen: list[tuple]) -> tuple[list, list]:
-    """(all of these rules, those that can match text without any of _SIGNS)."""
-    rules = [a[:3] for a in chosen]
-    return rules, [r for r in rules if not r[2] or any(not _SIGNS.search(word) for word in r[2])]
+def _rules(chosen: list[tuple]) -> tuple[list, list, dict]:
+    """(these rules, the signs that each of them cannot do without, what _likely has found)."""
+    return [a[:3] for a in chosen], [a[4] for a in chosen], {}
+
+
+def _likely(rules: tuple, text: str) -> list:
+    """The rules that can match, by the signs that the text holds. This leaves out most of them before any is tried."""
+    held = tuple(map(text.__contains__, _SIGNS))
+    if (likely := rules[2].get(held)) is None:
+        there = {sign for sign, is_there in zip(_SIGNS, held, strict=True) if is_there}
+        if len(rules[2]) > 1000:
+            rules[2].clear()
+        likely = rules[2][held] = [rule for rule, signs in zip(rules[0], rules[1], strict=True) if all(there.intersection(some) for some in signs)]
+    return likely
 
 
 _ATTACKS, _BODY_ATTACKS = _rules(_ALL), _rules([a for a in _ALL if not a[3]])
 _HEADER_ATTACKS = _rules([a for a in _ALL if a[0] in RULES["header_classes"]])
 _COOKIE_ATTACKS = _rules([a for a in _ALL if a[0] in RULES["cookie_classes"] and not a[3]])
 _XSS = _rules([a for a in _ALL if a[0] == "xss"])
-_HEADER_WORDS = tuple(RULES["header_words"])
+_HEADER_WORDS = [(sign, tuple(words)) for sign, words in RULES["header_words"].items()]
 _SCANNER, _CRAWLER = re.compile(RULES["scanners"], re.A | re.I), re.compile(RULES["crawlers"], re.A | re.I)
 _LOGIN = re.compile(RULES["login"], re.A)
 _KEY, _UPLOAD_NAME = re.compile(RULES["keys"], re.A), re.compile(RULES["upload_names"], re.A)
 _UPLOAD_PROGRAM = re.compile(RULES["upload_programs"], re.A)
+_SEARCH_FIELD = re.compile(RULES["search_fields"], re.A | re.I)
 _SECRET_FIELD, _ATTACK_WORD = re.compile(RULES["secret_fields"], re.A | re.I), re.compile(RULES["attack_words"], re.A)
 
 MAX_VALUE, MAX_BODY = 8192, 131_072  # characters judged at a time; bytes of a body that are read
 _OVERLAP, _SUSPECTS = 512, 400       # of two pieces of a long value; values with a hint that are judged one by one
 _ENCODED = re.compile(r"[^\x20-\x7e]|[%\\&*]|  |0x")  # anything normalize() would change besides letter case
 _PLAIN = re.compile(r"[\w\-.,:@]*", re.A)
-_PLAIN_WORD = re.compile(RULES["plain_words"], re.A)
+_PLAIN_WORD, _PLAIN_NAME = re.compile(RULES["plain_words"], re.A), re.compile(RULES["plain_names"], re.A)
+_RARE_HEADERS = frozenset(RULES["path_headers"] + RULES["upload_headers"] + RULES["address_headers"])
 _SIGN = re.compile(r"[^\w\s]", re.A)
 _ENTITY = re.compile(r"&(?:#x0{0,20}([0-9a-f]{1,6})|#0{0,20}(\d{1,7})|(lt|gt|quot|apos|amp|tab|newline|colon|lpar|rpar|sol|bsol|nbsp|excl|num|equals|grave));?", re.I | re.A)
 _NAMED = {"lt": "<", "gt": ">", "quot": '"', "apos": "'", "amp": "&", "tab": " ", "newline": " ", "colon": ":", "lpar": "(", "rpar": ")", "sol": "/", "bsol": "\\",
@@ -97,6 +109,7 @@ _BREAKS = re.compile(r"[\r\n]{2,}")
 _WHITE = re.compile(r"\s+", re.A)
 _LINE_COMMENT = re.compile(r"(?:--|#)[^\n]*\n")
 _SQL_WORD = re.compile(r"\b(?:select|union|sleep|drop|insert|delete|update|having|benchmark|waitfor)\b", re.A)
+_SPLIT_WORD = re.compile(r"\b(?:or|and|document|window|self|top|parent|alert|eval|exec|system|assert|passthru|gz\w{4,10}|replace)\b", re.A)  # what a comment is put behind
 _NUMBER_HOST = re.compile(r"(?:[/\\@:]|^)((?:0x[0-9a-f]{1,8}|\d{1,11})(?:\.(?:0x[0-9a-f]{1,8}|\d{1,11})){0,3})\.?(?=[:/\\?#]|$)", re.A)
 _METADATA = {int(ipaddress.ip_address(a)) for a in RULES["metadata"]}
 
@@ -163,17 +176,14 @@ def _to_metadata(text: str) -> bool:
 
 
 def _plain(value: str) -> bool:
-    return value.isalnum() and len(value) < 10 or bool(_PLAIN.fullmatch(value)) and not _PLAIN_WORD.search(value.lower())
+    if value.isalnum() and len(value) < 10:
+        return True
+    return bool(_PLAIN.fullmatch(value)) and not (_PLAIN_WORD.search(low := value.lower()) or "." in low and _PLAIN_NAME.search(low))
 
 
-def _judged(value: str, rules, first: bool, last: bool, skip: tuple = ()) -> str | None:
-    text = normalize(value)
-    if not first:  # a piece from the middle: its edges are not where the value begins or ends
-        text = "\x01" + text
-    if not last:
-        text += "\x01"
-    signs = _SIGNS.search(text)
-    for name, find, needs in rules[0] if signs else rules[1]:
+def _broken(rules: list, text: str, skip: tuple) -> str | None:
+    """The first rule that the text breaks."""
+    for name, find, needs in rules:
         if skip and name in skip:
             continue
         for word in needs:
@@ -184,10 +194,26 @@ def _judged(value: str, rules, first: bool, last: bool, skip: tuple = ()) -> str
                 continue
         if find(text):
             return name
-    if "sqli" not in skip and rules is not _HEADER_ATTACKS and ("*" in value or "%2" in value or "\n" in text and ("--" in text or "#" in text)) and _SQL_WORD.search(text):
-        text = _uncommented(_decoded(value))
-        if any(name == "sqli" and find(text) for name, find, _ in rules[0]):
-            return "sqli"
+    return None
+
+
+def _judged(value: str, rules, first: bool, last: bool, skip: tuple = ()) -> str | None:
+    text = normalize(value)
+    if not first:  # a piece from the middle: its edges are not where the value begins or ends
+        text = "\x01" + text
+    if not last:
+        text += "\x01"
+    if found := _broken(_likely(rules, text), text, skip):
+        return found
+    if rules is not _HEADER_ATTACKS and ("*" in value or "%2" in value or "\n" in text and ("--" in text or "#" in text)):
+        if _SQL_WORD.search(text):
+            again = ("sqli",)
+        else:
+            again = ("sqli", "xss", "command", "code") if "/*" in _decoded(value) and _SPLIT_WORD.search(text) else ()
+        if again:
+            text = _uncommented(_decoded(value))
+            if found := _broken([r for r in _likely(rules, text) if r[0] in again], text, skip):
+                return found
     return "ssrf" if rules is not _COOKIE_ATTACKS and _to_metadata(text) else None
 
 
@@ -225,10 +251,10 @@ def _told_about(value: str) -> bool:
     return True
 
 
-def _found(value: str, rules, quiet: bool) -> tuple[str | None, bool]:
+def _found(value: str, rules, quiet: bool, skip: tuple = ()) -> tuple[str | None, bool]:
     """(the class of attack, whether one was let pass because of the field it stands in). quiet: a password, a token or a whole text, where
     quotes and signs mean little. What is let pass does not hide what else the value holds."""
-    text, skip, let = value, (), False
+    text, let = value, False
     if rules is _BODY_ATTACKS and "rame" in value:
         text = _PLAYER.sub(" ", value)  # a video in a page somebody writes
     while found := attack_in(text, rules, skip):
@@ -238,6 +264,15 @@ def _found(value: str, rules, quiet: bool) -> tuple[str | None, bool]:
             return found, False
         skip += (found,)
     return None, let
+
+
+_NAMES = ("code",)  # left out where people may write the name of a class or a function: a search box, a text, a path
+
+
+def _file_name(value: str) -> str | None:
+    """What is wrong with the name of an uploaded file."""
+    said = normalize(value)
+    return "traversal" if _UPLOAD_NAME.search(said) else "upload" if _UPLOAD_PROGRAM.search(said) else None
 
 
 @lru_cache(4096)
@@ -250,11 +285,12 @@ def _agent(user_agent: str) -> tuple[bool, bool]:
 def _cookie_attack(cookie: str) -> str | None:
     """Cookies hold the tokens and JSON of many programs, so a match must come with a word people attack with."""
     for part in cookie.split(";"):
-        value = part.partition("=")[2].strip(_BLANK).strip('"')
-        found = attack_in(value, _COOKIE_ATTACKS)
-        if found and (found not in ("sqli", "command") or _ATTACK_WORD.search(normalize(value))):
-            return found
-    return None
+        name, _, value = part.partition("=")
+        for said in (name.strip(_BLANK), value.strip(_BLANK).strip('"')):
+            found = attack_in(said, _COOKIE_ATTACKS)
+            if found and (found not in ("sqli", "command") or _ATTACK_WORD.search(normalize(said))):
+                return found
+    return "xss" if ("<" in cookie or "%3" in cookie) and "<script" in normalize(cookie) else None
 
 
 # -------------------------------------------------------------------------------------------------- what a request holds
@@ -288,6 +324,7 @@ _ESCAPED = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
 _JSON_REST = re.compile(r"[\s{}\[\]:,\d.eE+\-truefalsnINity]*", re.A)
 _FETCHES = re.compile(r"<!entity\s{1,50}(?:%\s{1,50})?[^\s<>]{1,80}\s{1,50}(?:system|public)\b[^>]{0,300}|<!doctype\s{1,50}[^\s<>\[]{1,80}\s{1,50}system\b[^>]{0,300}", re.I | re.A)
 _FORM = re.compile(r"[\w.\[\]%+$-]{1,80}=", re.A)
+_XML = re.compile(r"=[ \t\r\n]{0,5}(?:\"([^\"<]+)\"|'([^'<]+)')|>([^<>]+)(?=<)|<!\[CDATA\[((?:[^\]]|\](?!\]>))+)")
 _BOUNDARY = re.compile(r"boundary=\"?([^\";,\r\n]{1,200})", re.I)
 # A part that every server takes for a file: a name, a file name that is not empty, and nothing that programs read in different ways
 _VALUE = r"=(?:\"(?:[^\"\\\r\n]|\\(?!\")){0,1000}\"|[^;\"\\\s]{1,1000})"
@@ -318,6 +355,13 @@ def _strings(text: str):
             key = ""
     if "{{" in text or not _JSON_REST.fullmatch(_STRING.sub(" ", text)):
         yield "", text
+
+
+def _xml(text: str):
+    """The values of the attributes and the texts between the tags of XML, and the whole."""
+    yield TEXT, text
+    for m in _XML.finditer(text):
+        yield "", m.group(m.lastindex).strip(_BLANK)
 
 
 def _pairs(text: str):
@@ -364,7 +408,7 @@ def _parts(text: str, content_type: str):
             yield "", piece
         elif not is_file:
             value = value.rstrip("\r\n")
-            yield from _strings(value) if value[:1] in ("{", "[") else [(field, value)]
+            yield from _strings(value) if value[:1] in ("{", "[") else _xml(value) if value[:5] == "<?xml" else [(field, value)]
 
 
 def body_values(body: bytes, content_type: str):
@@ -388,7 +432,9 @@ def body_values(body: bytes, content_type: str):
         elif text[:5] == "rO0AB":
             yield TEXT, text[:200]
     elif "\ufffd" not in text[:2000]:
-        yield TEXT, text
+        yield from _xml(text) if start == "<" and "xml" in kind else [(TEXT, text)]
+        if kind == "text/plain" and _FORM.match(text):
+            yield from _pairs(text)
 
 
 def _inflated(body: bytes, encoding: str) -> bytes | None:
@@ -625,11 +671,12 @@ class Guard:
         """The rule a request breaks by itself, whoever sent it."""
         path, climbs = req.resolved
         raw, headers = req.path, req.headers
+        rare = not _RARE_HEADERS.isdisjoint(headers)
         if _SECRET_FILE.search(path) and path not in self.allow:
             return "secret-file"
         if climbs:
             return "traversal"
-        for name in RULES["path_headers"]:
+        for name in RULES["path_headers"] if rare else ():
             if value := headers.get(name):
                 other, out = resolve(value)
                 if _SECRET_FILE.search(other) and other not in self.allow:
@@ -639,41 +686,44 @@ class Guard:
                 if other != path and not self.proxies:  # nobody in front of this server could have set it
                     return "path-override"
         if "%" in raw or ".." in raw or not _PLAIN.fullmatch(raw.replace("/", "")):
-            if found := attack_in(raw):
+            if found := attack_in(raw, _ATTACKS, _NAMES):
+                return found
+        for name in RULES["upload_headers"] if rare else ():
+            if (value := headers.get(name)) and (found := _file_name(value)):
                 return found
         if _agent(headers.get("user-agent", "")[:300])[0]:
             return "scanner"
-        seen, late = {}, []  # value -> whether the field it stood in is why it was let pass
+        seen, late = {}, []  # value -> what its field made the guard overlook: 0 nothing, 1 names of classes and functions, 2 an attack
         for rules, name, value in self._values(req):
             quiet = name == TEXT or name != KEY and bool(_SECRET_FIELD.search(name))
             if name == KEY and _KEY.match(value):
                 found = "nosql"
-            elif name == FILE and _UPLOAD_NAME.search(said := normalize(value)):
-                found = "traversal"
-            elif name == FILE and _UPLOAD_PROGRAM.search(said):
-                found = "upload"
-            elif value in seen and (quiet or not seen[value]) or _plain(value):
+            elif name == FILE and (found := _file_name(value)):
+                pass
+            elif _plain(value) or value in seen and (quiet or seen[value] < 1 + bool(_SEARCH_FIELD.match(name))):
                 continue
             elif len(seen) >= _SUSPECTS and value not in seen:  # a great many: the rest is judged together, so that no request takes long
                 late.append(value)
                 continue
             else:
-                found, seen[value] = _found(value, rules, quiet)
+                left = _NAMES if quiet or _SEARCH_FIELD.match(name) else ()
+                found, let = _found(value, rules, quiet, left)
+                seen[value] = 2 if let else len(left)
             if found:
                 req.from_body = rules is _BODY_ATTACKS
                 return found
-        if late and (found := attack_in("\n".join(late), _BODY_ATTACKS)):
+        if late and (found := attack_in("\n".join(late), _BODY_ATTACKS, _NAMES)):
             req.from_body = bool(req.body)
             return found
         if req.query and ("<" in req.query or "%3c" in req.query or "%3C" in req.query) and attack_in(req.query.replace("+", " "), _XSS):
             return "xss"
         if (cookie := headers.get("cookie")) and (found := _cookie_attack(cookie)):
             return found
-        for name in RULES["address_headers"]:
+        for name in RULES["address_headers"] if rare else ():
             if (value := headers.get(name)) and (found := attack_in(value)):
                 return found
         joined = "\n".join(headers.values())
-        if any([word in joined for word in _HEADER_WORDS]):
+        if any([word in joined for sign, words in _HEADER_WORDS if sign in joined for word in words]):
             for name, value in headers.items():
                 if found := attack_in(value, _HEADER_ATTACKS):
                     return found

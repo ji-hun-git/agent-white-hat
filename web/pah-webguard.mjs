@@ -46,21 +46,32 @@ export function pattern(source, flags = "") {
 
 const any = (list) => pattern(list.map((p) => `(?:${p})`).join("|"));
 const SECRET_FILE = any(RULES.secret_files), PRODUCT_PAGE = any(RULES.product_pages);
-const SIGNS = /['"<(;|`${\\#\r\n[%*&]/;
-const ALL = RULES.attacks.map(([name, source, needs, where]) => ({ name, rx: pattern(source), needs, where }));
+const SIGNS = [...RULES.signs];
+const ALL = RULES.attacks.map(([name, source, needs, where, signs]) => ({ name, rx: pattern(source), needs, where, signs }));
 
-/** { all: these rules, plain: those that can match text without any of SIGNS } */
-const chosen = (which) => {
-  const all = ALL.filter(which);
-  return { all, plain: all.filter((r) => !r.needs.length || r.needs.some((word) => !SIGNS.test(word))) };
-};
+/** { all: these rules, known: what likely() has found } */
+const chosen = (which) => ({ all: ALL.filter(which), known: new Map() });
+
+/** The rules that can match, by the signs that the text holds. This leaves out most of them before any is tried. */
+function likely({ all, known }, text) {
+  let held = 0;
+  for (let i = 0; i < SIGNS.length; i++) if (text.includes(SIGNS[i])) held |= 1 << i;
+  let found = known.get(held);
+  if (!found) {
+    const there = SIGNS.filter((_, i) => held & (1 << i));
+    if (known.size > 1000) known.clear();
+    known.set(held, (found = all.filter(({ signs }) => signs.every((some) => there.some((sign) => some.includes(sign))))));
+  }
+  return found;
+}
 const ATTACKS = chosen(() => true), BODY_ATTACKS = chosen((a) => !a.where);
 const HEADER_ATTACKS = chosen((a) => RULES.header_classes.includes(a.name));
 const COOKIE_ATTACKS = chosen((a) => RULES.cookie_classes.includes(a.name) && !a.where);
 const XSS = chosen((a) => a.name === "xss");
 const SCANNER = pattern(RULES.scanners, "i"), CRAWLER = pattern(RULES.crawlers, "i"), LOGIN = pattern(RULES.login);
 const OPERATOR = pattern(RULES.keys), UPLOAD_NAME = pattern(RULES.upload_names), UPLOAD_PROGRAM = pattern(RULES.upload_programs);
-const SECRET_FIELD = pattern(RULES.secret_fields, "i"), ATTACK_WORD = pattern(RULES.attack_words), PLAIN_WORD = pattern(RULES.plain_words);
+const SECRET_FIELD = pattern(RULES.secret_fields, "i"), ATTACK_WORD = pattern(RULES.attack_words), PLAIN_WORD = pattern(RULES.plain_words), PLAIN_NAME = pattern(RULES.plain_names);
+const SEARCH_FIELD = pattern(RULES.search_fields, "i"), HEADER_WORDS = Object.entries(RULES.header_words);
 
 export const MAX_VALUE = 8192, MAX_BODY = 131_072; // characters judged at a time; bytes of a body that are read
 const OVERLAP = 512, SUSPECTS = 400; // of two pieces of a long value; values that are judged one by one
@@ -82,6 +93,7 @@ const COMMENT = /\/\*{1,3}!?\d{0,6}([^*]{0,200})\*{1,3}\//g;
 const LINES = /[ \t\f\v]+|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\xa0]+/g;
 const LINE_COMMENT = /(?:--|#)[^\n]*\n/g;
 const SQL_WORD = /\b(?:select|union|sleep|drop|insert|delete|update|having|benchmark|waitfor)\b/;
+const SPLIT_WORD = /\b(?:or|and|document|window|self|top|parent|alert|eval|exec|system|assert|passthru|gz\w{4,10}|replace)\b/; // what a comment is put behind
 const NUMBER_HOST = /(?:[/\\@:]|^)((?:0x[0-9a-f]{1,8}|\d{1,11})(?:\.(?:0x[0-9a-f]{1,8}|\d{1,11})){0,3})\.?(?=[:/\\?#]|$)/g;
 const METADATA = new Set(RULES.metadata.map((a) => a.split(".").reduce((sum, part) => sum * 256 + Number(part), 0)));
 
@@ -147,7 +159,12 @@ function toMetadata(text) {
   return false;
 }
 
-const plain = (value) => (value.length < 10 && SHORT_WORD.test(value)) || (PLAIN.test(value) && !PLAIN_WORD.test(value.toLowerCase()));
+function plain(value) {
+  if (value.length < 10 && SHORT_WORD.test(value)) return true;
+  if (!PLAIN.test(value)) return false;
+  const low = value.toLowerCase();
+  return !(PLAIN_WORD.test(low) || (low.includes(".") && PLAIN_NAME.test(low)));
+}
 
 function broken(rules, text, skip) {
   for (const { name, rx, needs } of rules) {
@@ -166,11 +183,14 @@ function judged(value, rules, first, last, skip) {
   let text = normalize(value);
   if (!first) text = `\x01${text}`; // a piece from the middle: its edges are not where the value begins or ends
   if (!last) text += "\x01";
-  const found = broken(SIGNS.test(text) ? rules.all : rules.plain, text, skip);
+  let found = broken(likely(rules, text), text, skip);
   if (found) return found;
-  if (!skip.includes("sqli") && rules !== HEADER_ATTACKS && (value.includes("*") || value.includes("%2") || (text.includes("\n") && (text.includes("--") || text.includes("#")))) && SQL_WORD.test(text)) {
-    text = uncommented(decoded(value));
-    if (rules.all.some(({ name, rx }) => name === "sqli" && rx.test(text))) return "sqli";
+  if (rules !== HEADER_ATTACKS && (value.includes("*") || value.includes("%2") || (text.includes("\n") && (text.includes("--") || text.includes("#"))))) {
+    const again = SQL_WORD.test(text) ? ["sqli"] : decoded(value).includes("/*") && SPLIT_WORD.test(text) ? ["sqli", "xss", "command", "code"] : null;
+    if (again) {
+      text = uncommented(decoded(value));
+      if ((found = broken(likely(rules, text).filter(({ name }) => again.includes(name)), text, skip))) return found;
+    }
   }
   return rules !== COOKIE_ATTACKS && toMetadata(text) ? "ssrf" : null;
 }
@@ -210,15 +230,23 @@ function toldAbout(value) {
  * [the class of attack, whether one was let pass because of the field it stands in]. quiet: a password, a token or a whole text, where quotes
  * and signs mean little. What is let pass does not hide what else the value holds.
  */
-function foundIn(value, rules, quiet) {
+function foundIn(value, rules, quiet, left = []) {
   const text = rules === BODY_ATTACKS && value.includes("rame") ? value.replace(PLAYER, " ") : value; // a video in a page somebody writes
-  const skip = [];
+  const skip = [...left];
   let excused = false;
   for (let found; (found = attackIn(text, rules, skip)); skip.push(found)) {
     if (["sqli", "command", "template"].includes(found) && (quiet || noise(value)) && !ATTACK_WORD.test(normalize(value))) excused ||= quiet;
     else if (found !== "traversal" || rules !== BODY_ATTACKS || !toldAbout(value)) return [found, false];
   }
   return [null, excused];
+}
+
+const NAMES = ["code"]; // left out where people may write the name of a class or a function: a search box, a text, a path
+
+/** What is wrong with the name of an uploaded file. */
+function fileName(value) {
+  const said = normalize(value);
+  return UPLOAD_NAME.test(said) ? "traversal" : UPLOAD_PROGRAM.test(said) ? "upload" : null;
 }
 
 /** Remembers the answers for the texts seen last. */
@@ -241,10 +269,12 @@ const agent = remembered((userAgent) => [SCANNER.test(userAgent), CRAWLER.test(u
 const cookieAttack = remembered((cookie) => {
   for (const part of cookie.split(";")) {
     const at = part.indexOf("="), value = at < 0 ? "" : strip(part.slice(at + 1)).replace(/^"+/, "").replace(/"+$/, "");
-    const found = attackIn(value, COOKIE_ATTACKS);
-    if (found && (!["sqli", "command"].includes(found) || ATTACK_WORD.test(normalize(value)))) return found;
+    for (const said of [strip(at < 0 ? part : part.slice(0, at)), value]) {
+      const found = attackIn(said, COOKIE_ATTACKS);
+      if (found && (!["sqli", "command"].includes(found) || ATTACK_WORD.test(normalize(said)))) return found;
+    }
   }
-  return null;
+  return (cookie.includes("<") || cookie.includes("%3")) && normalize(cookie).includes("<script") ? "xss" : null;
 });
 
 // ---------------------------------------------------------------------------------------------- what a request holds
@@ -301,6 +331,14 @@ function* strings(text) {
   if (text.includes("{{") || !JSON_REST.test(text.replace(STRING, " "))) yield ["", text];
 }
 
+const XML = /=[ \t\r\n]{0,5}(?:"([^"<]+)"|'([^'<]+)')|>([^<>]+)(?=<)|<!\[CDATA\[((?:[^\]]|\](?!\]>))+)/g;
+
+/** The values of the attributes and the texts between the tags of XML, and the whole. */
+function* xml(text) {
+  yield [TEXT, text];
+  for (const m of text.matchAll(XML)) yield ["", strip(m[1] ?? m[2] ?? m[3] ?? m[4])];
+}
+
 /** Names and values of a query string or form body, still encoded (normalize decodes them). */
 function* pairs(text) {
   for (const part of text.split("&")) {
@@ -337,6 +375,7 @@ function* parts(text, contentType) {
     else if (!isFile) {
       const value = trimEnd(piece.slice(at + gap), "\r\n");
       if (value[0] === "{" || value[0] === "[") yield* strings(value);
+      else if (value.startsWith("<?xml")) yield* xml(value);
       else yield [field, value];
     }
   }
@@ -358,7 +397,10 @@ export function* bodyValues(body, contentType) {
     else if (fetched) yield [TEXT, fetched[0]]; // XML that loads something; the rest of a picture or a file is its own
     else if (text.startsWith("rO0AB")) yield [TEXT, text.slice(0, 200)];
   }
-  else if (!text.slice(0, 2000).includes("\ufffd")) yield [TEXT, text];
+  else if (!text.slice(0, 2000).includes("\ufffd")) {
+    if (start === "<" && kind.includes("xml")) yield* xml(text); else yield [TEXT, text];
+    if (kind === "text/plain" && FORM.test(text)) yield* pairs(text);
+  }
 }
 
 const READERS = { gzip: [zlib.gunzipSync], "x-gzip": [zlib.gunzipSync], deflate: [zlib.inflateSync, zlib.inflateRawSync], br: [zlib.brotliDecompressSync] };
@@ -567,30 +609,31 @@ export class Guard {
       if ((found = out ? "traversal" : attackIn(headers[name]))) return found;
       if (other !== path && !this.proxies) return "path-override"; // nobody in front of this server could have set it
     }
-    if ((raw.includes("%") || raw.includes("..") || !PLAIN.test(raw.replaceAll("/", ""))) && (found = attackIn(raw))) return found;
+    if ((raw.includes("%") || raw.includes("..") || !PLAIN.test(raw.replaceAll("/", ""))) && (found = attackIn(raw, ATTACKS, NAMES))) return found;
+    for (const name of RULES.upload_headers) if (headers[name] && (found = fileName(headers[name]))) return found;
     if (agent((headers["user-agent"] ?? "").slice(0, 300))[0]) return "scanner";
-    const seen = new Map(), late = []; // value -> whether the field it stood in is why it was let pass
+    const seen = new Map(), late = []; // value -> what its field made the guard overlook: 0 nothing, 1 names of classes and functions, 2 an attack
     for (const [rules, name, value] of this.#values(req)) {
       const quiet = name === TEXT || (name !== KEY && SECRET_FIELD.test(name));
       found = null;
       if (name === KEY && OPERATOR.test(value)) found = "nosql";
-      else if (name === FILE && UPLOAD_NAME.test(normalize(value))) found = "traversal";
-      else if (name === FILE && UPLOAD_PROGRAM.test(normalize(value))) found = "upload";
-      else if ((seen.has(value) && (quiet || !seen.get(value))) || plain(value)) continue;
+      else if (name === FILE && (found = fileName(value)));
+      else if (plain(value) || (seen.has(value) && (quiet || seen.get(value) < (SEARCH_FIELD.test(name) ? 2 : 1)))) continue;
       else if (seen.size >= SUSPECTS && !seen.has(value)) { late.push(value); continue; } // a great many: the rest is judged together, so that no request takes long
       else {
+        const left = quiet || SEARCH_FIELD.test(name) ? NAMES : [];
         let excused;
-        [found, excused] = foundIn(value, rules, quiet);
-        seen.set(value, excused);
+        [found, excused] = foundIn(value, rules, quiet, left);
+        seen.set(value, excused ? 2 : left.length);
       }
       if (found) { req.fromBody = rules === BODY_ATTACKS; return found; }
     }
-    if (late.length && (found = attackIn(late.join("\n"), BODY_ATTACKS))) { req.fromBody = Boolean(req.body?.length); return found; }
+    if (late.length && (found = attackIn(late.join("\n"), BODY_ATTACKS, NAMES))) { req.fromBody = Boolean(req.body?.length); return found; }
     if (req.query && /<|%3c/i.test(req.query) && attackIn(req.query.replaceAll("+", " "), XSS)) return "xss";
     if (headers.cookie && (found = cookieAttack(headers.cookie))) return found;
     for (const name of RULES.address_headers) if (headers[name] && (found = attackIn(headers[name]))) return found;
     const joined = Object.values(headers).join("\n");
-    if (RULES.header_words.some((word) => joined.includes(word))) {
+    if (HEADER_WORDS.some(([sign, words]) => joined.includes(sign) && words.some((word) => joined.includes(word)))) {
       for (const [name, value] of Object.entries(headers)) {
         if ((found = attackIn(value, HEADER_ATTACKS))) return found;
         if (value.toLowerCase().includes("<script") && ["referer", "user-agent", "x-forwarded-host"].includes(name)) return "xss";

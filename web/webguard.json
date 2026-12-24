@@ -1,10 +1,13 @@
 {
  "about": "Request rules for pah/webguard.py and web/pah-webguard.mjs. Written by scripts/build_webguard.py; edit that file.",
+ "signs": "('\"<${[=%;|&`\\,>:/.- \n\r",
  "secret_files": [
   "/\\.env(?!\\.(?:example|sample|template|dist)$)(?:[._~-][\\w.~-]{0,40})?$|^/\\.env\\.(?:example|sample|template|dist)$",
   "/\\.(?:git|svn|hg|bzr)(?:/[\\w./-]{0,200})?$",
   "/\\.git(?:-credentials|config)$",
-  "/\\.(?:aws|ssh|docker|kube|azure|gcloud|config/gcloud|gnupg|claude|codex|cursor|gemini|continue|openclaw)/[\\w./-]{1,100}$",
+  "^/(?:[\\w-]{1,40}/)?wp-content/(?:[\\w-]{1,40}/){0,2}(?:debug|errors?)\\.log$",
+  "^/@fs/(?:etc|proc|root)/",
+  "/\\.(?:aws|ssh|docker|kube|azure|gcloud|config/gcloud|gnupg|claude|codex|cursor|gemini|continue|openclaw|opencode|zed|windsurf|codeium|copilot|cline|roo|kiro|junie|trae|qwen|goose|aider)/[\\w./-]{1,100}$",
   "/\\.(?:npmrc|pypirc|netrc|pgpass|my\\.cnf|dockercfg|dockerconfigjson|htpasswd|htaccess|bash_history|zsh_history|mysql_history|psql_history|ds_store|bashrc|bash_profile|zshrc|profile|s3cfg|boto|ftpconfig|remote-sync\\.json|esmtprc|msmtprc|mailrc|travis\\.yml|circleci/config\\.yml|gitlab-ci\\.yml|vscode/sftp\\.json|idea/[\\w./-]{1,60}|terraform/[\\w./-]{1,60}|mcp\\.json|credentials(?:\\.json)?|secrets?(?:\\.\\w{2,5})?|production|local|streamlit/secrets\\.toml)$",
   "/(?:id_(?:rsa|dsa|ecdsa|ed25519)|(?:server|private|privkey|privatekey|ssl|localhost)\\.(?:key|pem|ppk|pfx|p12)|credentials\\.(?:json|ya?ml|csv|xml|txt|db)|service[-_]?account(?:[-_]?key)?\\.json|firebase-adminsdk[\\w-]{0,40}\\.json|secrets?\\.(?:json|ya?ml|toml|env|txt|xml)|terraform\\.tfstate(?:\\.backup)?|terraform\\.tfvars|wp-config\\.(?:php|txt|inc|old)[\\w.~-]{0,20}|config\\.php[\\w.~-]{1,20}|local_settings\\.py|web\\.config[\\w.~-]{0,20}|\\.?env\\.(?:bak|old|save|txt|php|production|local|dev|development|staging|prod))$",
   "^/(?!downloads?/|releases?/|files/|assets/|static/|media/)(?:[\\w-]{1,30}/)?(?:backup|backups|dump|db|database|mysql|sql|public_html|wwwroot|htdocs)[\\w-]{0,20}\\.(?:sql|sql\\.gz|sql\\.zip|bak|tar|tar\\.gz|tgz|rar|7z|zip|sqlite3?|db|mdb|dump|old)$",
@@ -25,7 +28,11 @@
    [
     ".."
    ],
-   ""
+   "",
+   [
+    ".",
+    "/\\"
+   ]
   ],
   [
    "traversal",
@@ -33,7 +40,11 @@
    [
     ".."
    ],
-   ""
+   "",
+   [
+    ".",
+    "/;\\"
+   ]
   ],
   [
    "traversal",
@@ -41,7 +52,10 @@
    [
     "etc"
    ],
-   "url"
+   "url",
+   [
+    "/\\"
+   ]
   ],
   [
    "traversal",
@@ -49,7 +63,10 @@
    [
     "etc"
    ],
-   ""
+   "",
+   [
+    "/\\"
+   ]
   ],
   [
    "traversal",
@@ -59,7 +76,10 @@
     "shadow",
     "sudoers"
    ],
-   ""
+   "",
+   [
+    "/\\"
+   ]
   ],
   [
    "traversal",
@@ -67,7 +87,10 @@
    [
     "proc"
    ],
-   ""
+   "",
+   [
+    "/\\"
+   ]
   ],
   [
    "traversal",
@@ -75,15 +98,22 @@
    [
     "boot.ini"
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "traversal",
    "\\bwin(?:dows|nt)[\\\\/]{1,3}(?:win\\.ini|system32[\\\\/]\\w|system\\.ini|repair)",
    [
-    "win"
+    "windows",
+    "winnt"
    ],
-   ""
+   "",
+   [
+    "/\\"
+   ]
   ],
   [
    "traversal",
@@ -91,7 +121,8 @@
    [
     "etc"
    ],
-   ""
+   "",
+   []
   ],
   [
    "traversal",
@@ -100,7 +131,8 @@
     "passwd",
     "shadow"
    ],
-   ""
+   "",
+   []
   ],
   [
    "traversal",
@@ -108,16 +140,20 @@
    [
     "boot.ini"
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "traversal",
    "win(?:dows|nt)[^\\n]{1,14}(?:system32|win\\.ini)",
    [
-    "system32",
-    "win.ini"
+    "windows",
+    "winnt"
    ],
-   ""
+   "",
+   []
   ],
   [
    "traversal",
@@ -125,7 +161,10 @@
    [
     ".."
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "traversal",
@@ -133,7 +172,10 @@
    [
     ".."
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "traversal",
@@ -141,49 +183,44 @@
    [
     ".."
    ],
-   ""
+   "",
+   [
+    ".",
+    "/\\"
+   ]
   ],
   [
    "traversal",
    "^\\\\\\\\[\\w.-]{3,80}\\\\[\\w$.-]{1,60}\\\\|^/(?:var/(?:www|log|lib|run)|etc|root|proc|sys/class|opt|usr/(?:local|share))/\\S{1,120}\\.(?:php|log|conf|key|pem|ini|db|env|py|rb)$|^/etc/(?:environment|os-release|fstab|profile|ssl/private/)|^(?:(?:\\.{0,2}|[a-z]:)[\\\\/]|~/)\\S{0,120}(?:secrets?/kubernetes\\.io|\\.ssh/|\\.aws/|\\.env(?:\\.\\w{1,20})?$|/id_(?:rsa|ed25519|ecdsa|dsa)$|web\\.config$|wp-config\\.php|\\.git/(?:config|head)$|\\.kube/config|\\.pgpass$|\\.netrc$)",
+   [],
+   "",
    [
-    ".aws/",
-    ".env",
-    ".git/",
-    ".kube/config",
-    ".netrc",
-    ".pgpass",
-    ".ssh/",
-    "/id_",
-    "\\\\",
-    "etc",
-    "opt",
-    "proc",
-    "root",
-    "secret",
-    "sys/class",
-    "usr/",
-    "var/",
-    "web.config",
-    "wp-config.php"
-   ],
-   ""
+    "./\\"
+   ]
   ],
   [
    "traversal",
-   "\\bphp://(?:filter|input|temp|memory)",
+   "\\bphp://(?:filter|input|temp|memory|stdin|stdout|output|fd)",
    [
     "php://"
    ],
-   ""
+   "",
+   [
+    "/",
+    ":"
+   ]
   ],
   [
    "traversal",
-   "\\b(?:phar|expect|zip|glob|compress\\.zlib|ogg|rar|ssh2)://",
+   "\\b(?:phar|expect|zip|glob|compress\\.zlib|ogg|rar|ssh2(?:\\.\\w{2,8})?)://",
    [
     "://"
    ],
-   ""
+   "",
+   [
+    "/",
+    ":"
+   ]
   ],
   [
    "sqli",
@@ -191,7 +228,10 @@
    [
     "union"
    ],
-   ""
+   "",
+   [
+    "\n\r ("
+   ]
   ],
   [
    "sqli",
@@ -199,7 +239,10 @@
    [
     "select"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -210,7 +253,8 @@
     "or",
     "||"
    ],
-   ""
+   "",
+   []
   ],
   [
    "sqli",
@@ -223,7 +267,8 @@
     "where",
     "||"
    ],
-   ""
+   "",
+   []
   ],
   [
    "sqli",
@@ -234,7 +279,10 @@
     "or",
     "where"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -245,7 +293,10 @@
     "or",
     "||"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -255,7 +306,10 @@
     "'",
     "||"
    ],
-   ""
+   "",
+   [
+    "\"'|"
+   ]
   ],
   [
    "sqli",
@@ -273,7 +327,10 @@
     "sys_eval",
     "sys_exec"
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "sqli",
@@ -282,7 +339,10 @@
     "or",
     "||"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -292,7 +352,11 @@
     "or",
     "||"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "\"'"
+   ]
   ],
   [
    "sqli",
@@ -303,7 +367,11 @@
     "or",
     "where"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "("
+   ]
   ],
   [
    "sqli",
@@ -323,7 +391,10 @@
     "xp_cmdshell",
     "xp_dirtree"
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "sqli",
@@ -336,7 +407,10 @@
     "make_set",
     "sleep"
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "sqli",
@@ -345,7 +419,11 @@
     "benchmark",
     "sleep"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "("
+   ]
   ],
   [
    "sqli",
@@ -356,7 +434,10 @@
     "null",
     "true"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -364,7 +445,10 @@
    [
     "exec"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -373,7 +457,11 @@
     "<@",
     "@>"
    ],
-   ""
+   "",
+   [
+    "'",
+    "<>"
+   ]
   ],
   [
    "sqli",
@@ -381,7 +469,11 @@
    [
     "waitfor"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "\"'"
+   ]
   ],
   [
    "sqli",
@@ -389,7 +481,8 @@
    [
     "into"
    ],
-   ""
+   "",
+   []
   ],
   [
    "sqli",
@@ -397,7 +490,8 @@
    [
     "information_schema"
    ],
-   ""
+   "",
+   []
   ],
   [
    "sqli",
@@ -405,7 +499,8 @@
    [
     "sqlite_master"
    ],
-   ""
+   "",
+   []
   ],
   [
    "sqli",
@@ -413,7 +508,8 @@
    [
     "pg_catalog"
    ],
-   ""
+   "",
+   []
   ],
   [
    "sqli",
@@ -421,7 +517,8 @@
    [
     "@@"
    ],
-   ""
+   "",
+   []
   ],
   [
    "sqli",
@@ -429,7 +526,10 @@
    [
     "procedure"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -448,7 +548,11 @@
     "truncate",
     "vacuum"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    ";"
+   ]
   ],
   [
    "sqli",
@@ -462,7 +566,10 @@
     "shutdown",
     "update"
    ],
-   ""
+   "",
+   [
+    ";"
+   ]
   ],
   [
    "sqli",
@@ -470,7 +577,10 @@
    [
     "select"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -478,7 +588,11 @@
    [
     "select"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "("
+   ]
   ],
   [
    "sqli",
@@ -486,7 +600,11 @@
    [
     "select"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "("
+   ]
   ],
   [
    "sqli",
@@ -494,7 +612,10 @@
    [
     "select"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -504,7 +625,10 @@
     "--",
     "/*"
    ],
-   ""
+   "",
+   [
+    "\"'"
+   ]
   ],
   [
    "sqli",
@@ -512,7 +636,10 @@
    [
     "--"
    ],
-   ""
+   "",
+   [
+    "-"
+   ]
   ],
   [
    "sqli",
@@ -521,7 +648,8 @@
     "#",
     "--"
    ],
-   ""
+   "",
+   []
   ],
   [
    "sqli",
@@ -530,7 +658,10 @@
     "+",
     "&"
    ],
-   "url"
+   "url",
+   [
+    "\"'"
+   ]
   ],
   [
    "sqli",
@@ -538,7 +669,10 @@
    [
     "select"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -547,7 +681,10 @@
     "=",
     "like"
    ],
-   ""
+   "",
+   [
+    "\"'"
+   ]
   ],
   [
    "sqli",
@@ -555,7 +692,11 @@
    [
     "||"
    ],
-   ""
+   "",
+   [
+    "\"'`",
+    "|"
+   ]
   ],
   [
    "sqli",
@@ -568,7 +709,11 @@
     "convert",
     "select"
    ],
-   ""
+   "",
+   [
+    "\"'`",
+    "("
+   ]
   ],
   [
    "sqli",
@@ -576,7 +721,10 @@
    [
     "ch"
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "sqli",
@@ -585,7 +733,11 @@
     "<>",
     "="
    ],
-   ""
+   "",
+   [
+    "\"'",
+    "<="
+   ]
   ],
   [
    "sqli",
@@ -593,7 +745,10 @@
    [
     "order"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -601,7 +756,10 @@
    [
     "group"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -609,7 +767,10 @@
    [
     "case"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "sqli",
@@ -617,7 +778,10 @@
    [
     "convert"
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "sqli",
@@ -625,7 +789,10 @@
    [
     "rlike"
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "sqli",
@@ -633,7 +800,12 @@
    [
     "if("
    ],
-   ""
+   "",
+   [
+    "(",
+    ",",
+    "<=>"
+   ]
   ],
   [
    "sqli",
@@ -641,7 +813,11 @@
    [
     "cast"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "("
+   ]
   ],
   [
    "xss",
@@ -649,7 +825,10 @@
    [
     "script"
    ],
-   ""
+   "",
+   [
+    "<"
+   ]
   ],
   [
    "xss",
@@ -657,7 +836,11 @@
    [
     "on"
    ],
-   ""
+   "",
+   [
+    "<",
+    "="
+   ]
   ],
   [
    "xss",
@@ -665,7 +848,12 @@
    [
     "on"
    ],
-   ""
+   "",
+   [
+    "\n\r /",
+    "\"'`",
+    "="
+   ]
   ],
   [
    "xss",
@@ -682,7 +870,11 @@
     "top",
     "window"
    ],
-   ""
+   "",
+   [
+    "\"'",
+    "(,.=["
+   ]
   ],
   [
    "xss",
@@ -690,7 +882,13 @@
    [
     "form"
    ],
-   "url"
+   "url",
+   [
+    "\n\r ",
+    "/",
+    "<",
+    "="
+   ]
   ],
   [
    "xss",
@@ -698,7 +896,13 @@
    [
     "link"
    ],
-   "url"
+   "url",
+   [
+    "\n\r ",
+    "/",
+    "<",
+    "="
+   ]
   ],
   [
    "xss",
@@ -706,7 +910,11 @@
    [
     "style"
    ],
-   "url"
+   "url",
+   [
+    "<",
+    ">"
+   ]
   ],
   [
    "xss",
@@ -714,7 +922,12 @@
    [
     "<"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "<",
+    "="
+   ]
   ],
   [
    "xss",
@@ -722,7 +935,11 @@
    [
     "import"
    ],
-   "url"
+   "url",
+   [
+    "(",
+    "/:"
+   ]
   ],
   [
    "xss",
@@ -730,15 +947,10 @@
    [
     "on"
    ],
-   ""
-  ],
-  [
-   "xss",
-   "\\b(?:j\\s{0,2}a\\s{0,2}v\\s{0,2}a|vb|live)\\s{0,3}s\\s{0,2}c\\s{0,2}r\\s{0,2}i\\s{0,2}p\\s{0,2}t\\s{0,3}:(?!\\s{0,2};?\\s{0,2}(?:$|[\\\"'>])|\\s{0,2}void\\s{0,2}\\(?\\s{0,2}0\\s{0,2}\\)?\\s{0,2};?\\s{0,2}(?:$|[\\\"'>]))(?:[^\\s,)}&]|\\s{1,3}[^\\n]{0,80}[(=`\\[])",
+   "",
    [
-    "s"
-   ],
-   ""
+    "="
+   ]
   ],
   [
    "xss",
@@ -748,7 +960,22 @@
     "image/svg+xml",
     "text/"
    ],
-   ""
+   "",
+   [
+    "/",
+    ":"
+   ]
+  ],
+  [
+   "xss",
+   "\\b(?:j\\s{0,2}a\\s{0,2}v\\s{0,2}a|vb|live)\\s{0,3}s\\s{0,2}c\\s{0,2}r\\s{0,2}i\\s{0,2}p\\s{0,2}t\\s{0,3}:(?!\\s{0,2};?\\s{0,2}(?:$|[\\\"'>])|\\s{0,2}void\\s{0,2}\\(?\\s{0,2}0\\s{0,2}\\)?\\s{0,2};?\\s{0,2}(?:$|[\\\"'>]))(?:[^\\s,)}&]|\\s{1,3}[^\\n]{0,80}[(=`\\[])",
+   [
+    ":"
+   ],
+   "",
+   [
+    ":"
+   ]
   ],
   [
    "xss",
@@ -756,17 +983,25 @@
    [
     "<"
    ],
-   ""
+   "",
+   [
+    "<"
+   ]
   ],
   [
    "xss",
    "<(?:object|template|set)\\s[^<>]{0,300}=",
    [
-    "object",
-    "set",
-    "template"
+    "<object",
+    "<set",
+    "<template"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "<",
+    "="
+   ]
   ],
   [
    "xss",
@@ -781,7 +1016,10 @@
     "setinterval",
     "settimeout"
    ],
-   ""
+   "",
+   [
+    "&(.`"
+   ]
   ],
   [
    "xss",
@@ -795,7 +1033,10 @@
     "top",
     "window"
    ],
-   ""
+   "",
+   [
+    ".["
+   ]
   ],
   [
    "xss",
@@ -803,7 +1044,10 @@
    [
     "string.fromcharcode"
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "xss",
@@ -814,7 +1058,10 @@
     "top",
     "window"
    ],
-   ""
+   "",
+   [
+    "["
+   ]
   ],
   [
    "xss",
@@ -822,7 +1069,11 @@
    [
     "call"
    ],
-   ""
+   "",
+   [
+    ".",
+    "`"
+   ]
   ],
   [
    "xss",
@@ -830,7 +1081,10 @@
    [
     ".constructor"
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "xss",
@@ -838,7 +1092,10 @@
    [
     "expression"
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "xss",
@@ -846,7 +1103,10 @@
    [
     "<"
    ],
-   ""
+   "",
+   [
+    "<"
+   ]
   ],
   [
    "command",
@@ -854,22 +1114,23 @@
    [
     "\n"
    ],
-   "url"
+   "url",
+   [
+    "\n"
+   ]
   ],
   [
    "command",
    "^<\\(\\s{0,3}[a-z]{2,10}\\b|^-(?:oproxycommand|-(?:upload-pack|output|exec|checkpoint-action|to-command|use-compress-program))=",
    [
-    "<(",
-    "checkpoint-action",
-    "exec",
-    "oproxycommand",
-    "output",
-    "to-command",
-    "upload-pack",
-    "use-compress-program"
+    "--",
+    "-oproxycommand",
+    "<("
    ],
-   ""
+   "",
+   [
+    "(-"
+   ]
   ],
   [
    "command",
@@ -880,7 +1141,10 @@
     "&",
     "`"
    ],
-   ""
+   "",
+   [
+    "&;`|"
+   ]
   ],
   [
    "command",
@@ -888,7 +1152,10 @@
    [
     ".__class__"
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "command",
@@ -896,7 +1163,10 @@
    [
     ".__subclasses__"
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "command",
@@ -904,7 +1174,11 @@
    [
     "require"
    ],
-   ""
+   "",
+   [
+    "\"'",
+    "("
+   ]
   ],
   [
    "command",
@@ -912,7 +1186,10 @@
    [
     "process."
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "command",
@@ -920,7 +1197,11 @@
    [
     "os.execute"
    ],
-   ""
+   "",
+   [
+    "(",
+    "."
+   ]
   ],
   [
    "command",
@@ -928,32 +1209,22 @@
    [
     "open"
    ],
-   ""
+   "",
+   [
+    "\"'",
+    "(",
+    "."
+   ]
   ],
   [
    "command",
    "^\\s{0,4}(?:cat|ls|wget|curl|nc|ncat|netcat|ping|bash|sh|powershell|python[23]?|perl|php|echo|sleep|nslookup|dig|rm|touch|chmod|uname)\\s{1,3}(?:-[a-z]{1,2}(?:\\s|$)|--[a-z]|\\.{0,2}/[a-z.*]|~/|\\$[({\\w]|https?:|\\d{1,3}\\.\\d|['\\\"]?\\$\\()",
+   [],
+   "",
    [
-    "cat",
-    "chmod",
-    "curl",
-    "dig",
-    "echo",
-    "ls",
-    "nc",
-    "nslookup",
-    "perl",
-    "php",
-    "ping",
-    "python",
-    "rm",
-    "sh",
-    "sleep",
-    "touch",
-    "uname",
-    "wget"
-   ],
-   ""
+    "\n\r ",
+    "$-./:"
+   ]
   ],
   [
    "command",
@@ -961,7 +1232,11 @@
    [
     "$("
    ],
-   ""
+   "",
+   [
+    "$",
+    "("
+   ]
   ],
   [
    "command",
@@ -1001,7 +1276,10 @@
     "wget",
     "whoami"
    ],
-   ""
+   "",
+   [
+    "\n\r &;`|"
+   ]
   ],
   [
    "command",
@@ -1009,7 +1287,10 @@
    [
     "|"
    ],
-   ""
+   "",
+   [
+    "|"
+   ]
   ],
   [
    "command",
@@ -1047,7 +1328,10 @@
     "whoami",
     "|"
    ],
-   ""
+   "",
+   [
+    "$&;`|"
+   ]
   ],
   [
    "command",
@@ -1057,7 +1341,10 @@
     "ipconfig",
     "net"
    ],
-   ""
+   "",
+   [
+    "\n\r "
+   ]
   ],
   [
    "command",
@@ -1068,7 +1355,10 @@
     "uname",
     "whoami"
    ],
-   ""
+   "",
+   [
+    "\n\\"
+   ]
   ],
   [
    "command",
@@ -1076,7 +1366,11 @@
    [
     "exec"
    ],
-   ""
+   "",
+   [
+    "\"'",
+    "("
+   ]
   ],
   [
    "command",
@@ -1084,7 +1378,12 @@
    [
     "bin/"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "-",
+    "/"
+   ]
   ],
   [
    "command",
@@ -1092,7 +1391,10 @@
    [
     "ifs"
    ],
-   ""
+   "",
+   [
+    "$"
+   ]
   ],
   [
    "command",
@@ -1100,16 +1402,23 @@
    [
     "$(("
    ],
-   ""
+   "",
+   [
+    "$",
+    "("
+   ]
   ],
   [
    "command",
    "\\b(?:cmd|command)(?:\\.exe)?\\s{0,3}/[ckv]\\b",
    [
-    "md",
-    "ommand"
+    "cmd",
+    "command"
    ],
-   ""
+   "",
+   [
+    "/"
+   ]
   ],
   [
    "command",
@@ -1117,7 +1426,11 @@
    [
     "powershell"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "-"
+   ]
   ],
   [
    "command",
@@ -1125,7 +1438,10 @@
    [
     "bin"
    ],
-   ""
+   "",
+   [
+    "/"
+   ]
   ],
   [
    "command",
@@ -1134,7 +1450,10 @@
     "assert",
     "system"
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "command",
@@ -1143,7 +1462,12 @@
     "assert",
     "system"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "$;",
+    "("
+   ]
   ],
   [
    "command",
@@ -1151,7 +1475,10 @@
    [
     "<?"
    ],
-   ""
+   "",
+   [
+    "<"
+   ]
   ],
   [
    "command",
@@ -1159,7 +1486,11 @@
    [
     "import"
    ],
-   ""
+   "",
+   [
+    "\"'",
+    "("
+   ]
   ],
   [
    "command",
@@ -1167,7 +1498,10 @@
    [
     "__import__"
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "command",
@@ -1175,7 +1509,12 @@
    [
     "print"
    ],
-   ""
+   "",
+   [
+    "\"'`",
+    "(",
+    ";"
+   ]
   ],
   [
    "command",
@@ -1183,7 +1522,10 @@
    [
     "set"
    ],
-   ""
+   "",
+   [
+    "/"
+   ]
   ],
   [
    "command",
@@ -1191,7 +1533,10 @@
    [
     "("
    ],
-   ""
+   "",
+   [
+    "("
+   ]
   ],
   [
    "jndi",
@@ -1199,7 +1544,11 @@
    [
     "${"
    ],
-   ""
+   "",
+   [
+    "$",
+    "{"
+   ]
   ],
   [
    "jndi",
@@ -1207,7 +1556,11 @@
    [
     "$%7bjndi"
    ],
-   ""
+   "",
+   [
+    "$",
+    "%"
+   ]
   ],
   [
    "jndi",
@@ -1215,7 +1568,10 @@
    [
     "jndi"
    ],
-   ""
+   "",
+   [
+    ":"
+   ]
   ],
   [
    "shellshock",
@@ -1223,7 +1579,11 @@
    [
     "{"
    ],
-   ""
+   "",
+   [
+    "(",
+    "{"
+   ]
   ],
   [
    "xxe",
@@ -1231,7 +1591,10 @@
    [
     "entity"
    ],
-   ""
+   "",
+   [
+    "<"
+   ]
   ],
   [
    "xxe",
@@ -1239,7 +1602,11 @@
    [
     "<!doctype"
    ],
-   ""
+   "",
+   [
+    "\n\r ",
+    "<"
+   ]
   ],
   [
    "xxe",
@@ -1247,7 +1614,10 @@
    [
     "include"
    ],
-   ""
+   "",
+   [
+    "<"
+   ]
   ],
   [
    "xxe",
@@ -1255,7 +1625,11 @@
    [
     "xmlns:xi"
    ],
-   ""
+   "",
+   [
+    ":",
+    "="
+   ]
   ],
   [
    "xxe",
@@ -1263,7 +1637,8 @@
    [
     "+adwaiq"
    ],
-   ""
+   "",
+   []
   ],
   [
    "xxe",
@@ -1271,7 +1646,10 @@
    [
     "+adw-"
    ],
-   ""
+   "",
+   [
+    "-"
+   ]
   ],
   [
    "template",
@@ -1279,7 +1657,11 @@
    [
     "{%"
    ],
-   "url"
+   "url",
+   [
+    "%",
+    "{"
+   ]
   ],
   [
    "template",
@@ -1290,7 +1672,10 @@
     "+",
     "@"
    ],
-   ""
+   "",
+   [
+    "({"
+   ]
   ],
   [
    "template",
@@ -1298,7 +1683,10 @@
    [
     "{{"
    ],
-   ""
+   "",
+   [
+    "{"
+   ]
   ],
   [
    "template",
@@ -1306,7 +1694,10 @@
    [
     "<#"
    ],
-   ""
+   "",
+   [
+    "<"
+   ]
   ],
   [
    "template",
@@ -1314,7 +1705,11 @@
    [
     "#set"
    ],
-   ""
+   "",
+   [
+    "$",
+    "("
+   ]
   ],
   [
    "template",
@@ -1322,7 +1717,12 @@
    [
     "%{"
    ],
-   ""
+   "",
+   [
+    "%",
+    "(",
+    "{"
+   ]
   ],
   [
    "template",
@@ -1330,7 +1730,11 @@
    [
     "scope}"
    ],
-   ""
+   "",
+   [
+    "$",
+    "{"
+   ]
   ],
   [
    "template",
@@ -1338,7 +1742,11 @@
    [
     "{%"
    ],
-   ""
+   "",
+   [
+    "%",
+    "{"
+   ]
   ],
   [
    "template",
@@ -1346,7 +1754,11 @@
    [
     "{%"
    ],
-   ""
+   "",
+   [
+    "%",
+    "{"
+   ]
   ],
   [
    "template",
@@ -1354,7 +1766,11 @@
    [
     "<%"
    ],
-   ""
+   "",
+   [
+    "%",
+    "<"
+   ]
   ],
   [
    "template",
@@ -1362,17 +1778,24 @@
    [
     "{"
    ],
-   ""
+   "",
+   [
+    "{"
+   ]
   ],
   [
    "template",
    "\\{(?:php|system|literal|if\\s{1,2}phpinfo)\\b[^}\\n]{0,40}\\}",
    [
-    "literal",
-    "php",
-    "system"
+    "{if",
+    "{literal",
+    "{php",
+    "{system"
    ],
-   ""
+   "",
+   [
+    "{"
+   ]
   ],
   [
    "ognl",
@@ -1380,7 +1803,11 @@
    [
     "(#"
    ],
-   ""
+   "",
+   [
+    "(",
+    "="
+   ]
   ],
   [
    "ognl",
@@ -1388,7 +1815,10 @@
    [
     "@java.lang"
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "ognl",
@@ -1396,7 +1826,10 @@
    [
     "java."
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "ognl",
@@ -1404,7 +1837,10 @@
    [
     "java.lang."
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "ognl",
@@ -1412,7 +1848,8 @@
    [
     "ognl"
    ],
-   ""
+   "",
+   []
   ],
   [
    "ognl",
@@ -1420,7 +1857,8 @@
    [
     "class"
    ],
-   ""
+   "",
+   []
   ],
   [
    "ognl",
@@ -1428,7 +1866,11 @@
    [
     "t(java."
    ],
-   ""
+   "",
+   [
+    "(",
+    "."
+   ]
   ],
   [
    "ssrf",
@@ -1437,7 +1879,11 @@
     "file:",
     "http"
    ],
-   ""
+   "",
+   [
+    "/",
+    ":"
+   ]
   ],
   [
    "ssrf",
@@ -1454,7 +1900,8 @@
     "fd00:",
     "metadata.google.internal"
    ],
-   ""
+   "",
+   []
   ],
   [
    "ssrf",
@@ -1462,7 +1909,10 @@
    [
     "metadata/computemetadata"
    ],
-   ""
+   "",
+   [
+    "/"
+   ]
   ],
   [
    "ssrf",
@@ -1470,15 +1920,25 @@
    [
     "://"
    ],
-   ""
+   "",
+   [
+    "/",
+    ":"
+   ]
   ],
   [
    "nosql",
    "^\\$(?:or|and|nor)\\[",
    [
-    "$"
+    "$and",
+    "$nor",
+    "$or"
    ],
-   ""
+   "",
+   [
+    "$",
+    "["
+   ]
   ],
   [
    "nosql",
@@ -1486,7 +1946,10 @@
    [
     "$"
    ],
-   ""
+   "",
+   [
+    "$"
+   ]
   ],
   [
    "nosql",
@@ -1494,7 +1957,11 @@
    [
     "[$"
    ],
-   ""
+   "",
+   [
+    "$",
+    "["
+   ]
   ],
   [
    "prototype",
@@ -1502,7 +1969,8 @@
    [
     "__proto__"
    ],
-   ""
+   "",
+   []
   ],
   [
    "prototype",
@@ -1510,7 +1978,8 @@
    [
     "constructor"
    ],
-   ""
+   "",
+   []
   ],
   [
    "prototype",
@@ -1518,7 +1987,10 @@
    [
     ":constructor:constructor"
    ],
-   ""
+   "",
+   [
+    ":"
+   ]
   ],
   [
    "deserialization",
@@ -1530,7 +2002,10 @@
     "org.apache",
     "org.springframework"
    ],
-   ""
+   "",
+   [
+    "."
+   ]
   ],
   [
    "deserialization",
@@ -1538,7 +2013,10 @@
    [
     "_$$nd_func$$_"
    ],
-   ""
+   "",
+   [
+    "$"
+   ]
   ],
   [
    "deserialization",
@@ -1546,7 +2024,8 @@
    [
     "xyqktkrfrlvoqyqkx"
    ],
-   ""
+   "",
+   []
   ],
   [
    "deserialization",
@@ -1554,7 +2033,8 @@
    [
     "8kje5ex0zvtkmkjf"
    ],
-   ""
+   "",
+   []
   ],
   [
    "deserialization",
@@ -1562,7 +2042,8 @@
    [
     "fjcrorf9gvu5djcrf"
    ],
-   ""
+   "",
+   []
   ],
   [
    "deserialization",
@@ -1570,7 +2051,8 @@
    [
     "!!"
    ],
-   ""
+   "",
+   []
   ],
   [
    "deserialization",
@@ -1578,7 +2060,13 @@
    [
     "!<tag:yaml.org,2002:"
    ],
-   ""
+   "",
+   [
+    ",",
+    ".",
+    ":",
+    "<"
+   ]
   ],
   [
    "deserialization",
@@ -1586,7 +2074,12 @@
    [
     "\"@type\""
    ],
-   ""
+   "",
+   [
+    "\"",
+    ".",
+    ":"
+   ]
   ],
   [
    "deserialization",
@@ -1599,7 +2092,8 @@
     "o:",
     "ro0ab"
    ],
-   ""
+   "",
+   []
   ],
   [
    "header",
@@ -1607,7 +2101,11 @@
    [
     "<html"
    ],
-   "url"
+   "url",
+   [
+    "\n\r",
+    "<"
+   ]
   ],
   [
    "header",
@@ -1615,7 +2113,8 @@
    [
     "\u560a\u560d"
    ],
-   "url"
+   "url",
+   []
   ],
   [
    "header",
@@ -1627,7 +2126,10 @@
     "set",
     "slaveof"
    ],
-   "url"
+   "url",
+   [
+    "\n\r"
+   ]
   ],
   [
    "header",
@@ -1644,7 +2146,11 @@
     "transfer-encoding",
     "x-"
    ],
-   "url"
+   "url",
+   [
+    "\n\r",
+    ":"
+   ]
   ],
   [
    "header",
@@ -1652,7 +2158,947 @@
    [
     "@"
    ],
-   ""
+   "",
+   [
+    "\n\r",
+    ":"
+   ]
+  ],
+  [
+   "command",
+   "\\bfor\\s(?:/[dflr]\\s[^%\\n]{0,120})?%{1,2}[^\\s%]{0,12}\\sin\\s?\\(",
+   [
+    "for"
+   ],
+   "",
+   [
+    "\n\r ",
+    "%",
+    "("
+   ]
+  ],
+  [
+   "command",
+   "\\bif\\s?/i\\s",
+   [
+    "if"
+   ],
+   "",
+   [
+    "\n\r ",
+    "/"
+   ]
+  ],
+  [
+   "command",
+   "\\bif\\s(?:not\\s)?(?:errorlevel|cmdextversion)\\s\\d",
+   [
+    "cmdextversion",
+    "errorlevel"
+   ],
+   "",
+   [
+    "\n\r "
+   ]
+  ],
+  [
+   "command",
+   "\\bif\\s(?:not\\s)?\\(?[^\\s=]{1,60}\\)?\\s(?:equ|neq|lss|leq|gtr|geq)\\s",
+   [
+    "if"
+   ],
+   "",
+   [
+    "\n\r "
+   ]
+  ],
+  [
+   "command",
+   "\\bif\\s(?:not\\s)?(?:(?:exist|defined)\\s(?:\\\"[^\\\"\\n]{1,120}\\\"|\\([^()\\n]{1,80}\\)|[^\\s\\\"(]{1,120})|(?:\\\"[^\\\"\\n]{0,60}\\\"|\\([^()\\n]{1,60}\\)|[^\\s=\\\"(]{1,60})\\s?={2,3}\\s?(?:\\\"[^\\\"\\n]{0,60}\\\"|\\([^()\\n]{1,60}\\)|[^\\s\\\"(]{1,60}))\\s?(?:\\(\\s?)?(?:do\\s)?@?(?:(?:echo|cmd|goto|del|md|rd|ren)\\b|call\\s:|set\\s\\\"?\\w{1,30}=)",
+   [
+    "if"
+   ],
+   "",
+   [
+    "\n\r "
+   ]
+  ],
+  [
+   "command",
+   "\\balias\\s(?:[-+]\\w{1,5}\\s)?['\\\"]?[\\w.]{1,20}['\\\"]?=['\\\"\\\\$\\w]",
+   [
+    "alias"
+   ],
+   "",
+   [
+    "\n\r ",
+    "="
+   ]
+  ],
+  [
+   "command",
+   "(?:^|[\\s=:;|&<>\\\"'(`])/{1,3}(?:(?:etc|usr|bin|sbin|var|proc|dev|opt|root|home|tmp)/{1,3}[a-z/]{0,20}?)?(?:[a-z]{1,8}\\[[!^]?[a-z/-]{1,16}\\][a-z]{0,8}|\\[[!^]?[a-z/-]{1,16}\\][a-z]{1,8})(?:/|\\s|$)",
+   [
+    "["
+   ],
+   "",
+   [
+    "/",
+    "["
+   ]
+  ],
+  [
+   "command",
+   "\\$\\[\\s?\\d{1,10}\\s?[-+*/]\\s?\\d",
+   [
+    "$["
+   ],
+   "",
+   [
+    "$",
+    "["
+   ]
+  ],
+  [
+   "command",
+   "\\$\\{[a-z_]\\w{0,30}(?:#|:\\d{1,3}[:}]|\\^\\^|,,)",
+   [
+    "${"
+   ],
+   "",
+   [
+    "$",
+    "{"
+   ]
+  ],
+  [
+   "command",
+   "(?:^|[\\s=;|&])[<>]\\(\\s?(?:cmd|cat|ls|id|sh|bash|tee|curl|wget|nc|echo|env|whoami|printf|python[23]?|perl)\\b",
+   [
+    "<",
+    ">"
+   ],
+   "",
+   [
+    "(",
+    "<>"
+   ]
+  ],
+  [
+   "command",
+   "(?:^|[\\s;|&`/])\\{(?:,[a-z]{2,12}[,}]|[a-z]{2,12},\\}|[a-z]{1,3},-[a-z]{1,4}\\}[a-z])",
+   [
+    "{"
+   ],
+   "",
+   [
+    ",",
+    "{"
+   ]
+  ],
+  [
+   "command",
+   "(?:^|\\s)[12&]?>{1,2}/(?:tmp|dev|var|etc|usr|home|root|opt)/\\w",
+   [
+    "/dev",
+    "/etc",
+    "/home",
+    "/opt",
+    "/root",
+    "/tmp",
+    "/usr",
+    "/var"
+   ],
+   "",
+   [
+    "/",
+    ">"
+   ]
+  ],
+  [
+   "command",
+   "(?:\\b(?:sh|bash|zsh|ksh|dash|ash)|\\$\\{?shell\\}?)\\s-[a-z]{0,3}[ci](?:\\s|$)",
+   [
+    "sh"
+   ],
+   "url",
+   [
+    "\n\r ",
+    "-"
+   ]
+  ],
+  [
+   "command",
+   "\\b(?:curl|wget)\\s[^|\\n]{1,200}\\|\\s?(?:sudo\\s)?(?:sh|bash|zsh|python[23]?|perl)\\b",
+   [
+    "curl",
+    "wget"
+   ],
+   "url",
+   [
+    "\n\r ",
+    "|"
+   ]
+  ],
+  [
+   "command",
+   "(?:^['\\\"]?|[;|&]\\s?)(?:(?:time|env|watch|nohup|timeout|xargs|sudo|exec|nice|setsid|stdbuf|builtin)\\s(?:-\\w{1,10}\\s(?:\\d{1,4}\\s)?){0,3})?(?:sh|bash|zsh|ksh|dash|ash|\\$\\{?shell\\}?)\\s-[a-z]{0,3}[ci](?:\\s|$)",
+   [
+    "sh"
+   ],
+   "",
+   [
+    "\n\r ",
+    "-"
+   ]
+  ],
+  [
+   "command",
+   "\\b(?:sh|bash),-c,",
+   [
+    ",-c,"
+   ],
+   "",
+   [
+    ",",
+    "-"
+   ]
+  ],
+  [
+   "command",
+   "(?:^|[;|&]\\s?)(?:nohup|sudo|setsid|xargs|timeout\\s\\d{1,4})\\s(?:whoami|ifconfig|uname|netstat|printenv|wget|curl|nc)\\b",
+   [
+    "nohup",
+    "setsid",
+    "sudo",
+    "timeout",
+    "xargs"
+   ],
+   "",
+   [
+    "\n\r "
+   ]
+  ],
+  [
+   "command",
+   "\\|\\s?(?:rev|base64|xxd|tac|gunzip|openssl)\\b[^|\\n]{0,60}\\|\\s?(?:sh|bash|zsh|python[23]?|perl)\\b",
+   [
+    "|"
+   ],
+   "",
+   [
+    "|"
+   ]
+  ],
+  [
+   "command",
+   "^[^\\s;|&]{0,40}\\s?(?:[;|]|&&|\\|\\|)\\s?[a-z][\\w.-]{1,24}\\s-(?:[a-z]|-[a-z][\\w-]{1,20})(?:[\\s=]|$)",
+   [
+    "-"
+   ],
+   "",
+   [
+    "\n\r ",
+    "&;|",
+    "-"
+   ]
+  ],
+  [
+   "command",
+   "^['\\\"]?(?:zstd|bz|xz|z|lz4?)cat\\s[-/~.]",
+   [
+    "cat"
+   ],
+   "",
+   [
+    "\n\r "
+   ]
+  ],
+  [
+   "command",
+   "[;|&]\\s?(?:adduser|useradd|usermod|lastlog|lastlogin|visudo|apt-get|systemctl|journalctl|iptables|lsblk|tcpdump|crontab|7z[arx]?|gcc[\\d.]{0,5})(?:\\s|$|[;|&`<>])|[;|&]\\s?(['\\\"])(?:curl|wget|cat|id|ls|nc|bash|sh|whoami)\\1\\s",
+   [
+    "7z",
+    "adduser",
+    "apt-get",
+    "cat",
+    "crontab",
+    "curl",
+    "gcc",
+    "id",
+    "iptables",
+    "journalctl",
+    "lastlog",
+    "ls",
+    "nc",
+    "sh",
+    "systemctl",
+    "tcpdump",
+    "useradd",
+    "usermod",
+    "visudo",
+    "wget",
+    "whoami"
+   ],
+   "",
+   [
+    "&;|"
+   ]
+  ],
+  [
+   "command",
+   "\\binvoke-(?:web|rest|expr|command|wmi|cim)\\w{0,12}",
+   [
+    "invoke-"
+   ],
+   "url",
+   [
+    "-"
+   ]
+  ],
+  [
+   "command",
+   "(?:^|[;|&({=]\\s?)(?:invoke-(?:web|rest|expr|command|wmi|cim)\\w{0,12}|start-bitstransfer\\b|(?:iwr|irm|iex|iwmi|icm)\\s(?:-[a-z]|['\\\"(]|https?:|\\$))",
+   [
+    "icm",
+    "iex",
+    "invoke-",
+    "irm",
+    "iwmi",
+    "iwr",
+    "start-bitstransfer"
+   ],
+   "",
+   [
+    "\n\r -"
+   ]
+  ],
+  [
+   "command",
+   "^\\s?(?:bcdboot|bcdedit|dsquery|dsget|dsadd|dsrm|csvde|ldifde|wmic|mshta|rundll32|regsvr32|certutil|certreq|bitsadmin|cmstp|msiexec|schtasks|vssadmin|wevtutil|nltest|icacls|takeown|installutil|cscript|wscript|forfiles)(?:\\.exe)?\\s?(?:[-/][a-z?]|[a-z]:\\\\|\\\\\\\\)|^\\s?(?:ds(?:query|get|add|rm|mod)\\s(?:user|computer|group|ou|server|contact|\\*)|wmic\\s(?:process|os|service|computersystem|useraccount|product|qfe)\\b)",
+   [],
+   "",
+   [
+    "\n\r -/:\\"
+   ]
+  ],
+  [
+   "command",
+   "[;|&\\n]\\s?(?:ds(?:query|get|add|rm|mod)\\s(?:user|computer|group|ou|server|contact|\\*)|wmic\\s(?:process|os|service|computersystem|useraccount|product|qfe)\\b)",
+   [
+    "ds",
+    "wmic"
+   ],
+   "",
+   [
+    "\n\r ",
+    "\n&;|"
+   ]
+  ],
+  [
+   "command",
+   "[;|&\\n]\\s?(?:bcdboot|bcdedit|dsquery|dsget|dsadd|dsrm|csvde|ldifde|wmic|mshta|rundll32|regsvr32|certutil|certreq|bitsadmin|cmstp|msiexec|schtasks|vssadmin|wevtutil|nltest|icacls|takeown|installutil|cscript|wscript|forfiles)(?:\\.exe)?\\s?(?:[-/][a-z?]|[a-z]:\\\\|\\\\\\\\)",
+   [
+    "bcdboot",
+    "bcdedit",
+    "bitsadmin",
+    "certreq",
+    "certutil",
+    "cmstp",
+    "cscript",
+    "csvde",
+    "dsadd",
+    "dsget",
+    "dsquery",
+    "dsrm",
+    "forfiles",
+    "icacls",
+    "installutil",
+    "ldifde",
+    "mshta",
+    "msiexec",
+    "nltest",
+    "regsvr32",
+    "rundll32",
+    "schtasks",
+    "takeown",
+    "vssadmin",
+    "wevtutil",
+    "wmic",
+    "wscript"
+   ],
+   "",
+   [
+    "\n&;|",
+    "-/:\\"
+   ]
+  ],
+  [
+   "command",
+   "\\$_(?:get|post|cookie|server|request|session|files|env)\\s?\\[",
+   [
+    "$_"
+   ],
+   "url",
+   [
+    "$",
+    "["
+   ]
+  ],
+  [
+   "command",
+   "\\$globals\\s?\\[",
+   [
+    "$globals"
+   ],
+   "url",
+   [
+    "$",
+    "["
+   ]
+  ],
+  [
+   "command",
+   "(?:^|[\\s&;])(?:auto_(?:prepend|append)_file|allow_url_(?:include|fopen)|disable_functions|open_basedir|extension_dir)\\s?=",
+   [
+    "allow_url_",
+    "auto_",
+    "disable_functions",
+    "extension_dir",
+    "open_basedir"
+   ],
+   "url",
+   [
+    "="
+   ]
+  ],
+  [
+   "command",
+   "['\\\"](?:system|exec|passthru|shell_exec|assert|popen|phpinfo)\\s{0,2}['\\\"]\\s?\\)?\\s?\\(",
+   [
+    "assert",
+    "exec",
+    "passthru",
+    "phpinfo",
+    "popen",
+    "system"
+   ],
+   "",
+   [
+    "\"'",
+    "("
+   ]
+  ],
+  [
+   "command",
+   "\\((?:system|exec|passthru|shell_exec|assert|popen|phpinfo)\\)\\s?\\(",
+   [
+    "(assert",
+    "(exec",
+    "(passthru",
+    "(phpinfo",
+    "(popen",
+    "(shell_exec",
+    "(system"
+   ],
+   "",
+   [
+    "("
+   ]
+  ],
+  [
+   "command",
+   "\\([a-z_]\\w{2,30}\\)\\(['\\\"]",
+   [
+    ")("
+   ],
+   "",
+   [
+    "\"'",
+    "("
+   ]
+  ],
+  [
+   "command",
+   "['\\\"]\\s?\\.\\s?['\\\"][a-z_]{1,12}['\\\"]\\s?\\)?\\s?\\(\\s?['\\\"$]",
+   [
+    "."
+   ],
+   "",
+   [
+    "\"'",
+    "(",
+    "."
+   ]
+  ],
+  [
+   "command",
+   "(?:\\$[$a-z_][\\w$]{0,40}|\\$\\s?\\{[^{}\\n]{1,40}\\})(?:\\s?\\[[^\\]\\n]{1,40}\\]){0,4}(?:->\\$\\w{1,30})?\\s?\\(\\s?(?:['\\\"$@)]|\\d{1,6}\\s?\\))",
+   [
+    "$"
+   ],
+   "",
+   [
+    "$",
+    "("
+   ]
+  ],
+  [
+   "command",
+   "\\$\\s?\\{\\s?(?:['\\\"][^'\\\"\\n]{0,30}['\\\"]|\\$\\w{1,30})\\s?\\}",
+   [
+    "$"
+   ],
+   "",
+   [
+    "$",
+    "{"
+   ]
+  ],
+  [
+   "command",
+   "^(?:-d\\s?)?(?:auto_(?:prepend|append)_file|allow_url_(?:include|fopen)|disable_functions|open_basedir|extension_dir)\\s?=|^-d\\s?(?:auto_(?:prepend|append)_file|allow_url_(?:include|fopen)|disable_functions|open_basedir|extension_dir)",
+   [
+    "-d",
+    "allow_url_",
+    "auto_",
+    "disable_functions",
+    "extension_dir",
+    "open_basedir"
+   ],
+   "",
+   [
+    "-="
+   ]
+  ],
+  [
+   "command",
+   "<\\?\\s{1,5}(?:php|echo|print|system|exec|eval|passthru|include|require)\\b",
+   [
+    "<?"
+   ],
+   "",
+   [
+    "\n\r ",
+    "<"
+   ]
+  ],
+  [
+   "command",
+   "^\\s?while\\s?\\((?!\\s?(?:!\\s?(?:true|1)|false|0|null|undefined|nan)\\s?\\))(?:[^()\\n]|\\(\\)){1,40}\\)\\s?[;{]?\\s?$",
+   [
+    "while"
+   ],
+   "",
+   [
+    "("
+   ]
+  ],
+  [
+   "command",
+   "\\bprocess\\s?\\[\\s?['\\\"]?(?:env|mainmodule|binding)",
+   [
+    "process"
+   ],
+   "",
+   [
+    "["
+   ]
+  ],
+  [
+   "command",
+   "\\bfor\\s?\\(\\s?;\\s?;\\s?\\)",
+   [
+    "for"
+   ],
+   "",
+   [
+    "(",
+    ";"
+   ]
+  ],
+  [
+   "command",
+   "\\bruntime\\.exec\\s?\\(",
+   [
+    "runtime.exec"
+   ],
+   "",
+   [
+    "(",
+    "."
+   ]
+  ],
+  [
+   "command",
+   "\\$\\w{1,20}(?:\\.\\w{1,30}){0,3}\\.invoke\\s?\\(",
+   [
+    ".invoke"
+   ],
+   "",
+   [
+    "$",
+    "(",
+    "."
+   ]
+  ],
+  [
+   "command",
+   "\\bmodule\\.exports\\s?(?:=|\\[)",
+   [
+    "module.exports"
+   ],
+   "url",
+   [
+    ".",
+    "=["
+   ]
+  ],
+  [
+   "command",
+   "\\bconsole\\.(?:log|info|warn|error|debug|dir)\\s?(?:\\(|\\.\\s?(?:call|apply)\\b)",
+   [
+    "console."
+   ],
+   "url",
+   [
+    "."
+   ]
+  ],
+  [
+   "command",
+   "\\bwhile\\s?\\(\\s?(?:true|1|!0)\\s?\\)",
+   [
+    "while"
+   ],
+   "url",
+   [
+    "("
+   ]
+  ],
+  [
+   "command",
+   "\\bnew\\sfunction\\(",
+   [
+    "function("
+   ],
+   "url",
+   [
+    "\n\r ",
+    "("
+   ]
+  ],
+  [
+   "code",
+   "^(?:java\\.(?:io|nio|rmi|beans)\\.(?!\\w{1,40}(?:exception|error)$)[\\w.$]{2,80}|java\\.lang\\.(?:reflect\\b[\\w.$]{0,80}|class(?:loader)?|process|system|thread|compiler|runtime|processbuilder)|javax\\.(?:script|management|naming|el)\\.[\\w.$]{2,80}|com\\.opensymphony\\.xwork\\d?\\b[\\w.$]{0,80}|com\\.sun\\.org\\.apache\\b[\\w.$]{0,80}|org\\.apache\\.commons\\.(?:collections\\d?|beanutils|jexl\\d?|jelly)\\b[\\w.$]{0,80}|org\\.omg\\.corba\\b[\\w.$]{0,80}|sun\\.(?:misc|reflect|rmi)\\.[\\w.$]{2,80}|(?:groovy\\.lang|org\\.codehaus\\.groovy)\\.[\\w.$]{2,80})$",
+   [],
+   "",
+   [
+    "."
+   ]
+  ],
+  [
+   "code",
+   "(?:^|[^\\w.])(?:exec|eval|system|assert)\\s{1,3}\\(\\s?\\)",
+   [
+    "assert",
+    "eval",
+    "exec",
+    "system"
+   ],
+   "url",
+   [
+    "\n\r ",
+    "("
+   ]
+  ],
+  [
+   "code",
+   "(?:^|[^\\w.$>])(?:(?:posix|curl|pcntl|proc|shell|openssl|mcrypt|highlight|ini|call_user|get_defined|func_get|stream|socket|apache|preg|php|spl)_[a-z_]{2,30}|array_(?:map|filter|walk|reduce)|strip_tags|str_(?:replace|rot13)|parse_(?:ini_\\w{4,6}|str)|gz(?:inflate|deflate|decode|encode|compress|uncompress|open|file)|bz(?:compress|decompress|open)|p?fsockopen|strrev|(?:chr|ord|unpack|substr|readfile|fopen|fputcsv|filegroup|fileowner|fileperms))\\s?\\(",
+   [
+    "("
+   ],
+   "url",
+   [
+    "("
+   ]
+  ],
+  [
+   "code",
+   "^\\s?(?:(?:posix|curl|pcntl|proc|shell|openssl|highlight|ini|call_user|get_defined|func_get|stream|socket|apache|preg|php|spl)_[a-z_]{2,30}|array_(?:map|filter|walk|reduce)|strip_tags|parse_ini_\\w{4,6}|gz(?:inflate|decode|uncompress)|bzdecompress|p?fsockopen|strrev|eval|exec|system|unpack)\\([^\\n]{0,80}\\)(?:\\[\\w{1,10}\\])?\\s?;?\\s?$",
+   [
+    "("
+   ],
+   "",
+   [
+    "("
+   ]
+  ],
+  [
+   "code",
+   "\\bprocessbuilder\\.\\w",
+   [
+    "processbuilder."
+   ],
+   "",
+   [
+    "."
+   ]
+  ],
+  [
+   "code",
+   "\\b(?:invoker|instantiate|clone|chained|constant)transformer\\b",
+   [
+    "transformer"
+   ],
+   "",
+   []
+  ],
+  [
+   "code",
+   "\\b(?:for|while)closure\\b",
+   [
+    "closure"
+   ],
+   "",
+   []
+  ],
+  [
+   "code",
+   "\\bprototype(?:clone|serialization)factory\\b",
+   [
+    "prototype"
+   ],
+   "",
+   []
+  ],
+  [
+   "code",
+   "\\binstantiatefactory\\b",
+   [
+    "instantiatefactory"
+   ],
+   "",
+   []
+  ],
+  [
+   "sqli",
+   "['\\\"]\\s?::\\s?(?:jsonb?|text|int\\d?|integer|bigint|smallint|numeric|varchar|bool(?:ean)?|regclass|date|timestamp|bytea|name|money|xml)\\b",
+   [
+    "::"
+   ],
+   "",
+   [
+    "\"'",
+    ":"
+   ]
+  ],
+  [
+   "sqli",
+   "[)\\]]\\s?::\\s?(?:jsonb?|int\\d?|integer|bigint|smallint|numeric|varchar|bool(?:ean)?|regclass|bytea)\\b",
+   [
+    "::"
+   ],
+   "",
+   [
+    ":"
+   ]
+  ],
+  [
+   "sqli",
+   "['\\\"]\\$\\.[\\w\\[\\].*]{1,40}['\\\"]\\s?[=<]\\s?['\\\"\\d]",
+   [
+    "$."
+   ],
+   "",
+   [
+    "\"'",
+    "$",
+    ".",
+    "<="
+   ]
+  ],
+  [
+   "sqli",
+   "['\\\"]\\s?(?:->>|#>>?|#-|@>|<@|@\\?)\\s?['\\\"\\d{$]|[}\\]]['\\\"]\\s?(?:->|\\?[|&]?|@@?)\\s?(?:['\\\"]|array\\s?\\[)",
+   [
+    "#-",
+    "#>",
+    "->>",
+    "<@",
+    "@>",
+    "@?",
+    "]",
+    "}"
+   ],
+   "",
+   [
+    "\"'"
+   ]
+  ],
+  [
+   "sqli",
+   "^\\s?declare\\s@\\w{1,30}\\s?(?:$|[;=])|^\\s?alter\\stable\\s[\\w.`\\\"\\[\\]]{1,80}\\s(?:add|change|drop|modify|rename|alter)\\s|^[^'\\\"`\\s]{1,80}['`]\\s?;\\s?$",
+   [
+    ";",
+    "alter",
+    "declare"
+   ],
+   "",
+   [
+    "\n\r ;"
+   ]
+  ],
+  [
+   "sqli",
+   "\\bselect\\s{1,3}(?:pg_sleep\\b|sleep\\s?\\(|benchmark\\s?\\()",
+   [
+    "select"
+   ],
+   "",
+   [
+    "\n\r "
+   ]
+  ],
+  [
+   "sqli",
+   "\\bfind_in_set\\s?\\(\\s?['\\\"\\d]",
+   [
+    "find_in_set"
+   ],
+   "",
+   [
+    "("
+   ]
+  ],
+  [
+   "sqli",
+   "['`]\\s?;\\s?select\\s\\w{1,30}\\s?(?:$|,|from\\b)",
+   [
+    "select"
+   ],
+   "",
+   [
+    "\n\r ",
+    "'`",
+    ";"
+   ]
+  ],
+  [
+   "sqli",
+   ";\\s?(?:insert|replace)\\s(?:into\\s)?[\\w.`\\\"]{1,40}\\s?\\([^)\\n]{1,120}\\)\\s?values?\\s?(?:\\(|$)",
+   [
+    "value"
+   ],
+   "",
+   [
+    "\n\r ",
+    "(",
+    ";"
+   ]
+  ],
+  [
+   "sqli",
+   "\\bdeclare\\s@\\w{1,30}\\s(?:as\\s)?(?:n?varchar|n?char|int|bigint|bit|table|datetime|sysname|cursor)\\b",
+   [
+    "declare"
+   ],
+   "",
+   [
+    "\n\r "
+   ]
+  ],
+  [
+   "sqli",
+   "\\bcreate\\s(?:or\\sreplace\\s)?(?:function|procedure)\\s[\\w.]{1,40}\\s?\\([^\\n]{0,120}\\)\\s?returns?\\b",
+   [
+    "create"
+   ],
+   "",
+   [
+    "\n\r ",
+    "("
+   ]
+  ],
+  [
+   "sqli",
+   "\\)\\s?like\\s?\\(",
+   [
+    "like"
+   ],
+   "url",
+   [
+    "("
+   ]
+  ],
+  [
+   "xss",
+   "\\bdocument\\s{1,2}\\.\\s{0,2}(?:cookie|domain|write)\\b",
+   [
+    "document"
+   ],
+   "",
+   [
+    "\n\r ",
+    "."
+   ]
+  ],
+  [
+   "xss",
+   "\\burl\\s?\\(\\s?['\\\"]?\\s?(?:java|vb)script\\s?(?::|$)",
+   [
+    "script"
+   ],
+   "",
+   [
+    "("
+   ]
+  ],
+  [
+   "xss",
+   "\\(\\s?!{1,2}\\s?\\[\\s?\\]\\s?\\+?\\s?\\[\\s?\\]\\s?\\)\\s?\\[",
+   [
+    "!"
+   ],
+   "",
+   [
+    "(",
+    "["
+   ]
+  ],
+  [
+   "xss",
+   "<\\s?/?\\s?\\w{1,10}:script\\b",
+   [
+    ":script"
+   ],
+   "",
+   [
+    ":",
+    "<"
+   ]
+  ],
+  [
+   "ssrf",
+   "^(?:https?://)?(?:localhost\\.localdomain|localhost[46]\\b|ipv?6-localhost|host\\.docker\\.internal|kubernetes\\.default|metadata\\.packet\\.net|[\\w-]{1,60}(?:\\.[\\w-]{1,60})?\\.svc\\.cluster\\.local)(?:\\.|[:/?#]|$)",
+   [
+    ".svc.cluster.local",
+    "host.docker.internal",
+    "kubernetes.default",
+    "localhost",
+    "metadata.packet.net"
+   ],
+   "",
+   []
+  ],
+  [
+   "traversal",
+   "^\\.(?:ssh|aws|kube|docker|gnupg)/\\w|^\\.\\.[\\\\/](?:[\\w.-]{1,40}[\\\\/]){0,6}\\.[a-z]\\w{2,30}(?:[\\\\/]|$)|^/proc/(?:interrupts|cpuinfo|meminfo|mounts|net/|sched_debug|kallsyms|modules|partitions|mdstat)",
+   [],
+   "",
+   [
+    "./"
+   ]
   ]
  ],
  "header_classes": [
@@ -1661,49 +3107,77 @@
   "ssrf",
   "ognl",
   "xxe",
-  "deserialization"
+  "deserialization",
+  "code"
  ],
- "header_words": [
-  "rO0AB",
-  "aced0005",
-  "<script",
-  "gopher:",
-  "file:/",
-  "${",
-  "$%7b",
-  "$%7B",
-  "%24%7b",
-  "%24%7B",
-  "%24{",
-  "()",
-  "( )",
-  "169.254",
-  "<!",
-  "%3c!",
-  "%3C!",
-  "%{",
-  "%25%7b",
-  "%25%7B"
- ],
+ "header_words": {
+  "": [
+   "rO0AB",
+   "aced0005",
+   "gopher:",
+   "file:/",
+   "()",
+   "( )",
+   "169.254",
+   "%{",
+   "java",
+   "xwork",
+   "ProcessBuilder"
+  ],
+  "<": [
+   "<script",
+   "<!"
+  ],
+  "$": [
+   "${",
+   "$%7b",
+   "$%7B"
+  ],
+  "%2": [
+   "%24%7b",
+   "%24%7B",
+   "%24{",
+   "%25%7b",
+   "%25%7B"
+  ],
+  "%3": [
+   "%3c!",
+   "%3C!"
+  ]
+ },
  "address_headers": [
   "x-forwarded-for",
   "x-real-ip",
   "client-ip",
   "x-client-ip",
   "true-client-ip",
-  "cf-connecting-ip"
+  "cf-connecting-ip",
+  "remote-ip",
+  "x-remote-ip",
+  "x-remote-addr",
+  "x-originating-ip",
+  "x-cluster-client-ip"
  ],
+ "upload_headers": [
+  "x-filename",
+  "x-file-name",
+  "x_filename",
+  "x.filename",
+  "x-upload-filename"
+ ],
+ "search_fields": "^(?:q|qs|query|search[\\w-]{0,20}|s|k|kw|kwd|keywords?|terms?|text|wd|words?|find|filter|title|subject|content|body|message|comment|description|summary|notes?|prompt|question|ask)$",
  "cookie_classes": [
   "traversal",
   "sqli",
   "deserialization",
   "jndi",
   "xxe",
-  "command"
+  "command",
+  "code"
  ],
- "keys": "^\\$(?:ne|eq|gte?|lte?|n?in|n?or|and|not|regex|where|exists|expr|function|jsonschema|type|mod|text|all|elemmatch|size|accumulator|lookup)$",
+ "keys": "^\\$(?:ne|eq|gte?|lte?|n?in|n?or|and|not|regex|where|exists|expr|function|json[sS]chema|type|mod|text|all|elem[mM]atch|size|accumulator|lookup)$",
  "upload_names": "(?:^|[\\\\/])\\.\\.[\\\\/]|^/[^/]",
- "upload_programs": "\\.(?:php[2-9s]?|phtml|phar|pht|jspx?|jspf|jsw|jsv|aspx?|ashx|asmx|ascx|asa|cshtml|vbhtml|cfml?|cfc|cgi|shtml?|war)(?:\\.(?!(?:txt|zip|t?gz|7z|rar|diff|patch|md|pdf)$)\\w{1,5}|[ .]{1,5}|[;:%].{0,20})?$|(?:^|[\\\\/])(?:\\.htaccess|\\.user\\.ini|web\\.config)$",
+ "upload_programs": "\\. ?(?:php[2-9s]?|phtml|phar|pht|jspx?|jspf|jsw|jsv|aspx?|ashx|asmx|ascx|asa|cshtml|vbhtml|cfml?|cfc|cgi|shtml?|war)(?:\\.(?!(?:txt|zip|t?gz|7z|rar|diff|patch|md|pdf)$)\\w{1,5}|[ ./\\\\]{1,20}|[;:%].{0,20})?$|(?:^|[\\\\/])(?:\\.htaccess|\\.user\\.ini|web\\.config)$|(?:^|[\\\\/])sess_[\\w,-]{20,256}$",
  "path_headers": [
   "x-original-url",
   "x-rewrite-url"
@@ -1712,7 +3186,8 @@
  "attack_words": "[\\s'\\\"`)\\d](?:or|and|xor|like)[\\s'\\\"`(!-]|\\b(?:union|select|sleep|waitfor|benchmark|jndi|script|onerror|onload|passwd|having|where)\\b|['\\\"]\\s{0,2}\\|\\|\\s{0,2}['\\\"]|\\.\\.[\\\\/]|\\b(?:wget|curl|whoami|uname|ifconfig|phpinfo|powershell|nslookup)\\b|/(?:bin|etc)/|\\b(?:system|exec|eval)\\(|\\{\\{[^{}]{1,80}\\}\\}|__(?:class|proto|import|globals|builtins|subclasses|init|mro|java)",
  "grave_paths": "passwd|shadow|sudoers|boot\\.ini|win\\.ini|system32|proc[\\\\/]|php://|\\.env\\b|id_rsa|web\\.config|web-inf|\\.ssh|\\.aws|\\.git[\\\\/]",
  "players": "<iframe(?:[ \\t\\r\\n]{1,5}(?:(?:width|height|title|frameborder|allow|allowfullscreen|loading|referrerpolicy|class|name|id|scrolling|mozallowfullscreen|webkitallowfullscreen)(?:=(?:\\\"[^\\\"<>]{0,300}\\\"|'[^'<>]{0,300}'|\\w{1,20}))?|style=\\\"border:[ ]?0;?\\\"|src=[\\\"'](?:https:)?//(?:(?:www\\.)?youtube(?:-nocookie)?\\.com/embed/|player\\.vimeo\\.com/video/|www\\.google\\.com/maps/embed\\?|open\\.spotify\\.com/embed/|w\\.soundcloud\\.com/player/|(?:www\\.)?loom\\.com/embed/|codepen\\.io/|www\\.figma\\.com/embed\\?|player\\.bilibili\\.com/|tv\\.naver\\.com/embed/|play-tv\\.kakao\\.com/embed/)[^\\\"'<>]{0,500}[\\\"'])){1,20}[ \\t\\r\\n/]{0,5}>[ \\t\\r\\n]{0,20}</iframe>",
- "plain_words": "__proto__|0x|ro0ab|aced0005|gasv|aaeaaad|classloader|constructor|169\\.254|100\\.100\\.100|metadata|2852039166|\\.\\.|a9fe|java\\.|boot\\.ini|ga[nr]j|javax\\.|com\\.sun|org\\.apache|ch\\.qos|springframework",
+ "plain_words": "__proto__|0x|ro0ab|aced0005|gasv|aaeaaad|classloader|constructor|metadata|2852039166|a9fe|ga[nr]j|transformer",
+ "plain_names": "\\.\\.|169\\.254|100\\.100\\.100|java\\.|boot\\.ini|javax\\.|com\\.sun|org\\.apache|ch\\.qos|springframework|xwork|org\\.omg|sun\\.(?:misc|reflect|rmi)|groovy|processbuilder|process\\.",
  "metadata": [
   "169.254.169.254",
   "169.254.170.2",

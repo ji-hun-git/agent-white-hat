@@ -111,21 +111,21 @@ class Shared(unittest.TestCase):
 
 class Rules(unittest.TestCase):
     def test_a_word_that_a_rule_needs_is_really_needed(self):
-        """No rule matches a text of the vectors that has none of its words, and the short list of rules misses nothing."""
+        """No rule matches a text of the vectors that has none of its words, and the list of rules by the signs in a text misses none."""
         for r in VECTORS["requests"]:
             req = request(r)
             for _, value in [*web._pairs(req.query), *web.body_values(req.body, req.headers.get("content-type", ""))]:
-                text = web.normalize(value)
-                hits = [(name, find, needs) for name, find, needs in web._ATTACKS[0] if find(text)]
-                for name, find, needs in hits:
-                    self.assertTrue(not needs or any(word in text for word in needs), (name, find.__self__.pattern, text))
-                if not web._SIGNS.search(text):
-                    self.assertEqual([h for h in hits if h not in web._ATTACKS[1]], [], text)
+                for text in (web.normalize(value), web._uncommented(web._decoded(value))):
+                    hits = [(name, find, needs) for name, find, needs in web._ATTACKS[0] if find(text)]
+                    for name, find, needs in hits:
+                        self.assertTrue(not needs or any(word in text for word in needs), (name, find.__self__.pattern, text))
+                    self.assertEqual([h for h in hits if h not in web._likely(web._ATTACKS, text)], [], text)
 
     def test_every_pattern_takes_linear_time(self):
         units = ["a", " ", "'", '"', "<", "<a ", "on", "onx=", "..", "../", "/", "(", "(select ", "select a from ", "or ", "' or ", "${", "{{", "%", "$(", ";", ";cat ", "&", "=", "1=1 ", "x\n", "\\", "<!doctype a ", "0x2f",
-                 "http://a:", "union ", "etc/", "//etc/", ". ", "/*", "*/", "case when ", "if(a,", "cast(a ", "etc", "{{ ", "<meta ", "on ", "file:", "select(*blimit=", "|", "{%", "%25"]
-        others = [("other", rx.search, ()) for rx in (web._SECRET_FILE, web._PRODUCT_PAGE, web._LOGIN, web._ATTACK_WORD, web._PLAIN_WORD, web._SECRET_FIELD, web._UPLOAD_NAME, web._ACCOUNT, web._STRING, web._PART_NAME)]
+                 "http://a:", "union ", "etc/", "//etc/", ". ", "/*", "*/", "case when ", "if(a,", "cast(a ", "etc", "{{ ", "<meta ", "on ", "file:", "select(*blimit=", "|", "{%", "%25",
+                 "[", "/[a", "/etc/[a]", "$a", "${a", "$a[b]", "for ", "for /f %", "if ", "if a ", "if a==", "if exist ", "alias a", ";a -", "sudo -a ", "('a", "\"a\".", "::", "{,a", "while(", "()", ">/", "../a/", "a.", "java.io.", "create function a(", ";insert a (", "curl a", "|rev "]
+        others = [("other", rx.search, ()) for rx in (web._SECRET_FILE, web._PRODUCT_PAGE, web._LOGIN, web._ATTACK_WORD, web._PLAIN_WORD, web._PLAIN_NAME, web._SECRET_FIELD, web._SEARCH_FIELD, web._UPLOAD_PROGRAM, web._XML, web._UPLOAD_NAME, web._ACCOUNT, web._STRING, web._PART_NAME)]
         for name, find, _ in [*web._ATTACKS[0], *others]:
             for unit in units:
                 text = (unit * web.MAX_VALUE)[:web.MAX_VALUE]
@@ -153,7 +153,7 @@ class Rules(unittest.TestCase):
             kind = "application/json" if body[:1] in b'["\\' else "application/x-www-form-urlencoded"
             self.assertLess(self.quickest(lambda b=body, k=kind: g.judge(web.Request("POST", "/", "", {"content-type": k}, "", b))), 1.0, body[:40])
 
-    LONG_RUNS = ("\n", "\r\n", " ", ".", ". ", "\t", "/", "../", "a b ../c ", "<!entity ", "<iframe ", '"', "\\", "{%", "'", ";", "&", "content-disposition: ", "filename=", "[", "*", "--", "%2", "\0", "etc/ a ")
+    LONG_RUNS = ("\n", "\r\n", " ", ".", ". ", "\t", "/", "../", "a b ../c ", "<!entity ", "<iframe ", '"', "\\", "{%", "'", ";", "&", "content-disposition: ", "filename=", "[", "*", "--", "%2", "\0", "etc/ a ", "=\"", "='", "<a>", "<![CDATA[", "$a[", "if a ", "/[a]")
 
     def test_long_runs_of_one_thing_are_judged_quickly(self):
         """Each kind of body, filled with 130,000 characters of what a rule or a reader looks for."""
@@ -161,7 +161,7 @@ class Rules(unittest.TestCase):
         for unit in self.LONG_RUNS:
             text = (unit * (130_000 // len(unit) + 1))[:130_000]
             for kind, body in (("application/x-www-form-urlencoded", f"a={text}x"), ("application/json", json.dumps({"a": text + "x"})), ("application/json", '{"a":"' + text + "x"),
-                               ("text/plain", text + "x"), ("", f"<{text}x"), ("multipart/form-data; boundary=b", f'--b\r\nContent-Disposition: form-data; name="a"{text}\r\n\r\n{text}\r\n--b--')):
+                               ("text/plain", text + "x"), ("text/xml", f"<{text}x"), ("", f"<{text}x"), ("multipart/form-data; boundary=b", f'--b\r\nContent-Disposition: form-data; name="a"{text}\r\n\r\n{text}\r\n--b--')):
                 request = web.Request("POST", "/x", "", {"content-type": kind}, "", body.encode())
                 self.assertLess(self.quickest(lambda r=request: g.judge(r)), 0.6, f"{kind or 'no type'}: {unit!r}")
 
