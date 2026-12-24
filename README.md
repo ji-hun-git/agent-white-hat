@@ -691,7 +691,7 @@ request, which is why it has an engine of its own in JavaScript.
 | --- | --- |
 | `pah audit <folder\|file\|archive\|git URL>` | The scan, the local antivirus engine (`--no-av` to skip), and with `--online` malicious, missing, brand-new and vulnerable packages; ends with next steps |
 | `pah scan <folder\|file\|archive\|git URL>` | `--json`, `--sarif`, `-o FILE`, `--fail-on block\|warn\|incomplete`, `--online`, `--av`, `--deep [--provider anthropic\|openai\|meta\|ollama] [--model ID]`, `--lang ko`, `-v`, `--sarif-out FILE`, `--github` (annotations, step outputs and a job summary in GitHub Actions) |
-| `pah appsec [app folder]` | Your own web app: the sixteen holes attackers try first (PAH-W001 to W016), each with the line and the fix; `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github`, `--lang ko` ([docs/appsec.md](docs/appsec.md)) |
+| `pah appsec [app folder]` | Your own web app: the sixteen holes attackers try first (PAH-W001 to W016), each with the line and the fix; `--confirm http://localhost:3000` also asks your running app which of them answer; `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github`, `--lang ko` ([docs/appsec.md](docs/appsec.md)) |
 | `pah sweep [--only downloads code agent extensions] [--quarantine] [--fresh] [--no-engine] [--no-checkup]` | Full scan of this computer; `--json`, `--lang ko` |
 | `pah protect [--quarantine] [--interval S] [--install \| --uninstall] [--yes]` | Real-time protection; `--install` starts it at login (Task Scheduler, a LaunchAgent or a systemd user service) and shows the change first |
 | `pah quarantine list \| restore ID \| delete ID --yes \| add PATH` | What was moved, putting it back, deleting it |

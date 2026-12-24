@@ -657,7 +657,7 @@ Node.js 18~24, Bun, Deno에서 돌아갑니다.
 | --- | --- |
 | `pah audit <폴더\|파일\|압축 파일\|git URL>` | 검사 + 로컬 백신 엔진(`--no-av`로 생략) + `--online`이면 악성·없는·갓 올라온·취약한 패키지; 마지막에 다음 단계 |
 | `pah scan <폴더\|파일\|압축 파일\|git URL>` | `--json`, `--sarif`, `-o FILE`, `--fail-on block\|warn\|incomplete`, `--online`, `--av`, `--deep [--provider anthropic\|openai\|meta\|ollama] [--model ID]`, `--lang ko`, `-v`, `--sarif-out FILE`, `--github`(GitHub Actions에서 줄 표시, 단계 출력값, 작업 요약) |
-| `pah appsec [앱 폴더]` | 내 웹 앱: 공격자가 가장 먼저 시도하는 16가지 구멍(PAH-W001~W016)을 줄 번호와 고치는 방법과 함께 보여 줍니다. `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github`, `--lang ko` ([docs/appsec.md](docs/appsec.md)) |
+| `pah appsec [앱 폴더]` | 내 웹 앱: 공격자가 가장 먼저 시도하는 16가지 구멍(PAH-W001~W016)을 줄 번호와 고치는 방법과 함께 보여 줍니다. `--confirm http://localhost:3000`을 붙이면 내 컴퓨터에서 실행 중인 앱에 직접 물어 실제로 열려 있는 구멍을 가려냅니다. `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github`, `--lang ko` ([docs/appsec.md](docs/appsec.md)) |
 | `pah sweep [--only downloads code agent extensions] [--quarantine] [--fresh] [--no-engine] [--no-checkup]` | 이 컴퓨터 전체 검사. `--json`, `--lang ko` |
 | `pah protect [--quarantine] [--interval 초] [--install \| --uninstall] [--yes]` | 실시간 감시. `--install`은 로그인 시 시작(작업 스케줄러, LaunchAgent, systemd 사용자 서비스), 바뀌는 내용을 먼저 보여 줌 |
 | `pah quarantine list \| restore ID \| delete ID --yes \| add 경로` | 격리 목록, 되돌리기, 삭제 |

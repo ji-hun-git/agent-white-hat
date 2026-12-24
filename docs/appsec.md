@@ -38,6 +38,35 @@ pah appsec . --sarif-out appsec.sarif --github   # in GitHub Actions: annotation
 High findings make the verdict FIX (exit 2), medium ones REVIEW (exit 1). Each finding names the file, the line and
 the fix. Secret values are never printed: a key shows as its kind and first four characters.
 
+## Ask the running app: `--confirm`
+
+Reading code says where a hole should be. When your app is running on your own computer, the check can also ask it:
+
+```
+pah appsec path/to/app --confirm http://localhost:3000
+pah appsec path/to/app --confirm http://localhost:3000 --header "Cookie: session=..."   # as an ordinary test user
+```
+
+For each finding it says one of three things. The verdicts are mechanical, no model judges anything:
+
+| Finding | What it sends | Confirmed when |
+| --- | --- | --- |
+| Script (PAH-W001) | a harmless tag with a random mark | the tag comes back as a tag, in an HTML page |
+| Admin page (PAH-W003) | the plain address | it answers, is no sign-in page, and is not what every made-up address shows |
+| Query (PAH-W012) | `1`, `1'` and `1''`; then conditions that hold and that do not, only with `AND` | one quote breaks the query and two mend it, or the conditions change the answer, twice the same way |
+| Address the server calls (PAH-W015) | the address of a listener that the check opens on this computer | the listener is called |
+| File named by the request (PAH-W015) | `../package.json` and the like | the file of your app comes back |
+| Files that should not be served | `/.env`, `/.env.local`, `/.env.production`, `/.git/HEAD` | they are served; only the number of settings is printed |
+
+- **Only your own computer.** The address has to be localhost or a loopback address, every address that its name stands for is checked, and redirects are not followed.
+- **Only GET, and only where the code behind the address changes nothing** as far as the check can see. The rest is listed as *not tried*, with the reason: it is a POST, it would create an
+  account, it takes two users, no address leads there. At most 300 requests, one after the other, in 90 seconds.
+- **It does not start your app.** You do, best with made-up data. The rule of this project stays: `pah` never runs what it checks. So use it for the app you are writing, not for a stranger's.
+- ***Not shown* is not *safe*.** One attempt did not show the hole. Fix those findings too. On the apps of the two evaluations about one in seven of the findings that have a way of being tried
+  could be tried: many lead to a POST, to code that runs in the browser, or to an address that needs a value the code does not name.
+
+In JSON the answers stand under `confirmation`. The MCP server does not offer this option, so an agent cannot switch it on by itself there.
+
 ## While your agent writes the code
 
 With the Claude Code hooks installed (`pah install`, or the plugin), every file the agent writes or edits is checked

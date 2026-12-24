@@ -103,13 +103,26 @@ def cmd_appsec(args) -> int:
     from . import report as render
     from .appsec import check
 
-    rep = check(args.target, max_seconds=args.max_seconds)
+    asked = None
+    if args.confirm:
+        asked = _ask_the_app(args)
+        if isinstance(asked, int):
+            return asked
+        rep, asked = asked
+    else:
+        rep = check(args.target, max_seconds=args.max_seconds)
     if args.format == "json":
         out = render.as_json(rep)
+        if asked:
+            out = json.dumps({**json.loads(out), "confirmation": asked.to_dict()}, indent=2, ensure_ascii=False)
     elif args.format == "sarif":
         out = render.sarif(rep)
     else:
         out = render.text(rep, lang=args.lang, verbose=args.verbose, subject="app")
+        if asked:
+            from .confirm import render as in_words
+
+            out += "\n\n" + in_words(asked, args.lang)
         out += "\n\n" + render.APP_NEXT.get(args.lang, render.APP_NEXT["en"])
     if args.output:
         _write(args.output, out)
@@ -127,6 +140,30 @@ def cmd_appsec(args) -> int:
     if args.fail_on:
         return EXIT_CODES[verdict] if FAIL_ORDER[verdict] >= FAIL_ORDER[args.fail_on] else 0
     return EXIT_CODES[verdict]
+
+
+def _ask_the_app(args):
+    """The report and what the running app answered, or an exit code when it could not be asked."""
+    from .addresses import Addresses
+    from .appsec import check
+    from .confirm import NotLocal, confirm, local, marks_of
+
+    headers = {}
+    for said in args.header or ():
+        name, colon, value = said.partition(":")
+        if not colon or not re.fullmatch(r"[A-Za-z0-9-]{1,60}", name.strip()) or re.search(r"[\r\n]", value):
+            print(f"pah: --header takes NAME: VALUE, not {name.strip()[:40]!r}", file=sys.stderr)
+            return 2
+        headers[name.strip()] = value.strip()
+    try:
+        local(args.confirm)  # before the files are read: a wrong address should not cost a minute
+    except (NotLocal, ConnectionError) as err:
+        print(f"pah: {err}", file=sys.stderr)
+        return 2
+    seen: list = []
+    rep = check(args.target, max_seconds=args.max_seconds, seen=seen)
+    root = Path(args.target)
+    return rep, confirm(args.confirm, rep.sorted_findings(), Addresses(seen[-1] if seen else None), marks_of(root) if root.is_dir() else [], headers)
 
 
 def cmd_pqc(args) -> int:
@@ -977,6 +1014,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-seconds", type=float, default=None)
     p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
     p.add_argument("-v", "--verbose", action="store_true", help="also show info-level findings")
+    p.add_argument("--confirm", metavar="URL", help="also ask your own app, running on this computer (http://localhost:3000), which of the holes answer: "
+                   "GET requests to localhost only, nothing is changed")
+    p.add_argument("--header", action="append", metavar="'NAME: VALUE'", help="with --confirm: sent along with every request, such as the cookie of an ordinary test user")
     _ci_options(p)
     p.set_defaults(func=cmd_appsec)
 

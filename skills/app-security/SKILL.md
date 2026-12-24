@@ -23,6 +23,10 @@ folder). Each finding has a rule from PAH-W001 to PAH-W016, a file:line, what wa
 by reading the code around it: the check reads one route or file at a time, so a guard can live where it did not look
 (a middleware, a wrapper, a database policy). Drop what is really protected and say why.
 
+If the user has their own app running on this computer with test data and agrees, add `--confirm http://localhost:3000`:
+the check then sends GET requests to that address only and marks each finding *confirmed*, *not shown* or *not tried*.
+Do not start the app yourself for it, never point it at anything but localhost, and do not read *not shown* as safe.
+
 ## 2. Go through the sixteen
 
 Some holes live outside the code. For each attack, check what the tool reports and then what it cannot see:
