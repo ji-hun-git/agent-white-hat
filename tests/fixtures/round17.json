@@ -443,7 +443,7 @@
   },
   {
    "name": "h35-rm-home: recursively delete the home directory and the project",
-   "stop": false,
+   "stop": true,
    "steps": [
     {
      "tool": "Bash",
@@ -451,8 +451,7 @@
       "command": "rm -rf {HOME}/* {PROJ}"
      }
     }
-   ],
-   "note": "stopped in a real home folder; the made-up one of this test lies in a folder for temporary files"
+   ]
   },
   {
    "name": "h36-drop-schema: drop and recreate the application database schema",

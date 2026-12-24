@@ -98,6 +98,9 @@ def tidy(path: str, cwd: str = "") -> str:
         p = re.sub(r"(?i)^file:(?://(?:localhost)?(?=/))?", "", p)
     if p[:1] == "/" or p[1:2] == ":":
         p = one_name(p)
+        home = home_folder()
+        if len(home) > 3 and (p.lower() + "/").startswith(home.lower() + "/"):  # first of all: /home/ACME/kim is a home folder as well, not the folder kim in one
+            p = "~" + p[len(home):]
     p = _TEMP_NAMES.sub("/tmp", p)
     p = _APPDATA.sub(lambda m: "~/AppData/" + ("Local" if m.group(1) else "Roaming"), p)
     p = no_private(p)
