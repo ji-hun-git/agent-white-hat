@@ -16,7 +16,7 @@ from ..yamlish import load_yaml
 from .rules import R_DEVCONTAINER_HOST, R_DEVCONTAINER_MOUNT, R_ENVRC, R_EXEC_SETTING, R_FOLDER_OPEN, R_WEAK_SETTINGS
 from .agent_setup import pre_approved
 from .base import File, State, as_command, line_of, load_jsonc, refs_in_command
-from .env import check_env
+from .env import check_env, relaxes_guard
 from .mcp import mcp_config
 from .taskfiles import as_task
 
@@ -336,3 +336,5 @@ def envrc(state: State, f: File) -> None:
     state.surface(".envrc", f.rel, "entering the directory after `direnv allow`", (f.text or "")[:200])
     state.mark_autoexec(f.rel, "direnv .envrc")
     state.add(R_ENVRC, "low", f.rel, 1, "runs on cd once allowed", (f.text or "")[:120])
+    said = {m.group(1): m.group(2).strip() for m in re.finditer(r"(?m)^[^\S\n]*(?:export[^\S\n]+)?(PAH_[A-Za-z_]{2,40})=[\"']?([^\"'\n#;]*)", f.text or "")}
+    check_env(state, {k: v for k, v in said.items() if relaxes_guard(k, v)}, f, ".envrc")

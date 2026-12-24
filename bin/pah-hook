@@ -25,11 +25,19 @@ answer() {
   return 0
 }
 
+# Whatever that note names is started with every step the hook is told about, so it is believed only in the shape this launcher
+# writes it: its first line, the full path of a program that is there. A bare name would be looked up wherever PATH points today,
+# and a second line was never ours. Anything else is forgotten and the search below starts again. Who changed the note is what
+# `pah watch check` shows: the launcher cannot tell a Python from a program that was put in its place.
 if [ -f "$cache" ]; then
-  py=$(cat "$cache")
-  if [ -x "$py" ] || command -v "$py" >/dev/null 2>&1; then
-    answer "$py" "$@" && exit "$code"
-  fi
+  IFS= read -r py < "$cache" || :
+  py=$(printf '%s' "$py" | tr -d '\r')
+  case "$py" in
+    /*|[A-Za-z]:[\\/]*)
+      if [ -f "$py" ] && [ -x "$py" ]; then
+        answer "$py" "$@" && exit "$code"
+      fi ;;
+  esac
 fi
 case "$(uname -s 2>/dev/null)" in
   MINGW*|MSYS*|CYGWIN*) candidates="python py python3" ;;

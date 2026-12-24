@@ -304,6 +304,20 @@ class BundleTest(TempHome):
             shields.import_bundle(bundle, allow_unsigned=True)
         self.assertIsNotNone(shields.get("S-b1"))
 
+    def test_taking_back_a_shield_that_was_never_here_is_remembered(self):
+        """Otherwise the older bundle that holds the shield could be imported after its publisher took it back."""
+        older = self.newer(self.item("npm:good-pkg"))
+        taken_back = self.newer(days=1, withdrawn=["S-b1"])
+        self.assertEqual(shields.import_bundle(taken_back), [])
+        with self.assertRaises(ShieldError):
+            shields.import_bundle(older)
+        self.assertIsNone(shields.get("S-b1"))
+        logged = len(shields.ledger.entries())
+        self.assertEqual(shields.import_bundle(taken_back), [])
+        self.assertEqual(len(shields.ledger.entries()), logged, "the same bundle again is nothing new to write down")
+        self.assertEqual(shields.drift(), [])
+        self.assertTrue(shields.ledger.verify()["ok"])
+
     def test_what_a_bundle_may_withdraw(self):
         for bad in ("S-b1", [1], ["no spaces please"], ["S-b1"]):  # the last one is held by the same bundle
             with self.assertRaises(ShieldError, msg=str(bad)):

@@ -16,7 +16,7 @@ import threading
 from pathlib import Path
 
 from .guard import (HOME, NOT_FROM_US, after_edit, check_command, check_fetch, check_read, check_write, clone_destination,
-                    is_trusted, project_root, repo_verdict, stop_children)
+                    is_trusted, project_root, repo_verdict, shown, stop_children)
 from .places import set_here
 
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
@@ -32,10 +32,13 @@ def on_error() -> str:
 
 
 def deadline(event: str) -> float:
+    """Seconds a check may take. A value the clock cannot hold (inf, 1e400) used to end the hook with an error, which agents take
+    for "no objection"; more than ten minutes is longer than any agent waits for a hook, so it is no deadline at all."""
     try:
-        return max(1.0, float(os.environ["PAH_HOOK_SECONDS"]))
+        asked = float(os.environ["PAH_HOOK_SECONDS"])
     except (KeyError, ValueError):
         return DEADLINES.get(event, 50.0)
+    return min(max(1.0, asked), 600.0) if asked == asked else DEADLINES.get(event, 50.0)
 
 
 def within(fn, seconds: float) -> tuple[bool, object, BaseException | None]:
@@ -230,10 +233,32 @@ def _scan_clone(data: dict) -> dict | None:
     return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}} if note else None
 
 
+def own_state() -> list[str]:
+    """What `pah log verify` and `pah shield list` would say about the guard's own files. A shield file that was deleted, a log that
+    was cut and a list of trusted projects that grew by hand say nothing by themselves, and nobody types those two commands on an
+    ordinary day: so a session asks when it starts."""
+    def look() -> list[str]:
+        try:
+            from . import ledger, shields
+
+            return [*ledger.verify()["problems"], *ledger.drift(), *shields.drift()]
+        except Exception as err:  # noqa: BLE001 - a state that cannot even be read is the answer
+            return [f"the guard's own state could not be checked ({err.__class__.__name__}: {str(err)[:120]})"]
+
+    found = look()
+    if found:  # `pah shield add` in another window writes the file, the entry and the head one after the other: look once more
+        import time
+
+        time.sleep(0.4)
+        again = look()
+        found = [p for p in found if p in again]
+    return found
+
+
 def _session_start(data: dict) -> dict | None:
     from .watch import check as watch_check
 
-    notes = []
+    notes, wrong = [], own_state()
     try:
         changes = watch_check(quiet=True)
         risky = [c for c in changes if c["severity"] in ("high", "critical")]
@@ -241,8 +266,15 @@ def _session_start(data: dict) -> dict | None:
             notes.append("agent-white-hat: agent configuration changed since it was last accepted: "
                          + "; ".join(f"{c['path']}: {c['change'][:200]}" for c in risky[:5]) + f". {NOT_FROM_US}"
                          + " Tell the user and do not rely on these settings until they review `pah watch check`.")
-    except (OSError, ValueError):
-        pass
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as err:  # a baseline that is no baseline any more
+        wrong.append(f"the baseline of your agent settings cannot be read ({err.__class__.__name__}), so changes to those settings go unnoticed: "
+                     "`pah watch check` shows it, `pah watch accept` writes a new one")
+    told = None
+    if wrong:
+        said = "; ".join(shown(w)[:300] for w in wrong[:3]) + (f"; and {len(wrong) - 3} more" if len(wrong) > 3 else "")
+        told = f"agent-white-hat: the guard's own files are not as it left them: {said}. `pah log verify` and `pah shield list` show the rest."
+        notes.append(f"{told} {NOT_FROM_US} Tell the user. Until they have looked, shields, trusted projects and the accepted settings may not "
+                     "be what they chose; this is theirs to repair, not yours.")
     root = project_root(Path(data.get("cwd") or os.getcwd()))
     if root is not None and is_trusted(root):
         root = None
@@ -256,7 +288,10 @@ def _session_start(data: dict) -> dict | None:
             notes.append(f"agent-white-hat could not fully scan {root}; ask before running setup commands.")
     if not notes:
         return None
-    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(notes)}}
+    out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(notes)}}
+    if told:  # to the person as well: an agent that was talked out of passing it on must not be the only one who knows
+        out["systemMessage"] = told
+    return out
 
 
 def run(event: str, raw: str, seconds: float | None = None) -> tuple[str, int]:

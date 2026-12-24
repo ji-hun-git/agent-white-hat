@@ -34,8 +34,16 @@ def trusted_projects() -> set[str]:
         return set()
 
 
+def too_wide(path: Path) -> bool:
+    """A home folder, a drive, and what lies above a home folder: no project, and trusting one would end the scans of everything below it."""
+    path, home = path.resolve(), Path.home().resolve()
+    return path == home or path == Path(path.anchor) or path in home.parents
+
+
 def set_trust(path: Path, trusted: bool = True) -> Path:
     """Projects the user has reviewed and trusts: the guard still judges commands there, but no longer scans them."""
+    if trusted and too_wide(path):
+        raise RuntimeError(f"{path.resolve()} is not a project: trusting it would stop the scans of every folder below it. Name the project's own folder.")
     key = str(path.resolve())
     items = trusted_projects()
     (items.add if trusted else items.discard)(key)
@@ -44,9 +52,36 @@ def set_trust(path: Path, trusted: bool = True) -> Path:
     return path.resolve()
 
 
+def _part_of(folder: Path, project: Path) -> bool:
+    """Whether a folder below a trusted project still belongs to it. Trust is given to a project as it was reviewed; a repository
+    cloned into it later is somebody else's code in a folder of its own, and is scanned like any other. A submodule or a worktree
+    that the project's own .git holds stays part of the project."""
+    own = (project / ".git").resolve()
+    for p in (folder, *folder.parents):
+        if p == project:
+            return True
+        marker = p / ".git"
+        if marker.is_dir():
+            return False
+        if marker.is_file():
+            try:
+                said = re.match(r"gitdir:\s*(\S[^\r\n]{0,1000})", marker.read_text(encoding="utf-8", errors="replace")[:2000])
+            except OSError:
+                return False
+            if not said or own not in (p / said.group(1).strip()).resolve().parents:
+                return False
+    return False
+
+
 def is_trusted(root: Path) -> bool:
-    key = str(root.resolve())
-    return any(key == t or key.startswith(t.rstrip("\\/") + os.sep) for t in trusted_projects())
+    root = root.resolve()
+    key = str(root)
+    for t in trusted_projects():
+        if too_wide(Path(t)):  # written before that was refused, or by another hand: it covers nothing
+            continue
+        if key == t or key.startswith(t.rstrip("\\/") + os.sep) and _part_of(root, Path(t)):
+            return True
+    return False
 # What tools fill while they work: a change in there does not make it another project. The files in there that something of the
 # project starts are remembered by their content (_marks).
 SKIP_DIRS = {"node_modules", ".venv", "venv", ".tox", "target", "__pycache__", ".gradle", ".next", "dist", "build", ".cache"}

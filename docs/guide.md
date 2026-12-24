@@ -280,7 +280,7 @@ request, which is why it has an engine of its own in JavaScript.
 | `pah shield import \| verify \| sign \| keygen \| keys \| trust-key \| untrust-key` | Signed bundles of shields: imported only when signed by a key you trust (`--unsigned` for one you wrote), report-only unless `--enforce` |
 | `pah log [show \| verify \| start] [--anchor HEAD]` | The protection log: every change to what the guard allows, hash-chained; exit 2 when it does not hold together; `start` begins one where shields are older than the log |
 | `pah checkup` | This computer: keys in files, risky settings, planted instructions, traces, outdated agents |
-| `pah trust [folder] [--remove] [--list]` | Projects you wrote or reviewed: the guard keeps judging commands there but stops scanning them before setup. Only you can do this; the guard asks you when an agent tries |
+| `pah trust [folder] [--remove] [--list]` | Projects you wrote or reviewed: the guard keeps judging commands there but stops scanning them before setup. A repository cloned inside one is scanned like any other, and a home folder or a drive cannot be trusted. Only you can do this; the guard asks you when an agent tries |
 | `pah install [agents...] [--all] [--skills] [--mcp] [--yes]` | Hooks for `claude-code codex gemini antigravity cursor copilot devin kiro cline` (default: the ones found), the five skills, the MCP server; shows the changes unless `--yes` |
 | `pah session list \| show ID \| clear` | What agents did, step by step, and the chain behind each alert (`show latest` for the newest session) |
 | `pah hook pre\|post --agent <name>` | The hook entry points agents call (read their JSON on stdin) |

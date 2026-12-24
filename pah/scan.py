@@ -1684,7 +1684,9 @@ def _judge_all(state: State, target: str, started: float, max_seconds: float | N
             _unchecked(state, f.rel, found)
             continue
         add_tool_texts(state, f.rel, getattr(found, "tools", ()))
-        if context == "autoexec":  # elsewhere a check that stops early is ordinary: a bundle that nothing here starts
+        # Elsewhere a check that stops early is ordinary: a bundle that nothing here starts. What a package runs as soon as it is
+        # imported is no such bundle: its payload behind 1.5 MB of filler must not come out as a pass.
+        if context == "autoexec" or f.rel in state.entry:
             notes = getattr(found, "notes", ())
             if notes and VENDORED_TOOL.search(f.rel) and f.size >= VENDORED_MIN:
                 # Nearly every Yarn project carries Yarn itself, 3 MB on a few lines. The other rules have read it; following each

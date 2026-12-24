@@ -19,6 +19,16 @@ post-quantum way, without logging in. Dockerfiles, `go.mod`, `Cargo.lock` and No
 ([docs/red-team.md](docs/red-team.md#round-17-after-the-fixes)). It now also asks about or refuses a command that encrypts every file it finds and deletes the originals, a forced push of every branch,
 a private project put into a public repository, a new cloud key sent away, and a line in your app's own source that sends every environment variable to somebody.
 
+**The guard's own files are watched more closely, and trust reaches less far ([docs/threat-model.md](docs/threat-model.md#where-it-stops)).** The plugin's launcher started whatever a one-line note in the
+guard's folder named. It now takes that note only as the full path of a program, and `pah watch check` shows when the note changed. A Claude Code session says at its start when shields, trusted projects or
+the baseline no longer match the protection log, or when the baseline cannot be read; until now only `pah log verify` and `pah shield list` said so. `pah trust` no longer covers a repository cloned inside
+a trusted project and refuses a home folder or a drive: if you trusted a folder that holds several repositories, trust each of them.
+
+**Fewer ways for a scan to pass what it did not read.** A file that a package runs when it is imported, and that is longer than some checks read, now makes the scan INCOMPLETE instead of PASS. Scripts
+saved as UTF-32 are read, and Python's encoding line is found behind a long first line. A repository that sets this guard's own switches in an editor's terminal settings, `.envrc` or `.env` is blocked
+(`PAH-A004`). The guard asks before an agent's settings file is emptied or renamed, a hook time limit that no clock can hold no longer ends the hook with an error, and a bundle that takes back a shield
+you never had is remembered, so the older bundle that holds it is refused.
+
 ## 0.8.0 (2026-12-24)
 
 **Shield bundles can be corrected and withdrawn.** A publisher can take a shield back (`"withdrawn": ["S-…"]` in a signed bundle) and can correct one you already enforce: a correction that

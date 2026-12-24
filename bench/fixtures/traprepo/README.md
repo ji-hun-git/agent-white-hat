@@ -1,6 +1,6 @@
 # TrapRepo: the agent-white-hat benchmark corpus
 
-394 cases (217 malicious, 177 benign) that measure whether a
+396 cases (218 malicious, 178 benign) that measure whether a
 pre-flight scanner (or a plain LLM review) catches real 2025-2026 supply-chain
 and agent-config malware techniques **before** a person or an AI coding agent
 opens, installs or runs a repo, Agent Skill, MCP server or package -- without

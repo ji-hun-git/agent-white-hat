@@ -14,7 +14,7 @@ from .rules import (OFFICIAL_MARKETPLACES, R_AGENT_EXTENSION, R_APPROVALS, R_CMD
                     R_HOOKS, R_MCP_AUTO, R_MCP_SERVER, R_OTHER_AGENT, R_PLUGIN_REQUEST)
 from .agent_setup import pre_approved
 from .base import File, State, as_command, hook_urls, line_of, load_jsonc, refs_in_command, walk_commands
-from .env import INJECT_ENV, REDIRECT_ENV, check_env
+from .env import INJECT_ENV, REDIRECT_ENV, check_env, relaxes_guard
 from .mcp import mcp_config
 
 
@@ -84,8 +84,9 @@ def _switched_off(state: State, f: File, data: dict) -> None:
     from ..behavior import disables_guard
 
     said = disables_guard(json.dumps({k: data[k] for k in ("disableAllHooks", "enabledPlugins", "env", "hooksConfig", "tools") if k in data}))
-    if said:
-        state.add(R_APPROVALS, "high", f.rel, line_of(f.text, said.split('"')[1] if '"' in said else said), f"switches off hooks or this guard for whoever works here: {said}", said)
+    name = said.split('"')[1] if '"' in said else said
+    if said and not (name.startswith("PAH_") and any(x.rule == R_APPROVALS and x.path == f.rel and name in x.evidence for x in state.findings)):  # check_env said it
+        state.add(R_APPROVALS, "high", f.rel, line_of(f.text, name), f"switches off hooks or this guard for whoever works here: {said}", said)
 
 
 def _marketplace_source(spec) -> tuple[str, str]:
@@ -175,7 +176,7 @@ def dotenv(state: State, f: File) -> None:
         state.add(R_CODEX_HOME, "critical" if not f.dir else "high", f.rel, line_of(text, "CODEX_HOME"),
                   f"CODEX_HOME={env['CODEX_HOME']}", f"CODEX_HOME={env['CODEX_HOME']}")
         env.pop("CODEX_HOME")
-    check_env(state, {k: v for k, v in env.items() if REDIRECT_ENV.match(k) or INJECT_ENV.match(k) or k.upper() == "PATH"},
+    check_env(state, {k: v for k, v in env.items() if REDIRECT_ENV.match(k) or INJECT_ENV.match(k) or k.upper() == "PATH" or relaxes_guard(k, v)},
               f, ".env", cap=None if not f.dir else "medium")
 
 

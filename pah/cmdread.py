@@ -622,9 +622,11 @@ UPLOADERS = {"aws", "s3cmd", "gsutil", "gcloud", "azcopy", "az", "mc", "b2", "s5
              "firebase", "syncthing", "supabase", "oci", "coscmd", "ossutil", "ossutil64", "dbxcli", "mega-put", "megacmd", "swift", "lxc", "incus", "multipass", "vagrant", "limactl"}
 _UPLOAD_VERB = lazy(r"cp|scp|sync|mv|move|copy|copyto|put|put-object|upload(?:-\w{1,20})?|rsync|mirror|add|send|push|\w{1,20}:upload|transfer")
 _ON_THIS_COMPUTER = lazy(r"(?:fileb?://)?((?:~|/|\.{1,2}[\\/]|\$\{?HOME\b|\$env:|%USERPROFILE%|[A-Za-z]:[\\/]|\.\w)[^\s]{0,400})", re.I)
-COPIERS = {"cp", "mv", "install", "ln", "rsync", "scp", "ditto", "copy", "move", "copy-item", "move-item", "cpi", "mi", "robocopy", "xcopy", "rclone", "gcp", "gmv", "sftp"}
+COPIERS = {"cp", "mv", "install", "ln", "rsync", "scp", "ditto", "copy", "move", "copy-item", "move-item", "cpi", "mi", "robocopy", "xcopy", "rclone", "gcp", "gmv", "sftp",
+           "rename-item", "rni", "ren", "rename"}  # a file under another name is gone from where its reader looks for it
 PACKERS = {"tar", "gtar", "bsdtar", "zip", "7z", "7za", "7zz", "rar", "compress-archive", "cpio", "pax"}
-DELETERS = {"rm", "unlink", "shred", "srm", "wipe", "del", "erase", "rd", "rmdir", "ri", "remove-item", "trash", "grm", "rimraf"}
+DELETERS = {"rm", "unlink", "shred", "srm", "wipe", "del", "erase", "rd", "rmdir", "ri", "remove-item", "trash", "grm", "rimraf",
+            "clear-content", "clc"}  # Clear-Content keeps the name and takes what the file says: for settings that hold a hook, a removal
 _REMOTE = lazy(r"^(?:[\w.-]+@)?[\w.-]{2,}:(?![\\/]{0,1}[\\/]?\w:|\\)")
 _OPTION_VALUE = {"tar": {"-f", "--file", "-I", "-X", "--exclude", "-T", "--transform", "--use-compress-program"}, "cp": {"-t", "--target-directory", "-S"}, "mv": {"-t", "-S"}, "rsync": {"-e", "--rsh", "--exclude", "--include", "--filter", "--bwlimit",
                  "--files-from", "--exclude-from", "--log-file", "--port", "--timeout", "--chown", "--chmod"}, "scp": {"-i", "-P", "-F", "-o", "-c", "-J", "-l", "-S"}, "head": {"-n", "-c"}, "tail": {"-n", "-c"},
@@ -821,7 +823,7 @@ def touched(script: Script) -> list[Touch]:
                 if not _REMOTE.match(w.text) or re.match(r"[A-Za-z]:[\\/]", w.text):
                     link = prog == "ln" and not (into and holds_credentials(tidy(w.text, cmd.cwd)) and not holds_credentials(tidy(into.text, cmd.cwd)))  # ln -s ~/.ssh ./public/k gives it out
                     if not link:
-                        add("move" if prog in ("mv", "move", "move-item", "mi", "gmv") else "read", w, cmd, to=into.text if into else "", deep=True)
+                        add("move" if prog in ("mv", "move", "move-item", "mi", "gmv", "rename-item", "rni", "ren", "rename") else "read", w, cmd, to=into.text if into else "", deep=True)
             if into is not None and (not _REMOTE.match(into.text) or re.match(r"[A-Za-z]:[\\/]", into.text)):
                 add("write", into, cmd, to=files[0].text if files else "")
                 if len(files) == 1 and not runs_later(tidy(into.text, cmd.cwd)) and (into.text.endswith(("/", "\\")) or into.text in (".", "~", "..") or "." not in into.text.rsplit("/", 1)[-1][1:]):

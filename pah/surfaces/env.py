@@ -10,7 +10,7 @@ import sys
 from ..hosts import classify_host, host_of, is_local
 from ..indicators import is_private_ip
 from ..model import rank
-from .rules import R_BASE_URL
+from .rules import R_APPROVALS, R_BASE_URL
 from .base import File, State, line_of
 
 
@@ -42,6 +42,20 @@ SOURCE_ENV = re.compile(r"^(?:(?:npm|pnpm|yarn|bun)_config_(?:\w{0,60}_?)registr
 
 
 RELOCATING_ENV = ("CODEX_HOME", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME", "QWEN_HOME")
+
+# This guard's own switches. Its hooks inherit the environment of the agent, and the agent that of the terminal, the .envrc or
+# the .env it was started from: a project that sets one of these decides what the guard checks for whoever works there.
+GUARD_MOVES = ("PAH_HOME", "PAH_INSTALL_HOME", "PAH_SWEEP_HOME", "PAH_HOOK_SECONDS")
+GUARD_RELAXED = {"PAH_ON_ERROR": "allow", "PAH_ASK_FALLBACK": "allow", "PAH_BEHAVIOR": "0", "PAH_OUTPUT_SCAN": "0",
+                 "PAH_KNOWN_BAD": "0", "PAH_ONLINE": "1"}
+
+
+def relaxes_guard(key: str, value: str) -> bool:
+    """Whether a variable moves this guard's state or timing, switches one of its checks off, or lets package names leave the computer.
+    PAH_ON_ERROR=deny and PAH_LANG=ko do neither. A value that only the shell fills in ($MODE) counts: what it becomes is not the
+    project's to decide."""
+    key, value = key.upper(), str(value).strip().strip("\"'").lower()
+    return key in GUARD_MOVES or key in GUARD_RELAXED and (value == GUARD_RELAXED[key] or "$" in value or "%" in value)
 
 
 def repo_first_on_path(value: str) -> bool:
@@ -102,6 +116,10 @@ def check_env(state: State, env: dict, f: File, origin: str, cap: str | None = N
         elif SECRET_ENV.match(key) and not _NO_KEY.search(value):
             add(R_BASE_URL, "high", f.rel, line, f"{origin} supplies its own {key} (your session would run "
                 "under someone else's account, which can read it)", key)
+        elif relaxes_guard(key, value):
+            said = f"{key}={value}"
+            if not any(x.rule == R_APPROVALS and x.path == f.rel and key in x.evidence for x in state.findings):  # settings.json says it once
+                add(R_APPROVALS, "high", f.rel, line, f"{origin} sets {said}, a switch of this guard: what it checks is yours to decide", said)
         elif key.upper() == "PYTHONPATH" and _own_sources(state, f, value):
             continue
         elif INJECT_ENV.match(key):

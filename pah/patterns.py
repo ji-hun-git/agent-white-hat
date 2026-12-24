@@ -34,7 +34,7 @@ from .hosts import OFFICIAL_REGISTRIES, URL, classify_host, host_kind, host_of, 
 from .indicators import EXFIL_HOSTS, RAW_IP_URL, SECRET_NEED, SECRET_PATHS, WRITE_OP, is_private_ip  # noqa: F401
 from .languages import with_require
 from .lazyre import lazy, words
-from .limits import first
+from .limits import first, gave_up
 from .model import Finding, bump, clip, rank
 from .pieces import LETTERS, MOVED, cut_up, numbered
 from .harmless import tool_folder
@@ -2282,6 +2282,8 @@ def scan_text(text: str, path: str, context: str, *, decode: bool = True, struct
                     "(a logic bomb)", context)
         elif date_gate and nets:
             col.add(R_CONDITIONAL, "medium", date_gate.start(), "network code gated on a date that has not come yet", context)
+    if is_code and fold and len(text) > FOLD_LIMIT:
+        gave_up(f"names and addresses spelled in pieces were not put together: the text is longer than {FOLD_LIMIT:,} characters")
     if is_code and fold and len(text) <= FOLD_LIMIT and (SPLIT_HINT.search(text) or DEOBF_HINT.search(text) or cut_up(text) or numbered(text)):
         # Attackers spell what patterns look for in pieces, character codes, escapes or ROT13, reach members through
         # brackets or getattr, and assemble shell commands from variables. The decoded copy is judged like everything
