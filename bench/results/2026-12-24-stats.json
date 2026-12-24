@@ -11,7 +11,7 @@
   "round_three": "2026-11-19-independent-round3.json",
   "shellgate": "2026-11-18-shellgate.json",
   "skillbench": "2026-12-23-skillbench.json",
-  "webbench": "2026-12-23-webbench.json"
+  "webbench": "2026-12-24-webbench.json"
  },
  "date": "2026-12-24",
  "traprepo": {
@@ -4742,28 +4742,29 @@
  },
  "webbench": {
   "split": "test",
-  "date": "2026-12-23",
+  "date": "2026-12-24",
+  "redme_version": "6.5.1",
   "waf": {
    "ours": {
     "attacks": {
-     "hit": 36852,
+     "hit": 36861,
      "n": 36952,
      "ci": [
-      0.99671,
-      0.9978
+      0.99698,
+      0.99802
      ]
     },
     "browsing": {
-     "hit": 3466,
+     "hit": 76,
      "n": 89800,
      "ci": [
-      0.03735,
-      0.03988
+      0.00067,
+      0.00106
      ]
     },
     "kinds": {
      "cmdexe": [
-      1230,
+      1231,
       1244
      ],
      "log4shell": [
@@ -4775,7 +4776,7 @@
       22
      ],
      "sqli": [
-      448,
+      454,
       482
      ],
      "traversal": [
@@ -4783,7 +4784,7 @@
       14092
      ],
      "xss": [
-      20936,
+      20938,
       20982
      ],
      "xxe": [
@@ -4791,7 +4792,7 @@
       24
      ]
     },
-    "balanced": 0.97935
+    "balanced": 0.99835
    },
    "redme": {
     "attacks": {
@@ -4846,63 +4847,63 @@
   "crs": {
    "ours": {
     "attacks": {
-     "hit": 254,
+     "hit": 721,
      "n": 1033,
      "ci": [
-      0.2199,
-      0.27333
+      0.66895,
+      0.72585
      ]
     },
     "lookalikes": {
-     "hit": 27,
+     "hit": 28,
      "n": 378,
      "ci": [
-      0.0476,
-      0.10223
+      0.04978,
+      0.10528
      ]
     },
     "kinds": {
-     "java": [
-      34,
-      319
-     ],
-     "rce": [
-      44,
-      230
-     ],
-     "sqli": [
-      64,
-      158
-     ],
-     "php": [
-      42,
-      141
-     ],
-     "xss": [
-      45,
-      93
-     ],
-     "generic": [
-      18,
-      60
-     ],
      "lfi": [
-      7,
+      13,
       25
      ],
      "rfi": [
       0,
       7
+     ],
+     "rce": [
+      143,
+      230
+     ],
+     "php": [
+      100,
+      141
+     ],
+     "generic": [
+      35,
+      60
+     ],
+     "xss": [
+      48,
+      93
+     ],
+     "sqli": [
+      96,
+      158
+     ],
+     "java": [
+      286,
+      319
      ]
     }
    },
    "redme": {
     "attacks": {
-     "hit": 1,
+     "hit": 0,
      "n": 1033,
      "ci": [
-      2e-05,
-      0.00538
+      0.0,
+      0.00356
      ]
     },
     "lookalikes": {
@@ -4911,6 +4912,40 @@
      "ci": [
       0.0,
       0.00971
+     ]
+    },
+    "kinds": {
+     "lfi": [
+      0,
+      25
+     ],
+     "rfi": [
+      0,
+      7
+     ],
+     "rce": [
+      0,
+      230
+     ],
+     "php": [
+      0,
+      141
+     ],
+     "generic": [
+      0,
+      60
+     ],
+     "xss": [
+      0,
+      93
+     ],
+     "sqli": [
+      0,
+      158
+     ],
+     "java": [
+      0,
+      319
      ]
     }
    }
@@ -4952,8 +4987,8 @@
      50,
      32,
      3,
-     5,
-     19
+     114,
+     51
     ],
     "reached": [
      89,
@@ -4964,32 +4999,33 @@
      50,
      32,
      3,
-     5,
-     19
+     114,
+     51
     ]
    }
   },
   "speed_us": {
    "ours": {
-    "p50": 94.0,
-    "p99": 8951.3
+    "p50": 65.3,
+    "p99": 3508.2
    },
    "redme": {
-    "p50": 20.5,
-    "p99": 34.4
+    "p50": 12.8,
+    "p99": 20.3
    }
   },
   "speed_node_us": {
    "ours": {
-    "p50": 36.8,
-    "p99": 1582.2
+    "p50": 25.7,
+    "p99": 935
    },
    "redme": {
-    "p50": 2.2,
-    "p99": 7
+    "p50": 1.3,
+    "p99": 3
    }
   },
-  "after_correction": {
+  "first_run": {
+   "date": "2026-12-23",
    "attacks": {
     "hit": 36852,
     "n": 36952,
@@ -4999,15 +5035,22 @@
     ]
    },
    "browsing": {
-    "hit": 76,
+    "hit": 3466,
     "n": 89800,
     "ci": [
-     0.00067,
-     0.00106
+     0.03735,
+     0.03988
     ]
    },
-   "balanced": 0.99822,
-   "note": "3,390 of the 3,466 refused browsing requests came from one site that keeps a PHP array in a cookie, which the deserialization rule took for an object. That rule was corrected after looking at this site's requests, and the half was measured again, so the second figure is no longer from data the rules had not seen. Of the other refusals only the number per site and rule was looked at."
+   "crs": {
+    "hit": 254,
+    "n": 1033,
+    "ci": [
+     0.2199,
+     0.27333
+    ]
+   },
+   "note": "Since then one rule was corrected after looking at requests of this half (it took a PHP array in a cookie for an object), and rules for more ways to write an attack were added from the other half and from the reference of each language. So the row above is a second look at the same data."
   }
  }
 }

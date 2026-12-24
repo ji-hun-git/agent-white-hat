@@ -384,17 +384,17 @@ It catches three malicious skills in four and flags one ordinary skill in ten, o
 
 [`bench/webbench.py`](bench/webbench.py) sends the guard the requests of the [WAF comparison project](https://github.com/openappsec/waf-comparison-project) (real browsing and
 attack requests) and of the [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset)'s own tests. Both were cut in halves: rules were tuned on one, and the numbers are
-from the other, from the first run on it.
+from the other. The first run on it, before anything was changed because of it, is the fairest number, so it stands beside today's.
 
-| First run on the other half | agent-white-hat | redme Shield 6.5.0, free engine |
-| --- | --- | --- |
-| Attack requests refused | **99.73%** (36,852 of 36,952) | 0% (it watches decoy paths and does not judge requests) |
-| Ordinary browsing refused | 3.86% (3,466 of 89,800); **0.08%** after one rule was corrected | **0%** |
-| Core Rule Set's own attack tests, level 1 | 24.6% (254 of 1,033) | 0.1% |
-| Pages a scan of 3,000 gets to ask for before it is blocked, median and worst | **5, 12** | 14, 89 |
-| Time added per request, Python / Node.js | 94 / 37 microseconds | **21 / 2 microseconds** |
+| On the other half | 0.7.0, first run | agent-white-hat now | redme Shield 6.5.1, free engine |
+| --- | --- | --- | --- |
+| Attack requests refused | 99.73% (36,852 of 36,952) | **99.75%** (36,861) | 0% (it watches decoy paths and does not judge requests) |
+| Ordinary browsing refused | 3.86% (3,466 of 89,800) | 0.08% (76), after one rule was corrected | **0%** |
+| Core Rule Set's own attack tests, level 1 | 24.6% (254 of 1,033) | **69.8%** (721) | 0% |
+| Pages a scan of 3,000 gets to ask for before it is blocked, median and worst | 5, 12 | **5, 12** | 41, 114 |
+| Time added per request, Python / Node.js | (another day, not comparable) | 65 / 26 microseconds | **13 / 1 microseconds** |
 
-On the same project's data open-appsec refuses 99.56% and lets 99.0% of browsing through, Cloudflare's managed rules 63.5% and 99.94% (run by that project, on all of it). The third row is the honest one: against small variants of an attack this guard is no full firewall, and redme is faster and disturbs no visitor. What each can do that the other cannot: [docs/webguard.md](docs/webguard.md#next-to-redme-shield).
+On the same project's data open-appsec refuses 99.56% and lets 99.0% of browsing through, Cloudflare's managed rules 63.5% and 99.94% (run by that project, on all of it). The third row is the honest one: three in ten small variants of an attack still pass, so this guard is no full firewall, and redme is faster and disturbs no visitor. What each can do that the other cannot: [docs/webguard.md](docs/webguard.md#next-to-redme-shield).
 
 ### Attacked on purpose
 

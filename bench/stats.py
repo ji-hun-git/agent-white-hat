@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import statistics
 import time
 from pathlib import Path
 
@@ -303,7 +304,8 @@ def _web_section(s: dict) -> list[str]:
     b = s.get("webbench")
     if not b:
         return []
-    names = {"ours": "**agent-white-hat**", "redme": "redme Shield 6.5.0, free engine"}
+    names = {"ours": "**agent-white-hat**", "redme": f"redme Shield {b.get('redme_version', '')}, free engine".replace(" ,", ",")}
+    first = b.get("first_run")  # what the same half gave before anything had been changed because of it
     engines = [e for e in names if e in b["waf"]]
 
     def row(what: str, cell) -> str:
@@ -317,7 +319,7 @@ def _web_section(s: dict) -> list[str]:
         "",
         f"[`bench/webbench.py`](../bench/webbench.py), {b['date']}, on requests nobody here wrote: the data of the "
         "[WAF comparison project](https://github.com/openappsec/waf-comparison-project), whose attacks were cut in two by payload and whose browsing by site before the first run (rules were tuned on "
-        "one half; the numbers are from the other, from the first run on it), the regression tests of the [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset), and the requests of the "
+        "one half; the numbers are from the other" + (", from the first run on it" if not first else "") + "), the regression tests of the [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset), and the requests of the "
         "[nuclei](https://github.com/projectdiscovery/nuclei-templates) scanner. 95% intervals in brackets. What it means is in [the web guard's page](webguard.md#how-well-it-works).",
         "",
         "| | " + " | ".join(names[e] for e in engines) + " |",
@@ -326,12 +328,14 @@ def _web_section(s: dict) -> list[str]:
         row("Ordinary browsing refused", lambda e: with_ci(b["waf"][e]["browsing"])),
         row("Core Rule Set, attacks of level 1 refused", lambda e: with_ci(b["crs"][e]["attacks"])),
         row("Core Rule Set, look-alikes refused", lambda e: with_ci(b["crs"][e]["lookalikes"])),
-        row("A scan of 3,000 pages: requests until the block (median, worst of 10)", lambda e: f"{sorted(b['scan'][e]['before_block'])[5]}, {max(b['scan'][e]['before_block'])}"),
+        row("A scan of 3,000 pages: requests until the block (median, worst of 10)", lambda e: f"{statistics.median(b['scan'][e]['before_block']):.0f}, {max(b['scan'][e]['before_block'])}"),
         row("Time per request in Python, microseconds (median, 99th percentile)", lambda e: f"{b['speed_us'][e]['p50']:.0f}, {b['speed_us'][e]['p99']:,.0f}"),
         row("Time per request in Node.js, microseconds (median, 99th percentile)", lambda e: f"{b['speed_node_us'][e]['p50']:.0f}, {b['speed_node_us'][e]['p99']:,.0f}") if "speed_node_us" in b else "",
         "",
         *([f"**Measured again after a correction:** {with_ci(b['after_correction']['attacks'])} of the attacks and {with_ci(b['after_correction']['browsing'])} of the browsing refused. "
            + b["after_correction"]["note"], ""] if "after_correction" in b else []),
+        *([f"**The first run on this half** ({first['date']}): {with_ci(first['attacks'])} of the attacks, {with_ci(first['browsing'])} of the browsing and {with_ci(first['crs'])} of the Core Rule Set's "
+           f"attacks refused. {first['note']}", ""] if first else []),
         "About a hundred misses of the whole Core Rule Set suite had been read before it was cut in halves, so its row is not quite untouched either; the scan row is not held out at all.",
         "",
     ]

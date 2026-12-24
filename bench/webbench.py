@@ -39,6 +39,10 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
 
 
+# What the first digits of a Core Rule Set rule say it is about.
+FAMILIES = {"930": "lfi", "931": "rfi", "932": "rce", "933": "php", "934": "generic", "941": "xss", "942": "sqli", "944": "java"}
+
+
 def half(key: str) -> str:
     return "test" if hashlib.sha256(("pah-web|" + key).encode("utf-8", "replace")).digest()[0] & 1 else "tune"
 
@@ -275,6 +279,13 @@ def main() -> None:
                 fine = [x for r, x in zip(rows, v, strict=True) if not r["malicious"]]
                 result.setdefault("crs", {})[engine] = {"attacks": line(ENGINES[engine].name, "level 1 refused", sum(map(bool, first)), len(first)),
                                                         "lookalikes": line(ENGINES[engine].name, "look-alikes refused", sum(map(bool, fine)), len(fine))}
+                kinds: dict[str, list[int]] = {}
+                for r, x in zip(rows, v, strict=True):
+                    if r["malicious"] and r["level"] == 1:
+                        n = kinds.setdefault(FAMILIES.get(re.sub(r"\D", "", str(r["id"]))[:3], "other"), [0, 0])
+                        n[0], n[1] = n[0] + bool(x), n[1] + 1
+                result["crs"][engine]["kinds"] = kinds
+                print("     " + "  ".join(f"{k} {a} of {n}" for k, (a, n) in sorted(kinds.items())))
         if "scan" in parts:
             items = json.loads((args.data / "nuclei.json").read_text())
             print(f"nuclei: scans of 3,000 requests drawn from {len(items)}, one address, 10 scans")

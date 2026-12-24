@@ -80,11 +80,12 @@ were tuned on one half; the numbers are from the other.
 
 | On the other half | Attacks refused | Ordinary browsing refused | Balanced accuracy |
 | --- | --- | --- | --- |
-| **First run: the result that counts** | 36,852 of 36,952 (99.73%) | 3,466 of 89,800 (3.86%) | 97.94% |
+| **First run (0.7.0): the result that counts** | 36,852 of 36,952 (99.73%) | 3,466 of 89,800 (3.86%) | 97.94% |
 | After correcting one rule | 36,852 of 36,952 (99.73%) | 76 of 89,800 (0.08%) | 99.82% |
+| Now, with rules for more ways to write an attack | 36,861 of 36,952 (99.75%) | 76 of 89,800 (0.08%) | 99.84% |
 
 3,390 of the refusals in the first run came from one shop that keeps a PHP array in a cookie, which a rule took for an object. We corrected that rule after looking at the
-shop's requests, so the second row is no longer a test on data the rules had not seen. A new site may meet the like of it: start with `mode="observe"`.
+shop's requests, so the rows below the first are no longer a test on data the rules had not seen. A new site may meet the like of it: start with `mode="observe"`.
 
 The project publishes results for well-known firewalls on all of its data (attacks refused / browsing let through):
 
@@ -101,8 +102,11 @@ Read the two tables with care. They were run by different people, ours on half o
 these kinds of attacks, not that it stops 99.7% of whatever comes.
 
 A harder test says so plainly. The OWASP Core Rule Set has a test suite of its own, thousands of small variants, one for every branch of its rules. On the half of it that we did not work with, the guard
-refuses 254 of 1,033 level 1 attacks (24.6%): 45 of 93 for script injection, 64 of 158 for SQL injection, 44 of 230 for shell commands, 34 of 319 for Java. It also refuses 27 of 378 look-alikes (7.1%).
-**So a patient attacker who tries variants will find one that passes.** If you can run a full firewall such as ModSecurity with the Core Rule Set, do; this guard is for the many apps that have none, and it is no reason to
+refused 254 of 1,033 level 1 attacks (24.6%) in the first run, and refuses 721 now (69.8%; 95% interval 66.9 to 72.6): 48 of 93 for script injection, 96 of 158 for SQL injection, 143 of 230 for
+shell commands, 100 of 141 for PHP, 286 of 319 for Java, and none of the 7 that include a file from another server. It also refuses 28 of 378 look-alikes (7.4%), up from 27. A large part of the gain
+comes from the names of Java classes and from the syntax of cmd.exe. The two halves of the suite test the same rules with different texts, so expect less from an attack of a kind the suite does not have.
+What is no attack by itself the guard lets pass on purpose: single words, half-written calls, names of admin tools.
+**So a patient attacker who tries variants will still find one that passes.** If you can run a full firewall such as ModSecurity with the Core Rule Set, do; this guard is for the many apps that have none, and it is no reason to
 leave a hole in the app open.
 
 How to repeat it: get the data of the WAF comparison project and turn it into requests (`bench/webbench.py --help` names the files), then
@@ -113,21 +117,26 @@ python -I bench/webbench.py --data DIR --split test --redme DIR_OF_REDME_SHIELD
 
 ### Next to redme Shield
 
-[redme Shield](https://github.com/ai3inc/redme-shield) (AI3 Inc., version 6.5.0, MIT) is the closest project: also a file you add to your app, with decoy paths that
+[redme Shield](https://github.com/ai3inc/redme-shield) (AI3 Inc., version 6.5.1, MIT) is the closest project: also a file you add to your app, with decoy paths that
 block whoever touches them. We ran its free engine on the same requests, unconnected, with its default settings.
 
 | | agent-white-hat | redme Shield, free engine |
 | --- | --- | --- |
-| Attack requests refused | **36,852 of 36,952** | 0 of 36,952: it does not judge what a request says |
-| Ordinary browsing refused | 3,466 of 89,800 in the first run, 76 after the correction | **0 of 89,800** |
-| Pages a nuclei scan of 3,000 gets to ask for before it is blocked (median, worst of ten) | **5, 12** | 14, 89 |
-| Time added per request, Python / Node.js (median) | 94 / 37 microseconds | **18 / 2 microseconds** |
+| Attack requests refused | **36,861 of 36,952** | 0 of 36,952: it does not judge what a request says |
+| Ordinary browsing refused | 3,466 of 89,800 in the first run, 76 now | **0 of 89,800** |
+| Level 1 attacks of the Core Rule Set's tests refused | **721 of 1,033** (254 in the first run) | 0 of 1,033 |
+| Pages a nuclei scan of 3,000 gets to ask for before it is blocked (median, worst of ten) | **5, 12** | 41, 114 |
+| Time added per request, Python / Node.js (median) | 65 / 26 microseconds | **13 / 1 microseconds** |
 | Passwords tried one after the other | stopped after ten | paid version |
 | Keys in the app's own answers | reported or hidden | paid version |
 | Runs inside | Python, Node.js, Bun, Deno; other languages through the proxy | **Node.js, Python, Go, PHP and Ruby** |
 | Verified search engines by published address ranges | not yet | **yes** |
 | Blocks shared between servers, a dashboard | no | paid version |
 | Skills, MCP servers, packages and commands of AI agents | the rest of agent-white-hat | not its subject |
+
+**A correction.** Until 24 December 2026 this page and the README gave 14 and 89 for redme's scan row, 18 to 21 microseconds, and the version 6.5.0. Those were measured on a commit of
+redme from before that release, and the version was named wrongly. The numbers above are from the release 6.5.1. `bench/webbench.py` now writes down which version it measured. Both guards also look faster than on the first day (ours went from 94 to
+65 microseconds, redme from 21 to 13), so that is the computer, not the code: compare times within one run only.
 
 So redme is faster and refuses no visitor, because it looks only at who touches a decoy; an attacker who goes straight for a real form is not its concern. Ours reads the request, costs a little more
 time, and now and then refuses something honest. They do not exclude each other.
@@ -136,5 +145,5 @@ time, and now and then refuses something honest. They do not exclude each other.
 
 The rules are written once, in [`scripts/build_webguard.py`](../scripts/build_webguard.py), which writes `pah/data/webguard.json` and `web/webguard.json`. It also takes each
 pattern apart into its alternatives and notes the words each one needs, so that almost every pattern can be skipped for almost every value.
-[`tests/webguard_vectors.json`](../tests/webguard_vectors.json) holds 1,047 requests and 45 courses of events with the answers both engines must give, and the
-tests run both. On top of that both engines judged the 122,376 benchmark requests, without one different answer.
+[`tests/webguard_vectors.json`](../tests/webguard_vectors.json) holds 1,531 requests and 46 courses of events with the answers both engines must give, and the
+tests run both. On top of that both engines judged all 239,412 requests of the benchmark (both halves), without one different answer.

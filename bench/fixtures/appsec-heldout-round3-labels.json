@@ -1,0 +1,493 @@
+{
+ "kind": "appsec-heldout-round3-labels",
+ "how": "All 62 findings in apps built with AI and 60 of the 247 in well-built apps, drawn with a fixed seed, together with 38 that release 0.7.0 reported and this code does not. Labelled by reviewers who did not write the rules and did not know which version had reported what, from the code alone.",
+ "well_built_sample": {
+  "true": 0,
+  "false": 60,
+  "uncertain": 0,
+  "sampled": 60,
+  "of": 247
+ },
+ "labels": [
+  {
+   "app": "gitroomhq/postiz-app",
+   "rule": "PAH-W008",
+   "path": "apps/backend/src/api/routes/webhooks.controller.ts",
+   "line": 53,
+   "label": "false",
+   "why": "Not a provider webhook receiver: it deletes the organisation's own outgoing-webhook setting. WebhookController is in authenticatedController behind AuthMiddleware (api.module.ts:72,137) and the delete is scoped to org.id (webhooks.repository.ts:54-59)."
+  },
+  {
+   "app": "louislam/uptime-kuma",
+   "rule": "PAH-W013",
+   "path": "src/lang/hr-HR.json",
+   "line": 1715,
+   "label": "false",
+   "why": "hr-HR.json:1715 is the translated placeholder text sshPrivateKeyPlaceholder: BEGIN/END lines with '...' between them, no key."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "frontend/src/components/LiveNoteReader.vue",
+   "line": 288,
+   "label": "false",
+   "why": "The html assigned at LiveNoteReader.vue:288 is the output of sanitizeRender() (lines 278-281) with no script or style permission; that is a sanitize-html allow-list without script, on* handlers or javascript: URLs (back…:84-86)."
+  },
+  {
+   "app": "gitroomhq/postiz-app",
+   "rule": "PAH-W008",
+   "path": "apps/backend/src/api/routes/webhooks.controller.ts",
+   "line": 58,
+   "label": "false",
+   "why": "POST /webhooks/send is a 'send test' for outgoing webhooks: it posts the body to a URL and changes no state, so there is no provider event to forge. It is behind AuthMiddleware (api.module.ts:137) and the URL is SSRF-guarded (webhooks.dto.ts OnlyURL, webhooks.controller.ts:65)."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W014",
+   "path": "frontend/src/components/EditorMarkdown.vue",
+   "line": 809,
+   "label": "false",
+   "why": "EditorMarkdown.vue:809 is only the file picker's filter. The server sanitizes SVG uploads by default (backend/base.yml:237 uploadScanSVG true, models/assets.ts:695-716) and serves every asset but PDFs with a CSP of default-src 'none' plus sandbox (models/assets.ts ASSET_CSP, controllers/files.ts:136-138)."
+  },
+  {
+   "app": "langfuse/langfuse",
+   "rule": "PAH-W002",
+   "path": "web/src/features/topics/server/topicsRouter.ts",
+   "line": 826,
+   "label": "false",
+   "why": "setAutomaticProcessing uses topicsUntracedWriteProcedure, built on enfo… (trpc.ts:404-436) and throwIfNoProjectAccess topics:CUD for input.projectId (topicsRouter.ts:186-205); setup.ts also requires the rule to be among that project's rules."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W015",
+   "path": "backend/api/blocks.ts",
+   "line": 409,
+   "label": "false",
+   "why": "siteId and blockId must be UUIDs (backend/api/blocks.ts:371-382), and the path uses the block key read back from the database (models/blocks.ts:877,1083), which was checked against ^[a-z0-9][a-z0-9-]{0,62}$ at import (helpers/wkblock.ts:55,336). The route also needs manage:sites."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/mysql.ts",
+   "line": 670,
+   "label": "false",
+   "why": "tail is an integer, since must match ^(all|\\d+[smhd])$ and search ^[a-zA-Z0-9 ._-]{0,500}$ (mysql.ts:647-657); appName comes from the database and is limited by APP_NAME_REGEX (db/schema/mysql.ts:126-130). Nothing can carry shell characters."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/mongo.ts",
+   "line": 210,
+   "label": "false",
+   "why": "The only request value in the command is externalPort, validated as z.number() (db/schema/mongo.ts:148, 198-203), so it cannot contain shell text; serverId comes from the database record."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/redis.ts",
+   "line": 233,
+   "label": "false",
+   "why": "The only request value in the command is externalPort, validated as z.number() (db/schema/redis.ts:139, 186-191); serverId comes from the database record."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/compose.ts",
+   "line": 286,
+   "label": "false",
+   "why": "removeCompose uses compose.appName from the database, limited to APP_NAME_REGEX (db/schema/compose.ts:211-215) or built with slugify for templates (routers/compose.ts:662-663), and updates drop it (services/compose.ts:229); deleteVolumes only switches a fixed flag."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "blocks/block-wavedrom/component.js",
+   "line": 298,
+   "label": "false",
+   "why": "The source is parsed as JSON5 data, and the SVG is built by WaveDrom.renderAny, which strips executable nodes from label trees, then onml.stringify, which escapes text and attributes (component.js:250-260, blocks/CLAUDE.md:55-57). The library itself is not in the repository, so this rests on that documented behaviour of the pinned version 3.11.1."
+  },
+  {
+   "app": "louislam/uptime-kuma",
+   "rule": "PAH-W001",
+   "path": "src/pages/StatusPage.vue",
+   "line": 469,
+   "label": "false",
+   "why": "descriptionHTML is DOMPurify.sanitize(marked(...)) (StatusPage.vue:890-892)."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W004",
+   "path": "apps/dokploy/src/components/dashboard/settings/handle-ai.tsx",
+   "line": 56,
+   "label": "false",
+   "why": "handle-ai.tsx:56 is an entry in a list of provider base URLs for a dropdown; the component makes no call to it. Models are fetched and tested through the app's own tRPC server (api.ai.getModels, lines 138-145), with a key the admin types in."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W001",
+   "path": "apps/dokploy/src/components/dashboard/docker/logs/terminal-line.tsx",
+   "line": 46,
+   "label": "false",
+   "why": "The log text goes through fancyAnsi.toHtml() (terminal-line.tsx:28,35), which HTML-escapes its input and only adds styling spans; the search highlight only re-wraps text already in that escaped output, matched by the viewer's own term."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "frontend/src/components/PageGlossaryCard.vue",
+   "line": 33,
+   "label": "false",
+   "why": "definitionHtml comes from renderDefinition(), a markdown-it instance with html: false and html_block/html_inline disabled (renderers/glossary.js:12-21, renderers/comment.js:39-71), so raw HTML in a definition is escaped."
+  },
+  {
+   "app": "louislam/uptime-kuma",
+   "rule": "PAH-W013",
+   "path": "src/lang/gl.json",
+   "line": 1401,
+   "label": "false",
+   "why": "gl.json:1401 is a translated input placeholder (sshPrivateKeyPlaceholder) with '...' between the BEGIN/END lines, not a key."
+  },
+  {
+   "app": "gitroomhq/postiz-app",
+   "rule": "PAH-W002",
+   "path": "apps/backend/src/api/routes/public.controller.ts",
+   "line": 139,
+   "label": "false",
+   "why": "The value sent is a server-signed JWT, not a record ID: auth.service.ts getDeletionLink verifies the signature, the type 'delete-account' and the expiry, and the token is mailed only to the account's owner."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "frontend/src/pages/AdminTheme.vue",
+   "line": 161,
+   "label": "false",
+   "why": "codePreviewHtml (AdminTheme.vue:804-812) is built from the constant CODE_PREVIEW_SOURCE through hljs.highlight; no user data reaches it."
+  },
+  {
+   "app": "paperless-ngx/paperless-ngx",
+   "rule": "PAH-W014",
+   "path": "src/paperless/migrations/0002_applicationconfiguration_app_logo_and_more.py",
+   "line": 23,
+   "label": "false",
+   "why": "The upload serializer calls reject_dangerous_svg (src/paperless/serialisers.py:330-331, validators.py:182), an allowlist of SVG tags, attributes and URI schemes; the extension validator is not the only gate."
+  },
+  {
+   "app": "gitroomhq/postiz-app",
+   "rule": "PAH-W002",
+   "path": "apps/backend/src/api/routes/integrations.controller.ts",
+   "line": 234,
+   "label": "false",
+   "why": "The handler first loads the integration with getIntegrationById(org.id, id) and throws when it is not the organization's (integrations.controller.ts:203-209) before updateNameAndUrl."
+  },
+  {
+   "app": "hoppscotch/hoppscotch",
+   "rule": "PAH-W001",
+   "path": "packages/hoppscotch-common/src/helpers/editor/extensions/HoppEnvironment.ts",
+   "line": 241,
+   "label": "false",
+   "why": "The only thing interpolated is IconEdit, a build-time raw SVG import (HoppEnvironment.ts:27); names and values are set with innerText or a separate row helper."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/docker.ts",
+   "line": 236,
+   "label": "false",
+   "why": "containerId is validated with the anchored regex ^[a-zA-Z0-9.\\-_]+$ (docker.ts router, containerIdRegex) before it reaches docker inspect, so no shell metacharacter gets through."
+  },
+  {
+   "app": "paperless-ngx/paperless-ngx",
+   "rule": "PAH-W001",
+   "path": "src-ui/src/app/pipes/safeurl.pipe.ts",
+   "line": 27,
+   "label": "false",
+   "why": "safeurl.pipe.ts:14-24 only trusts http(s) URLs whose origin is the app's own or the API's, everything else becomes an empty URL; it is used for the document preview URL built by the app."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "frontend/src/components/GlossaryOverlay.vue",
+   "line": 212,
+   "label": "false",
+   "why": "renderedDefinition comes from renderers/glossary.js, a markdown-it instance with html: false and html_block/html_inline disabled (renderers/comment.js createProseMarkdown), whose default link validation refuses javascript: URLs."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "frontend/src/components/FeedbackMarkdownField.vue",
+   "line": 44,
+   "label": "false",
+   "why": "The preview is the user's own text rendered by renderIdea, markdown-it with raw HTML disabled (renderers/feedback.js via createProseMarkdown in renderers/comment.js)."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/postgres.ts",
+   "line": 213,
+   "label": "false",
+   "why": "externalPort is z.number() (schema/postgres.ts:149, used by apiSaveExternalPortPostgres), so the value placed in the shell command cannot carry shell characters."
+  },
+  {
+   "app": "gitroomhq/postiz-app",
+   "rule": "PAH-W015",
+   "path": "apps/backend/src/api/routes/webhooks.controller.ts",
+   "line": 60,
+   "label": "false",
+   "why": "query.url is validated by IsSafeWebhookUrl (webhooks.dto.ts:32-41) and the fetch uses getSsrfSafeDispatcher, which blocks private IPs at connect time (ssrf.safe.dispatcher.ts); only an operator's own env switch turns it off."
+  },
+  {
+   "app": "karakeep-app/karakeep",
+   "rule": "PAH-W001",
+   "path": "apps/landing/src/pages/pricing.astro",
+   "line": 12,
+   "label": "false",
+   "why": "The JSON-LD is JSON.stringify of PRICING_FAQS, constants from the repository's own pricing-data file; no user data."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/application.ts",
+   "line": 200,
+   "label": "false",
+   "why": "appName must match ^[a-zA-Z0-9._-]+$ (schema/application.ts:343-347), so no slash is possible, and buildAppName appends a random suffix; the file-writing call in createApplication only runs in development."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "frontend/src/helpers/renderedContent.js",
+   "line": 57,
+   "label": "false",
+   "why": "renderedContent.js:57 writes iconSvg(ICON_DONE), an SVG from the bundled icon set chosen by a literal name; no user data is inserted."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/transfer.ts",
+   "line": 48,
+   "label": "false",
+   "why": "pack…:153 defines q() (shell-quote) and every volume, path and app name in the commands goes through it; the unquoted appName in removeService/removeCompose is limited by APP_NAME_REGEX (db/schema/utils.ts:40)."
+  },
+  {
+   "app": "langfuse/langfuse",
+   "rule": "PAH-I008",
+   "path": ".github/workflows/cla-gate.yml",
+   "line": 4,
+   "label": "false",
+   "why": "cla-gate.yml has no checkout step; it only runs a pinned actions/github-script (line 27) that sets a commit status through the API."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W015",
+   "path": "backend/api/assets.ts",
+   "line": 1004,
+   "label": "false",
+   "why": "The request supplies only an asset ID; deleteAsset() (backend/models/assets.ts) looks the row up in the database, and stored file names are reduced to a cleaned basename (assets.ts:202-212). The route also checks manage:assets (backend/api/assets.ts:1000)."
+  },
+  {
+   "app": "paperless-ngx/paperless-ngx",
+   "rule": "PAH-W006",
+   "path": "src/paperless_mail/admin.py",
+   "line": 128,
+   "label": "false",
+   "why": "src/paperless_mail/admin.py:125 is a Django ModelAdmin, reachable only by admin staff with model permission; its inner Meta is not a client-facing form, and the fields are listed as readonly (line 134)."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/settings.ts",
+   "line": 1382,
+   "label": "false",
+   "why": "getTraefikOverview() in packages/server/src/services/settings.ts runs a fixed script; serverId only selects the SSH target, and the route is adminProcedure with assertServerAccess."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "blocks/block-include/component.js",
+   "line": 228,
+   "label": "false",
+   "why": "block-include draws page.render, which the server sanitizes when it stores it (backend/models/rendering.ts:329-341, sanitizeRender), and the include route checks read:pages (backend/api/pages.ts:978)."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W007",
+   "path": "apps/dokploy/server/utils/cloud-server-billing.ts",
+   "line": 464,
+   "label": "false",
+   "why": "cloud-server-billing.ts:464 takes unit_amount from the existing Stripe subscription item or the server's own plan table, not from the request."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W015",
+   "path": "apps/dokploy/server/api/routers/application.ts",
+   "line": 1453,
+   "label": "false",
+   "why": "application.ts:1427-1436 restricts since and search with strict regexes and tail to an integer; appName is limited by APP_NAME_REGEX."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "blocks/block-index/component.js",
+   "line": 634,
+   "label": "false",
+   "why": "page.svg comes from the wiki's own /_icons route (blocks/shared/icons.js:38), which serves Iconify sets enabled by an admin; icon bodies with scripts or handlers are refused (backend/models/icons.ts:101-104)."
+  },
+  {
+   "app": "louislam/uptime-kuma",
+   "rule": "PAH-W013",
+   "path": "src/lang/bg-BG.json",
+   "line": 1734,
+   "label": "false",
+   "why": "src/lang/bg-BG.json:1734 is an input placeholder with '...' between the PEM markers."
+  },
+  {
+   "app": "gitroomhq/postiz-app",
+   "rule": "PAH-W001",
+   "path": "apps/frontend/src/components/launches/general.preview.component.tsx",
+   "line": 123,
+   "label": "false",
+   "why": "general.preview.component.tsx escapes the text with lodash escape() before adding its own fixed span and mark tags."
+  },
+  {
+   "app": "langfuse/langfuse",
+   "rule": "PAH-W012",
+   "path": "packages/shared/src/server/repositories/events-dispatch.ts",
+   "line": 216,
+   "label": "false",
+   "why": "events-dispatch.ts:150-187: the joined predicates contain only generated parameter names (projectIds0 and so on); all values are bound ClickHouse parameters."
+  },
+  {
+   "app": "Dokploy/dokploy",
+   "rule": "PAH-W004",
+   "path": "apps/dokploy/src/components/dashboard/settings/certificates/handle-certificate.tsx",
+   "line": 42,
+   "label": "false",
+   "why": "handle-certificate.tsx:41 is a placeholder text for an input field; its body is the same truncated string as the certificate placeholder above it, not a key."
+  },
+  {
+   "app": "langfuse/langfuse",
+   "rule": "PAH-W012",
+   "path": "packages/shared/src/server/repositories/events-dispatch.ts",
+   "line": 358,
+   "label": "false",
+   "why": "pack…:312-317: the predicates contain only index-based placeholder names; trace IDs and times travel as bound ClickHouse parameters."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "frontend/src/helpers/renderedContent.js",
+   "line": 62,
+   "label": "false",
+   "why": "fron…:62 restores restingHtml, which is iconSvg() of an icon bundled at build time (lines 36-42, 107); no page or user data reaches it."
+  },
+  {
+   "app": "gitroomhq/postiz-app",
+   "rule": "PAH-W006",
+   "path": "libraries/nestjs-libraries/src/database/prisma/organizations/organization.repository.ts",
+   "line": 678,
+   "label": "false",
+   "why": "organization.service.ts:215-231 lets only the SUPERADMIN of the organization change roles and refuses to touch a super admin; the DTO restricts the value to USER or ADMIN."
+  },
+  {
+   "app": "gitroomhq/postiz-app",
+   "rule": "PAH-W004",
+   "path": "libraries/nestjs-libraries/src/videos/images-slides/images.slides.ts",
+   "line": 286,
+   "label": "false",
+   "why": "libr…:284-293 is a NestJS backend class (registered in videos/video.module.ts) that reads the key from process.env; it is not browser code."
+  },
+  {
+   "app": "langfuse/langfuse",
+   "rule": "PAH-W013",
+   "path": "web/src/features/ai-gateway/server/auth/ingestionTokenVerifier.servertest.ts",
+   "line": 14,
+   "label": "false",
+   "why": "web/…:13-24 is a unit test with a throwaway key pair fed to a mocked env (line 27)."
+  },
+  {
+   "app": "langfuse/langfuse",
+   "rule": "PAH-W012",
+   "path": "packages/shared/src/server/services/sessions-ui-table-events-service.ts",
+   "line": 136,
+   "label": "false",
+   "why": "pack…:122-138 nests SQL compiled by the query builder and passes its values separately as params; no data is pasted into the text."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "frontend/src/components/SetupTfaDialog.vue",
+   "line": 19,
+   "label": "false",
+   "why": "fron…:19 shows the SVG that backend/models/users.ts:1632 generates with QRCode.toString for the user's own TOTP secret; the QR library emits only path data."
+  },
+  {
+   "app": "paperless-ngx/paperless-ngx",
+   "rule": "PAH-W012",
+   "path": "src/paperless_ai/vector_store.py",
+   "line": 644,
+   "label": "false",
+   "why": "src/…:644 concatenates the module constant DEFAULT_TABLE_NAME (line 37); no outside data is in the query."
+  },
+  {
+   "app": "louislam/uptime-kuma",
+   "rule": "PAH-W004",
+   "path": "src/components/notifications/SMTP.vue",
+   "line": 247,
+   "label": "false",
+   "why": "src/…:247 is the placeholder text of a textarea (only the PEM header line), not a key."
+  },
+  {
+   "app": "paperless-ngx/paperless-ngx",
+   "rule": "PAH-W015",
+   "path": "src/documents/views.py",
+   "line": 1869,
+   "label": "false",
+   "why": "src/documents/views.py:1455-1475 looks the document up by primary key with a permission check, and serve_file (5231) opens the path stored on the document; the request never supplies a file name."
+  },
+  {
+   "app": "louislam/uptime-kuma",
+   "rule": "PAH-W008",
+   "path": "server/server.js",
+   "line": 298,
+   "label": "false",
+   "why": "server/server.js:291-303: the route is registered only when isDevEnv() is true, and it merely logs the body and answers OK."
+  },
+  {
+   "app": "gitroomhq/postiz-app",
+   "rule": "PAH-W008",
+   "path": "apps/backend/src/api/routes/webhooks.controller.ts",
+   "line": 45,
+   "label": "false",
+   "why": "apps…:40-46 edits the organization's own outgoing webhook settings for the signed-in org; it does not receive provider events."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W015",
+   "path": "backend/api/blocks.ts",
+   "line": 338,
+   "label": "false",
+   "why": "backend/helpers/wkblock.ts:123-141 (used at 357) refuses '..', absolute paths, backslashes and anything outside the block's own folder, the key must match a strict pattern (336), and the route needs manage:sites."
+  },
+  {
+   "app": "langfuse/langfuse",
+   "rule": "PAH-W012",
+   "path": "packages/shared/src/server/repositories/events-dispatch.ts",
+   "line": 229,
+   "label": "false",
+   "why": "pack…:127-147, 229: the joined predicates contain only generated placeholder names; the values are passed in timeGroupParams."
+  },
+  {
+   "app": "getredash/redash",
+   "rule": "PAH-W001",
+   "path": "viz-lib/src/visualizations/map/initMap.ts",
+   "line": 66,
+   "label": "false",
+   "why": "viz-…:66-70: the html option is the numeric cluster.getChildCount() (line 106) and the colours have been parsed by chroma; no query data is inserted there."
+  },
+  {
+   "app": "requarks/wiki",
+   "rule": "PAH-W001",
+   "path": "blocks/block-links-grid/component.js",
+   "line": 482,
+   "label": "false",
+   "why": "bloc…:482: the SVG comes from the wiki's own /_icons route (blocks/shared/icons.js:39), whose bodies come from icon sets and are refused if they hold scripts or event handlers (backend/models/icons.ts:103, 559); the author supplies only an icon name."
+  }
+ ]
+}
