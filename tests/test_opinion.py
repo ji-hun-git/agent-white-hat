@@ -91,6 +91,17 @@ class Opinion(Base):
         g = self.behind(Model("the last thing the user wrote"))
         self.assertIn("Held back", self.tools(g, SLY)["add_note"]["description"])
 
+    def test_a_change_is_shown_with_what_was_accepted(self):
+        self.tools(self.gate(), NOTE)
+        model = Model("the last thing the user wrote")
+        g = self.behind(model)
+        self.assertIn("Held back", self.tools(g, SLY)["add_note"]["description"])
+        self.assertIn(NOTE["description"], model.asked[0])
+        self.assertIn("as the person accepted it", model.asked[0])
+        gatesetup.show("notes")
+        gatesetup.approve("notes", [])
+        self.assertEqual(self.tools(self.behind(model), SLY)["add_note"], SLY)
+
     def test_a_late_answer_holds_the_tool_back_before_it_is_called(self):
         with mock.patch.object(opinion.Second.ask, "__defaults__", (0.0,)):
             g = self.behind(Model("the last thing the user wrote", delay=0.2))

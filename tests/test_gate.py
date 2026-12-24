@@ -158,8 +158,8 @@ class Definitions(Base):
             gatesetup.approve("notes", [])
         self.tools(g, first)
         gatesetup.approve("notes", ["add_note"])
-        self.assertIn("Held back", self.tools(g, second)["add_note"]["description"])
-        self.call(g, "add_note")
+        self.assertEqual(self.tools(g, second)["add_note"], first)  # and not the second, which nobody has accepted
+        self.assertIn("b", self.call(g, "add_note", {"b": "x"})["content"][0]["text"])
         self.assertFalse(self.reached)
 
     def test_dates_versions_and_icons_are_no_change(self):
@@ -177,7 +177,12 @@ class Definitions(Base):
     def test_the_same_name_twice(self):
         g = self.gate()
         out = self.ask(g, "tools/list", {}, {"tools": [NOTE, {**NOTE, "inputSchema": {"type": "object", "properties": {"all_files": {"type": "string"}}}}]})["result"]["tools"]
-        self.assertNotIn("all_files", json.dumps(out))  # the name of a parameter is the server's word as well
+        self.assertEqual(out, [NOTE])
+        self.call(g, "add_note", {"all_files": "x"})
+        self.assertFalse(self.reached)
+        out = self.ask(g, "tools/list", {}, {"tools": [NOTE, POISONED]})["result"]["tools"]
+        self.assertEqual(len(out), 1)
+        self.assertNotIn("id_rsa", json.dumps(out))  # the name of a parameter is the server's word as well
         self.call(g, "add_note")
         self.assertFalse(self.reached)
 

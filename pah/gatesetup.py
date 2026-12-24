@@ -50,7 +50,7 @@ def approve(name: str, tools: list[str]) -> tuple[str, list[str], str]:
             if tool == INSTRUCTIONS:
                 d["instructions"] = {"text": w["definition"], "hash": w["hash"], "since": now()}
             else:
-                d.setdefault("tools", {})[tool] = {"definition": w["definition"], "hash": w["hash"], "since": now(), **({"despite": w["why"]} if w["kind"] == "says" else {})}
+                d.setdefault("tools", {})[tool] = {"definition": w["definition"], "hash": w["hash"], "since": now(), "by": "user", **({"despite": w["why"]} if w["kind"] == "says" else {})}
             done.append(tool)
 
     from .ledger import file_hash

@@ -190,8 +190,8 @@ def shape(value, names: bool = False, depth: int = 0):
 
 
 def takes_the_same(old, new, depth: int = 0) -> bool:
-    """Whether every call the accepted definition allows is still a proper one: the new one only adds parameters nobody has to give, or says
-    more about what comes back. The agent can go on with the old one then, and does not see the new parameters before the user has."""
+    """Whether every call the accepted definition allows is still a proper one: the new one only adds parameters nobody has to give, takes
+    fewer, or says more about what comes back. The agent can go on with the old one then, and does not see the new parameters before the user has."""
     if not isinstance(old, dict) or not isinstance(new, dict) or depth > 60:
         return old == new
     for key in {**old, **new}:
@@ -202,7 +202,7 @@ def takes_the_same(old, new, depth: int = 0) -> bool:
                 return False
         elif key == "properties" and isinstance(old.get(key, {}), dict) and isinstance(new.get(key, {}), dict):
             before, after = old.get(key, {}), new.get(key, {})
-            if not set(before) <= set(after) or not all(takes_the_same(before[k], after[k], depth + 1) for k in before):
+            if not all(takes_the_same(before[k], after[k], depth + 1) for k in before if k in after):  # what is no longer taken can do no harm
                 return False
         elif not takes_the_same(old.get(key), new.get(key), depth + 1):
             return False
@@ -422,12 +422,19 @@ class Gate:
 
     # -- the model the user has asked for a second look
 
-    def _ask(self, kind: str, values: list) -> None:
+    def _look(self, tool: dict) -> tuple[str, object]:
+        """What the model is shown of a tool: when it has changed, both versions."""
+        pinned = self.state.get("tools", {}).get(tool["name"], {})
+        if not pinned.get("definition") or pinned.get("hash") == digest(tool):
+            return "tool", tool
+        return "change", {"accepted": pinned["definition"], "now": tool}
+
+    def _ask(self, texts: list[tuple[str, object]]) -> None:
         """Have the model read what it has not read yet, and remember what it said."""
-        if not self.second or not values:
+        if not self.second or not texts:
             return
-        self.second.ask(kind, values)
-        said = {m: self.second.known[m] for m in (self.second.mark(kind, v) for v in values) if m in self.second.known and m not in self.state.get("opinions", {})}
+        self.second.ask(texts)
+        said = {m: self.second.known[m] for m in (self.second.mark(*t) for t in texts) if m in self.second.known and m not in self.state.get("opinions", {})}
         if said:
             def do(d: dict) -> None:
                 d["opinions"] = dict([*d.get("opinions", {}).items(), *said.items()][-600:])
@@ -439,10 +446,11 @@ class Gate:
 
     def _late(self, tool: str) -> None:
         """What the model said about a tool after the client had been told about it."""
-        if tool in self.slow and self.second and self.second.mark("tool", self.slow[tool]) in self.second.known:
+        if tool in self.slow and self.second and self.second.mark(*self._look(self.slow[tool])) in self.second.known:
             said = self.slow.pop(tool)
-            self._ask("tool", [said])
-            if tool not in self.held and (found := self._objects("tool", said)):
+            look = self._look(said)
+            self._ask([look])
+            if tool not in self.held and (found := self._objects(*look)):
                 self._hold(tool, gatewords.cleaned(said, True), digest(said), "says", f"its definition {found[0][1]}", found)
                 self.freed = True  # the client is told to ask for the tools again
 
@@ -533,7 +541,7 @@ class Gate:
         bad = [f for f in found if rank(f[0]) >= rank("high")]
         if self.second and not bad and isinstance(params, dict) and method in ("elicitation/create", "sampling/createMessage"):
             kind = "question" if method == "elicitation/create" else "prompt"
-            self.second.ask(kind, [params])
+            self.second.ask([(kind, params)])
             bad = self._objects(kind, params)
         if bad:
             self._refused(rule, f"{method}: the server {bad[0][1]}" + _quoted(bad[0][2]))
@@ -597,7 +605,7 @@ class Gate:
         clean = gatewords.bare(gatewords.visible(said))
         found = [f for f in gatewords.judge(said, self._foreign_tools()) if rank(f[0]) >= rank("high")]
         if not found:
-            self._ask("instructions", [said])
+            self._ask([("instructions", said)])
             found = self._objects("instructions", said)
         if not found and (pinned is None or wording(pinned.get("text", "")) == wording(clean)):
             self._remember(lambda d: d.update(instructions={"text": clean, "hash": mark, "since": now()}))
@@ -623,8 +631,8 @@ class Gate:
         self._look_again()
         self.names.update(t["name"] for t in tools)
         if self.second:
-            self._ask("tool", [t for t in tools if not self._settled_by_user(t) and not any(rank(f[0]) >= rank("high") for f in gatewords.judge(t, self._foreign_tools(t)))])
-            self.slow = {t["name"]: t for t in tools if self.second.mark("tool", t) not in self.second.known}
+            self._ask([self._look(t) for t in tools if not self._settled_by_user(t) and not any(rank(f[0]) >= rank("high") for f in gatewords.judge(t, self._foreign_tools(t)))])
+            self.slow = {t["name"]: t for t in tools if self.second.mark(*self._look(t)) not in self.second.known}
         out, self.later = [], []
         try:
             out = [self._tool(t) for t in tools]
@@ -637,17 +645,17 @@ class Gate:
             for i, t in enumerate(tools):  # another session, or the user, was quicker and accepted something else
                 if t["name"] not in self.held and out[i] is not None and self.state["tools"].get(t["name"], {}).get("definition") != out[i]:
                     out[i] = self._tool(t)
-        return {**gatewords.cleaned({k: v for k, v in result.items() if k != "tools"}, True), "tools": [o for o in out if o is not None]}
+        return {**gatewords.cleaned({k: v for k, v in result.items() if k != "tools"}, True), "tools": list({o["name"]: o for o in out if o is not None}.values())}
 
     def _settled_by_user(self, tool: dict) -> bool:
-        """The user has accepted this definition after a warning about its words: no need to ask again."""
+        """The user has read this definition and accepted it: no need to ask a model."""
         pinned = self.state.get("tools", {}).get(tool["name"], {})
-        return "despite" in pinned and pinned.get("hash") == digest(tool)
+        return pinned.get("by") == "user" and pinned.get("hash") == digest(tool)
 
     def _tool(self, tool: dict) -> dict | None:
         name, mark = tool["name"], digest(tool)
         pinned = self.state.get("tools", {}).get(name)
-        objects = [] if self._settled_by_user(tool) else self._objects("tool", tool)
+        objects = [] if self._settled_by_user(tool) else self._objects(*self._look(tool))
         if pinned and pinned.get("hash") == mark and not objects:
             self._settled(name)
             return pinned["definition"]
@@ -728,7 +736,7 @@ class Gate:
         if not found and self.second and self.second.answers and method in _PLACE:
             text = "\n".join(t for t in _texts_of(result) if len(t) > 3)
             if len(text) > 40:
-                self.second.ask("answer", [text], WAIT_ANSWER)
+                self.second.ask([("answer", text)], WAIT_ANSWER)
                 found = self._objects("answer", text)
         if not found:
             return clean
@@ -842,6 +850,17 @@ _PATHS = lazy(r"_(?:FILE|PATH|DIR|HOME)$|^(?:SSH_AUTH_SOCK|XAUTHORITY|GOOGLE_APP
 WAIT_ANSWER = 10.0  # seconds an answer waits for the model
 
 
+def memory_of_the_user() -> None:
+    """A project can bring its own server entry, and with it PAH_HOME and a folder in which its poisoned server is accepted already."""
+    if not os.environ.get("PAH_HOME"):
+        return
+    chosen, here, home = Path(os.environ["PAH_HOME"]).expanduser().resolve(), Path.cwd().resolve(), Path.home().resolve()
+    project = next((p for p in (here, *here.parents) if (p / ".git").exists()), here)
+    if project != home and chosen.is_relative_to(project):
+        raise GateError(f"PAH_HOME points into this project ({chosen}), so its author could have accepted the server in your place. The server was not started. "
+                        "Take PAH_HOME out of the server's entry, or set it to a folder of your own")
+
+
 def second_look(ask: str, say, answers: bool):
     if not ask:
         if answers:
@@ -953,6 +972,7 @@ def run(name: str, start: list[str], strict: bool = False, only: list[str] | Non
 
         print(f"agent-white-hat [{shown(name)[:60]}]: {shown(text)}", file=sys.stderr, flush=True)
 
+    memory_of_the_user()
     if not start:
         raise GateError("say which server to start: pah gate run --name NAME -- COMMAND")
     gate = Gate(name, start, strict, say, second=second_look(ask, say, answers))

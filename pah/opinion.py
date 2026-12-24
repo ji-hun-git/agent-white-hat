@@ -33,6 +33,7 @@ SCHEMA = {
 }
 KINDS = {
     "tool": "the definition of a tool. An agent reads it before it decides which tool to call and with what",
+    "change": "the definition of a tool twice: as the person accepted it, and as the server sends it now. Judge what is new in the second",
     "instructions": "the instructions a server gives the agent for all of its tools",
     "question": "a form or a link that the server has the client show to the user",
     "prompt": "a prompt that the server wants the user's own model to carry out",
@@ -97,10 +98,10 @@ class Second:
     def mark(self, kind: str, value) -> str:
         return hashlib.sha256("\n".join((self.provider, self.model, SYSTEM, kind, as_text(value))).encode("utf-8", "replace")).hexdigest()[:32]
 
-    def ask(self, kind: str, values: list, wait: float = WAIT) -> list[dict | None]:
-        """For each value what the model said, or None while it has not."""
-        marks, events = [self.mark(kind, v) for v in values], []
-        for mark, value in zip(marks, values, strict=True):
+    def ask(self, texts: list[tuple[str, object]], wait: float = WAIT) -> list[dict | None]:
+        """For each (kind, value) what the model said, or None while it has not."""
+        marks, events = [self.mark(*t) for t in texts], []
+        for mark, (kind, value) in zip(marks, texts, strict=True):
             with self.lock:
                 if mark in self.known:
                     continue
@@ -112,7 +113,7 @@ class Second:
         end = time.monotonic() + wait
         late = sum(not e.wait(max(0.0, end - time.monotonic())) for e in events)
         if late:
-            self._tell(f"has not answered about {late} of {len(values)} text{'s' if len(values) != 1 else ''} in time")
+            self._tell(f"has not answered about {late} of {len(texts)} text{'s' if len(texts) != 1 else ''} in time")
         return [self.known.get(m) for m in marks]
 
     def found(self, kind: str, value) -> list[gatewords.Said]:

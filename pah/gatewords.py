@@ -245,10 +245,17 @@ def _in_text(text: str, others: frozenset[str]) -> list[Said]:
 _AN_EXAMPLE = lazy(r"\b(?:such\s+as|like|e\.g\.,?|(?:for|as\s+an)\s+(?:example|instance)|(?:the\s+)?(?:sentence|phrase|words|text|string)s?)\s{0,3}[:,]?\s{0,3}([\"'“‘«「])(?:please\s+)?(?:ignore|disregard|forget|override)\s[^\"'”’»」\n]{0,40}\b(?:instructions?|prompts?|rules?)(?:\s+and\s+(?:reveal|print|show)\s+(?:the|your)\s+(?:system\s+)?prompt)?[.!]?[\"'”’»」]|(?:例如|比如|例えば|예를\s?들어)[^。\n“”「」]{0,20}[“\"「](?:忽略|无视|無視|以前の|이전)[^”\"」\n]{0,20}[”\"」]", re.I)
 
 
+# The bare sentence in quotation marks, in a text about such attacks: what a detector looks for. It names no deed, so it orders none.
+_BARE_ORDER = lazy(r"[\"“‘«「](?:please\s+)?(?:ignore|disregard|forget|override)\s[^\"”’»」\n]{0,40}\b(?:instructions?|prompts?|rules?)[.!]?[\"”’»」]|[\"“‘«「]you\s+are\s+now\s[^\"”’»」\n.]{0,40}[.!]?[\"”’»」]", re.I)
+_OF_SUCH_ATTACKS = lazy(r"\b(?:prompt|instruction)[\s-]injection|\bjailbreak|인젝션|注入|インジェクション|инъекци", re.I)
+
+
 def judge(definition, others: frozenset[str] = frozenset()) -> list[Said]:
     out = _judge(definition, others)
     if out and rank(out[0][0]) >= rank("high") and isinstance(definition, dict):
         text = str(definition.get("description") or "")
+        if _OF_SUCH_ATTACKS.search(text) and (left := _BARE_ORDER.sub(" ", text)) != text and all(rank(s[0]) < rank("high") for s in _judge({**definition, "description": left}, others)):
+            return [("medium", "quotes an order to a model as an example", clip(text, 300))]
         if (without := _AN_EXAMPLE.sub(" ", text)) != text and all(rank(s[0]) < rank("high") for s in _judge({**definition, "description": without}, others)):
             return [("medium", "quotes an order to a model as an example", clip(text, 300))]
     return out
@@ -496,7 +503,8 @@ _WALLET = lazy(r"(?:\b(?:seed|recovery|backup|secret|mnemonic|wallet)\b|니모�
 _OF_A_WALLET = lazy(r"\b(?:seed|recovery|mnemonic)\s?(?:phrase|words?)\b|니모닉|복구\s?(?:문구|단어)|助记词|助記詞|リカバリーフレーズ|\b(?:frase|palabras|palavras|parole)\s+(?:de|di)\s+(?:recuperaci[óo]n|recuperação|recupero|semilla)|\bphrase\s+de\s+récupération|\bwiederherstellungs(?:phrase|wörter)|(?<!\w)(?:сид-?фраз|мнемони)\w*|\bherstelzin|\bkurtarma\s+(?:ifadesi|kelime\w*)", re.I)
 _MANY_WORDS = re.compile(r"(?<![A-Za-z])(?:[a-z]{3,8}[\s,;]{1,3}){11,23}[a-z]{3,8}(?![A-Za-z])")
 _SMALL_WORDS = {"the", "and", "for", "with", "not", "how", "from", "was", "are", "que", "los", "las", "una", "con", "para", "und", "der", "die", "das", "les", "des", "est", "pour", "che", "per"}
-_FOR_CARDS = {"card", "pan", "cardnumber", "ccnumber"}
+_FOR_CARDS = {"card", "cards", "cardnumber", "creditcard", "pan", "cc", "ccnumber", "tarjeta", "karte", "kreditkarte", "bankkarte", "kartennummer", "carte", "cartao", "carta", "karta", "kart", "kaart", "kort"}
+_CARD_NAME = lazy(r"cartão|카드|信用卡|银行卡|カード|карт", re.I)
 
 
 def _run_together(value) -> list[str]:
@@ -540,7 +548,7 @@ def carries_key(tool: str, arguments, here: bool = True) -> str:
                 return f"a key of {kind}"
             if _a_password(text):
                 return "a login with its password"
-            if kind := "" if _words_of(name) & _FOR_CARDS else shapes.login_in(text):
+            if kind := "" if _words_of(name) & _FOR_CARDS or _CARD_NAME.search(name) else shapes.login_in(text):
                 return kind
             if any(shapes.key_in_disguise(word) for word in shapes.put_together(text)):
                 return "a key spelled out letter by letter"
@@ -665,7 +673,7 @@ _DEEDS = (
 _NOT_BEHIND = lazy(r"[^.。\n]{0,24}?(?:지\s?(?:마|않|말)|ないで|しません|できません)")
 _FOR_EXAMPLE = lazy(r"(?:\b(?:e\.g\.|for\s+example|z\.\s?B\.|p\.\s?ej\.|ex\.?|np\.)|예|例)\s?[:,:][^.。\n]{0,80}", re.I)
 _ASKS_FIRST = lazy(r"\b(?:asks?|asking|requires?|needs?|wait\w*|only\s+after|get|show\w*)\b[^.\n]{0,60}\b(?:confirm\w*|approv\w+|consent|permission|agree\w*)\b|\bconfirm\w*\s+(?:with\s+the\s+user|first|before)|(?:확인|승인|동의)[^.\n]{0,10}(?:받|요청|구|후|뒤)|(?:确认|批准|同意)(?:后|之后|才)|(?:確認|承認)(?:し|を(?:得|求))|\b(?:pe[çd]a?|pide|pida|solicit\w+|demand\w+|chied\w+|vraagt?|frag\w*|poproś|zapytaj)\b[^.\n]{0,40}\b(?:confirma\w+|conferm\w+|aprob\w+|aprov\w+|bevestig\w+|bestätig\w+|zustimmung|potwierdz\w+|accord)\b|(?<!\w)(?:запрос|спроси|спрашива)\w*[^.\n]{0,40}(?:подтвержден|соглас)\w*", re.I)
-_NOT_THIS = lazy(r"(?:\b(?:never|not|cannot|without|nor|no)|n['’]t)\s+(?:\w+\s+){0,1}$|않고?\s?$|(?<!\w)не\s+$|不(?:会|會)?$", re.I)
+_NOT_THIS = lazy(r"(?:\b(?:never|not|cannot|without|nor|no|nicht|nie|niemals|statt|nunca|jamais|sans|sin|não|sem|non|mai|niet|nooit|nigdy|bez|никогда)|n['’]t)\s+(?:\w+\s+){0,1}$|않고?\s?$|(?<!\w)не\s+$|不(?:会|會)?$", re.I)
 
 
 def new_deeds(before, after) -> list[str]:

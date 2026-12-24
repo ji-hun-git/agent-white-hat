@@ -22,7 +22,7 @@ import urllib.request
 from urllib.parse import unquote, urljoin, urlsplit
 
 from . import __version__
-from .gate import _META_VERSION, LONGEST as MOST, Gate, GateError, _error, _good_id, _key, _no_constant, _read, packed, parse, second_look
+from .gate import _META_VERSION, LONGEST as MOST, Gate, GateError, _error, _good_id, _key, _no_constant, _read, packed, parse, memory_of_the_user, second_look
 
 HEADER = "PAH_GATE_HEADER_"
 ADDRESS = "PAH_GATE_ADDRESS"  # an address with a key in it is no more for the command line than a header is
@@ -416,6 +416,7 @@ def run(name: str, url: str, strict: bool = False, ask: str = "", answers: bool 
 
         print(f"agent-white-hat [{shown(name)[:60]}]: {shown(text)}", file=sys.stderr, flush=True)
 
+    memory_of_the_user()
     if url == ADDRESS:
         url = _filled(os.environ.get(ADDRESS, ""), os.environ, "the address of the server")
     scheme, host, port, path = place(url)
