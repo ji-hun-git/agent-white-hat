@@ -171,9 +171,21 @@ class Opinion(Base):
 
     def test_many_texts_do_not_wait_for_each_other(self):
         tools = [{**NOTE, "name": f"t{i}", "description": f"Add note {i}."} for i in range(16)]
-        start = time.monotonic()
-        self.tools(self.behind(Model(delay=0.2)), *tools)
-        self.assertLess(time.monotonic() - start, 2.0)
+        now, most, lock = [0], [0], threading.Lock()
+
+        class Counts(Model):
+            def __call__(self, *args, **more):
+                with lock:
+                    now[0] += 1
+                    most[0] = max(most[0], now[0])
+                try:
+                    return super().__call__(*args, **more)
+                finally:
+                    with lock:
+                        now[0] -= 1
+
+        self.tools(self.behind(Counts(delay=0.2)), *tools)  # counted, not timed: a busy computer is slow at everything
+        self.assertTrue(4 <= most[0] <= 8, most[0])
         self.assertLessEqual(threading.active_count(), 40)
 
     def test_a_provider_nobody_knows(self):
