@@ -139,7 +139,18 @@ A bundle is imported whole or not at all. Its shields start in monitor mode what
 the guard enforces on your computer is your decision. A shield with the id of one you already enforce would lift that block by
 starting over in monitor mode: the bundle is refused, and the message says how to go on (`--enforce`, or remove yours first). Shields that expired since signing are skipped, and expiries
 more than 90 days ahead are cut back to 90. An unsigned bundle is refused unless you add `--unsigned`, which you should
-do only for a bundle you wrote yourself. A key in `pah/data/shield-keys.json` ships with pah; there is none yet.
+do only for a bundle you wrote yourself. A shield on a host that nearly every project needs, such as `github.com` or
+`registry.npmjs.org`, is refused whoever signed it. A key in `pah/data/shield-keys.json` ships with pah; there is none yet.
+
+**Corrections.** A publisher who got a shield wrong signs a new bundle with a later `issued` date:
+
+- `"withdrawn": ["2026-11-example-host"]` takes a shield back. Importing the bundle removes it, enforced or not, and says so.
+  Only shields that came with the same key can go this way; yours and other publishers' stay. A bundle may hold nothing else
+  (`"shields": []`).
+- The same id with a smaller match (one version instead of the whole package, `ask` instead of `deny`) replaces the shield and
+  stays enforced if you enforced it. A correction that would stop anything more is refused until you say `--enforce`.
+- A bundle older than the newest one you imported from that key is refused, so nobody can bring a withdrawn shield back. The
+  protection log keeps that date too: deleting `shield-publishers.json` changes nothing, and `pah log verify` tells.
 
 Why sign shields that can only make the guard stricter? Because a forged bundle could still deny the commands you
 need, or put text of an attacker's choosing in front of your agent as a shield's reason.

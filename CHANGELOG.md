@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+**Shield bundles can be corrected and withdrawn.** A publisher can take a shield back (`"withdrawn": ["S-…"]` in a signed bundle) and can correct one you already enforce: a correction that
+stops less keeps your setting, one that stops more is refused until you decide. An older bundle is refused even after its date record was deleted, and `pah log verify` says that the record is gone.
+A shield can no longer name a host everybody needs (github.com, registry.npmjs.org, pypi.org and others): one signed mistake would have cut off every install.
+
 ## 0.7.0 (2026-12-24)
 
 **December's attacks on AI agents.** Thirteen incidents joined the catalog (53 now), each with its sources and what to do in order: the pymilvus hijack of 22 December,

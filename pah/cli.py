@@ -612,9 +612,13 @@ def _shield_report(args, shields) -> int:
 
 
 def _shield_import(args, shields) -> int:
-    imported = shields.import_bundle(_read_bundle(args.file), allow_unsigned=args.unsigned, enforce=args.enforce)
+    withdrawn: list[dict] = []
+    imported = shields.import_bundle(_read_bundle(args.file), allow_unsigned=args.unsigned, enforce=args.enforce, withdrawn=withdrawn)
+    for s in withdrawn:
+        print(f"Removed shield {s['id']} ({s['mode']}): its publisher withdrew it. {s['title']}")
     if not imported:
-        print("Nothing imported: every shield in the bundle has expired.")
+        if not withdrawn:
+            print("Nothing imported: every shield in the bundle has expired, and none of those it withdraws is here.")
         return 0
     for s in imported:
         print(f"Imported shield {s['id']} ({s['mode']}, {s['action']}) until {_when(s['expires'])}: {s['title']}")
@@ -628,7 +632,8 @@ def _shield_verify(args, shields) -> int:
     bundle = _read_bundle(args.file)
     key = shields.verify_bundle(bundle)
     print(f"Signed by key {key['id']} ({key.get('name', '')}{', built in' if key.get('builtin') else ''}); "
-          f"{len(bundle['shields'])} shield(s) from {bundle.get('publisher')}, issued {bundle.get('issued', '?')}.")
+          f"{len(bundle['shields'])} shield(s)" + (f" and {len(bundle['withdrawn'])} withdrawn" if bundle.get("withdrawn") else "")
+          + f" from {bundle.get('publisher')}, issued {bundle.get('issued', '?')}.")
     return 0
 
 

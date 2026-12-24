@@ -168,6 +168,14 @@ def _broad_path(pattern: str) -> bool:
     return re.fullmatch(r"[*?/\\\[\]!.~]*", pattern) is not None or sum(_path_hit(pattern, p) for p in _EVERYDAY_FILES) > 3
 
 
+# Hosts that nearly every project needs: a shield on the whole host stops work, not an attack
+SHARED_HOSTS = frozenset("""github.com api.github.com codeload.github.com githubusercontent.com raw.githubusercontent.com objects.githubusercontent.com
+ghcr.io gitlab.com bitbucket.org npmjs.org npmjs.com registry.npmjs.org yarnpkg.com registry.yarnpkg.com pypi.org pythonhosted.org files.pythonhosted.org
+crates.io static.crates.io index.crates.io golang.org proxy.golang.org sum.golang.org rubygems.org maven.org repo1.maven.org repo.maven.apache.org nuget.org
+api.nuget.org docker.io docker.com registry-1.docker.io quay.io debian.org deb.debian.org ubuntu.com archive.ubuntu.com google.com googleapis.com
+amazonaws.com windows.net microsoft.com cloudflare.com anthropic.com api.anthropic.com openai.com api.openai.com localhost""".split())
+
+
 def _broad_command(rx: re.Pattern) -> bool:
     return rx.search("") is not None or sum(rx.search(c) is not None for c in _EVERYDAY) > 3
 
@@ -225,6 +233,8 @@ def validate(raw: dict, *, source: str, clamp: bool = False) -> dict:
                 v = v.lower().rstrip(".")
                 if not HOST.fullmatch(v):
                     raise ShieldError(f"shield {sid}: {v!r} is not a host name (subdomains are matched without a *)")
+                if v in SHARED_HOSTS:
+                    raise ShieldError(f"shield {sid}: nearly every project needs {v}; block the package, or the exact address with --command")
             elif kind == "path" and _broad_path(v):
                 raise ShieldError(f"shield {sid}: path pattern {v!r} matches every file, or nearly")
             out.append(v)
@@ -319,6 +329,23 @@ def _spelled(name: str, av) -> str:
 
 
 # ------------------------------------------------------------------------------------------- changes (logged)
+
+def _narrower(new: dict, old: dict) -> bool:
+    """Whether everything the new shield stops was stopped by the old one too, no less gently: a correction then needs no new decision."""
+    if new["action"] != old.get("action") and new["action"] != "ask":
+        return False
+    for kind, values in new["match"].items():
+        had = (old.get("match") or {}).get(kind) or []
+        for v in values:
+            if v in had:
+                continue
+            if kind != "package" or _package_spec(v)[2] is None:
+                return False
+            eco, name, _ = _package_spec(v)
+            if (eco, name, None) not in [_package_spec(x) for x in had]:
+                return False
+    return True
+
 
 def _keeps_the_block(existing: list[dict], new: dict) -> None:
     """A new shield never takes the place of an enforced one quietly: whoever reuses its name would lift the block."""
@@ -421,6 +448,11 @@ def drift() -> list[str]:
     for sid in expected:
         if sid not in stored:
             problems.append(f"shield {sid} was removed without an entry in the protection log")
+    noted = _noted()
+    for kid, when in _logged().items():
+        if str(noted.get(kid) or "") < when:
+            problems.append(f"{_issued_path().name} no longer says when the newest bundle of key {kid} was issued ({when}); "
+                            "older bundles are still refused, because the log says it too")
     user_keys = {k.get("id"): k.get("public") for k in _user_keys()}
     for kid, pub in user_keys.items():
         if keys.get(kid) != pub:
@@ -970,8 +1002,13 @@ def bundle_bytes(bundle: dict) -> bytes:
 def _check_format(bundle) -> None:
     if not isinstance(bundle, dict) or bundle.get("format") != BUNDLE_FORMAT:
         raise ShieldError(f"not a shield bundle (its format must be {BUNDLE_FORMAT!r})")
-    if not isinstance(bundle.get("shields"), list) or not bundle["shields"]:
-        raise ShieldError("the bundle holds no shields")
+    gone = bundle.get("withdrawn", [])
+    if not isinstance(gone, list) or len(gone) > 2000 or not all(isinstance(i, str) and ID.fullmatch(i) for i in gone):
+        raise ShieldError("withdrawn takes a list of shield ids")
+    if not isinstance(bundle.get("shields"), list) or not (bundle["shields"] or gone):
+        raise ShieldError("the bundle holds no shields and withdraws none")
+    if both := sorted({str(s.get("id")) for s in bundle["shields"] if isinstance(s, dict)} & set(gone)):
+        raise ShieldError(f"the bundle both holds and withdraws shield {both[0]}")
     if not str(bundle.get("publisher") or "").strip():
         raise ShieldError("the bundle does not say who published it")
 
@@ -1025,13 +1062,29 @@ def _issued_path() -> Path:
     return _home() / "shield-publishers.json"
 
 
-def _newest() -> dict:
-    """When the newest bundle of each publisher that was imported here was issued."""
+def _noted() -> dict:
     try:
         data = json.loads(_issued_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
+
+
+def _logged() -> dict:
+    """The same from the protection log, which cannot be changed without `pah log verify` telling."""
+    out: dict[str, str] = {}
+    for e in ledger.entries():
+        d = e.get("detail") or {}
+        if e.get("action") == "shield-import" and d.get("key") and isinstance(d.get("issued"), str):
+            out[d["key"]] = max(out.get(d["key"], ""), d["issued"])
+    return out
+
+
+def _newest() -> dict:
+    """When the newest bundle of each publisher that was imported here was issued: the later of the two records, so deleting one
+    does not let an old bundle in again."""
+    noted, logged = _noted(), _logged()
+    return {k: max((v for v in (noted.get(k), logged.get(k)) if isinstance(v, str)), default="") for k in {*noted, *logged}}
 
 
 def _issued(bundle: dict, key_ref: str, now: datetime) -> datetime | None:
@@ -1053,14 +1106,17 @@ def _issued(bundle: dict, key_ref: str, now: datetime) -> datetime | None:
     return issued
 
 
-def import_bundle(bundle: dict, *, allow_unsigned: bool = False, enforce: bool = False) -> list[dict]:
+def import_bundle(bundle: dict, *, allow_unsigned: bool = False, enforce: bool = False, withdrawn: list | None = None) -> list[dict]:
     """Add a bundle's shields, all or none. They start in monitor mode unless the user says enforce; the publisher
-    cannot decide that for them."""
+    cannot decide that for them. What the publisher takes back goes, but only shields that came with the same key; they are put
+    into withdrawn for the caller to tell."""
     _check_format(bundle)
     publisher = ledger.clean(str(bundle.get("publisher")), 80)
     if "signature" in bundle:
         key = verify_bundle(bundle)
         source, key_ref = f"bundle: {publisher} (key {key['id']})", key["id"]
+    elif bundle.get("withdrawn"):
+        raise ShieldError("only a signed bundle can withdraw shields; use `pah shield remove`")
     elif allow_unsigned:
         source, key_ref = f"unsigned bundle: {publisher}", ""
     else:
@@ -1083,14 +1139,19 @@ def import_bundle(bundle: dict, *, allow_unsigned: bool = False, enforce: bool =
         if old and not expired(old):
             if old.get("source") != source and (old.get("mode") == "enforce" or not str(old.get("source", "")).startswith(("bundle: ", "unsigned bundle: "))):
                 raise ShieldError(f"shield {shield['id']} is already here from another source ({old.get('source')}); remove it first if this one should take its place")
-            if old.get("mode") == "enforce" and old.get("match") == shield["match"] and old.get("action") == shield["action"]:
-                shield["mode"] = "enforce"  # the same block, renewed
+            if old.get("mode") == "enforce" and old.get("source") == source and _narrower(shield, old):
+                shield["mode"] = "enforce"  # the same block renewed, or its publisher's correction to a smaller one
             _keeps_the_block([old], shield)
         prepared.append(shield)
-    if not prepared:
+    gone = [existing[i] for i in bundle.get("withdrawn", []) if i in existing and str(existing[i].get("source", "")).endswith(f" (key {key_ref})")]
+    if not prepared and not gone:
         return []
     if issued:
         _write_json(_issued_path(), {**_newest(), key_ref: fmt_time(issued)})
     ledger.record("shield-import", publisher=publisher, key=key_ref, ids=[s["id"] for s in prepared], mode=mode,
-                  bundle=hashlib.sha256(bundle_bytes(bundle)).hexdigest())
+                  bundle=hashlib.sha256(bundle_bytes(bundle)).hexdigest(), **({"issued": fmt_time(issued)} if issued else {}))
+    for s in gone:
+        remove(s["id"])
+        if withdrawn is not None:
+            withdrawn.append(s)
     return [add(s, source=source) for s in prepared]

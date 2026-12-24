@@ -273,6 +273,92 @@ class BundleTest(TempHome):
         expires = shields.parse_time(shields.get("S-b1")["expires"])
         self.assertLessEqual(expires, NOW + timedelta(days=shields.MAX_DAYS))
 
+    def newer(self, *items, days=0, **more) -> dict:
+        """A later bundle of the same publisher, signed."""
+        issued = shields.fmt_time(NOW - timedelta(days=5 - days))
+        return shields.sign_bundle({**self.bundle, "issued": issued, "shields": list(items), **more}, self.secret)
+
+    def item(self, package: str, **more) -> dict:
+        return {**self.bundle["shields"][0], "match": {"package": [package]}, **more}
+
+    def test_a_publisher_takes_a_wrong_shield_back(self):
+        shields.import_bundle(self.newer(self.item("npm:good-pkg")))
+        shields.set_mode("S-b1", "enforce")
+        self.shield({"host": ["evil.example"]}, id="S-mine")
+        gone = []
+        self.assertEqual(shields.import_bundle(self.newer(days=1, withdrawn=["S-b1", "S-mine", "S-unknown"]), withdrawn=gone), [])
+        self.assertEqual([s["id"] for s in gone], ["S-b1"])
+        self.assertIsNone(shields.get("S-b1"))
+        self.assertIsNotNone(shields.get("S-mine"), "a shield of the user's own is nobody else's to withdraw")
+        self.assertEqual(self.command("npm install good-pkg").action, "defer")
+        self.assertEqual(shields.drift(), [])
+
+    def test_another_publisher_cannot_take_it_back(self):
+        shields.import_bundle(self.newer(self.item("npm:evil-pkg")))
+        other = bytes(range(2, 34))
+        shields.trust_key(shields.public_hex(other), "somebody else")
+        bundle = {**self.bundle, "shields": [], "withdrawn": ["S-b1"]}
+        self.assertEqual(shields.import_bundle(shields.sign_bundle(bundle, other)), [])
+        self.assertIsNotNone(shields.get("S-b1"))
+        with self.assertRaises(ShieldError):
+            shields.import_bundle(bundle, allow_unsigned=True)
+        self.assertIsNotNone(shields.get("S-b1"))
+
+    def test_what_a_bundle_may_withdraw(self):
+        for bad in ("S-b1", [1], ["no spaces please"], ["S-b1"]):  # the last one is held by the same bundle
+            with self.assertRaises(ShieldError, msg=str(bad)):
+                shields.sign_bundle({**self.bundle, "withdrawn": bad}, self.secret)
+        with self.assertRaises(ShieldError):
+            shields.sign_bundle({**self.bundle, "shields": []}, self.secret)
+
+    def test_a_correction_to_less_keeps_the_block(self):
+        shields.import_bundle(self.newer(self.item("npm:good-pkg")))
+        shields.set_mode("S-b1", "enforce")
+        shields.import_bundle(self.newer(self.item("npm:good-pkg@6.6.6"), days=1))
+        self.assertEqual(shields.get("S-b1")["mode"], "enforce")
+        self.assertEqual(self.command("npm install good-pkg@6.6.6").action, "deny")
+        self.assertEqual(self.command("npm install good-pkg@6.6.7").action, "defer")
+        shields.import_bundle(self.newer(self.item("npm:good-pkg@6.6.6", action="ask"), days=2))
+        self.assertEqual((shields.get("S-b1")["mode"], shields.get("S-b1")["action"]), ("enforce", "ask"))
+
+    def test_a_correction_to_more_is_the_users_to_decide(self):
+        shields.import_bundle(self.newer(self.item("npm:good-pkg@6.6.6", action="ask")))
+        shields.set_mode("S-b1", "enforce")
+        for change in (self.item("npm:good-pkg"), self.item("npm:good-pkg@7.0.0"), self.item("npm:good-pkg@6.6.6"), self.item("npm:other@6.6.6"),
+                       self.item("npm:x", action="ask", match={"package": ["npm:good-pkg@6.6.6"], "host": ["evil.example"]})):
+            with self.assertRaises(ShieldError, msg=str(change)):
+                shields.import_bundle(self.newer(change, days=1))
+        self.assertEqual(shields.get("S-b1")["match"], {"package": ["npm:good-pkg@6.6.6"]})
+
+    def test_an_old_bundle_stays_out_when_its_record_is_deleted(self):
+        old = self.newer(self.item("npm:good-pkg"))
+        shields.import_bundle(old)
+        shields.import_bundle(self.newer(days=1, withdrawn=["S-b1"]))
+        shields._issued_path().unlink()
+        with self.assertRaises(ShieldError):
+            shields.import_bundle(old)
+        self.assertTrue(any("shield-publishers.json" in p for p in shields.drift()))
+        shields.import_bundle(self.newer(self.item("npm:evil-pkg@2.0.0"), days=2))
+        self.assertEqual(shields.drift(), [], "a newer bundle writes the record again")
+
+    def test_a_host_everybody_needs_is_no_shield(self):
+        for host in ("github.com", "registry.npmjs.org", "PyPI.org.", "raw.githubusercontent.com"):
+            with self.assertRaises(ShieldError, msg=host):
+                self.shield({"host": [host]})
+        for host in ("evil.github.io", "webhook.site", "gist.github.com", "bucket.s3.amazonaws.com"):
+            self.shield({"host": [host]})
+
+    def test_the_command_tells_what_was_withdrawn(self):
+        file = self.home / "bundle.json"
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            for bundle in (self.newer(self.item("npm:good-pkg")), self.newer(days=1, withdrawn=["S-b1"])):
+                file.write_text(json.dumps(bundle), encoding="utf-8")
+                self.assertEqual(cli.main(["shield", "verify", str(file)]), 0)
+                self.assertEqual(cli.main(["shield", "import", str(file)]), 0)
+        self.assertIn("1 withdrawn", said.getvalue())
+        self.assertIn("Removed shield S-b1", said.getvalue())
+
     def test_shields_that_expired_since_signing_are_skipped(self):
         signed = shields.sign_bundle(self.bundle, self.secret)  # expires NOW + 10 days
         with mock.patch.object(shields, "_now", lambda: NOW + timedelta(days=11)):
