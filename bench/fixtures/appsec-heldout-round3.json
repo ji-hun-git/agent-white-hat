@@ -1,0 +1,546 @@
+{
+ "kind": "appsec-heldout-round3",
+ "drawn": "2026-12-24",
+ "seed": "pah-appsec-heldout-round3-2026-12-24",
+ "code_at_draw": "689469c636bd27a660d4c8fe0a7d847f1a164a13",
+ "code_hash_at_draw": "cf5689fbd848",
+ "development_set": [
+  "Aftab48/verified-learning",
+  "Anyagit19/valyo-ai",
+  "CristianoLongoDev/pluggy_front",
+  "HackSoftware/Django-Styleguide-Example",
+  "ImDrewDiggs/c2c",
+  "MALTECH2025/tune-delivery-system",
+  "Maksudur7/Approve-nexus",
+  "OWASP/DVSA",
+  "OWASP/NodeGoat",
+  "OWASP/crAPI",
+  "Razikus/supabase-nextjs-template",
+  "SirAppSec/vuln-node.js-express.js-app",
+  "SuperMindTeam/vapi-analytics-beacon",
+  "ThomasPolesel/App-de-Controle-Financeiro",
+  "Tour-Der-Wang-Dev/wanderlust-hero-launch",
+  "Vharika31/agriconnect-nextjs",
+  "WithSecureLabs/damn-vulnerable-llm-agent",
+  "aarjjun/EventSync-test",
+  "adeyosemanputra/pygoat",
+  "adriano2891/gestaorhgrupoativa",
+  "anirban2k22/bitey-witey-bites",
+  "anxolerd/dvpwa",
+  "appsecco/dvna",
+  "axelrada8/baseball-stats-central",
+  "boxyhq/saas-starter-kit",
+  "carvesystems/vulnerable-graphql-api",
+  "cr0hn/vulnerable-node",
+  "danielfsousa/express-rest-boilerplate",
+  "documenso/documenso",
+  "dolevf/Damn-Vulnerable-GraphQL-Application",
+  "dubinc/dub",
+  "elie222/inbox-zero",
+  "erev0s/VAmPI",
+  "ewuket/khrate-app",
+  "fastapi/full-stack-fastapi-template",
+  "forsureclub/forsureclub",
+  "fportantier/vulpy",
+  "gothinkster/django-realworld-example-app",
+  "gothinkster/node-express-realworld-example-app",
+  "hagopj13/node-express-boilerplate",
+  "harishsg993010/DamnVulnerableLLMProject",
+  "healthchecks/healthchecks",
+  "hiagoragazini/voxemy-ui-reimagined",
+  "ixartz/SaaS-Boilerplate",
+  "jana839/bridge-builder",
+  "juice-shop/juice-shop",
+  "kartik7raturi/ketopia",
+  "kirukatogit/bizhive-refactor-hub",
+  "lgpecin/PecinDesign-Website",
+  "linkwarden/linkwarden",
+  "lukevella/rallly",
+  "lulubun/devlog-hub",
+  "mckaywrigley/chatbot-ui",
+  "mfts/papermark",
+  "miguelgrinberg/microblog",
+  "mnjtds59-afk/office-orbit-app",
+  "mrjamesweb/taleem-pathway-revamp-project",
+  "msacks2692-sudo/unmute-every-voice",
+  "nVisium/django.nV",
+  "nextjs/saas-starter",
+  "nsidnev/fastapi-realworld-example-app",
+  "oaklandunited/VSD-SHRA",
+  "openstatusHQ/openstatus",
+  "outline/outline",
+  "pankajsir914/games-website",
+  "patel239-bit/repo-ai-44",
+  "payatu/Tiredful-API",
+  "payatu/vuln-nodejs-app",
+  "sahat/hackathon-starter",
+  "shadcn-ui/taxonomy",
+  "shahzaib-191/tool-blog-nexus",
+  "snoopysecurity/dvws-node",
+  "snyk-labs/nodejs-goof",
+  "stamparm/DSVW",
+  "theonlyvinan/cheqIn",
+  "umami-software/umami",
+  "vercel/ai-chatbot",
+  "vercel/nextjs-subscription-payments",
+  "we45/Vulnerable-Flask-App",
+  "wger-project/wger"
+ ],
+ "strata": {
+  "well_built": [
+   {
+    "repo": "karakeep-app/karakeep",
+    "commit": "8be59b31c01e4e8d396266940daf6dd8899a5e33"
+   },
+   {
+    "repo": "Dokploy/dokploy",
+    "commit": "c3fd908907200c9222631087ce0732e19524564c"
+   },
+   {
+    "repo": "louislam/uptime-kuma",
+    "commit": "90ad84f78c9f4ae9a00b0dc38cc90496694e6b73"
+   },
+   {
+    "repo": "paperless-ngx/paperless-ngx",
+    "commit": "b6dead3939435c5aa455133f9d6dfe5964580517"
+   },
+   {
+    "repo": "getredash/redash",
+    "commit": "4b6a2fad4c304960cc3a3c97d38184a86f6335fc"
+   },
+   {
+    "repo": "hoppscotch/hoppscotch",
+    "commit": "f690151d3f262c97305f87ddf141c6c39699b21e"
+   },
+   {
+    "repo": "requarks/wiki",
+    "commit": "28768d03a5fe31b9b750317c7d15015c34ba8125"
+   },
+   {
+    "repo": "vercel/commerce",
+    "commit": "f7521d57d29f0eb3d23c1399cf9bb299d61fcd21"
+   },
+   {
+    "repo": "gitroomhq/postiz-app",
+    "commit": "326cae9e8efc97794a8d75a42301b92425e0de50"
+   },
+   {
+    "repo": "langfuse/langfuse",
+    "commit": "6e96cfb3bb70f01f0e02550ae960cca9917d9f4b"
+   }
+  ],
+  "ai_built": [
+   {
+    "repo": "leotansingapore/aia-product-compass-hub",
+    "commit": "b93ff46dd483ccc782f88506b1abfd07a0dc2d75"
+   },
+   {
+    "repo": "PavanDurgaSaiGupta/remarket-notion-ads",
+    "commit": "f0b7923fe4959936d643b1b4d59ce03200a6b838"
+   },
+   {
+    "repo": "Tour-Der-Wang-Dev/baan-wang-delivery-khrap",
+    "commit": "df8e38dc5d74629e289c1d00ef147d973a3c3010"
+   },
+   {
+    "repo": "Muskan16-web/pathfinder-palette-12",
+    "commit": "026c5e0db6dcc68f8d3cfea690137298a4ae2ed8"
+   },
+   {
+    "repo": "ifaaz-builder/bcl-wicket-register",
+    "commit": "89eef21a01bdcd97d3138f959ba868b4b44f0c9e"
+   },
+   {
+    "repo": "kirukatogit/Trabajo_Especialidad",
+    "commit": "0882db5839f7d5fe472f58d0666d0faedeae4421"
+   },
+   {
+    "repo": "tiago-cenci/vital-trainer-suite",
+    "commit": "34b1a07c6320e672e56e63e387c940de5f91b650"
+   },
+   {
+    "repo": "janespotted/spottedsocial",
+    "commit": "d35806d7c6ed137d96bfce51faec41858fffd2e5"
+   },
+   {
+    "repo": "CACO1972/predict-care-report",
+    "commit": "eed8118eef8e06743934505845694480a0544967"
+   },
+   {
+    "repo": "ChMubasharAli/transcription-application",
+    "commit": "9b81ffef3ba3a7ed16260e394f9cea3c7a80519c"
+   },
+   {
+    "repo": "hkirat/solana-connect-chat",
+    "commit": "39673fc16aeb76a9952880032517b990be21241a"
+   },
+   {
+    "repo": "engineer915/the-site",
+    "commit": "a0fe26dffe52a5c85b808e926da2ac248b0e9313"
+   },
+   {
+    "repo": "amohanty66GT/resume-next",
+    "commit": "726a3398d93769ad2d0fe76dff8159d90c9c8170"
+   },
+   {
+    "repo": "codepog/nexus",
+    "commit": "ec9e9245525d13fe134c60075f5d100bdcf88de3"
+   },
+   {
+    "repo": "MykeShale/Tuzotap",
+    "commit": "c05772afd148755235fd7d2c8efb4dcb1e1196f1"
+   }
+  ]
+ },
+ "candidates": {
+  "well_built": [
+   {
+    "repo": "karakeep-app/karakeep",
+    "used": true
+   },
+   {
+    "repo": "Dokploy/dokploy",
+    "used": true
+   },
+   {
+    "repo": "louislam/uptime-kuma",
+    "used": true
+   },
+   {
+    "repo": "paperless-ngx/paperless-ngx",
+    "used": true
+   },
+   {
+    "repo": "getredash/redash",
+    "used": true
+   },
+   {
+    "repo": "pretix/pretix",
+    "used": false,
+    "why": "larger than 400 MB"
+   },
+   {
+    "repo": "hoppscotch/hoppscotch",
+    "used": true
+   },
+   {
+    "repo": "requarks/wiki",
+    "used": true
+   },
+   {
+    "repo": "vercel/commerce",
+    "used": true
+   },
+   {
+    "repo": "gitroomhq/postiz-app",
+    "used": true
+   },
+   {
+    "repo": "langfuse/langfuse",
+    "used": true
+   }
+  ]
+ },
+ "frame": {
+  "ai_built": {
+   "query": "\"Welcome to your Lovable project\" filename:README.md",
+   "from": "round one's saved search results, without every repository round one examined",
+   "results": [
+    "1U22CS102-SASIKUMAR/sasikumar",
+    "1raghubirkumar/eveee",
+    "7yas/labournet",
+    "988673251/farm-field-friend",
+    "ASLRadek/easy-build-belgium",
+    "Aashish788/zunopayroll",
+    "Adarsh1019/neon-legal-core",
+    "Adityacse22/Eveee",
+    "Alessandro1022/sheiktest12",
+    "Anshuman77777/OdooHackathon25",
+    "AyushD95/location-risk-alert",
+    "BBMPRODUCCIONES/Plataforma-BBM",
+    "BRobertsonRed/profit-plunder-insight",
+    "Bayebaradiop/medibook_web",
+    "CACO1972/predict-care-guide",
+    "CACO1972/predict-care-report",
+    "ChMubasharAli/transcription-application",
+    "ChristianMuuo/apex-marketplace",
+    "Christine-code-crypto/kind-deeds-united",
+    "Cubenft2/xray-alpha-hub",
+    "CyberMindX-AI/smartdataanalyst",
+    "DEV6210/doctorezy-indian-health-hub",
+    "Davidfestus20/vibraze-youth-vibe",
+    "Davieschikelu/We-Vote",
+    "DenisDanov/talknest-design",
+    "DevJadhwani1/alpha-lens-nexus",
+    "Dhanasri-Parisam/box-office-hub-main",
+    "Dhaniskasri/Gemini-ai",
+    "Dheerajhacks/styled-image-blog",
+    "Dineshraja03/my-portfolio",
+    "DiveshSutar/pulse-writer",
+    "ERPICADEV/Frontend-cleanlink",
+    "ElavazhaganS/harmony-hub-43",
+    "ElmiraMirzabeigi/personal_web",
+    "Emberate/code-spark-forge-verse",
+    "FacelessLee/fulfillit-edu",
+    "FahmyAlmaliki/cattlecare_ngantang",
+    "Gautam5514/WhiteByte_React",
+    "Gev1401/veyalab-website",
+    "HarishRM24/portfolio",
+    "HenryB08/syntrexio",
+    "KirranKumar18/Quorum",
+    "KrystalDeFi/vault-leaderboard",
+    "Kushal7-collab/email-safe-sentinel",
+    "Legalparihar/shreegopaljibhoginternal",
+    "LeoSemAcento/lurdinha-chic-hiver-collection",
+    "LexnaDesigns/sarac-auto-elite",
+    "Linushaddai99/happy_birthday",
+    "MDharunPrasad/giglabs-intern-venture",
+    "MMA560/my_landing-page",
+    "Mangaverse2025/manga-verse-ts",
+    "MatheusFelipeDuarte/podo_pes-react-app",
+    "MattiaArcellaschi/zeus-launchpad",
+    "Mayank06711/blogs_ads_phonix",
+    "MerilinMartinson/merilinmartinson",
+    "Moksh-Digital/Livique",
+    "MrAnujBabu/Certificate-Portfolio",
+    "Muskan16-web/pathfinder-palette-12",
+    "MykeShale/Tuzotap",
+    "NANDHINI7390/cricket-fantasy-flare",
+    "NIRAV-DON/ask-ai-shop",
+    "NandeeshSN/devant-insight",
+    "Nareshkumarbalamurugan/responsive-react-web",
+    "Narutomithun/Quorum",
+    "PavanDurgaSaiGupta/remarket-notion-ads",
+    "PedroLages/exact-widget-magic",
+    "PetrmMichal/Petrm.github.io",
+    "PicaPika22/paper-hub-central",
+    "RadheshyamDhakarwal/ipl-match-tracker-view-main",
+    "Raj9229/india-cab-voyager-web",
+    "Rohitbanala/bomma-buddy-greetings-hub",
+    "Roustammmmm/Rr",
+    "SDSamarasinghe/dash-cal-pro-frame",
+    "Saahiti402/browse-boost-store-30586",
+    "SergeySmolkinGrodt/ChatRoulett",
+    "Shashikala-G14/AgriShield",
+    "Simpopapp/barberio-portal",
+    "Sneha-2045/insight-spark",
+    "Sri-Amirdha-Sudha/portfolio",
+    "Stanlywayne/coilquote-auth-pro",
+    "Stxanskiy/super_frontend_message-",
+    "Tanmay1906/cybernetic-guardian-suite",
+    "TejusKhadri/Eduplay",
+    "Tour-Der-Wang-Dev/baan-wang-delivery-khrap",
+    "UNAI-TECH/my-vidyon-static",
+    "Vanshjais1777/Hire-Flow-frontend",
+    "Vijay-Hozo/zionarch",
+    "Vkc134/ehs-final",
+    "Wizdevi/tweet-insight-explorer-ai",
+    "WonbinShin/wonbin-korean-tutoring",
+    "Wondergasper/connectifyfrontend",
+    "YVMAi/verdo-site-hub",
+    "Yojanamani/Calculator",
+    "Yongrui-Su/migraine-virtual-ai-assistant",
+    "Yugpatel009/New-System",
+    "aasif-vip-dev/aasifvip-craft-code",
+    "access-plus/eventpro-site",
+    "aditya023kiet/the-aditya-showcase",
+    "aditya0249/Medisynn",
+    "alameen-furniture/alameen-furniture.github.io",
+    "allaboutrohit/academic-insights-system",
+    "alnutile/lovable-auth-template",
+    "amitshob/spinesupport",
+    "amohanty66GT/resume-next",
+    "amrutha-ponduri/lovely-lilac-store",
+    "aofphy/CSEA_web",
+    "arianXdev/smart-constitution-client",
+    "asadsirazi/asadsirazi.github.io",
+    "austinle99/alpha-spin-win",
+    "ayaan9618/edventurepark-networkmap-p-74",
+    "ayelletm-work/trendline-playbook-forge",
+    "beast955/tasty-talk-tracker",
+    "bharathy2302/finverse-finance",
+    "bilal280/almehdi",
+    "bilal280/tariq-bin-ziyad-institute",
+    "bonnyoswald/trip-sensei-ai-planner",
+    "cbussalleu/teleperformance-insight-hub",
+    "chbhavanishankar539/resume",
+    "chumankum/gasfee",
+    "codepog/nexus",
+    "davmoha/veteran-finance-sense",
+    "dewanshrawat15/kundli-dating-spark",
+    "dineshbuilds/portfolio",
+    "dived253/fleet-club-prompt",
+    "divyanshjadon/shaenx-learn-earn",
+    "elwardi777/GestionStagaire",
+    "emirirr/OrderTracking",
+    "engineer915/the-site",
+    "euleozed/contratos-controle",
+    "evshvarov/credit-app-maker",
+    "ezabhishek1/CodeFolio-Camp",
+    "gd03champ-swg/prompt-library",
+    "gongaakshay/cloud-health-insights",
+    "guitrein/smart-finance-forecast-system",
+    "hamagold/coffcekrd",
+    "hany-UPS/code-camp-academy-app",
+    "harrybarnes/encode-mail-canvas",
+    "hkirat/solana-connect-chat",
+    "hkirat/solana-connect-chat-1",
+    "hybriddemo/ksrtc-bus-track",
+    "ifaaz-builder/bcl-wicket-register",
+    "ihagodaniel2010-blip/site-do-site",
+    "iles-git/profilo",
+    "janespotted/spottedsocial",
+    "jatinchaurasiya/mindful-wellbeing-clinic-site",
+    "jeremyrdavis/daily-wisdom-shadowbox",
+    "jjsmith118118-design/baggies-wicket-web",
+    "johnlar455/utilify-web-hub",
+    "jtk16/zygraph",
+    "kirukatogit/Trabajo_Especialidad",
+    "kirukatogit/bizhive-honeycomb-front",
+    "koreyfunding-oss/neon21_bjfinal-14",
+    "kristal2012/nexus-crypto-bot",
+    "kritsanan1/wang-sam-mho-report-0f16147b",
+    "leotansingapore/aia-product-compass-hub",
+    "lindo315/wits-runner-go",
+    "lokcodes7/trade-scribe-chronicles-91",
+    "lprnmns/lokaSkor",
+    "lucasmateuslid/k-tag-tracker-hub",
+    "m-aryan-ali/stock-savvy",
+    "marcbue/serpent-social",
+    "mc3ccc/GrowKids-Mentorship",
+    "mk-505/the_apex_accelerator",
+    "mohammedzaamin123/chatbot-management",
+    "mr-rohit-7903/DebAI",
+    "mypennytree2/pennytree-website",
+    "naitik99045/ethical-hacker-quest-mobile",
+    "nuurhasan/quick-hire-uk-connect",
+    "omarramy11/Ibtaker_Platform",
+    "omsingh10/Rail-Pravha",
+    "pepealps/doce-magia-instantanea-landing",
+    "princejabez1/circuitstocode-jabez-portfolio",
+    "rahmabens/prototype-creative-spark",
+    "rahulkuma55587/bnbfee-dapp",
+    "resortsoffers-hub/resortsoffers",
+    "ricci-alessandro-ENERGENT/veggiefinder",
+    "ringojuice03/ShrinkMCP-Web",
+    "sagar2018/wealth-wellbeing-ui",
+    "sahilkadam11/eco-wares-hub",
+    "sanodiyaatul/atul-codes-beyond",
+    "satyajeet-rout/fill-and-sign-studio-09882-26225",
+    "sholoksell/Sholok",
+    "shreyaskommuri/Miraqua",
+    "shriyamalik-mb/Meobyr-tsx",
+    "stuidoanom/purple-grid-design",
+    "templatesflexi/tools-old-bolt",
+    "thomasbourque/thomas-bourque-planipret-juin2025",
+    "tiago-cenci/vital-trainer-suite",
+    "toddpress/modular-dashboard-sphere",
+    "toufikze77/b2bnest.app",
+    "uday68/teamColab",
+    "vibin-alt/YAS",
+    "vinitguptaother/angel-totp-buddy",
+    "vissatt1/main-copy",
+    "wilcorrea/wilcorrea.github.io",
+    "yantze/tinyread-landing",
+    "yassine-mlk/mbgold",
+    "zerovacancy/zerovacancy-96"
+   ],
+   "skipped_in_order": [
+    {
+     "repo": "ElmiraMirzabeigi/personal_web",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "1U22CS102-SASIKUMAR/sasikumar",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "YVMAi/verdo-site-hub",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "pepealps/doce-magia-instantanea-landing",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "HenryB08/syntrexio",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "Dhaniskasri/Gemini-ai",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "Wizdevi/tweet-insight-explorer-ai",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "DEV6210/doctorezy-indian-health-hub",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "Raj9229/india-cab-voyager-web",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "KrystalDeFi/vault-leaderboard",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "sahilkadam11/eco-wares-hub",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "Dhanasri-Parisam/box-office-hub-main",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "Yongrui-Su/migraine-virtual-ai-assistant",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "Dheerajhacks/styled-image-blog",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "LexnaDesigns/sarac-auto-elite",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "austinle99/alpha-spin-win",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "MattiaArcellaschi/zeus-launchpad",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "johnlar455/utilify-web-hub",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "PedroLages/exact-widget-magic",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "dewanshrawat15/kundli-dating-spark",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "Adarsh1019/neon-legal-core",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "SergeySmolkinGrodt/ChatRoulett",
+     "why": "no supabase/ folder"
+    },
+    {
+     "repo": "Vanshjais1777/Hire-Flow-frontend",
+     "why": "no supabase/ folder"
+    }
+   ]
+  }
+ },
+ "expected": {},
+ "out_of_scope": {}
+}

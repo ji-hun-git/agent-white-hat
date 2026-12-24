@@ -48,9 +48,13 @@ import json
 import math
 import os
 import random
+import shutil
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -124,7 +128,39 @@ def _paths(n: int) -> tuple[Path, Path, str, str]:
     return fixtures / r["fixture"], fixtures / r["labels"], r["seed"], r["results"]
 
 
+_KNOWN: dict[str, dict] = {}
+
+
+def _look_up(repos: list[str]) -> None:
+    """What GitHub says about many repositories in a few questions: its search answers ten a minute to anybody, everything else sixty an hour."""
+    todo = [r for r in repos if r not in _KNOWN]
+    for i in range(0, len(todo), 12):
+        said = _asked("https://api.github.com/search/repositories?per_page=50&q=" + urllib.parse.quote("fork:true " + " ".join(f"repo:{r}" for r in todo[i:i + 12])))
+        _KNOWN.update({x["full_name"]: x for x in (said or {}).get("items", [])})
+        time.sleep(7)
+
+
+def _asked(url: str) -> dict | None:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "appsec-eval"}), timeout=60) as r:
+            text = r.read()
+    except urllib.error.HTTPError as err:
+        if err.code in (403, 429):
+            raise SystemExit("GitHub answers no more questions for now: log in with gh, or try again later") from err
+        return None
+    return json.loads(text) if "json" in (r.headers.get("Content-Type") or "") else {}
+
+
+def _without_an_account(path: str) -> dict | list | None:
+    repo, _, folder = path.removeprefix("repos/").partition("/contents/")
+    if folder:  # the page of a folder is there or it is not
+        return None if _asked(f"https://github.com/{repo}/tree/HEAD/{folder}") is None else []
+    return _KNOWN.get(repo)
+
+
 def _gh(path: str) -> dict | None:
+    if not shutil.which("gh"):
+        return _without_an_account(path)
     res = subprocess.run(["gh", "api", path], capture_output=True, timeout=60, check=False)
     if res.returncode != 0:
         return None
@@ -145,6 +181,8 @@ def draw_ai_built(frame: list[str], seed: str = SEED, want: int = AI_BUILT) -> t
     order = sorted(set(frame))
     random.Random(seed).shuffle(order)
     kept, skipped = [], []
+    if not shutil.which("gh"):
+        _look_up(order[:72])
     for repo in order:
         if len(kept) >= want:
             break
@@ -198,6 +236,8 @@ def _plan_later(args) -> int:
         ranked_lists = (("well_built", WELL_BUILT_3, 10),)
     year_ago = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 365 * 86400))
     strata, candidates = {}, {}
+    if not shutil.which("gh"):
+        _look_up([r for _, ranked, _ in ranked_lists for r in ranked])
     for name, ranked, want in ranked_lists:
         strata[name], candidates[name] = [], []
         for repo in ranked:
