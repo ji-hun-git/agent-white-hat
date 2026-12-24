@@ -60,7 +60,7 @@ def _instead_of_a_check(text: str, start: int, at: int) -> bool:
     if not re.search(r"\bcatch\b\s*(?:\([^()\n]{0,80}\))?\s*\{[^{}]{0,400}$|\bexcept\b[^\n]{0,120}:\s*\n(?:[^\n]{0,200}\n){0,3}[^\n]{0,200}$", before):
         return False
     to = re.search(r"([\w$.]{1,60})\s*=\s*$|\b(return)\s+$", before)
-    return bool(to and re.search(rf"{re.escape(to.group(1)) + chr(92) + 's*=' if to.group(1) else 'return'}\s*(?:await\s+)?(?:[\w$]{{1,40}}\.){{0,2}}\w*(?:[vV]erify|decode)\w*\(", before[:to.start()]))
+    return bool(to and re.search(rf"{re.escape(to.group(1)) + chr(92) + 's*=' if to.group(1) else 'return'}\s*(?:await\s+)?(?:[\w$]{{1,40}}\.){{0,2}}\w{{0,40}}(?:[vV]erify|decode)\w{{0,40}}\(", before[:to.start()]))
 
 
 def unverified_tokens(src, out, project=None) -> None:
@@ -150,13 +150,14 @@ def unsigned_events(h, out, helpers=None, others=()) -> None:
 # --------------------------------------------------------------------------------------------- passwords
 
 _TRIES = re.compile(r"\bcheck_password_hash\s*\(|\bbcrypt(?:js)?\.(?:compare(?:Sync)?|checkpw|verify)\s*\(|\bargon2\.(?:verify|verifySync)\s*\(|\b(?:hasher|ph|pwd_context|password_hasher|password_hash|pwd|crypt_context|crypto_context|password_context)\.verify\s*\("
-                    r"|\b(?:verify|check|compare|validate|match)_?(?:the_?)?[pP]assword(?:_?[hH]ash)?\s*\(|\.check_password\s*\(|\bpassword[vV]erify\s*\(|(?<![\w.])authenticate\s*\(\s*(?:request\s*,\s*)?(?:username|email)\s*=")
+                    r"|\b(?:verify|check|compare|validate|match)_?(?:the_?)?[pP]assword(?:_?[hH]ash)?\s*\(|\.check_password\s*\(|\bpassword[vV]erify\s*\(|(?<![\w.])authenticate\s*\(\s*(?:request\s*,\s*)?(?:username|email)\s*="
+                    r"|(?i:\bwhere\s[^;\"`]{0,120}\b(?:password|passwd|pwd)\w{0,10}\s{0,3}=\s{0,3}(?:\?|%s|:\w|\$|@|'))")
 _SIGNED_IN = re.compile(r"(?i)\b(?:current|old|existing)_?password\b|change_?password|delete_?account|confirm_?password")
 
 
 def endless_logins(h, project, out) -> None:
-    if h.src.client or h.kind not in ("route", "action") or h.method == "GET":
-        return
+    if h.src.client or h.kind not in ("route", "action") or h.method == "GET" or re.search(r"(?:^|/)(?:auth_?)?backends?\.py$", h.src.rel):
+        return  # a backend of Django is asked by the view that signs people in, and that is where tries are counted
     m = _TRIES.search(h.body)
     if not m or _SIGNED_IN.search(h.body) or not (CODE_PATH.search((h.path or "") + " " + h.src.rel) or re.search(r"(?i)session|auth|token|account", h.path or "") or not h.path):
         return

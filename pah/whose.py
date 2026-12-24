@@ -197,7 +197,7 @@ def names_whose(args: list[str], touches) -> bool:
                 return True
         if any(an_identity(m.group(1), touches) for m in itertools.islice(_PAIR.finditer(a), 40)):  # eq(episodes.hostId, c.get("hostId"))
             return True
-        for short in re.findall(r"(?<=[{,])\s?([A-Za-z_$][\w$]{0,60})\s?(?=[,}])", a)[:40]:  # { id, guestId }
+        for short in re.findall(r"(?<=[{,])\s{0,60}([A-Za-z_$][\w$]{0,60})\s{0,60}(?=[,}])", a)[:40]:  # { id, guestId }
             if short not in ("id", "_id", "pk", "uuid") and an_identity(short, touches):
                 return True
     return False
@@ -238,3 +238,149 @@ def kept_in(receiver: str, text: str) -> str:
     if not m:
         m = re.search(rf"(?<![\w$.]){re.escape(name)}\s?(?::[^=\n]{{1,80}})?=\s?(?:[\w$]{{1,60}}\.){{0,3}}(?:getRepository|collection|model)\s?(?:<[^>\n]{{1,60}}>)?\(\s?[\"'`]?(\w{{1,80}})", text)
     return m.group(1) if m else name
+
+
+# --------------------------------------------------------------------------------------------- an ID that was looked up together with who is asking
+
+_LOOKED_UP = re.compile(r"(?<![\w$])((?:[\w$]{1,60}\??\.\s{0,40}){0,5})([\w$]{2,80})\s?(?:<[^>\n]{1,80}>\s?)?\((?=\s{0,40}[\w$({\[])")
+_LOOKS = re.compile(r"^(?:find\w*|get\w*|fetch\w*|load\w*|count|first|one|exists|aggregate|select|query|require\w*|assert\w*|ensure\w*|verify\w*|check\w*|validate\w*|authorize\w*|has[A-Z]\w*|can[A-Z]\w*|is[A-Z]\w*|(?:user|member)[A-Z]\w*|maybeSingle|single|where)$")
+_STOPS = re.compile(r"(?i)OrThrow$|OrFail$|And(?:Check|Verify|Assert|Require)|^(?:require|assert|ensure|verify|validate|authorize)|^check\w*(?:access|permission|member|owner)")
+_ONE_NAME = re.compile(r"(?<![\w$.\"'])([A-Za-z_$][\w$]{0,60}(?:\??\.[A-Za-z_$][\w$]{0,60}){0,4})(?![\w$]*\s?[(:.]|[\"'])|(?<![\w$.])([A-Za-z_$][\w$]{0,60})(?=\s?[,}])")
+_KEEPS = re.compile(r"(?:(?:const|let|var)\s{1,9})?([A-Za-z_$][\w$]{0,60}|\{[^{}\n]{1,200}\}|\[[^\[\]\n]{1,200}\])\s{0,9}(?::[^=;\n]{1,80})?=\s{0,40}(?:\(?\s?await\s{1,20})?$")
+
+
+_GIVEN_BACK = re.compile(r"(?<![\w$.])(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]{0,60})\s?(?::[^=\n]{1,80})?=\s?await\s+((?:[\w$]{1,60}\??\.\s{0,40}){0,5}[\w$]{2,80})\s?(?:<[^>\n]{1,80}>\s?)?\(")
+_PARSES = re.compile(r"(?i)(?:json|formdata|text|body|parse|parseAsync|safeParse|safeParseAsync|validate\w*|valid|input|payload|params|query)$|\b(?:req|request|event|ctx)\.")
+_VERIFIES = re.compile(r"(?i)verif\w{0,60}$")
+
+
+def vouched(code: str, touches, before: dict[str, int] | None = None) -> dict[str, int]:
+    """The IDs out of the request that the code has looked up together with who is asking, and where it stopped if nothing was found:
+
+        const member = await db.userTeam.findUnique({ where: { userId_teamId: { userId, teamId } } })
+        if (!member) return res.status(401).end()                 // from here on teamId is a team of theirs,
+        const doc = await db.document.findUnique({ where: { id: docId, teamId } })
+        if (!doc) return res.status(404).end()                    // and docId a document of that team
+
+    {expression: where it is known}. before: what was known when this code was called. Nothing is run."""
+    calls = []
+    known: dict[str, int] = dict(before or {})
+    for m in itertools.islice(_GIVEN_BACK.finditer(code), 100):  # the ID of a row that the server gave back is not one the visitor sent
+        if not _PARSES.search(m.group(2)):
+            for field in ("id", "_id", "uuid", *(("sub", "email", "userId", "uid") if _VERIFIES.search(m.group(2)) else ())):
+                known[f"{m.group(1)}.{field}"] = m.end()
+    for m in itertools.islice(_LOOKED_UP.finditer(code), 400):
+        if not _LOOKS.match(m.group(2)):
+            continue
+        end = _until(code, m.end() - 1, 4000)
+        args = code[m.end():end - 1]
+        if not (1 < len(args) < 4000) or "=>" in args[:200]:
+            continue
+        ids = {one.replace("?.", ".") for g in itertools.islice(_ONE_NAME.finditer(args), 60) for one in (g.group(1) or g.group(2),) if one and touches(one)}
+        if ids:
+            calls.append((m, end, args, ids))
+    for _ in range(4):
+        before = len(known)
+        for m, end, args, ids in calls:
+            fresh = ids - known.keys()
+            if not fresh or len(fresh) > 6:
+                continue
+
+            def theirs(value: str, at: int = m.start()) -> bool:
+                return touches(value) and not any(k == value.strip().replace("?.", ".") and pos <= at for k, pos in known.items())
+
+            if not (names_whose([args], theirs) or any(pos <= m.start() and re.search(rf"(?<![\w$.]){re.escape(k)}(?![\w$])", args.replace("?.", ".")) for k, pos in known.items())):
+                continue
+            stop = _stopped(code, m, end)
+            if stop:
+                for name in fresh:
+                    known[name] = stop
+        if len(known) == before:
+            break
+    return known
+
+
+def _stopped(code: str, m: re.Match, end: int) -> int:
+    """Where the code turns back when a lookup found nothing, or 0 when it goes on all the same."""
+    if _STOPS.search(m.group(2)):
+        return end
+    lead = code[max(0, m.start() - 160):m.start()]
+    if re.search(r"\bif\s?\(\s?!\s?\(?\s?(?:await\s{1,9})?$", lead):
+        return end
+    kept = _KEEPS.search(lead)
+    if not kept and code[m.start() - 1:m.start()] == ".":  # const row = await db.select().from(t).where(…).get()
+        chain = _chain(code, m.start() - 1)
+        begin = code.rfind(chain, 0, m.start()) if chain else -1
+        kept = _KEEPS.search(code[max(0, begin - 160):begin]) if begin > 0 else None
+    if not kept:
+        return 0
+    names = [n for n in re.findall(r"[A-Za-z_$][\w$]*", re.sub(r"(?<![\w$])[\w$]{1,80}\s?:", "", kept.group(1))) if n not in ("error", "err", "status")][:4]
+    for n in names:
+        asked = re.search(rf"(?<![\w$.])(?:!\s?{re.escape(n)}(?![\w$])|{re.escape(n)}(?:\??\.length)?\s?(?:===?|<)\s?(?:null|undefined|false|0|1)\b)", code[end:end + 1500])
+        if asked and re.search(r"\b(?:return|throw|redirect|notFound|next\(|raise|abort|res\.|continue)", code[end + asked.end():end + asked.end() + 400]):
+            return end + asked.end()
+    return 0
+
+
+def by_a_vouched(said: str, known: dict[str, int], at: int) -> bool:
+    """Whether one of these IDs goes along in what a record is looked up by."""
+    said = said.replace("?.", ".")
+    return any(pos <= at and re.search(rf"(?<![\w$.]){re.escape(k)}(?![\w$]*\s?[(:.])", said) for k, pos in known.items())
+
+
+_NOT_A_CHECK = re.compile(r"(?i)^(?:\w*log\w*|track\w*|audit\w*|notify\w*|send\w*|emit\w*|publish\w*|capture\w*|create\w*|insert\w*|add\w*|push|set\w*|update\w*|delete\w*|remove\w*|enqueue\w*|schedule\w*|invalidate\w*|revalidate\w*|json|send|render\w*)$")
+_BY_SECRET = re.compile(r"(?i)(?<![\w$])[\"']?(?:\w{0,30}token|secret|signature|share_?(?:id|key|slug|token)|access_?key|magic_?link|invite_?code)[\"']?\s?[:,}]")
+_SHARED_PATH = re.compile(r"(?i)(?:^|[/\s])(?:public|_?shared?\+?|embed|s|p|r|accept-invite|invites?|invitations?|unsubscribe|view)(?:/|$)|[bB]y(?:Share|Public|Invite)?(?:Token|ShareLink\w*)\(?|share[-_.]?link")
+
+
+def by_a_secret(selector: str, where: str) -> bool:
+    """{ id, token }: who knows the token may, as with a link that is shared on purpose; the page such a link leads to is read without a sign-in."""
+    return bool(_BY_SECRET.search(selector) or _SHARED_PATH.search(where) and not re.search(r"(?i)\b(?:DELETE|PUT|PATCH|POST|mutation)\b", where))
+
+
+_KEYWORDS = frozenset(("if", "for", "while", "switch", "return", "catch", "function", "await", "async", "new", "typeof"))
+
+
+def uses_who(code: str, who: tuple[str, ...], sent: set[str], given) -> bool:
+    """Whether a function that is told who is asking looks something up with that and the record, or compares the two:
+    `getEnvelope({ id: attachment.envelopeId, userId })`, `authorizedConversation(actor, conversationId)`, `note.userId !== userId`.
+    given: (name, value) of everything it gives a name to."""
+    names = set(who)
+    for lhs, rhs in given:  # const { id, userId } = options
+        if rhs.strip(" ;\n") in names and lhs.lstrip()[:1] == "{":
+            names.update(n for n in re.findall(r"[A-Za-z_$][\w$]*", lhs) if _IS_PERSON.fullmatch(n))
+    if len(names) > 40 or not names:
+        return False
+    said = re.compile(rf"(?<![\w$.])(?:{'|'.join(re.escape(n) for n in sorted(names))})(?![\w$])(?!\s?:)")
+    others = (set(sent) - {n for n in names if _IS_PERSON.fullmatch(n)}) | {n for lhs, _ in given for n in re.findall(r"[A-Za-z_$][\w$]*", lhs)}
+    for m in itertools.islice(_LOOKED_UP.finditer(code), 200):
+        if m.group(2) in _KEYWORDS or _NOT_A_CHECK.match(m.group(2)):
+            continue
+        args = code[m.end():_until(code, m.end() - 1, 4000) - 1]
+        if "=>" in args[:200] or not said.search(args):
+            continue
+        rest = said.sub(" ", args)
+        if any(n in others or n in names and n not in who for n in re.findall(r"(?<![\w$.])[A-Za-z_$][\w$]*(?!\s?:)", rest)) or len(set(said.findall(args))) > 1:
+            return True
+    for m in itertools.islice(_COMPARES.finditer(code), 100):
+        near = code[max(0, m.start() - 80):m.end() + 80].split("\n")
+        line = next((x for x in near if _COMPARES.search(x) and said.search(x)), "")
+        if line and re.search(r"[\w$\])]\??\.\w{0,40}(?:Id|ID|_id|By|_by|user|owner|author)\b", said.sub(" ", line)):
+            return True
+    return False
+
+
+def asked_after(code: str, m: re.Match, touches) -> bool:
+    """A record that is looked up by its ID and checked afterwards, before anything is done with it:
+    `const attachment = await find(id); const doc = await findMine({ id: attachment.docId, userId, teamId }); if (!doc) throw …`"""
+    kept = re.search(r"(?:const|let|var)\s+([A-Za-z_$][\w$]{0,60})\s?(?::[^=\n]{1,80})?=\s?(?:await\s)?[\w$.\s]{0,120}$", code[max(0, m.start() - 200):m.start()])
+    if not kept:
+        return False
+    row = re.compile(rf"(?<![\w$.]){re.escape(kept.group(1))}\??\.[\w$]{{1,60}}")
+    for c in itertools.islice(_LOOKED_UP.finditer(code, m.end()), 60):
+        if _NOT_A_CHECK.match(c.group(2)) or c.group(2) in _KEYWORDS:
+            continue
+        args = code[c.end():_until(code, c.end() - 1, 2500) - 1]
+        if row.search(args) and "=>" not in args[:120] and names_whose([row.sub("0", args)], touches):
+            return True
+    return False

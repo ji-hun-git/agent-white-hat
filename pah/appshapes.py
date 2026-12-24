@@ -11,7 +11,7 @@ import itertools
 import re
 from functools import lru_cache
 
-from . import whose
+from . import elsewhere, whose
 from .appsec import (CODE_PATH, PROVIDER_CHECK, R_CODE, R_DB, R_PAYMENT, R_QUANTITY, R_RACE, SQL, Handler, _call_args, _close, _own_words, _says, _split_args, _value_after, assigns, limited)
 from .lazyre import lazy
 
@@ -279,7 +279,7 @@ def unsigned_payment(h: Handler, out, helpers=None, others=()) -> None:
 # --------------------------------------------------------------------------------------------- login codes
 
 _SAME = lazy(r"(?<![=!<>])(?:!==?|===?)(?!=)")
-_NOT_A_CODE = re.compile(r"(?i)(?:^|[._])(?:state|csrf\w*|xsrf\w*|email|id|\w*_id|\w*[a-z]Id|type|kind|role|nonce|hash|\w*captcha\w*|signature|length|size|status|provider|method|version|origin|host|name|username|phone|password\w*|action|mode|step|locale|lang|count|key|url|uri|redirect\w*|grant_type|client\w*|scope|format)$")
+_NOT_A_CODE = re.compile(r"(?i)(?:^|[._])(?:state|csrf\w{0,40}|xsrf\w{0,40}|email|id|\w{0,60}_id|\w{0,60}[a-z]Id|type|kind|role|nonce|hash|\w{0,60}(?:session|access|refresh|service|api|csrf)_?token|\w{0,60}captcha\w{0,40}|signature|length|size|status|provider|method|version|origin|host|name|username|phone|password\w{0,40}|action|mode|step|locale|lang|count|key|url|uri|redirect\w{0,40}|grant_type|client\w{0,40}|scope|format)$")
 _LETS_IN = lazy(r"(?i)\bsession\b|\btoken\b|\bcookie|\bjwt\b|\blogin\w{0,20}\s?\(|\bsign_?in\w{0,20}\s?\(|\bverified\w{0,3}\s?[:=]|\bpassword\w{0,10}\s?[:=]")
 
 
@@ -298,6 +298,8 @@ def compared_code(h: Handler, project, out) -> None:
             name = re.sub(r"(?<!['\"\])])['\"\])]+$", "", re.split(r"\.|\[['\"]", sent)[-1])
             if not re.fullmatch(r"[A-Za-z_$][\w$.]*", kept) or kept in ("null", "None", "undefined", "true", "false", "True", "False") or not re.match(r"[A-Za-z_$]", sent):
                 continue
+            if re.search(rf"(?:const|let|var)\s+{re.escape(kept)}\s*=\s*(?:await\s+)?[\w$.]*[cC]ookies?\b", body):
+                continue  # what the visitor's own browser keeps
             if t.touches(sent) and not t.touches(kept) and not _NOT_A_CODE.search(name) and not _NOT_A_CODE.search(kept) and not kept.startswith(("process.env", "settings.", "config.", "os.environ")) and _LETS_IN.search(body, m.end()):
                 if limited(h, project, True):
                     return
@@ -352,7 +354,7 @@ def sql_pieces(h: Handler, out) -> None:
             continue  # text("… WHERE a = :q"), whose values go along on their own
         first = args if m.group().startswith(".extra") else (_split_args(args) or [""])[0]
         parts = _interpolations(first if py else first.lstrip()) if "`" in first or re.search(r"[fF]['\"]", first) else re.split(r"\+", first)
-        parts = [p for p in parts if t.touches(p) and not (py and re.search(rf"\b{re.escape(p.strip())}\s?:\s?(?:Optional\[\s?)?(?:int|float|bool|UUID|date|datetime)\b", body)) and not _own_words(p, text) and not re.search(r"\b(?:Number|parseInt|int|float|escapeId|escape_identifier|quote_ident|quote_name|Identifier)\s?\(", p)]
+        parts = [p for p in parts if t.touches(p) and not (py and re.search(rf"\b{re.escape(p.strip())}\s?:\s?(?:Optional\[\s?)?(?:int|float|bool|UUID|date|datetime)\b", body)) and not _own_words(p, text) and not (not py and elsewhere.own_sql(p, text)) and not re.search(r"\b(?:Number|parseInt|int|float|escapeId|escape_identifier|quote_ident|quote_name|Identifier)\s?\(", p)]
         if any(t.flows(p) or p.strip() in t.names for p in parts) and not _allowed(parts, body, py):
             out.add(R_DB, "high", h.src, h.start + m.start(), "a piece of an SQL query comes from the request: it can rewrite the query")
             return

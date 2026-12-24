@@ -318,6 +318,8 @@ def ends(text: str, start: int, end: int, js: bool, taint, helpers: Helpers | No
                     continue
                 if not re.fullmatch(r"\s*[\w$.?]+\s*", first):
                     first = named.group()  # what decides where a call goes is its first part
+            if kind == "address" and _host_is_fixed(first, body, js, t):
+                continue
             if not checked(kind, first, body, text, js, helpers, t):
                 out.append((kind, m.start(), "", first))
                 break
@@ -341,10 +343,38 @@ def ends(text: str, start: int, end: int, js: bool, taint, helpers: Helpers | No
                         arg = " + ".join(_entries(arg.strip(), wanted))
                     t = by_kind.get("command" if kind == "code" else kind, taint)
                     arg = _CASTS.sub("0", arg)
+                    if kind == "address" and _host_is_fixed(arg.strip(), body, js, t):
+                        continue  # fetchSoon(`https://dns.example/resolve?name=${domain}`)
                     if arg.strip() and t.flows(arg) and not _CAST.match(arg.strip()) and not checked("command" if kind == "code" else kind, arg.strip(), body, text, js, helpers, t):
                         have.add(kind)
                         out.append((kind, m.start(), f"{name}() in {known.src.rel}, line {line}", arg.strip()))
     return out
+
+
+_HOST_FIRST = re.compile(r"[fF]?[`'\"]\s*(?:https?://[\w.-]{3,}[/?`'\"]|['\"`]$)")
+_NAME_FIRST = re.compile(r"[fF]?[`'\"]\$?\{\s*([\w$.?]{2,100})\s*\}|([A-Z][A-Z0-9_]{2,60})\s*\+")
+
+
+def _host_is_fixed(expr: str, body: str, js: bool, taint, depth: int = 0) -> bool:
+    """Whether the program itself writes down where a call goes and the request only fills in what follows: `${CHECKER_URL}/${region}`, each
+    of a list of `https://icons.example/${host}`."""
+    e = expr.strip().rstrip(";,").strip()
+    if _HOST_FIRST.match(e) or e in ("''", '""', "``"):
+        return True
+    if m := _NAME_FIRST.match(e):
+        name = m.group(1) or m.group(2)
+        return bool(re.search(r"(?i)url|host|base|endpoint|origin|api", name)) and not taint.touches(name) and not name.startswith(("this.", "self."))
+    if depth > 2:
+        return False
+    if e.startswith("[") and e.endswith("]"):
+        parts = [p for p in _split_args(e[1:-1]) if p.strip()]
+        return bool(parts) and all(_host_is_fixed(p, body, js, taint, depth + 1) for p in parts)
+    if not re.fullmatch(r"[A-Za-z_$][\w$]{0,60}", e):
+        return False
+    if over := re.search(rf"\bfor\s*\(\s*(?:const|let)\s+{re.escape(e)}\s+of\s+([\w$]{{1,60}})\s*\)|\bfor\s+{re.escape(e)}\s+in\s+(\w{{1,60}})\s*:", body):
+        return _host_is_fixed(over.group(1) or over.group(2), body, js, taint, depth + 1)
+    given = [rhs for lhs, rhs in assigns(body, js) if lhs.strip() == e]
+    return bool(given) and all(_host_is_fixed(g, body, js, taint, depth + 1) for g in given)
 
 
 _LISTS = frozenset(("spawn", "spawnSync", "execFile", "execFileSync", "execa", "execaSync", "run", "call", "check_call", "check_output", "Popen", "create_subprocess_exec"))  # take a program and its arguments, no shell
@@ -611,6 +641,8 @@ class Helpers:
             for kind, at, _, value in ends(text, f.start, f.end, js, one, self, depth) if len(f.params) > 1 else reached:
                 used = [n for n in _names(value, body, js) if n == p or n.startswith((p + ".", p + "?."))]
                 keys = frozenset() if p in used else frozenset(n.replace("?", "").split(".")[1] for n in used)
+                if js and not keys and value.strip() != p:  # const { client, returnTo } = options, and the call goes to client.url
+                    keys = _taken_out(p, value, body)
                 out.ends.append((i, kind, f.src.line(f.start + at), keys))
         given = [m.group(1) for m in _RETURNS.finditer(body)]
         if js and not given and not body.startswith("{"):
@@ -620,6 +652,19 @@ class Helpers:
             if any(checked(kind, p, body, text, js, self) for p, _, _ in f.params):
                 out.checks.add(kind)
         return out
+
+
+def _taken_out(name: str, value: str, body: str) -> frozenset[str]:
+    """Under which keys the parts of this value stood in an object that was taken apart, or nothing where that is not all there is to it."""
+    apart = re.search(rf"\{{([^{{}}]{{0,600}})\}}\s*=\s*{re.escape(name)}\s*(?:;|\n)", body)
+    if not apart:
+        return frozenset()
+    known = {}
+    for part in apart.group(1).split(","):
+        key, _, other = part.split("=")[0].partition(":")
+        known[(other.strip() or key.strip())] = key.strip()
+    roots = {p.replace("?", "").split(".")[0].split("[")[0] for p in _parts(value)}
+    return frozenset(known[r] for r in roots) if roots and roots <= known.keys() else frozenset()
 
 
 _A_HELPER = re.compile(r"\(?\s{0,9}(?:await\s{1,9})?((?:[\w$]{1,60}\.){0,3}[\w$]{1,80})\s*\(")

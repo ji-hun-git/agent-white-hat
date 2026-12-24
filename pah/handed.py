@@ -7,6 +7,7 @@ import itertools
 import re
 from functools import lru_cache
 
+from . import whose
 from .appsec import _STEPS, _TAIL, ADMIN_CHECK, AUTH, CREATE_JS, JS_WHOLE, PRIV_FIELD, PY_WHOLE, VERIFY, Handler, Out, _as_sent, _call_args, _close, _code_only, _split_args, _top_level, _value_after, assigns
 from .lazyre import lazy
 from .reach import _CALLS, _entries
@@ -35,7 +36,7 @@ def inner(h: Handler, helpers, deep: int = 3) -> list[Handler]:
             for f in found:
                 if (f.src.rel, f.start) in seen or f.keeps:
                     continue
-                names, raw, clean, kept = [], [], [], []
+                names, raw, clean, kept, passed = [], [], [], [], []
                 for name, at, key in (*f.params, *f.numbers):
                     said = next((a.partition("=")[2] for a in args if re.match(rf"\s*{re.escape(name)}\s*=(?!=)", a)), None) if not js else None
                     said = said if said is not None else args[at] if at < len(args) and (js or not re.match(r"\s*\w+\s*=(?!=)", args[at])) else ""
@@ -43,6 +44,7 @@ def inner(h: Handler, helpers, deep: int = 3) -> list[Handler]:
                         said = " , ".join(_entries(said.lstrip(), (key,)))
                     if said and t.flows(said):
                         names.append(name)
+                        passed.append((name, said.strip()))
                         clean += [f"{name}.{k}" for k in _filled_in(said.strip(), one)]
                         if said.strip() in t.raw or (JS_WHOLE if js else PY_WHOLE).match(said):
                             raw.append(name)
@@ -57,11 +59,33 @@ def inner(h: Handler, helpers, deep: int = 3) -> list[Handler]:
                 seen.add((f.src.rel, f.start))
                 g = Handler(f.src, f.start, f.end, h.method, h.path, one.guards + "\n" + one.body, "route", tuple(names))
                 g.raw, g.outer, g.called, g.clean = tuple(raw), one, (m.start(), f.name), tuple(clean)
-                g.as_sent = tuple(kept)
+                g.as_sent, g.passed = tuple(kept), tuple(passed)
+                if js:
+                    g.who = _told_who(f, args, one)
                 out.append(g)
                 if depth + 1 < deep:
                     todo.append((g, depth + 1))
     return out
+
+
+def _told_who(f, args: list[str], h: Handler) -> tuple[str, ...]:
+    """The parameters of a function that a route fills with who is signed in: `{ id, userId: ctx.user.id }`."""
+    out = []
+    for name, at, key in (*f.params, *f.numbers):
+        said = args[at].strip() if at < len(args) else ""
+        if key and said.startswith("{"):
+            said = " , ".join(_entries(said, (key,)))
+        if said and whose.names_whose([said], lambda v: _sent(v, h)):
+            out.append(name)
+    return tuple(out)
+
+
+def _sent(value: str, h: Handler | None) -> bool:
+    while h is not None:
+        if h.taint.touches(value):
+            return True
+        h = h.outer
+    return False
 
 
 def _filled_in(said: str, h: Handler) -> list[str]:
@@ -254,9 +278,13 @@ def verified(h: Handler, helpers, others: list[Handler]) -> bool:
     return any(not any(a <= m.start() < b for a, b in spans) for m in itertools.islice(VERIFY.finditer(text), 200) if text.rfind("import", text.rfind("\n", 0, m.start()) + 1, m.start()) < 0)
 
 
+# withWorkspace(async ({ workspace }) => …), actionClientUser.action(…), authActionClient, protectedProcedure
+_WRAPPED_USER = re.compile(r"\bwith(?:Workspace|Team|Org(?:anization)?|Session|User|Account|Member|Partner|Tenant|Project|Admin|Login)\w{0,30}\b|\b(?:auth(?:enticated)?|protected|private|secure)(?:Action|Procedure|Client)\w{0,20}\b|\bactionClient(?:User|Auth)\w{0,20}\b")
+
+
 def own_hooks(h: Handler) -> bool:
     """A signed-in user setting up where their own events are sent, which receives none itself."""
-    return bool(AUTH.search(h.body + h.guards)) and not re.search(r"\b(?:event|evt|payload)\s*\.\s*(?:type|event|data)\b|['\"](?:type|event)['\"]\s*\]", h.body)
+    return bool(AUTH.search(h.body + h.guards) or _WRAPPED_USER.search(h.guards) or h.kind == "action" and _WRAPPED_USER.search(h.src.text[max(0, h.start - 600):h.start])) and not re.search(r"\b(?:event|evt|payload)\s*\.\s*(?:type|event|data)\b|['\"](?:type|event)['\"]\s*\]", h.body)
 
 
 def report_inner(h: Handler, helpers, out: Out, before: int, checks) -> None:

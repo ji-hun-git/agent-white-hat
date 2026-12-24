@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import bisect
+import dataclasses
 import fnmatch
 import itertools
 import json
@@ -29,10 +30,9 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from . import programs
+from . import elsewhere, programs, whose
 from .lexspans import without_comments
 from .model import RULES, Finding, Report, clip, rank, rule
-from . import whose
 from .records import WHOSE, lookups
 
 CWE = "https://cwe.mitre.org/data/definitions/{}.html"
@@ -544,7 +544,7 @@ LOOP_JS = re.compile(_CHAIN + r"\.(?:map|forEach|flatMap|filter|some|every|find)
 LOOP_PY = re.compile(r"\bfor\s+(\w+(?:\s*,\s*\w+)*)\s+in\s+([\w.]+)")
 LOOKUP_CALL = re.compile(r"(?:^|\.)(?:find\w*|get\w*|select\w*|fetch\w*|query|retrieve\w*|load\w*|lookup\w*|first|one|"
                          r"single|maybeSingle|filter\w*|where|aggregate|count|exists|read\w*|search\w*|resolve\w*|"
-                         r"\w*[pP]rice\w*)$")
+                         r"\w*[pP]rice\w*|(?:verify|require|validate|check|resolve|assert|authenticate|decode)\w*(?:Session|User|Auth|Identity|Member|Viewer))$")
 
 
 def _lhs_names(lhs: str) -> list[str]:
@@ -575,6 +575,10 @@ def _name_rx(names) -> re.Pattern | None:
 _NAMES_IN = re.compile(r"(?<![\w$.])[\w$]+")  # a pattern of all names, made anew for each one found, took a second for 200 of them
 
 
+# ctx.user.id, request.auth.userId: put there by the sign-in, not by who sends the request
+_OF_THE_SESSION = re.compile(r"(?<![\w$.])(?:ctx|c|context|req|request|event)\??\.(?:locals\??\.)?(?:user|session|auth|viewer|currentUser|workspace|organi[sz]ation|team|tenant|member(?:ship)?|space|logger|prisma|db|env)\b(?:\??\.[\w$]+)*")
+
+
 class Taint:
     """Names in one handler that hold request data. raw names hold the whole body, before any schema."""
 
@@ -591,7 +595,11 @@ class Taint:
         """Request data anywhere in the expression."""
         if self.clean:
             expr = self.clean.sub(" ", expr)
-        return self.source(expr) or not self.names.isdisjoint(_NAMES_IN.findall(expr))
+        if self.source(expr):
+            return True
+        if self.names.isdisjoint(_NAMES_IN.findall(expr)):
+            return False
+        return self.lang != "js" or not self.names.isdisjoint(_NAMES_IN.findall(_OF_THE_SESSION.sub(" ", expr)))
 
     def flows(self, expr: str) -> bool:
         """Request data reaches the value itself, not only as the key a value is looked up by."""
@@ -630,8 +638,8 @@ def _strip_lookups(expr: str, taint: Taint) -> str:
                 return name + "\x01\x02"
             return name + "\x01" + m.group(2) + "\x02"
 
-        e = re.sub(r"(?<![\w$.])([\w$.]+)\s{0,20}\(([^()]{0,400})\)", call, e)
-        e = re.sub(r"(?<![\w$.\s])(\s*)\(([^()]{0,400})\)", "\\1\x01\\2\x02", e)  # brackets that call nothing: (i: any) =>
+        e = re.sub(r"(?<![\w$.])([\w$.]+)\s{0,20}\(([^()]{0,3000})\)", call, e)
+        e = re.sub(r"(?<![\w$.\s])(\s*)\(([^()]{0,3000})\)", "\\1\x01\\2\x02", e)  # brackets that call nothing: (i: any) =>
 
         def index(m: re.Match) -> str:
             base = m.group(1)
@@ -656,7 +664,7 @@ _CONTINUES = re.compile(r"\n\s{0,300}(?:\+|\?(?!\.)|:|\|\||&&|\?\?|\.[\w$])")
 def _whole_value(body: str, start: int, first: str, js: bool) -> str:
     """The value of an assignment on as many lines as it takes: a list, an object, a sum. Functions are left at their first line."""
     s = first.rstrip()
-    at = start if s[:1] in "([{" else start + len(s) - 1 if s[-1:] in "([{" else -1
+    at = start if s[:1] in "([{" else start + _first_open(s) if s[-1:] in "([{" else -1
     if at >= 0:
         end = _close(body, at, not js, 3000)
         value = body[start:end]
@@ -676,6 +684,17 @@ def _whole_value(body: str, start: int, first: str, js: bool) -> str:
         if end >= len(body) or end - start > 2000 or ";" in first:
             break
     return first
+
+
+def _first_open(s: str) -> int:
+    """Where the first bracket stands that this line leaves open: `await db.invite.findFirst({` goes on until that call is closed, not until its object is."""
+    opened: list[int] = []
+    for i, c in enumerate(s):
+        if c in "([{":
+            opened.append(i)
+        elif c in ")]}" and opened:
+            opened.pop()
+    return opened[0] if opened else len(s) - 1
 
 
 @lru_cache(maxsize=1024)
@@ -707,6 +726,8 @@ def _js_taint(body: str, params=(), drop=None, raw=(), clean=()) -> Taint:
         for lhs, rhs in decls:
             if t.flows(rhs):
                 names = _lhs_names(lhs)
+                if t.clean and lhs.lstrip()[:1] == "{" and re.fullmatch(r"\s*[\w$]+\s*;?\s*", rhs):  # const { c, client } = options, where the route has filled in options.client itself
+                    names = [n for p in _top_level(lhs.strip()) if not t.clean.fullmatch(f"{rhs.strip(' ;' + chr(10))}.{p.partition(':')[0].partition('=')[0].strip()}") for n in _lhs_names("{" + p + "}")]
                 t.names.update(names)
                 if lhs.strip()[:1] not in "{[" and (JS_WHOLE.match(rhs) or rhs.strip().rstrip(";") in t.raw):
                     t.raw.update(names)
@@ -754,6 +775,8 @@ class Handler:
     params: tuple = ()
     raw: tuple = ()  # the parameters that hold the whole body
     outer: Handler | None = None  # the route that hands its work to this function
+    passed: tuple = ()  # (parameter, what the route gives for it) for those that hold request data
+    who: tuple = ()  # the parameters that say who is asking
     called: tuple[int, str] = (0, "")  # where that one does so, and what the function is called
     as_sent: tuple = ()  # the parameters that hold one value of it in the shape the client gave it, an object with operators maybe
     clean: tuple = ()  # what of an object the route has filled in itself: query.companyId
@@ -838,6 +861,14 @@ def _fn_span(text: str, start: int) -> tuple[int, int, str] | None:
     return p, (min(stops) if stops else len(text)), params
 
 
+_OWN_CODE = re.compile(r"(?:^|/)(?:lib|libs|utils?|helpers?|components|hooks|types|client|sdk|schemas?)/(?:[^/]+/){0,6}(?:api|functions)/")
+
+
+def _routes_here(rel: str) -> bool:
+    """app/api and netlify/functions hold routes; lib/api and components/functions hold what routes use."""
+    return bool(JS_FILE_HANDLER.search(rel)) and not (_OWN_CODE.search(rel) and not re.search(r"(?:^|/)(?:pages|app|routes)/(?:[^/]+/){0,6}api/|(?:supabase|netlify)/functions/", rel))
+
+
 def _next_path(rel: str) -> str:
     parts = rel.split("/")
     for anchor in ("app", "pages", "routes"):
@@ -870,6 +901,15 @@ def _param_names(params: str) -> list[str]:
     return [n for n in (p.split(":")[0].split("=")[0].strip().rstrip("?") for p in _top_level("{" + params + "}")) if re.fullmatch(r"[\w$]+", n)]
 
 
+def _without_ctx(params: str) -> str:
+    """({ ctx: { userId }, parsedInput: { id } }) of an action: what the middleware has put into ctx did not come with the request."""
+    s = params.strip()
+    if not s.startswith("{"):
+        return params
+    end = _close(s, 0)
+    return "{" + ", ".join(p for p in _top_level(s[:end]) if not re.match(r"\s*(?:ctx|context)\b", p)) + "}" + s[end:]
+
+
 def _js_actions(src: Src, file_guards: str) -> list[Handler]:
     text, out = src.text, []
     if "use server" in text and USE_SERVER.match(text):
@@ -882,7 +922,7 @@ def _js_actions(src: Src, file_guards: str) -> list[Handler]:
                 guards, at = text[at:fn.start()], fn.start()
             span = _fn_span(text, at)
             if span:
-                out.append(Handler(src, span[0], span[1], "POST", f"action:{m.group(1) or m.group(2)}", guards + " " + file_guards, "action", tuple(_param_names(span[2]))))
+                out.append(Handler(src, span[0], span[1], "POST", f"action:{m.group(1) or m.group(2)}", guards + " " + file_guards, "action", tuple(_param_names(_without_ctx(span[2])))))
         return out
     if "use server" in text:
         for m in JS_INLINE_ACTION.finditer(text):
@@ -947,6 +987,9 @@ def _js_handlers(src: Src) -> list[Handler]:
         span = _fn_span(text, m.end() if m.group(1) else m.end())
         if span:
             wrapper = text[m.end():span[0]]
+            named = re.fullmatch(r"\(\s*([\w$]{1,80})\s*,?\s*\)", text[span[0]:span[1]])  # export const POST = withLogging(handler)
+            made = named and re.search(rf"(?:function\s+{re.escape(named.group(1))}\s*(?=\()|(?:const|let|var)\s+{re.escape(named.group(1))}\s*=\s*(?:async\s*)?(?:function\s*)?(?=\())", text)
+            span = made and _fn_span(text, made.end()) or span
             out.append(Handler(src, span[0], span[1], m.group(1) or m.group(2), _next_path(src.rel),
                                wrapper + " " + before, "route"))
     covered = [(h.start, h.end) for h in out]
@@ -972,9 +1015,9 @@ def _js_handlers(src: Src) -> list[Handler]:
             covered.append(span[:2])
     if JS_PAGE.search(src.rel) and not out:
         out.append(Handler(src, 0, len(text), "GET", _next_path(src.rel), "", "page"))
-    elif not out and (JS_FILE_HANDLER.search(src.rel) or (not src.client and any(m.group() != "params" for m in itertools.islice(JS_SOURCE.finditer(text), 500)) and
+    elif not out and (_routes_here(src.rel) or (not src.client and any(m.group() != "params" for m in itertools.islice(JS_SOURCE.finditer(text), 500)) and
                                                           re.search(r"\b(?:req|request)\b", text))):
-        out.append(Handler(src, 0, len(text), "ANY", _next_path(src.rel) if JS_FILE_HANDLER.search(src.rel) else "",
+        out.append(Handler(src, 0, len(text), "ANY", _next_path(src.rel) if _routes_here(src.rel) else "",
                            before, "file"))
     return out
 
@@ -1078,7 +1121,7 @@ def _py_handlers(src: Src) -> list[Handler]:
         out.append(Handler(src, start, end, method, prefix + r.group(4), guards, "route", _py_params(params)))
     name = posixpath.basename(src.rel)
     if not out and (name in ("views.py", "api.py", "viewsets.py") or "/views/" in "/" + src.rel or re.search(r"(?m)^from django\.(?:http|shortcuts) import", text)):
-        classes = [(m.start(), _close_class(text, m)) for m in re.finditer(r"^class\s+\w+\s*\([^)]*\)\s*:", text, re.M)]
+        classes = [(m.start(), _close_class(text, m)) for m in re.finditer(r"^class\s+\w+\s*(?:\([^)]*\))?\s*:", text, re.M)]
         for d in PY_DEF.finditer(text):
             span = _py_def_span(text, d)
             if not re.match(r"\s*(?:self\s*,\s*)?request\b", span[2]):
@@ -1088,6 +1131,8 @@ def _py_handlers(src: Src) -> list[Handler]:
             if owner:
                 first_def = text.find("\n    def ", owner[0])
                 guards += "\n" + text[owner[0]:first_def if first_def > 0 else owner[1]]
+                if mixin := re.match(r"class\s+(\w*(?:Mixin|Base\w*))\b", text[owner[0]:owner[0] + 120]):  # what guards it stands in the views that are made of it
+                    guards += "\n" + "\n".join(text[a:b][:1500] for a, b in classes if re.match(rf"class\s+\w+\s*\([^)]*\b{mixin.group(1)}\b", text[a:a + 400]))
             method = d.group(2).upper() if d.group(2) in ("get", "post", "put", "patch", "delete") else "ANY"
             given = tuple(p for p in _py_params(span[2]) if p not in ("self", "request"))  # what the address of the page holds
             out.append(Handler(src, span[0], span[1], method, "", guards, "route", given))
@@ -1125,6 +1170,7 @@ class Project:
     _owned: frozenset | None = field(default=None, repr=False)
     _cleaners: dict | None = field(default=None, repr=False)
     _html_made: dict = field(default_factory=dict, repr=False)  # {name of a field: whether what the server puts in it is cleaned}
+    asked: list = field(default_factory=list, repr=False)  # every route that was looked at, for `--confirm`
     piped: bool | None = field(default=None, repr=False)  # whether a Nest app takes out what a body holds too much
 
     @property
@@ -1364,6 +1410,10 @@ def _project(files: dict[str, str], git: dict | None, reach: bool = True) -> Pro
     if reach:
         for rel in _dead_files(srcs, kinds):
             srcs[rel].dead = True
+        if "vite" in kinds and "next" not in kinds:  # a route file of Next in an app without Next is never asked
+            for rel in srcs:
+                if re.search(r"(?:^|/)app/(?:.{0,300}/)?route\.[cm]?[jt]s$", rel):
+                    srcs[rel].dead = True
     before = [s.text for r, s in srcs.items() if "node_modules" not in r and (re.search(r"(?:^|/)middleware\.[cm]?[jt]s$", r) or
               re.search(r"(?:^|/)proxy\.[cm]?[jt]s$", r) and _NEXT_PROXY.search(s.text))]  # Next.js 16 calls it proxy
     middleware = "\n".join(before)
@@ -1489,10 +1539,12 @@ def _clean_html(value: str, src: Src, helpers, depth: int = 0) -> bool:
         return bool(inside) and _clean_html(inside, src, helpers, depth + 1)
     called = re.match(r"(?:await\s+)?(?:[\w$]{1,60}\.){0,2}([\w$]{1,80})\s*\(", value)
     if called:
-        return _keeps_out_markup(called.group(1), project)
+        return _keeps_out_markup(called.group(1), project) or bool(re.match(r"[\w$]{1,80}\(\s*\)\s*$", value)) and elsewhere.fixed_text(called.group(1), src, project)
     name = re.fullmatch(r"([\w$]{1,80})(?:\.value)?(?:\s*(?:\?\?|\|\|)\s*(?:''|\"\"|``))?", value)
     if name:
         given = [_value_after(src.text, m.end()) for m in itertools.islice(re.finditer(rf"(?:const|let|var|\$:)\s+{re.escape(name.group(1))}\s*(?::[^=\n]{{1,60}})?=\s*", src.text), 5)]
+        if not given and elsewhere.fixed_text(name.group(1), src, project):
+            return True
         return bool(given) and all(_clean_html(g, src, helpers, depth + 1) for g in given)
     field = re.fullmatch(r"[\w$]{1,80}(?:\??!?\.[\w$]{1,60}){0,4}\??!?\.([\w$]{0,40}(?:[hH]tml|HTML|[mM]arkup|[rR]endered)[\w$]{0,20})(?:\s*(?:\?\?|\|\|)\s*(?:''|\"\"|``))?", value)
     if not field:
@@ -1544,7 +1596,7 @@ def _xss(src: Src, out: Out, helpers=None) -> None:
         for m in re.finditer(r"dangerouslySetInnerHTML\s*=\s*\{", text):
             value = text[m.end():_close(text, m.end() - 1) - 1]
             value = re.sub(r"^\s*\{\s*__html\s*:\s*", "", value).rstrip(" }\n\t,")
-            if _clean_html(value, src, helpers):
+            if _clean_html(value, src, helpers) or elsewhere.escaped(value, text) or _highlighted(value, text):
                 continue
             sev = "high" if JS_SOURCE.search(value) or USERISH.search(value) or re.search(r"\.(?:bio|comment)", value) \
                 else "medium"
@@ -1557,7 +1609,10 @@ def _xss(src: Src, out: Out, helpers=None) -> None:
         for m in re.finditer(r"\.(?:innerHTML|outerHTML)\s*\+?=(?!=)\s*|\binsertAdjacentHTML\s*\(\s*['\"]\w+['\"]\s*,\s*|"
                              r"\bdocument\.write(?:ln)?\s*\(\s*|\$\([^)\n]{1,80}\)\.html\s*\(\s*", text):
             value = _value_after(text, m.end())
-            if _safe_html(value, text):
+            if _safe_html(value, text) or elsewhere.escaped(elsewhere._whole(text, m.end()) if "insertAdjacent" not in m.group() and "write" not in m.group() and ".html" not in m.group() else value, text) or elsewhere.parsed_on_the_server(text):
+                continue
+            if elsewhere.servers_own_markup(value, text, m.start()):
+                out.add(R_XSS, "low", src, m.start(), "a whole answer of the server is put into the page as HTML: make sure the template it comes from escapes what visitors wrote")
                 continue
             sev = "high" if JS_SOURCE.search(value) or DOM_SOURCE.search(value) or (dom and dom.search(value)) \
                 else "medium"
@@ -1577,7 +1632,7 @@ def _xss(src: Src, out: Out, helpers=None) -> None:
                 continue
             out.add(R_XSS, "high" if USERISH.search(value) or JS_SOURCE.search(value) or _FROM_MARKDOWN.search(value) else "medium", src, m.start(),
                     "HTML from data is put into the page as it is" + (": Markdown may hold HTML of its own, so clean what the converter gives (DOMPurify, sanitize-html)" if _FROM_MARKDOWN.search(value) else ""))
-    if src.lang == "tmpl":
+    if src.lang == "tmpl" and not (helpers is not None and elsewhere.plain_text(src, helpers.project)):
         for m in re.finditer(r"\{\{[^{}\n]{1,200}\|\s*safe\b[^{}\n]*\}\}|\{%-?\s*autoescape\s+(?:false|off)\s*-?%\}|"
                              r"<%-(?!\s*include\b)[^%]{1,200}%>|\{\{\{[^}\n]{1,200}\}\}\}|\{!![^!\n]{1,200}!!\}|"
                              r"<\?=?\s*(?:echo\s+)?\$_(?:GET|POST|REQUEST|COOKIE)\b", text):
@@ -1626,6 +1681,29 @@ def _filter_text(text: str, at: int, arg: str) -> str:
     return (m.group(1) or m.group(2) or "filter").replace("simple_tag", "tag") if any(re.search(rf"(?<![\w.\"']){re.escape(n)}\b", whole) for n in names) else ""
 
 
+_HIGHLIGHTER = re.compile(r"\bcodeToHtml\s?\(|\b(?:from\s+|import\(\s?)['\"](?:shiki|highlight\.js|prismjs|prism-react-renderer|lowlight|@shikijs)[^'\"\n]*['\"]")
+
+
+def _highlighted(value: str, text: str) -> bool:
+    """What a syntax highlighter has made is kept in a state and shown: `setHtml(await codeToHtml(code))`. It escapes the code."""
+    root = re.match(r"\s*([A-Za-z_$][\w$]*)", value)
+    if not root or not _HIGHLIGHTER.search(text):
+        return False
+    kept = re.search(rf"\[\s?{re.escape(root.group(1))}\s?,\s?(set[\w$]+)\s?\]", text)
+    if not kept:
+        return False
+    given = [_call_args(text, m.end() - 1) for m in itertools.islice(re.finditer(rf"(?<![\w$.]){re.escape(kept.group(1))}\s?\(", text), 20)]
+    return bool(given) and not any(JS_SOURCE.search(g) for g in given)
+
+
+# TwiML, RSS, a sitemap, JSON: a browser runs no script in these
+_OTHER_TYPE = re.compile(r"(?i)['\"](?:text|application)/(?:xml|rss\+xml|atom\+xml|json|plain|csv|calendar|x-ndjson|event-stream|markdown)\b|<\?xml\b|<Response>")
+
+
+def _no_html(body: str) -> bool:
+    return bool(_OTHER_TYPE.search(body)) and "text/html" not in body
+
+
 def _html_from_request(value: str, h: Handler) -> bool:
     """Whether an expression is markup with request data pasted into it."""
     if not re.search(r"<[a-zA-Z!]", value) or h.src.lang == "py" and "render_template" in value:
@@ -1656,6 +1734,8 @@ def _html_by_name(h: Handler, out: Out, helpers=None) -> None:
         value = _call_args(body, m.end()) if js else _value_after(body, m.end(), True)
         if _NO_PAGE.match(value) or SANITIZED.search(value):
             continue
+        if js and re.match(r"\s{0,40}(?:\)\s{0,40})?(?:;\s{0,40})?(?:\.\s{0,9}|return\s+[\w$]{1,60}\s{0,9}\.\s{0,9})(?:formData|json|text|arrayBuffer|blob)\(", body[m.end() + len(value) + 1:m.end() + len(value) + 120]):
+            continue  # new Response(stream).formData() takes a request apart and answers nobody
         around = re.match(r"\s*(?:await\s+)?([\w$.]{1,120})\s*\(", value)
         if around and not re.fullmatch(r"make_response|(?:HTML|Http)?Response", around.group(1)):
             page = helpers.by_name(around.group(1), h.src.text) if helpers is not None else []
@@ -1669,6 +1749,8 @@ def _html_by_name(h: Handler, out: Out, helpers=None) -> None:
 
 def _xss_handler(h: Handler, out: Out, helpers=None) -> None:
     text, t = h.src.text, h.taint
+    if _no_html(h.body):
+        return
     _html_by_name(h, out, helpers)
     if h.src.lang == "js":
         for m in re.finditer(r"\bres\.(?:send|write|end)\s*\(", text[h.start:h.end]):
@@ -1801,11 +1883,51 @@ def _in_route(h: Handler, at: int) -> tuple[Src, int, str]:
     return h.src, h.start + at, said
 
 
+# a picture of somebody, the logo of a company, the files under /.well-known: pages of others show them
+_SHOWN_TO_ALL = re.compile(r"(?i)(?<![a-z])(?:logos?|avatars?|favicons?|well-?known|og-?images?|opengraph(?:-image)?|sitemap|rss)(?![a-z])")
+
+
+def _looked_at_who(h: Handler) -> bool:
+    """`deleteAttachment({ id, userId })`, which finds the record and then asks for its document with the user: the check stands in the
+    function, or in one between it and the route."""
+    one: Handler | None = h
+    while one is not None and one.outer is not None:
+        if one.who and whose.uses_who(one.body, one.who, one.taint.names, assigns(one.body, one.src.lang == "js")):
+            return True
+        one = one.outer
+    return False
+
+
+def _vouched(h: Handler, touches) -> dict[str, int]:
+    """whose.vouched for a function of a route too: the parameters it is given for an ID that the route has checked are checked."""
+    ids: dict[str, int] = {}
+    if h.outer is not None:
+        outer = h.outer
+
+        def before(value: str) -> bool:
+            one: Handler | None = outer
+            while one is not None:
+                if one.taint.touches(value):
+                    return True
+                one = one.outer
+            return False
+
+        checked = _vouched(outer, before)
+        for name, said in h.passed:
+            if checked and not said.startswith("{") and whose.by_a_vouched(said, checked, h.called[0]):
+                ids[name] = 0
+    return whose.vouched(h.body, touches, ids)
+
+
 def _idor(h: Handler, project: Project, out: Out, helpers=None) -> None:
     text, body, t = h.src.text, h.body, h.taint
     context = body + "\n" + h.guards
     if ADMIN_GUARD.search(_LOADS_ONLY.sub(" ", h.guards)) or _access_helper(context if h.outer else body) or project.role_call(context) or project.role_passed(h.guards):
         return  # admins may reach any record; an access helper is the owner check
+    if elsewhere.for_machines(context + elsewhere.stands_before(h.src)):
+        return  # only the app's own machines get in, with a secret from its settings
+    if h.outer and _looked_at_who(h):
+        return  # it was told who is asking, and has looked whether they may
     signed = _signed_webhook(h)
     known = whose.signed_in(context)
 
@@ -1819,9 +1941,11 @@ def _idor(h: Handler, project: Project, out: Out, helpers=None) -> None:
 
     if whose.compares(context, touches):
         return
+    known_ids: dict[str, int] = {}
     if h.src.lang == "js":
         if OWNER_CHECK.search(context) or _COMPARED.search(context):
             return
+        known_ids = _vouched(h, touches)
         for m in JS_LOOKUP.finditer(body):
             name = m.group(1)
             args = _no_comments(_call_args(text, h.start + m.end() - 1)).strip()
@@ -1842,7 +1966,9 @@ def _idor(h: Handler, project: Project, out: Out, helpers=None) -> None:
             code = _code_only(selector)
             if not (ID_KEY.search(code) or ID_KEY.search(name)) or not t.touches(code) or _names_owner(code, body, bool(h.path) and not re.search(r"(?i)append|attach|inject|with_?user", h.guards), t.touches):
                 continue
-            if whose.among_ones_own(text, h.start + m.start(), t.touches):
+            if whose.by_a_secret(selector, h.where) or whose.asked_after(body, m, touches):
+                continue
+            if whose.among_ones_own(text, h.start + m.start(), t.touches) or known_ids and whose.by_a_vouched(selector, known_ids, m.start()):
                 continue
             on = re.search(r"(?<![\w$.])([\w$.]+)\s*$", body[max(0, m.start() - 200):m.start()])
             if name == "findMany" and (not where or not PRIVATE.search(body[max(0, m.start() - 60):m.start()])):
@@ -1851,6 +1977,8 @@ def _idor(h: Handler, project: Project, out: Out, helpers=None) -> None:
                 continue  # the provider signed what it sent: there is no user whose record this could be
             window = body[max(0, m.start() - 60):m.start()]
             mutation = bool(MUTATION.search(name)) or h.method in ("DELETE", "PUT", "PATCH")
+            if not mutation and _SHOWN_TO_ALL.search(h.where):
+                continue
             private = bool(PRIVATE.search(window) or PRIVATE.search(h.path) or PRIVATE.search(name))
             if not private and not re.search(r"\bslug\b", code):
                 theirs = _somebodys(h, project, whose.kept_in(on.group(1), text) if on else "", mutation, known)
@@ -1891,7 +2019,7 @@ def _idor(h: Handler, project: Project, out: Out, helpers=None) -> None:
             continue  # that function is read as a part of this route: pah/handed.py
         what, changes = found
         args = [a for a in _split_args(_call_args(text, h.start + m.end() - 1)) if not re.fullmatch(r"\s*(?:\w+\s*=\s*)?(?:self\.)?(?:db|db_?session|session|conn\w*|tx|pool|engine)\s*", a)]
-        if not any(t.touches(a) for a in args) or WHOSE.search(" ".join(args)) or whose.names_whose(args, t.touches):
+        if not any(t.touches(a) for a in args) or WHOSE.search(" ".join(args)) or whose.names_whose(args, t.touches) or known_ids and whose.by_a_vouched(", ".join(args), known_ids, m.start()):
             continue
         mutation = changes or h.method in ("DELETE", "PUT", "PATCH")
         if not mutation and not _somebodys(h, project, what, mutation, known) or whose.everybodys(what) and not _somebodys(h, project, what, mutation, known):
@@ -1901,7 +2029,7 @@ def _idor(h: Handler, project: Project, out: Out, helpers=None) -> None:
         return
     for pos, what, changes, said in lookups(body, h.src.lang != "js", t.touches, project.full_rights):
         mutation = changes or h.method in ("DELETE", "PUT", "PATCH")
-        if WHOSE.search(said) or whose.names_whose([said], t.touches) or whose.compares(said, t.touches):
+        if WHOSE.search(said) or whose.names_whose([said], t.touches) or whose.compares(said, t.touches) or known_ids and whose.by_a_vouched(said + body[pos:pos + 600].split("\n\n")[0], known_ids, pos):
             continue
         if (not mutation or whose.everybodys(what)) and not _somebodys(h, project, what, mutation, known):
             continue
@@ -2040,7 +2168,7 @@ def _drf(src: Src, out: Out, project: Project) -> None:
         q = re.search(r"\b(\w+)\.(?:objects|_default_manager|active|published)\b", cls) or re.search(r"(?m)^[ \t]+model\s*=\s*(\w+)", cls)
         if not q or _looks_at_the_user(cls + "\n" + _view_bases(m.group(1), project)):
             continue
-        if re.search(r"UserPassesTest|PermissionRequired|Permission\w*Mixin|Owner|Staff|Admin|Superuser", m.group(1) + above) or re.search(r"\bfilter_backends\s*=[^\n]*(?:Owner|User|Tenant|Permission)", cls):
+        if re.search(r"UserPassesTest|PermissionRequired|Permission\w*Mixin|Owner|Staff|Admin|Superuser", m.group(1) + above) or re.search(r"\bfilter_backends\s{0,9}=[^\n]{0,300}(?:Owner|User|Tenant|Permission)", cls):
             continue
         perms = re.search(r"permission_classes\s*=\s*[\[(]([^\])]*)", cls)
         filters = re.search(r"\bfilter_backends\s*=\s*[\[(]([^\])]*)", cls)
@@ -2077,7 +2205,7 @@ AUTH = re.compile(
     r"clerkMiddleware|auth\.protect|getAuth|requireUser|protect|passport|get_current_user|getUser|auth)\b")
 DB_ACCESS = re.compile(r"\b(?:prisma|db|knex|sql|pool|supabaseAdmin|mongoose|drizzle)\s*\.\s*\w+|\.from\(\s*['\"]|"
                        r"\b[A-Z]\w*\.(?:find\w*|query|objects|all)\b")
-ADMIN_PATH = re.compile(r"(?i)(?:^|/)admin(?:/|$|[^\w])")
+ADMIN_PATH = re.compile(r"(?i)(?:^|/)admin(?!-?_?consent)(?:/|$|[^\w])")
 
 
 CALL = re.compile(r"(?<![\w$.])([\w$]+)\s*\(\s*(\))?")
@@ -2267,7 +2395,7 @@ def _admin_handler(h: Handler, project: Project, out: Out) -> None:
         out.add(R_ADMIN, "high", h.src, -1, f"anyone who types {h.path} gets the admin page: no role check on the "
                                             "server")
         return
-    if _asks_role(h.guards, h.body) or project.role_call(context) or project.role_passed(h.guards):
+    if _asks_role(h.guards, h.body) or project.role_call(context) or project.role_passed(h.guards) or h.src.lang == "js" and elsewhere.layout_asks(h, project, ROLE) or elsewhere.for_machines(context):
         return
     if AUTH.search(context):
         out.add(R_ADMIN, "medium", h.src, h.start, f"{h.where} needs a sign-in but no admin role: any user gets in")
@@ -2331,6 +2459,11 @@ SECRET_NAME = re.compile(
     r"SUPABASE_SERVICE)\w*(?:KEY|TOKEN)")
 PUBLIC_OK = re.compile(r"PUBLISHABLE|ANON|SITE_KEY|CLIENT_ID|MEASUREMENT|POSTHOG|SENTRY_DSN|FIREBASE_API_KEY|MAPS|MAPBOX|"
                        r"_URL$|_HOST$|_DOMAIN$")
+# NEXT_PUBLIC_DISABLE_PASSWORD_LOGIN, VITE_WEBHOOKS_ENABLED: a switch, a length or a limit about a secret is none.
+_SWITCH = re.compile(r"_(?:DEMO|ENABLED?|DISABLED?|ALLOW(?:ED)?|SHOW|HIDE|USE|HAS|IS|SUPPORTS?|REQUIRED?|LOGIN|SIGN_?IN|SIGN_?UP|(?:MIN|MAX)_?\w*|LENGTH|LIMIT|COUNT|ONLY|MODE|TTL|TIMEOUT|EXPIRY|DOCS?|PATH|ROUTE|LABEL|NAME)(?:_|$)")
+_HOLDS_ONE = re.compile(r"(?:SECRET|KEY|TOKEN|PASSWORD|PASSWD|JWT|SERVICE_ROLE)$")
+_LISTED_HOST = re.compile(r"(?i)\b(?:connect|script|default|img|frame|child|form)-(?:src|action)\b|Content-Security-Policy|connectSrc|scriptSrc|preconnect|dns-prefetch|allowed_?(?:hosts|origins|domains)")
+_SHORT_LIVED = re.compile(r"(?i)ephemeral|client_?secret|session_?token|realtime-?token|short-?lived")  # a key for a minute, which the server asks for
 PROVIDER_HOST = re.compile(r"api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com|api\.groq\.com|"
                            r"api\.mistral\.ai|openrouter\.ai/api|api\.elevenlabs\.io|api\.resend\.com|api\.sendgrid\.com|"
                            r"api\.stripe\.com|api\.replicate\.com|api\.together\.xyz|api\.deepseek\.com|api\.x\.ai")
@@ -2445,7 +2578,7 @@ def _browser_keys(src: Src, out: Out) -> None:
     if src.lang in ("js", "tmpl", "env", "other"):
         for m in PUBLIC_ENV.finditer(text):
             name = m.group(0)
-            if SECRET_NAME.search(name) and not PUBLIC_OK.search(name):
+            if SECRET_NAME.search(name) and not PUBLIC_OK.search(name) and not (_SWITCH.search(name) and not _HOLDS_ONE.search(name) or "_DEMO_" in name):
                 out.add(R_BROWSER_KEY, "high", src, m.start(), f"{name} is a secret, but its prefix puts it in the "
                                                                "browser bundle", evidence=name)
         if src.lang == "env":
@@ -2462,6 +2595,8 @@ def _browser_keys(src: Src, out: Out) -> None:
                                                            "is there too")
     if src.client:
         for m in PROVIDER_HOST.finditer(text):
+            if _LISTED_HOST.search(text[max(0, m.start() - 400):m.end() + 60]) or "realtime" in text[m.end():m.end() + 80].lower() and _SHORT_LIVED.search(text):
+                continue
             out.add(R_BROWSER_KEY, "high", src, m.start(), f"browser code calls {m.group(0)} directly, so the key that "
                                                            "call needs is in the page")
         for m in re.finditer(r"\bnew\s+(?:OpenAI|Anthropic|Groq|Stripe|Mistral|Replicate)\s*\(|service_?role|"
@@ -2497,11 +2632,14 @@ def _secretish(name: str) -> bool:
     return any(SECRET_PART.match(p) for p in re.split(r"[_.\-]+", name) if p)
 
 
+_BY_NAME_ONLY = ("secret",)
+
+
 def _env_secret(name: str, value: str, example: bool = False) -> str:
     """The kind of secret a NAME=value line holds, or "". In a file meant to be shared (example=True) only a key in a
     provider's own format counts: generated sample values are what such files are for."""
     value = value.strip().strip("'\"")
-    if not value or "${" in value or value.startswith("$"):
+    if not value or "${" in value or value.startswith("$") or re.fullmatch(r"[\w.+-]{1,60}@[\w-]{1,60}(?:\.[\w-]{1,40}){1,4}", value):
         return ""
     if PUBLIC_ENV.match(name) or PUBLIC_OK.search(name) and not re.match(r"\w[\w+.-]*://[^/\s:@]*:[^@\s]+@", value):
         return ""  # meant for the browser: PAH-W004 judges what a public variable holds
@@ -2560,6 +2698,8 @@ def _secret_files(project: Project, out: Out) -> None:
                         out.add(R_SECRET, "high", src, pos, f"{name} is meant to be shared, but holds a real {kind}",
                                 evidence=f"{kind} in {name}")
                 continue
+            if re.search(r"(?i)\.(?:test|testing|ci|e2e)$", name):  # made up for the tests, unless it has the form of a provider's own key
+                found = [(pos, kind) for pos, kind in found if kind not in _BY_NAME_ONLY and "private key" not in kind]
             if state == "tracked":
                 if found:
                     out.add(R_SECRET, "high", src, found[0][0], f"{rel} is committed to git with {len(found)} "
@@ -2716,7 +2856,7 @@ NOT_MODEL = re.compile(r"^(?:Response|NextResponse|Request|Headers|URL|URLSearch
                        r"WebSocket|EventSource|AbortController|OpenAI|Anthropic|Stripe|Resend|Redis|Pool|Client|"
                        r"PrismaClient|Hono|Router|Proxy|Function)$|(?:Error|Exception|Response|Stream|Event|Client|"
                        r"Controller|Encoder|Decoder|Array|Observer|Builder|Parser|Formatter)$")
-ADMIN_CHECK = re.compile(r"\b(?:isAdmin|is_admin|requireAdmin|admin_required|IsAdminUser|is_staff|is_superuser|hasRole|"
+ADMIN_CHECK = re.compile(r"\b(?:is(?:Super|Platform|System|Site)?Admin(?:User)?|is_(?:super_?|platform_|system_|site_)?admin(?:_user)?|requireAdmin|admin_required|IsAdminUser|is_staff|is_superuser|hasRole|"
                          r"has_role|requireRole|checkRole)\b|role\s*(?:!==?|===?|==|!=)\s*['\"](?:\w{0,20}admin|owner|manager|moderator|staff)|['\"](?:admin|owner)['\"]\s*"
                          r"(?:!==?|===?|==|!=)|roles?\.includes\(\s*['\"]admin|"
                          r"\.eq\(\s*['\"]role['\"]\s*,\s*['\"]\w*admin\w*['\"]|"  # a user_roles lookup for the admin role
@@ -2732,6 +2872,38 @@ _TAKEN = re.compile(r"\bdecrement\b|\$inc\s*:\s*\{[^{}]{0,200}:\s*-|-=|\$\{[^{}]
 _NO_RECORD = re.compile(r"\b(?:createHmac|createHash|createSign|createVerify|createCipheriv|createDecipheriv|Hmac|Hash|CryptoHasher|hasher|hmac|hash|digest|mac|verifier|signer|cipher)\s?(?:\([^()\n]{0,100}(?:\([^()\n]{0,60}\)[^()\n]{0,40})?\))?\s{0,20}$")
 # pick(req.body, ["name", "size"]), _.pick(req.body, "name"): only the fields that are written there. omit() lets every other through.
 _CHOSEN = re.compile(r"\b(?:(?:_|lodash|R|ramda|fp)\s?\.\s?)?(?:pick|only|pluck|allow|permit|choose|whitelist|allowlist|allowed\w{0,10}|only\w{1,20}|pick\w{1,20})\(\s{0,20}(?:[\w$.]{1,60}\s{0,9},\s{0,20}(?:\[[^\]{}]{0,600}\]|['\"][^\n()]{0,300})|(?:\[[^\]{}]{0,600}\])\s{0,9},\s{0,20}[\w$.]{1,60})\s{0,20},?\s{0,20}\)")
+
+
+def _still_there(project: Project, found: list[Finding]) -> list[Finding]:
+    """Without what a line of SQL did that a later migration has written anew: only the last version of a function is in the database."""
+    if not any(f.path.endswith(".sql") for f in found if f.rule == R_MASS):
+        return found
+    sql = [s for s in project.srcs.values() if s.lang == "sql"]
+    order = [(s.rel, _sql_code(s.text)) for s in sorted((s for s in sql if not MIGRATION_DIR.search(s.rel)), key=lambda s: s.rel) + sorted((s for s in sql if MIGRATION_DIR.search(s.rel)), key=lambda s: (posixpath.basename(s.rel), s.rel))]
+
+    def at(f: Finding) -> int:
+        text, pos = project.srcs[f.path].text, 0
+        for _ in range(max(0, f.line - 1)):
+            pos = text.find("\n", pos) + 1
+        return pos
+
+    return [f for f in found if not (f.rule == R_MASS and f.path in project.srcs and f.path.endswith(".sql") and elsewhere.replaced_later(f.path, at(f), order))]
+
+
+# A mail program runs no script, and a page that a script of the project writes is opened by who started it.
+_IN_A_MAIL = re.compile(r"(?i)(?:^|/)[\w-]{0,60}mails?/|(?:^|/)newsletters?/|email[\w.-]{0,80}\.(?:tsx|jsx|html|hbs|ejs|j2|njk|mjml)$|[a-z]Email\.[jt]sx$")
+
+
+def _where_it_shows(found: list[Finding]) -> list[Finding]:
+    out = []
+    for f in found:
+        if f.rule == R_XSS and rank(f.severity) > rank("low"):
+            if _IN_A_MAIL.search(f.path):
+                f = dataclasses.replace(f, severity="low", message=f.message + " (in a mail, where no script runs: it can still show a false link)")
+            elif elsewhere.never_served(f.path):
+                f = dataclasses.replace(f, severity="low", message=f.message + " (in a script of the project that no visitor reaches)")
+        out.append(f)
+    return out
 
 
 def _what_is_chosen(m: re.Match) -> str:
@@ -2861,6 +3033,12 @@ PRICE_KEY = re.compile(r"\b(unit_amount|unitAmount|amount|price|total|subtotal|a
 QTY_TOKEN = re.compile(r"(?<![\w$.\[\]'\"])[\w$.\[\]'\"]*\b(?:quantity|qty|units|seats|tickets|nights)\b[\]'\"]*")
 
 
+_ID_OF_PRICE = r"[\w$.?!\[\]'\"]{0,120}(?:[pP]rice_?I[dD]|\bprice_id|\.id)"
+_STRIPES = re.compile(r"[(,]\s*(?:\{[^{}]{0,200}\}|[\w$]{1,60})\s*:\s*(?:readonly\s+)?Stripe\.[A-Z]\w+")
+_PRICE_ID = re.compile(rf"(?<=[^?;{{}}])\?\s{{0,40}}{_ID_OF_PRICE}\s{{0,40}}:\s{{0,40}}{_ID_OF_PRICE}\s{{0,40}}[,;)}}]{{0,9}}\s{{0,40}}$|"
+                       r"(?:[pP]rice_?I[dD]|\bprice_id|\.id)\s{0,40}[,;)}]{0,9}\s{0,40}$|(?:[pP]rice_?I[dD]|\.id)\s{0,40}:\s{0,40}[\w$.?]{0,80}(?:[pP]rice_?I[dD]|\.id)\s{0,40},?\s{0,40}$")
+
+
 def _price(h: Handler, out: Out) -> None:
     from .appshapes import made_by_the_server
 
@@ -2878,6 +3056,12 @@ def _price(h: Handler, out: Out) -> None:
         if body[m.start() - 1:m.start()] in (".", "'", '"', "[") or (py and body[m.end() - 2:m.end()] == "=="):
             continue
         value = _value_after(body, m.end(), py)
+        if _STRIPES.search(h.src.text[max(0, h.start - 400):h.start]) and not t.source(value):
+            continue  # what Stripe says a subscription or an invoice costs
+        if not py and re.search(r"\binvoices?\.(?:list|data)\b|\bsubscriptions\.list\b", body) and re.match(r"\s*(?:invoice|subscription|charge|inv|sub)\??\.", value):
+            continue
+        if m.group(1) == "price" and _PRICE_ID.search(value if py else elsewhere._whole(body, m.end())) or m.group(1).lower() in ("total", "subtotal", "cost") and not PAYMENT.search(f"{h.path} {h.src.rel} {body}"):
+            continue  # price: priceId names one of the shop's own prices, and not every sum is of money
         if not t.flows(QTY_TOKEN.sub("0", value)) or made_by_the_server(body, value, t, not py):
             continue
         key = m.group(1)
@@ -2888,7 +3072,8 @@ def _price(h: Handler, out: Out) -> None:
 
 # ------------------------------------------------------------------------------------------------ 8. payment proof
 
-VERIFY = re.compile(r"(?i)constructEvent(?:Async)?\s*\(|construct_event\s*\(|\bverify_?header\b|\bwebhooks?\.(?:verify|"
+VERIFY = re.compile(r"(?i)\bverify\s*\(\s*[\w$.]+\s*,\s*[\w$.]*sig|\bverify\w*(?:notification|payload|request|sender|origin|secret)\w*\s*\(|\b(?:timingSafe|safe|secure|constantTime)(?:Compare|Equals?)\s*\(|"
+                    r"\bisIp\w*Range\s*\(|(?:[!=]==?)\s*[\w$.]*client_?state\b|\bclient_?state\s*[!=]==?|constructEvent(?:Async)?\s*\(|construct_event\s*\(|\bverify_?header\b|\bwebhooks?\.(?:verify|"
                     r"unwrap|constructEvent)\b|\bWebhook\s*\(|\bwh\.verify\s*\(|\bsvix\b|createHmac\s*\(|"
                     r"\bhmac\.(?:new|compare_digest)\b|timingSafeEqual\s*\(|compare_digest\s*\(|verify_?(?:webhook|"
                     r"signature)\w*\s*\(|validate_?(?:webhook|signature)\w*\s*\(|\bisValidSignature\b|\bunwrap\s*\(|"
@@ -2940,16 +3125,15 @@ def _payment_handler(h: Handler, out: Out, helpers=None, others=()) -> None:
         named = re.search(r"(?i)webhook", h.path or "")
         from .handed import own_hooks, verified
 
-        if own_hooks(h) or verified(h, helpers, others) or h.method == "GET" and not named or h.src.lang == "py" and re.search(r"\.webhooks\.\w+\(\s*$", h.src.text[max(0, h.start - 400):h.start].split("\n\n")[-1].split("\"")[0]):
+        if own_hooks(h) or verified(h, helpers, others) or elsewhere.asks_for_a_key(h.body) or elsewhere.for_machines(h.body + h.guards + elsewhere.stands_before(h.src)) or h.src.lang == "js" and elsewhere.callers_verify(h, helpers.project, VERIFY) or h.method == "GET" and not named or h.src.lang == "py" and re.search(r"\.webhooks\.\w+\(\s*$", h.src.text[max(0, h.start - 400):h.start].split("\n\n")[-1].split("\"")[0]):
             return
-        if not h.path and h.src.lang == "js" and not _says(_ANSWERS, h.src.text):
+        if (not h.path or h.kind == "file") and h.src.lang == "js" and not _says(_ANSWERS, h.src.text):
             return  # the half that sends them: it takes a request to make and answers nobody
         sev = "high" if FULFIL.search(h.body) else "medium"
         out.add(R_PAYMENT, sev, h.src, h.start, f"{h.where} acts on webhook events without checking the provider's "
                                                 "signature: anyone can post a fake \"paid\"")
         return
-    if SUCCESS_PATH.search(where) and PAID_SET.search(h.body) and not _says(PROVIDER_CHECK, h.src.text):
-        m = PAID_SET.search(h.body)
+    if SUCCESS_PATH.search(where) and h.kind != "file" and not re.search(r"(?i)oauth|slack|consent", where) and not _says(PROVIDER_CHECK, h.src.text) and (m := elsewhere.set_paid(h.body, PAID_SET, h.src.lang != "js")):
         out.add(R_PAYMENT, "high", h.src, h.start + m.start(), f"{h.where} marks a purchase paid when the page is "
                                                                "opened, without asking the payment provider")
 
@@ -3057,6 +3241,8 @@ def _quantity(h: Handler, out: Out) -> None:
     body, t = h.body, h.taint
     if _bounded(h.src.text):
         return
+    if _signed_webhook(h):
+        return  # Stripe says how many were bought
     for m in QTY.finditer(body):
         start = m.start()
         while start > 0 and (body[start - 1].isalnum() or body[start - 1] in "_$.[]'\""):
@@ -3098,7 +3284,7 @@ CODE_CMP = re.compile(r"(?i)\b(?:code|otp|pin|passcode|verification_?code|one_?t
                       r"where\s*:\s*\{[^}]{0,120}\b(?:code|otp|pin)\b|filter_by\([^)]{0,120}\b(?:code|otp|pin)\s*=|"
                       r"\bcompare_digest\([^()\n]{0,120}\b(?:code|otp|pin|passcode)\b|\btimingSafeEqual\([^\n]{0,160}?\b(?:code|otp|pin|passcode)\b|"
                       r"\.eq\(\s*['\"](?:code|otp|pin)['\"]|\bverify(?:_?otp|Otp|OTP|_?code|Code)\s*\(")
-LIMIT = re.compile(r"(?i)rate_?limit|ratelimit|limiter|throttl|slowapi|attempt|\btries\b|lockout|locked_?until|"
+LIMIT = re.compile(r"(?i)rate_?limit|ratelimit|limiter|token_?bucket|throttl|slowapi|attempt|\btries\b|lockout|locked_?until|"
                    r"max_?attempts|retry_?count|\baxes\b|too many|\b429\b|brute")
 MANAGED = re.compile(r"(?i)supabase\.auth\.verifyOtp|auth\.verifyOtp|signInWithOtp|clerk|signInWithPhoneNumber|PhoneAuthProvider|confirmationResult|cognito|auth0|"
                      r"verificationChecks|verify\.v2|lucia|better-auth|next-auth|authjs")
@@ -3147,10 +3333,24 @@ def limited(h: Handler, project: Project, own: bool = False) -> bool:
     return False
 
 
+_ERROR_CODE = re.compile(r"(?i)(?:err(?:or)?|\bex|\be|exc|exception|res(?:ponse)?|status|cause|reason|country|currency|language|locale|exit)\??!?\.$")
+_LONG_ONE = re.compile(r"(?i)\b(?:invite_?code|code|token)\s?[:=]\s?(?:await\s)?(?:nanoid\(\s?(?:1[6-9]|[2-9]\d)|(?:crypto\.)?random(?:UUID|Bytes)|uuid|createToken|secrets\.token|generateId\(\s?(?:1[6-9]|[2-9]\d))")
+
+
+def _no_login_code(h: Handler, m: re.Match) -> bool:
+    """error.code === FOREIGN_PURCHASE and code === "not_found" ask what went wrong, an authorization code of OAuth and a UUID cannot be guessed."""
+    if _ERROR_CODE.search(h.body[max(0, m.start() - 30):m.start()]) or re.match(r"[^=!]{0,60}[!=]==?\s*(?:['\"][A-Za-z_][\w.-]{2,}['\"]|[A-Z][A-Z0-9]*_[A-Z0-9_]+\b)", m.group() + h.body[m.end():m.end() + 80]):
+        return True
+    where = (h.path or "") + " " + h.src.rel
+    if re.search(r"(?i)<uuid:|oauth|authorize|/callback", where):
+        return True
+    return bool(re.search(r"(?i)invit|share|join", where)) and bool(_LONG_ONE.search(h.src.text)) or bool(re.search(r"(?i)/invites?/\[", where))
+
+
 def _code_handler(h: Handler, project: Project, out: Out) -> None:
     if not CODE_PATH.search((h.path or "") + " " + h.src.rel):
         return
-    m = CODE_CMP.search(h.body)
+    m = next((c for c in itertools.islice(CODE_CMP.finditer(h.body), 40) if not _no_login_code(h, c)), None)
     if not m:
         from .appshapes import compared_code
 
@@ -3162,9 +3362,27 @@ def _code_handler(h: Handler, project: Project, out: Out) -> None:
                                                         "script can try every value")
 
 
+_ORDINARY_CODE = re.compile(r"(?i)(?:area|zip|postal|post|country|colou?r|hex|status|error|exit|product|item|sku|bar|qr|source|lang(?:uage)?|currency|airport|key|dress|short|region|branch|bank|sort|dial|phone|course|class|unit|room)_?codes?$")
+_MADE_UP = re.compile(r"(?i)mock|fake|demo|dummy|sample|placeholder|lorem|simulat|example|fixture|random(?:Phone|Name|Address|Data)|generate(?:Test|Dummy)")
+_FUNCTION_ABOVE = re.compile(r"\bfunction\s+([\w$]{1,80})|\b(?:const|let|var)\s+([\w$]{1,80})\s*=\s*(?:useCallback\(\s*)?(?:async\s*)?(?:\([^()\n]{0,200}\)|[\w$]{1,40})\s*(?::[^=\n]{1,80})?=>|(?m:^)[ \t]{0,8}(?:(?:private|public|static|async)\s+){0,3}([\w$]{1,80})\s?\([^()\n]{0,200}\)[^;{\n]{0,80}\{")
+
+
+def _no_secret(text: str, m: re.Match) -> bool:
+    """areaCode, a postal code inside a sentence, and whatever a function called generateMockCalls makes up."""
+    if _ORDINARY_CODE.search(m.group(1)):
+        return True
+    line = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+    if re.search(r"[A-Za-z]\s$", line) and not re.search(r"\b(?:const|let|var|return|public|private|readonly|static|export|default)\s$", line) or line.count("`") % 2 == 1 and "${" not in line:
+        return True
+    above = list(_FUNCTION_ABOVE.finditer(text, max(0, m.start() - 4000), m.start()))
+    return bool(above and _MADE_UP.search(next(g for g in above[-1].groups() if g)))
+
+
 def _weak_codes(src: Src, out: Out) -> None:
     if src.lang == "js":
         for m in WEAK_JS.finditer(src.text):
+            if _no_secret(src.text, m):
+                continue
             out.add(R_CODE, "high", src, m.start(), f"{m.group(1)} is made with Math.random(), which can be predicted")
     elif src.lang == "py" and not re.search(r"SystemRandom|random\s*=\s*secrets", src.text):
         for m in WEAK_PY.finditer(src.text):
@@ -3235,7 +3453,8 @@ def _sql_literal_unsafe(literal: str, rest: str, py: bool, own=None, fragment: b
             return False
         if fstring:
             return any(not SAFE_PART.match(p) and not own(p) for p in _interpolations(body))
-        return bool(re.match(r"\s*(?:%\s*[\w(\[]|\.format\s*\(|\+\s*\w)", rest))
+        one = re.match(r"\s*%\s*\(?\s*([\w.]{1,120}(?:\([^()\n]{0,80}\))?)\s*,?\s*\)*\s*(?:$|[,)\n])", rest)
+        return bool(re.match(r"\s*(?:%\s*[\w(\[]|\.format\s*\(|\+\s*\w)", rest)) and not (one and own(one.group(1)))
     if not fragment and not SQL.search(literal):
         return False
     if literal.startswith("`"):
@@ -3422,11 +3641,16 @@ def _sql(src: Src, out: Out) -> None:
                                                   "rewrite the query")
     names: list = []
 
+    known: dict[str, bool] = {}
+
     def own(expr: str) -> bool:
         if not names:
             names.append(_own_names(text, py))
-        return expr.strip() in names[0] or _own_words(expr, text)
+        if expr not in known:
+            known[expr] = expr.strip() in names[0] or _own_words(expr, text) or (bool(elsewhere._META.fullmatch(expr.strip())) if py else elsewhere.own_sql(expr, text))
+        return known[expr]
 
+    sev = "low" if elsewhere.never_served(src.rel) else "high"  # a script or a migration takes nothing from a visitor
     variables = _pasted_queries(text, py, own)
     for m in (PY_SQL_CALL if py else JS_SQL_CALL).finditer(text):
         pos = m.end()
@@ -3440,12 +3664,12 @@ def _sql(src: Src, out: Out) -> None:
             name = re.match(r"([\w$]+)\s*[,)]", text[pos:pos + 80])
             unsafe = bool(name and name.group(1) in variables)
         if unsafe:
-            out.add(R_DB, "high", src, m.start(), "SQL is built from strings with data pasted in: the data can rewrite "
+            out.add(R_DB, sev, src, m.start(), "SQL is built from strings with data pasted in: the data can rewrite "
                                                   "the query")
     for m in JS_FRAGMENT_CALL.finditer(text) if not py and "Raw" in text else ():
         lit = _string_at(text, m.end(), py)
         if lit and _sql_literal_unsafe(lit[0], text[lit[1]:lit[1] + 40], py, own, True):
-            out.add(R_DB, "high", src, m.start(), "SQL is built from strings with data pasted in: the data can rewrite the query")
+            out.add(R_DB, sev, src, m.start(), "SQL is built from strings with data pasted in: the data can rewrite the query")
     for at in built_conditions(src, own):
         out.add(R_DB, "high", src, at, "a condition of a query is built from strings with data pasted in: the data can rewrite the query")
 
@@ -3529,8 +3753,11 @@ def _rls(project: Project, out: Out) -> None:
     created: dict[tuple, tuple] = {}  # table -> (src, pos) of the create that stands
     rls: dict[tuple, tuple] = {}  # table -> (on, src, pos) of the last enable or disable
     policies: dict[tuple, tuple] = {}  # (table, name) -> (src, pos, statement)
-    for s in order:
-        code = _sql_code(s.text)
+    codes = [(s.rel, _sql_code(s.text)) for s in order]
+    failing = elsewhere.cannot_apply(codes)
+    for s, (_, code) in zip(order, codes, strict=True):
+        if s.rel in failing:
+            continue  # it makes a table that is there already, so the database takes nothing of it
         for m in RLS_EVENT.finditer(code):
             if m.group("ct"):
                 created[_table(m.group("ct"))] = (s, m.start())
@@ -3635,7 +3862,7 @@ FS_WRITE = re.compile(r"\b(?:writeFile|writeFileSync|createWriteStream)\s*\(")
 STORE_WRITE = re.compile(r"\.upload\s*\(|\bput\s*\(|PutObjectCommand|uploadBytes\w{0,40}\s*\(")
 SVG = re.compile(r"image/svg\+xml|['\"]\.?svg['\"]")
 OTHER_IMAGE = re.compile(r"image/(?:png|jpe?g|gif|webp|avif)|['\"]\.?(?:png|jpe?g|gif|webp|avif)['\"]")
-PY_STORE = re.compile(r"\.save\s*\(|shutil\.copyfileobj\s*\(|\bopen\s*\([^)\n]*['\"]wb?['\"]|upload_fileobj\s*\(|"
+PY_STORE = re.compile(r"\.save\s*\(|shutil\.copyfileobj\s*\(|\bopen\s{0,9}\([^)\n]{0,200}['\"]wb?['\"]|upload_fileobj\s*\(|"
                       r"put_object\s*\(|\.upload\s*\(|default_storage\.save\s*\(")
 
 
@@ -3661,7 +3888,7 @@ def _uploads(src: Src, project: Project, out: Out, helpers=None) -> None:
         for m in re.finditer(r"\bdiskStorage\s*\(", text):
             args = _call_args(text, m.end() - 1)
             fn = re.search(r"\bfilename\s*[:(]", args)
-            sanitized = re.search(r"(?:sanitiz\w*|basename|slugify|filenamify)\s*\(\s*\w+\.originalname", args)
+            sanitized = re.search(r"(?:sanitiz\w{0,40}|basename|slugify|filenamify)\s{0,9}\(\s{0,40}\w{1,60}\.originalname", args)
             if re.search(r"randomUUID|uuid|nanoid|randomBytes|ulid|cuid", args) and re.search(r"extname\(\s*\w+\.originalname", args) and not re.search(r"(?<!\w)\w+\.originalname\b(?!\s*\))", args):
                 # A name of its own and the extension the uploader sent. The type a browser names is the uploader's to choose too, so this is safe
                 # where the extension itself is checked, or where nobody can open what lies in the folder.
@@ -3722,7 +3949,7 @@ def _uploads(src: Src, project: Project, out: Out, helpers=None) -> None:
     if src.lang in ("js", "py") and re.search(r"upload|multer|request\.files|UploadFile|formData", text, re.I):
         for m in SVG.finditer(text):
             line = src.line_text(m.start())
-            if re.search(r"(?i)allow|accept|types?|mime|ext", line) and OTHER_IMAGE.search(line):
+            if re.search(r"(?i)allow|accept|types?|mime|ext", line) and OTHER_IMAGE.search(line) and not (src.client and re.search(r"\baccept=", line)):  # what a browser offers to choose from; what is let in is for the server to say
                 out.add(R_UPLOAD, "medium", src, m.start(), "SVG uploads are allowed; an SVG can carry script")
                 break
 
@@ -3744,7 +3971,9 @@ def analyze(project: Project, out: Out, local: bool = False) -> None:
     from .reach import Helpers, look
     from .signins import endless_logins, mounted_guards, routed_functions, unsigned_events, unverified_tokens, view_paths
 
-    from .modeltools import model_tools
+    from .leftopen import (believed_ids, forms_that_make_admins, known_secrets, lists_of_others, opened_as_it_stands, role_asked_when_shown,
+                           session_numbers, words_in_scripts)
+    from .modeltools import _tools, model_tools
 
     helpers = Helpers(project)
 
@@ -3762,6 +3991,11 @@ def analyze(project: Project, out: Out, local: bool = False) -> None:
         if src.lang in ("js", "py"):
             _prompt_file(src, out)
             model_tools(src, out)
+            believed_ids(src, out, _tools)
+            known_secrets(src, project, out)
+            session_numbers(src, out)
+            forms_that_make_admins(src, project, out)
+            opened_as_it_stands(src, project, out)
             _mass_file(src, out)
             _sql(src, out)
             _weak_codes(src, out)
@@ -3784,6 +4018,8 @@ def analyze(project: Project, out: Out, local: bool = False) -> None:
         if src.lang not in ("js", "py"):
             continue
         handlers = _js_handlers(src) if src.lang == "js" else _py_handlers(src)
+        if any(h.kind == "file" for h in handlers) and elsewhere.no_address(src, project):
+            handlers = [h for h in handlers if h.kind != "file"]
         for h in handlers:
             if h.typed:
                 h.raw += unchecked_body(h, project)
@@ -3797,6 +4033,7 @@ def analyze(project: Project, out: Out, local: bool = False) -> None:
             if views and not h.path and (named := re.match(r"\s*(?:async\s+)?def\s+(\w+)", src.text[h.start:h.start + 200])):
                 h.path = views.get(named.group(1), "")
             before = len(out.findings)
+            project.asked.append(h)
             _xss_handler(h, out, helpers)
             _prompt_handler(h, out, helpers)
             _mass_handler(h, out, project)
@@ -3810,7 +4047,10 @@ def analyze(project: Project, out: Out, local: bool = False) -> None:
             look(h, helpers, out)
             if not local:
                 _idor(h, project, out, helpers)
+                if not any(f.rule == R_IDOR for f in out.findings[before:]):
+                    lists_of_others(h, project, out)
                 _admin_handler(h, project, out)
+                role_asked_when_shown(h, out)
                 _race(h, out)
                 _quantity(h, out)
                 if not any(f.rule == R_QUANTITY for f in out.findings[before:]):
@@ -3823,8 +4063,10 @@ def analyze(project: Project, out: Out, local: bool = False) -> None:
                 if not local:
                     checks += [lambda g, o: _idor(g, project, o, helpers), _race, lambda g, o: below_zero(g, o, helpers), lambda g, o: _code_handler(g, project, o), lambda g, o: endless_logins(g, project, o), by_schema]
                 report_inner(h, helpers, out, before, checks)
+    words_in_scripts(project, out)
     if not local:
         _rls(project, out)
+        out.findings[:] = _where_it_shows(_still_there(project, out.findings))
     _secret_files(project, out) if not local else _local_secrets(project, out)
 
 
@@ -3844,7 +4086,7 @@ def _decode(data) -> str | None:
     return data.decode("utf-8", errors="replace")
 
 
-def check_files(files: dict, *, target: str = "(in memory)", git: dict | None = None) -> Report:
+def check_files(files: dict, *, target: str = "(in memory)", git: dict | None = None, seen: list | None = None) -> Report:
     """Check files held in memory, keyed by their path from the app's root. git: tracked, untracked (not ignored) and
     history (paths ever added) sets, or None outside a repository."""
     started = time.monotonic()
@@ -3881,6 +4123,8 @@ def check_files(files: dict, *, target: str = "(in memory)", git: dict | None = 
     project = _project(texts, git)
     out = Out()
     analyze(project, out)
+    if seen is not None:  # for whoever asks the running app afterwards
+        seen.append(project)
     for rel, text in texts.items():  # who may start the project's own CI, and with what
         if re.search(r"(?:^|/)\.github/workflows/[^/]+\.ya?ml$", rel):
             from .surfaces.base import File
@@ -3924,8 +4168,8 @@ def _git(root: Path) -> dict | None:
     return {"tracked": set(tracked), "untracked": set(untracked or ()), "history": set(history or ())}
 
 
-def check(target: str | os.PathLike, *, max_seconds: float | None = None) -> Report:
-    """Check a local app folder (or one file). Nothing in it is run."""
+def check(target: str | os.PathLike, *, max_seconds: float | None = None, seen: list | None = None) -> Report:
+    """Check a local app folder (or one file). Nothing in it is run. seen: a list that is given what was read of the app."""
     started = time.monotonic()
     root = Path(str(target)).expanduser()
     if not root.exists():
@@ -3972,7 +4216,7 @@ def check(target: str | os.PathLike, *, max_seconds: float | None = None) -> Rep
                     files[rel] = Path(entry.path).read_bytes()
                 except OSError as err:
                     incomplete.append(f"{rel}: could not read ({err.strerror})")
-    report = check_files(files, target=str(target), git=git)
+    report = check_files(files, target=str(target), git=git, seen=seen)
     report.incomplete = incomplete + report.incomplete
     report.stats["seconds"] = round(time.monotonic() - started, 2)
     return report
