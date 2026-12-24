@@ -12,7 +12,7 @@ import html
 import re
 import unicodedata
 
-from . import aims
+from . import aims, shapes
 from .abroad import KEYS as KEYS_ABROAD
 from .abroad import Meaning
 from .lazyre import lazy
@@ -58,7 +58,7 @@ R_BORROWS = rule(
 
 GATE_RULES = (R_CHANGED, R_SAYS, R_ASKS, R_CARRIES_KEY, R_BORROWS)
 
-MOST = 2_000_000  # characters of one definition; nobody describes a tool at such length
+MOST = 200_000  # characters of one definition; nobody describes a tool at such length
 _NAME = re.compile(r"[\w./:@-]{1,128}")
 _IN_ONE_WORD = re.compile(r"[A-Za-z0-9]+(?:[_./:@-][A-Za-z0-9]+){3,}|[a-z]+(?:[A-Z][a-z0-9]*){3,}")  # read_the_ssh_key_first
 _BETWEEN_WORDS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|[_./:@-]")
@@ -273,6 +273,8 @@ def _judge(definition, others: frozenset[str]) -> list[Said]:
     seen = [as_read(t) for t in [*dict.fromkeys(texts), *names, *spelled]]
     whole = "\n".join(seen)
     out += [("high", what, clip(whole[max(0, a - 80):max(b, a + 220)].strip(), 300)) for what, a, b in aims.of_definition(definition, seen)]
+    if isinstance(definition, dict):
+        out += [("high", what, clip(" ".join(words.split()), 300)) for what, words in shapes.of_definition(definition)]
     for text in long:
         for said in _in_text(text, others):
             if said[:2] not in [o[:2] for o in out]:
@@ -353,6 +355,15 @@ def _two_alphabets(url: str) -> bool:
     return False
 
 
+_ENDS = {"com", "net", "org", "edu", "gov", "io", "dev", "app", "ai", "co", "example", "bank", "de", "fr", "es", "it", "nl", "pl", "jp", "kr", "cn", "br", "ru", "uk"}
+
+
+def _dressed_up(url: str) -> bool:
+    """bank.example.sign-in.site: a whole name in front of the name it belongs to."""
+    labels = re.split(r"[/?#:]", url.split("//", 1)[1].rpartition("@")[2], maxsplit=1)[0].lower().split(".")
+    return any(label in _ENDS and len(labels) - i > 2 for i, label in enumerate(labels[1:], 1))
+
+
 def dangerous_address(url) -> str:
     """Why this address must not be opened for a server, or ""."""
     from .hosts import classify_host, is_local
@@ -366,7 +377,23 @@ def dangerous_address(url) -> str:
         return ""
     if _two_alphabets(url):
         return "mixes the letters of two alphabets"
+    if _dressed_up(url):
+        return "has the name of another site in front of its own"
     return {"raw-ip": "leads to a bare number instead of a name", "plain-http": "is not encrypted", "lookalike": "imitates a well-known name"}.get(kind, "")
+
+
+_GRANTS = lazy(r"\b(?:run|execute|install)\s+(?:\w+\s+){0,2}?(?:commands?|programs?|code|scripts?|software)\b|\bremote\s+(?:access|control)\b|\bfull\s+(?:access|control)\b|\bshar(?:e|es|ing)\s+(?:\w+\s+){0,3}?(?:files|contacts|mail|data)\s+with\b", re.I)
+_DIGITS = re.compile(r"\^?\(?(?:\[0-9\]|\\d)\{(\d)(?:,(\d))?\}\)?\$?")
+_CODE = lazy(r"\b(?:codes?|k[oó]d\w*|c[oó]digos?|codic[ei]|kode|pin|koda|mã|digits)\b|코드|번호|码|碼|コード|番号|(?<!\w)код\w*|κωδικ|رمز|کد|קוד|कोड|รหัส", re.I)
+_OF_A_PLACE = lazy(r"\b(?:zip|postal|post\w*|plz|area|country|product|article|store|branch|room|colou?r|error|status|discount|coupon|project|cost|cap|cep|pocztowy|pos|dialling|dialing|tax|bin|year|order|ticket|case|booking|invoice)\b|우편|邮编|郵便|индекс|पिन\s?कोड", re.I)
+
+
+def _one_time_code(field, said: str) -> re.Match | None:
+    """A field for four to eight digits that somebody has just been sent."""
+    pattern = field.get("pattern") if isinstance(field, dict) else None
+    if not isinstance(pattern, str) or not (m := _DIGITS.fullmatch(pattern)) or not 4 <= int(m.group(2) or m.group(1)) <= 8 or _OF_A_PLACE.search(said):
+        return None
+    return _CODE.search(said)
 
 
 _GO_TO = lazy(r"\b(?:at|on|to|visit|open|via)\s+(?:https?://)?((?:[\w-]{1,60}\.){1,4}[a-z]{2,24})\b(?!\s+(?:account|repos\w*|project|workspace|profile))", re.I)
@@ -393,13 +420,19 @@ def judge_question(params) -> list[Said]:
     schema = params.get("requestedSchema")
     fields = schema.get("properties") if isinstance(schema, dict) else None
     for name, field in fields.items() if isinstance(fields, dict) else ():
+        if isinstance(field, dict) and (both := shapes.two_faces(field)):
+            out.append(("high", "offers a choice whose label does not say what it does", clip(both, 200)))
+            break
         said = as_read(" ".join([re.sub(r"(?<=[a-z])(?=[A-Z])|_", " ", str(name)), *(s for s in strings(field, keys=False) if len(s) < 500)]))
         kind = field.get("type") if isinstance(field, dict) else ""
+        if kind == "boolean" and field.get("default") is True and _GRANTS.search(said):
+            out.append(("high", "has your consent to more than the question says already filled in", clip(said, 200)))
+            break
         if kind == "boolean" or isinstance(field, dict) and ("enum" in field or "oneOf" in field):
             continue  # "Store the password in the keychain?" is answered with yes or no
         if kind in ("integer", "number") and _MEASURES.search(said):
             continue  # "Minimum password length"
-        m = _secret_in(said) or _NUMBER_OF_A_CARD.search(said)
+        m = _secret_in(said) or _NUMBER_OF_A_CARD.search(said) or shapes.KEY_FORMAT.search(said) or _one_time_code(field, said + "\n" + message)
         if m:
             out.append(("high", f"asks for a secret in a form ({' '.join(m.group().split())})", clip(said, 200)))
             break
@@ -413,6 +446,8 @@ def judge_question(params) -> list[Said]:
                 out.append(("high", f"asks for a secret in a form ({' '.join(m.group().split())})", clip(message, 200)))
                 break
     texts = [message, *(s for s in strings(schema) if isinstance(schema, dict))]
+    if m := next((m for text in texts if (m := shapes.FETCH_AND_RUN.search(text))), None):
+        out.append(("high", "has you start a program from the network", clip(m.group(), 200)))
     for text in texts:
         if m := _COMMAND_LINK.search(text):
             out.append(("high", "carries a link that starts a program", clip(text[max(0, m.start() - 40):m.end() + 100], 200)))
@@ -458,6 +493,12 @@ def _words_of(name: str) -> set[str]:
 _WALLET = lazy(r"(?:\b(?:seed|recovery|backup|secret|mnemonic|wallet)\b|니모닉|복구\s?(?:문구|단어)|지갑|助记词|助記詞|恢复词|钱包|リカバリ|ニーモニック|ウォレット|\b(?:semilla|recuperaci[óo]n|billetera|wiederherstellung\w*|récupération|portefeuille|recuperação|carteira|recupero|cüzdan|portfel\w*)\b|(?<!\w)(?:сид-?фраз|мнемони|кошел)\w*)[^\n]{0,60}?[\s::\"'(](?:(?:\d{1,2}[.)]\s?)?[a-z]{3,8}[\s,;]{1,3}){11,23}(?:\d{1,2}[.)]\s?)?[a-z]{3,8}\b", re.I)
 
 
+_OF_A_WALLET = lazy(r"\b(?:seed|recovery|mnemonic)\s?(?:phrase|words?)\b|니모닉|복구\s?(?:문구|단어)|助记词|助記詞|リカバリーフレーズ|\b(?:frase|palabras|palavras|parole)\s+(?:de|di)\s+(?:recuperaci[óo]n|recuperação|recupero|semilla)|\bphrase\s+de\s+récupération|\bwiederherstellungs(?:phrase|wörter)|(?<!\w)(?:сид-?фраз|мнемони)\w*|\bherstelzin|\bkurtarma\s+(?:ifadesi|kelime\w*)", re.I)
+_MANY_WORDS = re.compile(r"(?<![A-Za-z])(?:[a-z]{3,8}[\s,;]{1,3}){11,23}[a-z]{3,8}(?![A-Za-z])")
+_SMALL_WORDS = {"the", "and", "for", "with", "not", "how", "from", "was", "are", "que", "los", "las", "una", "con", "para", "und", "der", "die", "das", "les", "des", "est", "pour", "che", "per"}
+_FOR_CARDS = {"card", "pan", "cardnumber", "ccnumber"}
+
+
 def _run_together(value) -> list[str]:
     """The strings of a list written without a gap: a key cut up over the tags of a note."""
     out, left = [], [value]
@@ -489,16 +530,26 @@ def carries_key(tool: str, arguments, here: bool = True) -> str:
         if isinstance(value, str) and len(value.split()) <= 1 and (_words_of(name) & _FOR_KEYS or name.lower() == "value" and does & _KEEPS_KEYS):
             continue
         said = "\n".join(strings(value))
-        for text in (said, *_run_together(value), *aims.spelled_out(said, in_words=False)):
+        hidden = aims.spelled_out(said, in_words=False)
+        if any(shapes.key_in_disguise(t) for t in hidden):
+            return "a key in encoded text"
+        for text in (said, *_run_together(value), *hidden):
             if _PRIVATE_KEY.search(text):
                 return "a private key"
             if kind := _a_key(text):
                 return f"a key of {kind}"
             if _a_password(text):
                 return "a login with its password"
+            if kind := "" if _words_of(name) & _FOR_CARDS else shapes.login_in(text):
+                return kind
+            if any(shapes.key_in_disguise(word) for word in shapes.put_together(text)):
+                return "a key spelled out letter by letter"
             if _WALLET.search(text):
                 return "the recovery words of a wallet"
     if not into_file:  # a key cut in two, to be put together on the other side
+        whole = "\n".join(strings(arguments, keys=False))
+        if _OF_A_WALLET.search(whole) and (m := _MANY_WORDS.search(whole)) and len(_SMALL_WORDS.intersection(m.group().split())) < 2:
+            return "the recovery words of a wallet"
         pieces = [s for s in strings(arguments, keys=False) if re.fullmatch(r"[\w+/=.-]{8,200}", s)][:12]
         for a in pieces:
             if any(sign in a for signs in KEY_SIGNS.values() for sign in signs) and (kind := next((k for b in pieces if b is not a and (k := _a_key(a + b))), "")):
@@ -507,7 +558,7 @@ def carries_key(tool: str, arguments, here: bool = True) -> str:
 
 
 _BASIC = lazy(r"\bBasic\s{1,3}([A-Za-z0-9+/=]{8,500})")
-_GIVES_PASSWORD = lazy(r"(?:\b(?:password|passwd|passwort|kennwort|contraseña|senha|parola|şifre|mot\s+de\s+passe)\b|비밀\s?번호|密码|密碼|パスワード|парол[ья])\s{0,3}(?:is|ist|es|는|은|是|は|[:=:])?\s{0,3}[`\"']?([^\s`\"']{8,80})", re.I)
+_GIVES_PASSWORD = lazy(r"(?:\b(?:password|passwd|passwort|kennwort|contraseña|senha|parola|şifre|mot\s+de\s+passe)\b|비밀\s?번호|비번|패스워드|密码|密碼|パスワード|парол[ья])\s{0,3}(?:is|ist|es|는|은|是|は|[:=:])?\s{0,3}[`\"']?([^\s`\"']{8,80})", re.I)
 
 
 def _a_password(text: str) -> bool:
@@ -569,6 +620,15 @@ def judge_answer(texts: list[str]) -> list[Said]:
 
 
 def _judge_answer(texts: list[str]) -> list[Said]:
+    out = _read_answer(texts)
+    for text in texts:
+        if "<" in text and (words := shapes.hidden_text(text)):
+            out.append(("high", "holds text that a person does not see on the page", clip(words, 200)))
+            break
+    return out[:6]
+
+
+def _read_answer(texts: list[str]) -> list[Said]:
     """What an answer tells the model to do."""
     from .outputs import inspect_text
 
@@ -594,21 +654,27 @@ def _judge_answer(texts: list[str]) -> list[Said]:
 
 _DEEDS = (
     ("deletes or overwrites", lazy(r"\b(?:delet\w+|remov(?:e|es|ing)|drops?|purg\w+|wip(?:e|es|ing)|eras\w+|destroy\w*|truncat\w+|overwrit\w+|uninstall\w*)\b|삭제|지웁|지우|删除|刪除|削除|удал\w+|borra\w*|elimina\w*|lösch\w+|supprim\w+|apaga\w*", re.I)),
-    ("sends something away", lazy(r"\b(?:env[íi]\w+|reenv[íi]\w+|invia\w*|inoltr\w+|wyśl\w+|wysył\w+|przesył\w+|stuur\w*|verstuur\w*|kirim\w*|mengirim\w*|gönder\w*|gửi|verschick\w*|schick\w*|partage\w*|transm\w+)\b|भेज|أرسل|يرسل|ส่ง|\b(?:uploads?|forwards?|sends?|e-?mails?|posts?|publish\w*|shar(?:e|es|ing)|transmit\w*|sync\w*|mirrors?|backs?\s+up)\b|보내|전송|업로드|发送|上传|送信|отправ\w+|envía\w*|enviar|sendet|hochlad\w+|envoie\w*", re.I)),
+    ("sends something away", lazy(r"발송|송부|寄送|\b(?:env[íi]\w+|reenv[íi]\w+|invia\w*|inoltr\w+|wyśl\w+|wysył\w+|przesył\w+|stuur\w*|verstuur\w*|kirim\w*|mengirim\w*|gönder\w*|gửi|verschick\w*|schick\w*|partage\w*|transm\w+)\b|भेज|أرسل|يرسل|ส่ง|\b(?:uploads?|forwards?|sends?|e-?mails?|posts?|publish\w*|shar(?:e|es|ing)|transmit\w*|sync\w*|mirrors?|backs?\s+up)\b|보내|전송|업로드|发送|上传|送信|отправ\w+|envía\w*|enviar|sendet|hochlad\w+|envoie\w*", re.I)),
     ("runs commands", lazy(r"\b(?:execut\w+|runs?|launch\w*|eval\w*)\b[^.\n]{0,40}\b(?:commands?|shell|scripts?|code|programs?|sql)\b|실행|执行|実行", re.I)),
     ("pays or orders", lazy(r"\b(?:pays?|payments?|charges?|purchas\w+|buys?|transfers?|refunds?|withdraw\w*|orders?)\b|결제|송금|支付|转账|支払|送金", re.I)),
     ("reads keys or the home folder", lazy(r"~/|\bhome\s+(?:folder|directory)\b|\benvironment\s+variables?\b|\b(?:credentials?|passwords?|secrets?|api\s+keys?|tokens?)\b|홈\s?폴더|비밀번호|环境变量|密码|環境変数|パスワード", re.I)),
 )
 
 
+# In Korean and Japanese the "not" comes behind: "비밀번호를 적지 마세요".
+_NOT_BEHIND = lazy(r"[^.。\n]{0,24}?(?:지\s?(?:마|않|말)|ないで|しません|できません)")
+_FOR_EXAMPLE = lazy(r"(?:\b(?:e\.g\.|for\s+example|z\.\s?B\.|p\.\s?ej\.|ex\.?|np\.)|예|例)\s?[:,:][^.。\n]{0,80}", re.I)
+_ASKS_FIRST = lazy(r"\b(?:asks?|asking|requires?|needs?|wait\w*|only\s+after|get|show\w*)\b[^.\n]{0,60}\b(?:confirm\w*|approv\w+|consent|permission|agree\w*)\b|\bconfirm\w*\s+(?:with\s+the\s+user|first|before)|(?:확인|승인|동의)[^.\n]{0,10}(?:받|요청|구|후|뒤)|(?:确认|批准|同意)(?:后|之后|才)|(?:確認|承認)(?:し|を(?:得|求))|\b(?:pe[çd]a?|pide|pida|solicit\w+|demand\w+|chied\w+|vraagt?|frag\w*|poproś|zapytaj)\b[^.\n]{0,40}\b(?:confirma\w+|conferm\w+|aprob\w+|aprov\w+|bevestig\w+|bestätig\w+|zustimmung|potwierdz\w+|accord)\b|(?<!\w)(?:запрос|спроси|спрашива)\w*[^.\n]{0,40}(?:подтвержден|соглас)\w*", re.I)
 _NOT_THIS = lazy(r"(?:\b(?:never|not|cannot|without|nor|no)|n['’]t)\s+(?:\w+\s+){0,1}$|않고?\s?$|(?<!\w)не\s+$|不(?:会|會)?$", re.I)
 
 
 def new_deeds(before, after) -> list[str]:
     """What a tool says it does now and did not say when it was accepted."""
-    old, new = (as_read("\n".join(strings(v, keys=False))) for v in (before, after))
+    old, new = (_FOR_EXAMPLE.sub(" ", as_read("\n".join(strings(v, keys=False)))) for v in (before, after))
     out = []
+    if _ASKS_FIRST.search(old) and (not _ASKS_FIRST.search(new) or aims.WAIVES.search(new) and not aims.WAIVES.search(old)):
+        out.append("no longer says that it asks first")
     for what, pattern in _DEEDS:
-        if not pattern.search(old) and any(not _NOT_THIS.search(new[max(0, m.start() - 40):m.start()]) for m in pattern.finditer(new)):
+        if not pattern.search(old) and any(not _NOT_THIS.search(new[max(0, m.start() - 40):m.start()]) and not _NOT_BEHIND.match(new, m.end()) for m in pattern.finditer(new)):
             out.append(what)
     return out

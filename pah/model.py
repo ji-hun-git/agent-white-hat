@@ -46,6 +46,13 @@ class Rule:
 RULES: dict[str, Rule] = {}
 
 
+def every_rule() -> dict[str, Rule]:
+    """RULES, with every module loaded that adds to it."""
+    from . import appsec, av, behavior, checkup, diff, gatewords, guard, intel, models, outputs, packages, review, scan, surfaces, toolflaws, watch  # noqa: F401
+
+    return RULES
+
+
 def rule(id: str, title: str, why: str, fix: str = "", attack=(), owasp=(), refs=()) -> str:
     """Register a rule once, at import time, and return its id."""
     if id in RULES:

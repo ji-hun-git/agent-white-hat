@@ -498,15 +498,15 @@ def cmd_gate(args) -> int:
 
 
 def cmd_rules(args) -> int:
-    from . import appsec, av, behavior, checkup, diff, gatewords, guard, intel, models, outputs, packages, review, scan, surfaces, toolflaws, watch  # noqa: F401  (registers every rule)
-    from .model import RULES
+    from .model import every_rule
     from .report import rules_markdown
 
+    rules = every_rule()
     if args.markdown:
         print(rules_markdown())
     else:
-        for rid in sorted(RULES):
-            print(f"{rid}  {RULES[rid].title}")
+        for rid in sorted(rules):
+            print(f"{rid}  {rules[rid].title}")
     return 0
 
 

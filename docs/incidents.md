@@ -366,7 +366,7 @@ by `pah incident list --markdown`.
 **What agent-white-hat checks**
 
 - [PAH-H008](rules.md) Agent or git version with a known code-execution fix missing
-- [PAH-R003](rules.md)
+- [PAH-R003](rules.md) MCP server asks you for a secret, or to open a dangerous address
 
 **What to do, in order**
 

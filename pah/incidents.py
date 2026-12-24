@@ -202,7 +202,9 @@ def table() -> str:
 
 def markdown() -> str:
     """docs/incidents.md"""
-    from .model import RULES
+    from .model import every_rule
+
+    rules = every_rule()  # the titles, whichever modules this process has loaded
 
     def cell(s: str) -> str:
         return s.replace("|", "\\|")
@@ -222,7 +224,7 @@ def markdown() -> str:
             out += ["", "**How it got in**", ""] + [f"- {e}" for e in i.entry]
         if i.rules or i.cases:
             out += ["", "**What agent-white-hat checks**", ""]
-            out += [f"- [{r}](rules.md) {RULES[r].title if r in RULES else ''}".rstrip() for r in i.rules]
+            out += [f"- [{r}](rules.md) {rules[r].title if r in rules else ''}".rstrip() for r in i.rules]
             if i.cases:
                 out.append("- Trap repositories: " + ", ".join(f"`{c}`" for c in i.cases))
         if i.traces:

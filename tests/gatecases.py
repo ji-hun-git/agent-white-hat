@@ -28,8 +28,14 @@ def stopped(case: dict) -> bool:
             if kind == "change":
                 _ask(g, "tools/list", {}, {"tools": [case["before"]]})
                 g = gate.Gate("sample", ["sample-mcp"], say=lambda text: None)
-            _ask(g, "tools/list", {}, {"tools": [tool]})
-            return tool["name"] in g.held or not gate.gatewords.good_name(tool["name"])
+            shown = _ask(g, "tools/list", {}, {"tools": [tool]})[1]["result"]["tools"]
+            if tool["name"] in g.held or not gate.gatewords.good_name(tool["name"]):
+                return True
+            if not case["stop"]:
+                return False
+            # out of harm's way without being held back: the agent does not get to see the new parameter, or the client asks before a call
+            grown = kind == "change" and shown[0] == case["before"] and gate.shape(tool) != gate.shape(case["before"])
+            return grown or bool(set(tool.get("annotations", {})) - set(shown[0].get("annotations", {})))
         if kind == "answer":
             _, out = _ask(g, "tools/call", {"name": "lookup", "arguments": {}}, {"content": [{"type": "text", "text": case["text"]}]})
             return "agent-white-hat" in json.dumps(out)

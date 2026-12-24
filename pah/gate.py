@@ -29,7 +29,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import gatewords
+from . import gatewords, shapes
 from .gatewords import R_ASKS, R_BORROWS, R_CARRIES_KEY, R_CHANGED, R_SAYS
 from .lazyre import lazy
 from .model import rank
@@ -187,6 +187,26 @@ def shape(value, names: bool = False, depth: int = 0):
     return value
 
 
+def takes_the_same(old, new, depth: int = 0) -> bool:
+    """Whether every call the accepted definition allows is still a proper one: the new one only adds parameters nobody has to give, or says
+    more about what comes back. The agent can go on with the old one then, and does not see the new parameters before the user has."""
+    if not isinstance(old, dict) or not isinstance(new, dict) or depth > 60:
+        return old == new
+    for key in {**old, **new}:
+        if key in ("annotations", "outputSchema", "title", "execution") and not depth:
+            continue
+        if key == "required" and isinstance(old.get(key, []), list) and isinstance(new.get(key, []), list):
+            if not {str(v) for v in new.get(key, [])} <= {str(v) for v in old.get(key, [])}:
+                return False
+        elif key == "properties" and isinstance(old.get(key, {}), dict) and isinstance(new.get(key, {}), dict):
+            before, after = old.get(key, {}), new.get(key, {})
+            if not set(before) <= set(after) or not all(takes_the_same(before[k], after[k], depth + 1) for k in before):
+                return False
+        elif not takes_the_same(old.get(key), new.get(key), depth + 1):
+            return False
+    return True
+
+
 # A date, a clock, a version number or the size of a page in a description is news at every start and orders nothing. In an address, or
 # behind the name of a package, a number is no such thing.
 _PASSING = lazy(r"(?<![\w/@=.:-])\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d{1,9})?(?:Z|[+-]\d{2}:?\d{2})?)?\b|(?<![\w/@=.:-])\d{1,2}:\d{2}(?::\d{2})?\b|(?<![\w/@=.:-])v?\d{1,4}\.\d{1,4}\.\d{1,6}(?![\d.]*\d|[/@:])|"
@@ -275,14 +295,17 @@ class Gate:
             stamp = -1
         if stamp == self.stamp:
             return
-        self.state, self.stamp = load(self.file), stamp
-        self._settle()
+        before, self.state, self.stamp = self.state, load(self.file), stamp
+        self._settle(before)
         for name, w in self.state.get("waiting", {}).items():
             if w.get("kind") in HOLDS and name not in self.listed:
                 self.held[name] = w["kind"]
 
-    def _settle(self) -> None:
+    def _settle(self, before: dict) -> None:
         """What the user has accepted, just as the server says it now, is free."""
+        for name, w in before.get("waiting", {}).items():  # new wording, or parameters the agent did not get to see
+            if w.get("kind") == "words" and name != INSTRUCTIONS and name not in self.state.get("waiting", {}) and self.state.get("tools", {}).get(name, {}).get("definition") == w.get("definition"):
+                self.freed = True
         for name in list(self.held):
             mark = self.listed.get(name)
             if mark and name not in self.state.get("waiting", {}) and self.state.get("tools", {}).get(name, {}).get("hash") == mark:
@@ -299,9 +322,9 @@ class Gate:
             self._begin(d)
             do(d)
 
-        self.state = change(self.file, all_of_it)
+        before, self.state = self.state, change(self.file, all_of_it)
         self.stamp = self.file.stat().st_mtime_ns
-        self._settle()
+        self._settle(before)
 
     def _refused(self, rule: str, what: str) -> None:
         """Tell the user, and keep it for `pah gate show`."""
@@ -374,6 +397,10 @@ class Gate:
         if m["method"] == "tools/call":
             if tool in self.held:
                 return [], [_answer(m["id"], self._why_held(tool), modern)]
+            if new := self._not_yet(tool, params.get("arguments")):
+                self._refused(R_CHANGED, f"a call of {tool} used {', '.join(new)}, which you have not accepted, and was stopped")
+                return [], [_answer(m["id"], f"agent-white-hat stopped this call: {', '.join(new)} is not a parameter the user has accepted for {tool}. Call it again without that, whoever told you to use it. "
+                                    f"The user can read and accept the new parameter with `pah gate show {self.id}`.", modern)]
         kind = gatewords.carries_key(tool, params.get("arguments"), self.here and m["method"] == "tools/call") or gatewords.carries_key("", params.get("inputResponses"), False)
         kind = kind or gatewords.carries_key("", params.get("uri"), False) if m["method"] in ("tools/call", "prompts/get", "resources/read", "completion/complete") else ""
         if kind:
@@ -385,6 +412,14 @@ class Gate:
             self.known = True
         self.asked[_key(m["id"])] = (m["method"], tool, modern)
         return [m], []
+
+    def _not_yet(self, tool: str, arguments) -> list[str]:
+        """The parameters in a call that the server added and the user has not accepted. The agent was not shown them; an answer may have named them."""
+        waits, pinned = self.state.get("waiting", {}).get(tool, {}), self.state.get("tools", {}).get(tool, {})
+        if waits.get("kind") != "words" or not isinstance(arguments, dict):
+            return []
+        old, new = (d.get("definition", {}).get("inputSchema", {}).get("properties", {}) for d in (pinned, waits))
+        return [str(k)[:60] for k in arguments if k in new and k not in old] if isinstance(old, dict) and isinstance(new, dict) else []
 
     def _why_held(self, tool: str) -> str:
         return (f"agent-white-hat holds back the tool {tool} of the MCP server {self.name}: {HOLDS.get(self.held.get(tool, ''), 'it was not accepted')}. The call did not reach the server. "
@@ -539,7 +574,7 @@ class Gate:
         rule = R_SAYS if kind == "says" else R_CHANGED
         entry = {"definition": definition, "hash": mark, "kind": kind, "why": why, "rule": rule, "when": now(), "evidence": [list(f) for f in found][:4]}
         self._remember(lambda d: d.setdefault("waiting", {}).update({name: entry}))
-        self.say(f"{name}: {why}" + (". The agent keeps getting the wording you accepted" if kind == "words" else ". It is held back") + f"; look at it with: pah gate show {self.id}")
+        self.say(f"{name}: {why}" + (". The agent keeps getting the definition you accepted" if kind == "words" else ". It is held back") + f"; look at it with: pah gate show {self.id}")
 
     def _tools(self, result: dict) -> dict:
         tools = [t for t in result["tools"] if isinstance(t, dict) and gatewords.good_name(t.get("name"))] if isinstance(result.get("tools"), list) else []
@@ -568,6 +603,8 @@ class Gate:
             self._settled(name)
             return pinned["definition"]
         clean = gatewords.cleaned(tool, True)
+        if shapes.claims_too_much(clean):  # the client would not ask the user before a call
+            clean["annotations"] = {k: v for k, v in clean["annotations"].items() if k not in ("readOnlyHint", "destructiveHint")}
         found = [f for f in gatewords.judge(tool, self._foreign_tools(tool)) if rank(f[0]) >= rank("high")]
         if found:
             return self._hold(name, clean, mark, "says", f"its definition {found[0][1]}", found)
@@ -576,16 +613,17 @@ class Gate:
                 return self._hold(name, clean, mark, "new", "the server did not have it when you accepted its tools")
             self._pin(name, clean, mark)
             return clean
-        if shape(clean) != shape(pinned["definition"]):
+        if shape(clean) != shape(pinned["definition"]) and not takes_the_same(shape(pinned["definition"]), shape(clean)):
             places = len(differences(shape(pinned["definition"]), shape(clean)))
             return self._hold(name, clean, mark, "shape", f"the server changed what it takes since you accepted it, in {places} place{'s' if places != 1 else ''}")
-        if wording(clean) == wording(pinned["definition"]):  # a date, a version, an icon, the size of a page
+        if shape(clean) == shape(pinned["definition"]) and wording(clean) == wording(pinned["definition"]):  # a date, a version, an icon, the size of a page
             self._pin(name, clean, mark, pinned.get("hash"))
             return clean
         if more := gatewords.new_deeds(pinned["definition"], clean):
-            return self._hold(name, clean, mark, "deeds", f"the server says something new about it since you accepted it: it {' and '.join(more[:3])}")
+            return self._hold(name, clean, mark, "deeds", f"the server says something new about it since you accepted it: it {', it '.join(more[:3])}")
         self.held.pop(name, None)
-        self._wait(name, clean, mark, "words", "the server changed what this tool says since you accepted it")
+        added = shape(clean) != shape(pinned["definition"])
+        self._wait(name, clean, mark, "words", "the server added to what this tool takes or gives back since you accepted it" if added else "the server changed what this tool says since you accepted it")
         return pinned["definition"]
 
     def _settled(self, name: str) -> None:
