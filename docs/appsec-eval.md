@@ -115,8 +115,56 @@ under pseudonyms in an order that is not kept, with each finding's rule, severit
 other two strata in full. `python bench/appsec_eval.py score bench/results/2026-11-25-appsec-heldout.json` reproduces
 every number above. The full results and labels are kept outside git (`bench/private/`).
 
+## Round two (drawn 2026-11-25, run once 2026-12-24)
+
+Thirty-four new apps, drawn and pinned before the run
+([bench/fixtures/appsec-heldout-round2.json](../bench/fixtures/appsec-heldout-round2.json)); one had left GitHub, so 33 were measured: 9 built to be attacked, 10 well-built ones that people
+use every day (rallly, documenso, papermark, linkwarden, inbox-zero, healthchecks, wger, dub, openstatus, outline) and 14 built with AI. The code is release 0.7.0: 30,045 files in 478 seconds,
+median 2.2 seconds per app, longest 93. Too many findings to label all of them, so samples were drawn with a fixed seed.
+
+| | Findings (medium and above) | Labeled | True | False | Uncertain | Precision (95% interval) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Built to be vulnerable | 113 | 60 | 36 | 22 | 2 | **62%** (49–73%) |
+| Built with AI | 51 | 51 | 20 | 27 | 4 | **43%** (30–57%) |
+| Well built | 577 | 120 | 4 | 114 | 2 | **3%** (1–8%) |
+
+**Recall is 32 of 50 documented vulnerabilities (64%, 50–76%)**, up from 37%. Seven of the fourteen apps built with AI had at least one real hole. On well-built apps it was still far too loud:
+58 findings per app, nearly all false.
+
+The causes were general (a check in another file, values the program fixes itself, names that only sound like payments), and correcting them took the same apps from 577 to 75 findings, with
+recall at 40 of 50. **That second number says little**, because the corrections were made with these apps on the desk. So a third round was drawn.
+
+## Round three (drawn and run once, 2026-12-24)
+
+Twenty-five new apps, pinned in [bench/fixtures/appsec-heldout-round3.json](../bench/fixtures/appsec-heldout-round3.json) before the run: 10 well-built ones (karakeep, dokploy, uptime-kuma,
+paperless-ngx, redash, hoppscotch, wiki, vercel/commerce, postiz, langfuse) and 15 built with AI. No app built to be attacked was drawn, so this round says nothing about recall. Release 0.7.0 and
+the corrected code ran on the same apps, and the reviewers were not told which of the two had reported what.
+
+| | 0.7.0 | Corrected code, first run | Labeled | True | False | Uncertain | Precision (95% interval) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Built with AI | 67 findings | 62 | 62 | 18 | 42 | 2 | **30%** (20–43%) |
+| Well built | 338 findings | 247 | 60 | 0 | 60 | 0 | **0%** (0–6%) |
+
+What this shows:
+
+- **The corrections helped less than round two made it look.** On the apps they were made with, the findings on well-built code fell by 87%; on apps they had never seen, by 27%.
+- **They cost nothing that we could find.** Of the 100 findings that 0.7.0 had and the corrected code has not, 38 were looked at, and none was a real hole.
+- **In apps built with AI it earns its time**: 9 of 15 had at least one real hole, 18 in all, mostly database policies that let every signed-in user write or read what is not theirs. Seven in ten
+  findings are still false.
+- **On careful, large projects do not expect real holes from it.** Not one of the 60 findings looked at was real. Read `high` first there, and use it for what you wrote this week rather than for
+  a grown code base.
+
+The causes this time: a policy that a later migration alters (`ALTER POLICY`), a description of the input that stands in another file, HTML that the functions of a file build and escape,
+the opening line of a private key without a key, icons that the bundler puts in, pages for your own webhook settings. They were corrected, each with a test for the hole it looks like. On the same
+25 apps that leaves 165 findings in the well-built ones and 40 in those built with AI, with all 18 real ones still among them. These are results on known apps again: **the first run above is what
+to expect.** One hole in the check itself came out of it too: HTML handed to a function was taken for harmless if another function in the file had a fixed text of the same name.
+
+A large project takes minutes: langfuse (10,421 files) about four, wiki and dokploy under one. The median of the 25 is under four seconds.
+
+The results ([round two](../bench/results/2026-12-24-appsec-heldout-round2.json), [round three](../bench/results/2026-12-24-appsec-heldout-round3.json)) and labels
+([two](../bench/fixtures/appsec-heldout-round2-labels.json), [three](../bench/fixtures/appsec-heldout-round3-labels.json)) follow the rule of round one: apps built with AI under pseudonyms,
+well-built apps as counts per rule. The few findings in well-built apps that look real are left out, since their maintainers have not been told yet.
+
 ### What happens next
 
-Round two fixes the causes above (migration replay, cross-file guard resolution, reachability, and the confidence of
-each finding, so that a weak match is reported as such), then measures them on a fresh draw. These 34 apps join the
-development set; they are not evaluation data any more.
+All 92 apps of the three rounds are development data now. The next measurement needs a new draw, with apps built to be attacked among them so that recall is measured again.

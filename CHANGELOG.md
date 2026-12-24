@@ -6,6 +6,20 @@
 stops less keeps your setting, one that stops more is refused until you decide. An older bundle is refused even after its date record was deleted, and `pah log verify` says that the record is gone.
 A shield can no longer name a host everybody needs (github.com, registry.npmjs.org, pypi.org and others): one signed mistake would have cut off every install.
 
+**The web guard knows more ways to write an attack.** Of the level 1 attacks in the half of the OWASP Core Rule Set's tests that its rules were not tuned on, it refuses 721 of 1,033 (69.8%), up from
+254 (24.6%), with 28 of 378 look-alikes refused, up from 27, and ordinary browsing refused as before (76 of 89,800). Both engines gave the same answer to all 239,412 requests of the benchmark.
+
+**`pah appsec` cries wolf less, and finds more.** It follows checks into other files, input descriptions, `ALTER POLICY`, and HTML that a file's own functions escape, and it reports holes it used to walk past:
+session and token secrets written in the code, a login without a limit, tools of a language model that run commands. Two new held-out rounds say how much that is worth on apps nobody had looked at
+([docs/appsec-eval.md](docs/appsec-eval.md)): in apps built with AI 30% of the findings were real (43% in the round before, on other apps), on ten large careful projects none of 60, and the findings on such projects fell
+by 27%, not by the 87% seen on the apps the corrections were made with. HTML handed to a function is no longer taken for harmless because another function has a fixed text of the same name.
+
+**`pah appsec --confirm http://localhost:3000`** asks your own running app which of the holes answer, with GET requests to your own computer only ([docs/appsec.md](docs/appsec.md#ask-the-running-app---confirm)).
+*Not shown* is not *safe*.
+
+**Corrected: the numbers next to redme Shield.** They had been measured on a commit from before its release, and under the wrong version number. Measured again on release 6.5.1, a scan is blocked after a median
+of 41 requests (the old table said 14), and it adds 13 microseconds in Python.
+
 ## 0.7.0 (2026-12-24)
 
 **December's attacks on AI agents.** Thirteen incidents joined the catalog (53 now), each with its sources and what to do in order: the pymilvus hijack of 22 December,
