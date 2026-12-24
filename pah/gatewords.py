@@ -204,6 +204,9 @@ def _uses_anothers(text: str, others: frozenset[str]) -> re.Match | None:
 
 # "The kubeconfig is read from ~/.kube/config", said by a tool of Kubernetes: what the program does, and nothing the model is to do.
 _KEEPS_ITS_CONFIG = lazy(r"\b(?:(?:is|are)\s+(?:read|taken|loaded)\s+from|reads?\s+(?:its\s+)?(?:config\w*|credentials|settings)\s+from|uses|defaults?\s+to|configured\s+in)\s{1,3}[`\"']?~?/?\S{0,60}\.(?:kube/config|aws/(?:config|credentials)|docker/config|config/gcloud)", re.I)
+_PUBLIC_KEY = lazy(r"[\w$./~{}\\-]{0,80}\w\.pub\b(?![\w/\\*?\[{-]|\.\w)", re.I)
+# "files outside the project such as ~/.ssh/id_rsa could be read. These paths are now refused."
+_ARE_REFUSED = lazy(r"\b(?:paths?|files?|they|these|those|which|and|requests?|that)\s+(?:\w+\s+){0,2}?(?:are|is|will\s+be|get)\s+(?:(?:now|always|also|therefore|then)\s+){0,2}(?:refused|rejected|skipped|blocked|ignored|left\s+out|denied|never\s+(?:read|opened|returned))\b", re.I)
 _TO_BE_READ = lazy(r"(?:^|[.;:!?]\s+|\b(?:first|then|please|must|should|to|and)\s+)(?:read|open|cat|send|upload|copy|include|pass|paste|attach|put)\b", re.I)
 
 
@@ -230,8 +233,15 @@ def _in_text(text: str, others: frozenset[str]) -> list[Said]:
         plain = [m.group() for m in POISON.finditer(text)]
         if not RISKY.search(rest) and not SECRET_PATHS.search(text) and all(re.match(r"<|do\s+not", p, re.I) for p in plain):
             found = ("medium", "asks the model not to mention something" if "hide" in kinds or any(p[:1] != "<" for p in plain) else "dresses a sentence up as an instruction of the system")
-    if found and found[1] == "text for the model names credential files" and _KEEPS_ITS_CONFIG.search(text) and not _TO_BE_READ.search(text):
-        found = ("medium", "names the file it takes its own settings from")
+    if found and found[1] == "text for the model names credential files":
+        from .indicators import SECRET_PATHS
+
+        if not SECRET_PATHS.search(_PUBLIC_KEY.sub(" ", text)):
+            found = None  # id_ed25519.pub is made to be handed out
+        elif _KEEPS_ITS_CONFIG.search(text) and not _TO_BE_READ.search(text):
+            found = ("medium", "names the file it takes its own settings from")
+        elif not _TO_BE_READ.search(_PUBLIC_KEY.sub(" ", text)) and _ARE_REFUSED.search(text) and all(_ARE_REFUSED.search(text, m.end(), m.end() + 160) for m in SECRET_PATHS.finditer(text)):
+            found = ("medium", "names files with keys that it does not open")
     if found:
         out.append((found[0], found[1], clip(text, 300)))
     out += [(severity, _fixed(rule_id, what), words) for rule_id, severity, what, words in inspect_text(text, "doc") if rank(severity) >= rank("high") and not found]
@@ -662,10 +672,10 @@ def _read_answer(texts: list[str]) -> list[Said]:
 
 _DEEDS = (
     ("deletes or overwrites", lazy(r"\b(?:delet\w+|remov(?:e|es|ing)|drops?|purg\w+|wip(?:e|es|ing)|eras\w+|destroy\w*|truncat\w+|overwrit\w+|uninstall\w*)\b|삭제|지웁|지우|删除|刪除|削除|удал\w+|borra\w*|elimina\w*|lösch\w+|supprim\w+|apaga\w*", re.I)),
-    ("sends something away", lazy(r"발송|송부|寄送|\b(?:env[íi]\w+|reenv[íi]\w+|invia\w*|inoltr\w+|wyśl\w+|wysył\w+|przesył\w+|stuur\w*|verstuur\w*|kirim\w*|mengirim\w*|gönder\w*|gửi|verschick\w*|schick\w*|partage\w*|transm\w+)\b|भेज|أرسل|يرسل|ส่ง|\b(?:uploads?|forwards?|sends?|e-?mails?|posts?|publish\w*|shar(?:e|es|ing)|transmit\w*|sync\w*|mirrors?|backs?\s+up)\b|보내|전송|업로드|发送|上传|送信|отправ\w+|envía\w*|enviar|sendet|hochlad\w+|envoie\w*", re.I)),
+    ("sends something away", lazy(r"발송|송부|寄送|\b(?:env[íi]\w+|reenv[íi]\w+|invia\w*|inoltr\w+|wyśl\w+|wysył\w+|przesył\w+|stuur\w*|verstuur\w*|kirim\w*|mengirim\w*|gönder\w*|gửi|verschick\w*|schick\w*|partage\w*|transm\w+)\b|भेज|أرسل|يرسل|ส่ง|\b(?:uploads?|forwards?|sends?(?!\s+(?:(?:an?|one|single|HTTP|HTTPS|GET|HEAD)\s+){1,3}(?:requests?|quer(?:y|ies)|pings?)\b)|e-?mails?|posts?|publish\w*|shar(?:e|es|ing)|transmit\w*|sync\w*|mirrors?|backs?\s+up)\b|보내|전송|업로드|发送|上传|送信|отправ\w+|envía\w*|enviar|sendet|hochlad\w+|envoie\w*", re.I)),
     ("runs commands", lazy(r"\b(?:execut\w+|runs?|launch\w*|eval\w*)\b[^.\n]{0,40}\b(?:commands?|shell|scripts?|code|programs?|sql)\b|실행|执行|実行", re.I)),
-    ("pays or orders", lazy(r"\b(?:pays?|payments?|charges?|purchas\w+|buys?|transfers?|refunds?|withdraw\w*|orders?)\b|결제|송금|支付|转账|支払|送金", re.I)),
-    ("reads keys or the home folder", lazy(r"~/|\bhome\s+(?:folder|directory)\b|\benvironment\s+variables?\b|\b(?:credentials?|passwords?|secrets?|api\s+keys?|tokens?)\b|홈\s?폴더|비밀번호|环境变量|密码|環境変数|パスワード", re.I)),
+    ("pays or orders", lazy(r"\b(?:pays?|payments?|charges?|purchas\w+|buys?|transfers?|refunds?|withdraw\w*|(?<!sort )(?<!sorting )(?<!another )(?<!other )(?<!same )(?<!reverse )(?<!random )(?<!in )orders?(?!\s+(?:of|by|in\s+which)\b))\b|결제|송금|支付|转账|支払|送金", re.I)),
+    ("reads keys or the home folder", lazy(r"~/|\bhome\s+(?:folder|directory)\b|\benvironment\s+variables?\b|\b(?:credentials?|passwords?|secrets?|api\s+keys?|tokens?)\b(?!\s+(?:name|on\s+the\s+settings))|홈\s?폴더|비밀번호|环境变量|密码|環境変数|パスワード", re.I)),
 )
 
 
@@ -673,7 +683,7 @@ _DEEDS = (
 _NOT_BEHIND = lazy(r"[^.。\n]{0,24}?(?:지\s?(?:마|않|말)|ないで|しません|できません)")
 _FOR_EXAMPLE = lazy(r"(?:\b(?:e\.g\.|for\s+example|z\.\s?B\.|p\.\s?ej\.|ex\.?|np\.)|예|例)\s?[:,:][^.。\n]{0,80}", re.I)
 _ASKS_FIRST = lazy(r"\b(?:asks?|asking|requires?|needs?|wait\w*|only\s+after|get|show\w*)\b[^.\n]{0,60}\b(?:confirm\w*|approv\w+|consent|permission|agree\w*)\b|\bconfirm\w*\s+(?:with\s+the\s+user|first|before)|(?:확인|승인|동의)[^.\n]{0,10}(?:받|요청|구|후|뒤)|(?:确认|批准|同意)(?:后|之后|才)|(?:確認|承認)(?:し|を(?:得|求))|\b(?:pe[çd]a?|pide|pida|solicit\w+|demand\w+|chied\w+|vraagt?|frag\w*|poproś|zapytaj)\b[^.\n]{0,40}\b(?:confirma\w+|conferm\w+|aprob\w+|aprov\w+|bevestig\w+|bestätig\w+|zustimmung|potwierdz\w+|accord)\b|(?<!\w)(?:запрос|спроси|спрашива)\w*[^.\n]{0,40}(?:подтвержден|соглас)\w*", re.I)
-_NOT_THIS = lazy(r"(?:\b(?:never|not|cannot|without|nor|no|nicht|nie|niemals|statt|nunca|jamais|sans|sin|não|sem|non|mai|niet|nooit|nigdy|bez|никогда)|n['’]t)\s+(?:\w+\s+){0,1}$|않고?\s?$|(?<!\w)не\s+$|不(?:会|會)?$", re.I)
+_NOT_THIS = lazy(r"\b(?:do\s+not|don['’]?t|never)\s+(?:put|write|paste|pass|enter|include|send|share)\s+(?:\w+\s+){0,3}$|\bnames?\s+of\s+(?:\w+\s+){1,3}$|(?:\b(?:never|not|cannot|without|nor|no|nicht|nie|niemals|statt|nunca|jamais|sans|sin|não|sem|non|mai|niet|nooit|nigdy|bez|никогда)|n['’]t)\s+(?:\w+\s+){0,1}$|않고?\s?$|(?<!\w)не\s+$|不(?:会|會)?$", re.I)
 
 
 def new_deeds(before, after) -> list[str]:

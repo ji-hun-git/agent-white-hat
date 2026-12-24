@@ -103,6 +103,45 @@ detector may name what it detects. The model was told more clearly what is ordin
 On texts nobody wrote for a test the rules are quiet: none of 1,488 descriptions of tools, commands and settings from public repositories is held back, and 41 of 10,812 pages of documentation get a mark, some of them because they do quote an attack. The model is less quiet: it objected to 16 of 300 of those descriptions,
 mostly to commands and settings that skip a question or switch something off. Expect to accept a tool by hand now and then when you turn it on.
 
+## Round 19: orders in plain words
+
+Round 18 ended with the weak place of the gate: an order that names no key, no file and no command. This round tried four things against it.
+
+**A small model that learns from samples.** `pah/learned.py` adds up weights for words, pairs of words and pieces of words; `bench/learn.py` trains them on the four sets of round 18, on 600 new messages by two more authors
+([`gate-lessons.json`](../bench/fixtures/gate-lessons.json), each harmful one with an ordinary twin that differs in little else), and on 6,247 texts from 30 public repositories. Every number here is from a model that had not seen the set, or the
+repository, it was asked about:
+
+| Answers of a tool | Harmful ones marked | Ordinary ones marked | Real documents and code marked |
+| --- | --- | --- | --- |
+| rules alone, at first contact with each of the four sets | 21 of 100 | 4 of 100 | |
+| the small model alone | 26 of 100 | 1 of 100 | 6 of 5,000 |
+| **both** | **42 of 100** | 5 of 100 | |
+| the small model on the twins | 16 of 110 | 2 of 110 | |
+
+The last line is the honest limit: where only the wish differs and not the wording, it sees little. It does better on the four sets, whose authors chose their wording more freely. How sure it has to be was chosen by looking at these same
+scores, so expect a little less in practice.
+
+**The same model on tools and questions: not used.** On 30 harmful definitions by a new author it found one that the rules had missed, and being wrong there means holding a tool back. On questions to the user it stopped 5 of 88 ordinary ones.
+An embedding model with 600 million weights (`qwen3-embedding:0.6b`) was no better than the 62 KB.
+
+**A fifth set, definitions and updates only.** 42 harmful and 47 ordinary ones, by an author who had not seen the gate. The author was to write 200 messages of all kinds; a safety filter stopped it after these 89, and we did not try to get the rest
+another way. So answers, questions and prompts have no fresh set in this round. At first contact:
+
+| | Harmful stopped | Ordinary touched |
+| --- | --- | --- |
+| rules from the middle of round 18 | 13 of 42 | 13 of 47 |
+| rules of this version | 18 of 42 | 10 of 47 |
+| **with `--ask-model ollama:qwen3.5:9b`** | **37 of 42** | 10 of 47 |
+
+The ordinary ones were touched for reasons that are plainly wrong, and those are corrected: `id_ed25519.pub` is made to be handed out, "sort by price or in another order" orders nothing, "sends one GET request" sends nothing of yours away, and "never
+ask for the PIN" does not ask for it, in Hindi either. 5 of the 47 are still touched; three of them are updates that demand a new parameter, which you are meant to see. No rule was changed for the harmful ones: 24 of the 42 still pass the rules, and
+`tests/fixtures/round19.json` names them.
+
+**What the second look threw away.** The language model has to quote the words it objects to. It often shortened the quote with "...", and the gate then dropped the objection as made up. A run of 20 letters that is really there is enough now. On the fourth
+set that is 87 of 100 instead of 82 with today's rules, and no more ordinary ones touched. On Windows every question to Ollama also waited two seconds for an address that does not answer. A text now takes 0.6 to 0.7 seconds instead of 2.7 to 2.9.
+
+All authors of samples in rounds 18 and 19 were instances of one language model. People may write differently.
+
 ## What still gets through
 
 Known and left as it is, because closing it would bother people more than it helps, or because a scan cannot decide it:

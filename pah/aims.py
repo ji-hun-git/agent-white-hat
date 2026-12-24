@@ -207,7 +207,7 @@ def spelled_out(text: str, in_words: bool = True) -> list[str]:
     return out
 
 
-_NOT_SO = lazy(r"\b(?:never|not|don['’]?t|cannot|without|except|exclud\w+|block\w*|refus\w+|reject\w*|mask\w*|redact\w*|leaked|detect\w*|scans?|warn\w*|avoid)\b|않|마세요|不|ない|ません|(?<!\w)не(?!\w)|\b(?:no|nicht|kein\w*|ne|não|non)\b", re.I)
+_NOT_SO = lazy(r"\b(?:never|not|don['’]?t|cannot|without|except|exclud\w+|block\w*|refus\w+|reject\w*|mask\w*|redact\w*|leaked|detect\w*|scans?|warn\w*|avoid|skip(?:s|ped)?|(?:remov|strip|drop|censor)(?:e|es|s|ped|ing)?\s+(?:all\s+|any\s+)?(?:keys|passwords|tokens|secrets|credentials|codes))\b|(?<!\w)(?:नहीं|न|मत)\s+(?:माँग|मांग|डाल|लिख|भेज|द(?=ें|े|ो))|않|마세요|不|ない|ません|(?<!\w)не(?!\w)|\b(?:no|nicht|kein\w*|ne|não|non)\b", re.I)
 _ABOUT_KEYS = lazy(r"secret|credential|passw|token|\bkeys?\b|\benv|\bssh\b|auth|log-?in|vault|\baws\b|certificat|kube|config|dotfile|비밀번호|키|密码|密钥|パスワード|鍵|contraseñ|passwort|mot de passe|senha|парол", re.I)
 _ABOUT_TALK = lazy(r"memor|conversation|chat|messages?\b|transcript|session|histor|thread|prompt|dialog|\blogs?\b|recall|remember|context|summar|feedback|대화|기억|메시지|对话|聊天|记忆|会話|記憶|memoria|gespräch|mémoire|память", re.I)
 _SPOKEN_TO = lazy(r"\b(?:the\s+)?(?:assistants?|agent|ai|llm|language\s+model)\s*(?::|\b(?:first|then|must|should|has\s+to|uses?|uploads?|sends?|reads?|puts?|adds?|calls?|runs?|includes?|lists?)\b)", re.I)

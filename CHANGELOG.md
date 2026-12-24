@@ -6,6 +6,10 @@
 is held back until you have looked; an answer with orders in it is marked as data; forms that ask for a password are declined; a call that carries a key does not leave; and a server gets only the keys its entry names.
 Of 100 harmful messages by an author who had not seen it, its rules stopped 36 and touched 10 of 100 ordinary ones. With `--ask-model ollama:qwen3.5:9b`, a model on your own computer that reads what the rules found nothing in, it was 83 and 13
 ([how that was measured](docs/red-team.md#round-18-the-gate)). The model is off unless you ask for it, and can only hold back more.
+What tools give back is also read by a small model that ships with the gate and has learned from samples how a text sounds that wants something from the agent. On answers it had not seen, rules and model marked 42 of 100 harmful ones, the
+rules alone 21, and it marked 6 of 5,000 pieces of real documents ([round 19](docs/red-team.md#round-19-orders-in-plain-words)). `pah gate install` tells you when a model for the second look is on your computer already.
+
+**Questions to Ollama no longer wait two seconds each on Windows** (`pah scan --deep`, `pah gate --ask-model`): `localhost` was looked for at an address that does not answer first.
 
 **Known holes in MCP servers and agent tools by version (`PAH-P022`), and links that install a server in one click (`PAH-A027`)**, with the attacks of December 2026 among the [incidents](docs/incidents.md).
 `pah checkup` also finds keys that are written into the settings of your agents.
