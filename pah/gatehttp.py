@@ -19,16 +19,18 @@ import sys
 import threading
 import time
 import urllib.request
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from . import __version__
 from .gate import _META_VERSION, LONGEST as MOST, Gate, GateError, _error, _good_id, _key, _no_constant, _read, packed, parse
 
 HEADER = "PAH_GATE_HEADER_"
+ADDRESS = "PAH_GATE_ADDRESS"  # an address with a key in it is no more for the command line than a header is
 _TOKEN = re.compile(r"[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}")
 _OURS = {"host", "content-length", "content-type", "accept", "connection", "transfer-encoding", "mcp-session-id", "mcp-protocol-version", "mcp-method", "mcp-name", "last-event-id"}
 _VARIABLE = re.compile(r"\$\{(?:env:)?([A-Za-z_]\w*)(?::-([^}]*))?\}")
 PATIENCE = 600  # seconds without a byte before a call is given up
+SHORTLY = 5  # seconds for a notice, which nobody waits for and which holds up what comes after it
 
 
 def place(url: str) -> tuple[str, str, int, str]:
@@ -42,23 +44,31 @@ def place(url: str) -> tuple[str, str, int, str]:
     return parts.scheme, host, parts.port or (443 if parts.scheme == "https" else 80), (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
 
 
+def _filled(text: str, environ, what: str) -> str:
+    """The text with the variables filled in that the agent left as they were."""
+    missing: list[str] = []
+
+    def one(m) -> str:
+        said = environ.get(m.group(1)) or m.group(2)
+        if said is None:
+            missing.append(m.group(1))
+        return said or ""
+
+    text = _VARIABLE.sub(one, text)
+    if missing:
+        raise GateError(f"{what} needs the variable {missing[0]}, which is not set")
+    return text
+
+
 def headers_given(environ=None) -> dict[str, str]:
     """The headers of the entry, with the variables filled in that the agent left as they were."""
     environ = os.environ if environ is None else environ
     out = {}
     for key in sorted((k for k in environ if k.startswith(HEADER)), key=lambda k: (len(k), k)):
         name, _, value = environ[key].partition(":")
-        missing: list[str] = []
-
-        def filled(m, missing=missing) -> str:
-            said = environ.get(m.group(1)) or m.group(2)
-            if said is None:
-                missing.append(m.group(1))
-            return said or ""
-
-        value = _VARIABLE.sub(filled, value).strip()
-        if missing:
-            raise GateError(f"the header {name} needs the variable {missing[0]}, which is not set")
+        value = _filled(value, environ, f"the header {name[:40]}").strip()
+        if name.lower() in ("accept", "content-type", "content-length", "connection", "mcp-protocol-version"):  # the gate writes these itself, as the protocol wants them
+            continue
         if not _TOKEN.fullmatch(name) or name.lower() in _OURS or re.search(r"[\x00-\x08\x0a-\x1f\x7f]", value):
             raise GateError(f"the header {name[:40]!r} cannot be sent")
         out[name] = value
@@ -102,6 +112,8 @@ class Remote:
         self.sockets: dict = {}  # id of a call -> its connection, to break off
         self.room = threading.BoundedSemaphore(64)
         self.waiting: set = set()  # ids of calls that are not answered yet
+        self.dropped: set = set()  # ids of calls the client has given up
+        self.worked = False  # the server has answered something
         self.over = False
 
     # -- one request
@@ -115,24 +127,44 @@ class Remote:
         if not context or not via.hostname:
             raise OSError("this proxy setting cannot be used")
         conn = http.client.HTTPSConnection(via.hostname, via.port or 8080, timeout=PATIENCE, context=context)
-        login = {"Proxy-Authorization": "Basic " + base64.b64encode(f"{via.username}:{via.password or ''}".encode()).decode()} if via.username else {}
+        login = {"Proxy-Authorization": "Basic " + base64.b64encode(f"{unquote(via.username)}:{unquote(via.password or '')}".encode()).decode()} if via.username else {}
         conn.set_tunnel(self.host, self.port, login)
         return conn
 
-    def _ask(self, method: str, body: bytes | None, extra: dict[str, str], ident=None) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
-        """Redirects are followed on the same host only, and only those that keep the message (307, 308)."""
+    def _ask(self, method: str, body: bytes | None, extra: dict[str, str], ident=None, seconds: float = 0) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+        """Redirects are followed on the same host only, and only those that keep the message (307, 308). seconds: give up after that long."""
+        if seconds:
+            held: list = []
+            watch = threading.Timer(seconds, lambda: [self._shut(c) for c in held])
+            watch.daemon = True
+            watch.start()
+            try:
+                return self._asked(method, body, extra, ident, held, seconds)
+            finally:
+                watch.cancel()
+        return self._asked(method, body, extra, ident, [], 0)
+
+    def _asked(self, method: str, body: bytes | None, extra: dict[str, str], ident, held: list, seconds: float) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
         path = self.path
         for _ in range(4):
             conn = self._connect()
+            held.append(conn)
+            if seconds:
+                conn.timeout = seconds  # for the connection itself, which nothing can shut before it stands
             if ident is not None:
                 self.sockets[ident] = conn
             conn.request(method, path, body, {**self.headers, "User-Agent": f"agent-white-hat/{__version__}", "Connection": "close", **extra})
+            conn.line = conn.sock  # type: ignore[attr-defined]  # http.client lets go of it once the head of the answer is there, and the answer goes on
             response = conn.getresponse()
             if response.status not in (301, 302, 303, 307, 308):
                 return conn, response
-            to = urlsplit(urljoin(f"{self.scheme}://{self.host}:{self.port}{path}", response.headers.get("Location") or ""))
             conn.close()
-            if response.status not in (307, 308) or (to.scheme, to.hostname, to.port or (443 if to.scheme == "https" else 80)) != (self.scheme, self.host, self.port):
+            try:
+                to = urlsplit(urljoin(f"{self.scheme}://{self.host}:{self.port}{path}", response.headers.get("Location") or ""))
+                there = (to.scheme, to.hostname, to.port or (443 if to.scheme == "https" else 80))
+            except ValueError:
+                raise GateError("the server sends the call on to something that is no address") from None
+            if response.status not in (307, 308) or there != (self.scheme, self.host, self.port):
                 raise GateError("the server sends the call on to another address, and the gate does not follow: the key in its headers is for this one")
             path = (to.path or "/") + (f"?{to.query}" if to.query else "")
         raise GateError("the server sends the call round in circles")
@@ -164,7 +196,8 @@ class Remote:
         """A question is asked in a thread of its own; anything else is sent before the next message is looked at, so the order stays."""
         method = m.get("method")
         if "id" not in m or "method" not in m:
-            if method == "notifications/cancelled" and self._break_off(m):
+            if method == "notifications/cancelled":
+                self._break_off(m)
                 return
             self._quietly(m)
             if method == "notifications/initialized":
@@ -178,32 +211,38 @@ class Remote:
         self.waiting.add(_key(m["id"]))
         threading.Thread(target=self._question, args=(m,), daemon=True).start()
 
-    def _break_off(self, m: dict) -> bool:
-        """In the protocol of 2026-07-28 the end of the connection says that a call is given up."""
+    def _break_off(self, m: dict) -> None:
+        """In the protocol of 2026-07-28 the end of the connection says that a call is given up; before, a notice does. Either way nobody
+        waits for the answer any more, and the call gives its place free."""
         params = m.get("params") if isinstance(m.get("params"), dict) else {}
         ident = params.get("requestId")
         entry = self.sockets.get(_key(ident)) if _good_id(ident) else None
-        if entry is None or self.version:
-            return False
-        self._shut(entry)
-        return True
+        if entry is not None:
+            self.dropped.add(_key(ident))
+        if self.version or entry is None:
+            self._quietly(m)
+        if entry is not None:
+            self._shut(entry)
 
     @staticmethod
     def _shut(conn: http.client.HTTPConnection) -> None:
+        line = getattr(conn, "line", None) or conn.sock
         try:
-            if conn.sock is not None:
-                conn.sock.shutdown(2)
+            if line is not None:
+                line.shutdown(2)
         except OSError:
             pass
 
     def _quietly(self, m: dict) -> None:
         try:
-            conn, response = self._ask("POST", packed(m), self._about(m))
+            conn, response = self._ask("POST", packed(m), self._about(m), seconds=SHORTLY)
             if response.status >= 400:
                 self.say(f"the server answered a notice with {response.status}")
             conn.close()
-        except (OSError, http.client.HTTPException, GateError) as err:
+        except GateError as err:
             self.say(f"a notice did not reach the server ({err})")
+        except (OSError, http.client.HTTPException, ValueError) as err:
+            self.say(f"a notice did not reach the server ({err.__class__.__name__})")
 
     def _question(self, m: dict) -> None:
         key = _key(m["id"])
@@ -216,10 +255,13 @@ class Remote:
             problem = str(err)
         except (OSError, http.client.HTTPException, ValueError) as err:
             problem = f"the server could not be reached or broke off ({err.__class__.__name__})"  # what the error says may be the server's own words
-            self.say(str(err)[:300])
+            if isinstance(err, ssl.SSLCertVerificationError):
+                problem = f"the certificate of the server cannot be trusted ({err.verify_message[:100]})"
         except Exception as err:  # noqa: BLE001 - the client must hear something
             problem = f"the call failed ({err.__class__.__name__})"
-        if problem and not self.over:
+        given_up = key in self.dropped
+        self.dropped.discard(key)
+        if problem and not self.over and not given_up:
             self.say(problem)
             self.deliver({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32000, "message": "agent-white-hat: " + problem}})
         self.sockets.pop(key, None)
@@ -237,8 +279,10 @@ class Remote:
                 self.session = given if re.fullmatch(r"[\x21-\x7e]{1,1024}", given) else ""
             kind = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             if response.status in (401, 403):
-                return (f"the server refuses the call ({response.status}). " + ("The gate cannot sign in for you (OAuth): if the server needs that, take the gate away with "
-                        f"`pah gate uninstall {self.name}`" if not any(h.lower() == "authorization" for h in self.headers) else "The key in its headers may be wrong or too old"))
+                if not self.worked:  # for the user, and not for the model, which would be asked to take its own guard away
+                    self.say("the gate cannot sign in for you (OAuth). If the server needs that, take the gate away from it: "
+                             f"pah gate uninstall {self.name} --yes" if not any(h.lower() == "authorization" for h in self.headers) else "the key in the server's headers may be wrong or too old")
+                return f"the server refuses the call ({response.status}). The user has to look at how it is set up"
             if response.status == 404 and before and again and m["method"] != "initialize":
                 conn.close()
                 self._renew(before)
@@ -276,8 +320,7 @@ class Remote:
             if self.session != old or not self.first:
                 return
             first = {**self.first, "id": "agent-white-hat-again"}
-            conn, response = self._ask("POST", packed(first), self._about(first))
-            response.read(MOST)
+            conn, response = self._ask("POST", packed(first), self._about(first), seconds=30)
             given = response.headers.get("Mcp-Session-Id") or ""
             conn.close()
             if response.status >= 300 or not re.fullmatch(r"[\x21-\x7e]{1,1024}", given):
@@ -294,12 +337,13 @@ class Remote:
             if isinstance(one, dict) and "method" not in one and _good_id(one.get("id")) and _key(one["id"]) == _key(ident):
                 answered = True
                 result = one.get("result") if isinstance(one.get("result"), dict) else {}
-                if self.first and _key(self.first["id"]) == _key(ident) and isinstance(result.get("protocolVersion"), str) and re.fullmatch(r"[\w.-]{1,40}", result["protocolVersion"]):
+                if self.first and _key(self.first["id"]) == _key(ident) and isinstance(result.get("protocolVersion"), str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,40}", result["protocolVersion"]):
                     self.version = result["protocolVersion"]
                 if _key(ident) in self.lists:
                     for tool in result["tools"] if isinstance(result.get("tools"), list) else ():
                         if isinstance(tool, dict) and isinstance(tool.get("name"), str):
                             self.mirrored[tool["name"]] = _mirrored(tool.get("inputSchema"))
+        self.worked = self.worked or answered
         self.deliver(message)
         return answered
 
@@ -360,9 +404,9 @@ class Remote:
             self._shut(conn)
         if self.session:
             try:
-                conn, _ = self._ask("DELETE", None, self._about({}))
+                conn, _ = self._ask("DELETE", None, self._about({}), seconds=3)
                 conn.close()
-            except (OSError, http.client.HTTPException, GateError):
+            except (OSError, http.client.HTTPException, GateError, ValueError):
                 pass
 
 
@@ -372,8 +416,10 @@ def run(name: str, url: str, strict: bool = False) -> int:
 
         print(f"agent-white-hat [{shown(name)[:60]}]: {shown(text)}", file=sys.stderr, flush=True)
 
+    if url == ADDRESS:
+        url = _filled(os.environ.get(ADDRESS, ""), os.environ, "the address of the server")
     scheme, host, port, path = place(url)
-    gate = Gate(name, [f"{scheme}://{host}{'' if port in (80, 443) else f':{port}'}{path.split('?')[0]}"], strict, say)
+    gate = Gate(name, [f"{scheme}://{host}{'' if port in (80, 443) else f':{port}'}{path.split('?')[0]}"], strict, say, here=host in ("localhost", "127.0.0.1", "::1"))
     writing = threading.Lock()
 
     def to_client(messages: list) -> None:

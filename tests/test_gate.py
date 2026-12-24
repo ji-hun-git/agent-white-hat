@@ -123,6 +123,13 @@ class Definitions(Base):
         first = {**NOTE, "inputSchema": {"type": "object", "properties": {"a": {"type": "string"}}}}
         second = {**NOTE, "inputSchema": {"type": "object", "properties": {"b": {"type": "string"}}}}
         self.tools(g, first)
+        with self.assertRaisesRegex(gate.GateError, "you have not seen"):
+            gatesetup.approve("notes", ["add_note"])
+        gatesetup.show("notes")
+        self.tools(g, second)  # the server says something else between the look and the yes
+        with self.assertRaisesRegex(gate.GateError, "you have not seen"):
+            gatesetup.approve("notes", [])
+        self.tools(g, first)
         gatesetup.approve("notes", ["add_note"])
         self.assertIn("Held back", self.tools(g, second)["add_note"]["description"])
         self.call(g, "add_note")
@@ -179,7 +186,8 @@ class Definitions(Base):
     def test_pages_of_a_list(self):
         g = self.gate("s", ["s"], strict=True)
         self.tools(g, NOTE, nextCursor="2")
-        self.assertEqual(self.tools(g, FIND)["find_notes"], FIND)  # the second page of the first look
+        self.assertEqual(self.ask(g, "tools/list", {"cursor": "2"}, {"tools": [FIND]})["result"]["tools"], [FIND])  # the second page of the first look
+        self.assertIn("Held back", self.tools(g, NOTE, {**FIND, "name": "find_more"}, nextCursor="3")["find_more"]["description"])  # and a second look
 
     def test_names_that_are_none(self):
         g = self.gate()

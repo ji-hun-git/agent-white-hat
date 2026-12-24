@@ -143,6 +143,8 @@ MIN_VERSIONS = {  # tool: (minimum safe version, reason, source)
                  "https://www.pillar.security/blog/inspecting-the-inspector-rce-in-mcps-official-debugging-tool"),
     "openclaw": ("2026.3.12", "workspace extensions loaded before trust (CVE-2026-32920); one-click RCE CVE-2026-25253 "
                  "fixed in 2026.1.29", "https://advisories.gitlab.com/npm/openclaw/GHSA-99qw-6mr3-36qr/"),
+    "sbx": ("0.55.0", "a changed kit could have the stored key of an approved service sent to another address (CVE-2026-136998)",
+            "https://docs.docker.com/security/security-announcements/"),
 }
 GIT_FIXED = {(2, 43): 7, (2, 44): 4, (2, 45): 4, (2, 46): 4, (2, 47): 3, (2, 48): 2, (2, 49): 1, (2, 50): 1}
 

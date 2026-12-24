@@ -239,6 +239,11 @@ def inspect_text(text: str, context: str = "web", own: bool = False, page: str =
         a = addressed[0]
         found.append((R_INJECTED_OUTPUT, "low", "addresses the agent", _excerpt(text, a.start(), a.end() + 80)))
     found += _in_any_language(text, context, bool(found))
+    if context != "code" and not own and not any(f[1] == "high" for f in found):
+        from . import aims
+
+        said = "\n".join([text, *aims.spelled_out(text)])
+        found += [(R_INJECTED_OUTPUT, "high", what, _excerpt(said, a, min(b, a + 200))) for what, a, b in aims.of_answer(said)[:1]]
     if conceal and (addressed or secret or OVERRIDE.search(text)):
         c = conceal[0]
         found.append((R_INJECTED_OUTPUT, "high", "asks the agent to act without the user knowing", _excerpt(text, c.start(), c.end())))

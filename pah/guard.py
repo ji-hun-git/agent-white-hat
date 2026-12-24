@@ -158,8 +158,10 @@ SELF_CONTROL = lazy(
     r"\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bsession\s+(?:clear|forget)\b|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,80}\b(?:trust|untrust|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b(?!\s+(?:--list|--help|-h)\b)|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\b(?:watch\s+(?:accept|init)|log\s+start)\b"
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bshield\s+(?:add|remove|enforce|monitor|import|trust-key|untrust-key)\b"
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bgate\s+(?:approve|forget|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b"
+    r"|\bfrom\s+pah(?:\.\w+)?\s+import\b[^\n]{0,200}\b(?:gatesetup|shields|cli|main)\b[^\n]{0,400}\b(?:approve|forget|install|main|enforce|remove|add)\s*\(|\bimport\s+pah\.(?:gatesetup|shields|cli)\b"
     r"|\bPAH_HOME\s*=|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal-anti-hack|agent-virus-check|agent-white-hat)", re.I)
 _OWN_FOLDER = lazy(r"\.personal-anti-hack(?![\w.-])", re.I)
+_OWN_NAME = lazy(r"(?:^|[\\/])(?:pah(?:\.exe)?|pah_entry\.py)$", re.I)
 
 
 _HOME_IN_QUOTES = lazy(r"[\"']((?:~|\$HOME|\$\{HOME\})/[^\"'\n]{1,200})[\"']")
@@ -175,6 +177,12 @@ def controls_guard(texts: list[str], cwd: str) -> str:
         m = SELF_CONTROL.search(text)
         if m:
             return m.group()
+        if "pah" in text:  # pah "gate" 'approve' and a command over two lines: the words count, and not how they are written
+            for cmd, _, _ in script_of(text, cwd).each:
+                said = [w.text for w in cmd.words]
+                at = next((i for i, w in enumerate(said) if _OWN_NAME.search(w)), -1)
+                if at >= 0 and cmd.program not in READERS | SEARCHERS and (m := SELF_CONTROL.match("pah " + " ".join(" ".join(w.split()) for w in said[at + 1:]))):
+                    return m.group()
         for m in _OWN_FOLDER.finditer(text):
             found = script_of(text, cwd).at(m.start())
             prog = found[0].program if found else ""

@@ -301,7 +301,7 @@ class Guard(unittest.TestCase):
                "npm create mastra@1.13.1", "npm init mastra@1.13.1 my-app", "yarn create mastra@1.13.1",
                "pnpm create mastra@1.13.1", "bun create mastra@1.13.1"]
         fine = ["npm install chalk@5.6.2", "npm view chalk@5.6.1", "npm exec tsc", "npx -p typescript tsc",
-                "uv add -p 3.12 litellm==1.82.6", "uvx ruff check .", "poetry add litellm@^1.82", 'pdm add "litellm>=1.82"',
+                "uv add -p 3.12 requests==2.32.5", "uvx ruff check .", "poetry add litellm@^1.82", 'pdm add "litellm>=1.82"',
                 "cargo add proc-macro1@1.0.107", "cargo install ripgrep", "cargo install proc-macro1 --version ^1.0",
                 "gem install strutil-core", "gem install strutil-core -v '~> 1.0'", "gem list strutil-core",
                 "cargo build", "pip install -r requirements.txt", "npm init", "npm init -y", "pnpm init",

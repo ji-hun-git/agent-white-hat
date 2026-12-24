@@ -15,7 +15,8 @@ def _inside(folder: str, of: str) -> bool:
     """folder lies in the project `of`. A home folder or a drive is no project: a person's own programs lie there."""
     of = os.path.normcase(os.path.realpath(of))
     home = os.path.normcase(os.path.realpath(os.path.expanduser("~")))
-    if (home + os.sep).startswith(of.rstrip("\\/") + os.sep):
+    windows = os.path.normcase(os.path.realpath(os.environ.get("SystemRoot") or r"C:\Windows")) if os.name == "nt" else ""
+    if (home + os.sep).startswith(of.rstrip("\\/") + os.sep) or windows and (of + os.sep).startswith(windows + os.sep):  # desktop apps start in System32
         return False
     return (os.path.normcase(os.path.realpath(folder)) + os.sep).startswith(of.rstrip("\\/") + os.sep)
 

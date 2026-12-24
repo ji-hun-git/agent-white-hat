@@ -74,7 +74,9 @@
       "entry": [
         "Starting a changed kit after having approved the service it names."
       ],
-      "rules": [],
+      "rules": [
+        "PAH-H008"
+      ],
       "cases": [],
       "traces": [],
       "respond": [

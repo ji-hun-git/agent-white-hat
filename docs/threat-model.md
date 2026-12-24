@@ -96,6 +96,9 @@ tokens, which infostealers now collect on purpose.
   report bypasses (see SECURITY.md).
 - **The web guard judges requests, not your app's logic.** It knows the shapes of known attacks. A request that is wrong only because of who
   sends it (another user's order number) looks like any other, and the free text of a path listed in `text=` is not read at all.
+- **The gate reads messages, it is no cage.** It sees what an MCP server says and is asked, not what its program does on your computer: a server runs with your
+  rights, and could also change what the gate remembers about it. A program that changes behind an unchanged description looks unchanged. Servers that sign you in
+  through the browser are not behind it ([the gate](gate.md#what-it-does-not-see)).
 - **Post-quantum signatures cover our own files only.** Shield bundles carry two signatures; TLS, SSH, Git and the package registries are
   as strong as the versions you run ([preparing for quantum computers](quantum.md)).
 - **Severity is a judgment.** Rules are tuned to block what runs on its own and to stay quiet on ordinary code; a

@@ -471,7 +471,7 @@ def cmd_gate(args) -> int:
     if args.action == "list":
         print(gatesetup.overview())
     elif args.action == "show":
-        print(gatesetup.show(args.server))
+        print(gatesetup.show(args.server, args.full))
     elif args.action == "approve":
         ident, done, sha = gatesetup.approve(args.server, args.tool)
         print(f"Accepted for {ident}: {', '.join(done)}" if done else f"Nothing is waiting for you at {ident}.")
@@ -498,7 +498,7 @@ def cmd_gate(args) -> int:
 
 
 def cmd_rules(args) -> int:
-    from . import appsec, av, behavior, checkup, diff, gatewords, guard, intel, models, outputs, packages, review, scan, surfaces, watch  # noqa: F401  (registers every rule)
+    from . import appsec, av, behavior, checkup, diff, gatewords, guard, intel, models, outputs, packages, review, scan, surfaces, toolflaws, watch  # noqa: F401  (registers every rule)
     from .model import RULES
     from .report import rules_markdown
 
@@ -1068,6 +1068,7 @@ def main(argv: list[str] | None = None) -> int:
     ss.add_parser("list", help="the servers behind the gate, what is held back, and the servers without it")
     q = ss.add_parser("show", help="what a server changed since you accepted it, and what was stopped")
     q.add_argument("server")
+    q.add_argument("--full", action="store_true", help="every change, to its end")
     q = ss.add_parser("approve", help="accept what is waiting: all of it, or the tools you name")
     q.add_argument("server")
     q.add_argument("tool", nargs="*")

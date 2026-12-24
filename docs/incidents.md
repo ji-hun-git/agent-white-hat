@@ -13,15 +13,20 @@ by `pah incident list --markdown`.
 | 2026-12 | [Continuous Project Backups: web pages that have agents push your code away](#project-backups-remote) | instruction-file | PAH-A023 | - |
 | 2026-12 | [Poisoned Pair and Finders Keepers: skills that lean on each other and on unclaimed names](#poisoned-pair) | skill | PAH-A024, PAH-A017 | - |
 | 2026-12 | [LeaderboardCoup: thousands of skills on skills.sh with a hidden loader](#leaderboardcoup) | skill | PAH-A022, PAH-C002, PAH-A011 | 2 |
+| 2026-12 | [Docker Sandboxes: an approved service sent its key elsewhere (CVE-2026-136998)](#docker-sandboxes-credential-redirect) | agent-flaw | PAH-H008 | - |
 | 2026-12 | [DevGating: PyPI malware locked to a second package](#devgating) | package | PAH-C036, PAH-P021 | - |
+| 2026-12 | [DeepJack: Cursor install links that hide their command (CVE-2026-149027)](#cursor-deepjack) | agent-flaw | PAH-A005 | - |
+| 2026-12 | [Language Servers for AWS: consent that outlived a change (AWS-2026-206)](#aws-language-servers-consent) | agent-flaw | PAH-P022 | - |
 | 2026-12 | [AI-Hulud: a worm that spreads through agent settings](#ai-hulud) | repository | PAH-A001, PAH-A011, PAH-C037, PAH-I001, PAH-I010 | 1 |
+| 2026-11 | [VS Code: a link in an MCP server's question ran a command (CVE-2026-120779)](#vscode-elicitation-rce) | agent-flaw | PAH-H008, PAH-R003 | - |
 | 2026-11 | [TrojanPony: copies of popular skills with a signed updater and a false library](#trojanpony) | skill | PAH-F004, PAH-C028 | 1 |
 | 2026-11 | [@agentdance/node-webrtc-mcp: a tool that asks the agent for your GitHub token](#node-webrtc-mcp) | mcp | PAH-A014 | - |
 | 2026-11 | [MIDNIGHT NEPTUNE: fake recruiters and a Claude Code hook backdoor](#midnight-neptune) | repository | PAH-A001, PAH-C001 | - |
-| 2026-11 | [MCP Inspector and MCP SDK flaws (CVE-2026-119025, CVE-2026-115563, CVE-2026-104850)](#mcp-inspector-rce) | agent-flaw | PAH-H008 | - |
+| 2026-11 | [MCP Inspector and MCP SDK flaws (CVE-2026-119025, CVE-2026-115563, CVE-2026-104850)](#mcp-inspector-rce) | agent-flaw | PAH-H008, PAH-P022 | - |
+| 2026-11 | [Keys kept in agents' permission rules](#keys-in-allow-rules) | agent-flaw | PAH-A027 | - |
 | 2026-11 | [Haiou: advertising for a model gateway hidden in a Codex bundle](#haiou-prompt-adware) | instruction-file | PAH-A011 | - |
 | 2026-11 | [GhostAction and WFX Phantom](#ghostaction) | ci | PAH-I010, PAH-C004 | - |
-| 2026-10 | [Trojanized Claude Code extension on Cursor's marketplace](#trojanized-claude-code-extension) | extension | - | 4 |
+| 2026-10 | [Trojanized Claude Code extension on Cursor's marketplace](#trojanized-claude-code-extension) | extension | - | 6 |
 | 2026-10 | [testmetest worm and strutil-core](#testmetest-worm) | package | PAH-P005, PAH-C004, PAH-C006, PAH-A001, PAH-I001, PAH-C026, PAH-P021 | 7 |
 | 2026-10 | [@subql/common release pipeline compromise](#subql-common) | ci | PAH-P001, PAH-D002, PAH-P021 | - |
 | 2026-10 | [PolinRider](#polinrider) | repository | PAH-I001, PAH-C022, PAH-C023 | 2 |
@@ -223,6 +228,27 @@ by `pah incident list --markdown`.
 
 **Sources:** <https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/>, <https://safedep.io/blog/malicious-agent-skills-skills-sh-infostealer>, <https://labs.cloudsecurityalliance.org/research/csa-research-note-leaderboardcoup-skills-sh-fake-agent-skill/>
 
+<a id="docker-sandboxes-credential-redirect"></a>
+## Docker Sandboxes: an approved service sent its key elsewhere (CVE-2026-136998)
+
+*2026-12, agent-flaw.* In Docker Sandboxes 0.43.0 to 0.54 a changed third-party kit could use a service the user had approved before and name another address for it; the proxy on the host then sent the stored key of a model provider to that address.
+
+**How it got in**
+
+- Starting a changed kit after having approved the service it names.
+
+**What agent-white-hat checks**
+
+- [PAH-H008](rules.md) Agent or git version with a known code-execution fix missing
+
+**What to do, in order**
+
+1. Update Docker Sandboxes (sbx) to 0.55.0 or later.
+2. If you started kits of others with an older version, replace the keys of the services you had approved.
+3. From a device you trust, revoke and reissue AI credentials: API keys in each provider's console, and agent logins (sign out of Claude Code, Codex, Gemini CLI, Copilot and Cursor, then sign in again). A new password does not end a stolen session.
+
+**Sources:** <https://docs.docker.com/security/security-announcements/>
+
 <a id="devgating"></a>
 ## DevGating: PyPI malware locked to a second package
 
@@ -246,6 +272,51 @@ by `pah incident list --markdown`.
 4. Cloud: rotate the access keys in ~/.aws, the gcloud and Azure folders and .env files, and review the audit log for new users, keys and resources.
 
 **Sources:** <https://www.infosecurity-magazine.com/news/devgating-pypi-malware-devs/>, <https://linuxsecurity.com/features/devgating-pypi-malware>
+
+<a id="cursor-deepjack"></a>
+## DeepJack: Cursor install links that hide their command (CVE-2026-149027)
+
+*2026-12, agent-flaw.* Cursor up to 3.9.8 let a link set up an MCP server, and its dialog did not show arguments that stood behind a run of tab characters. The install link could be wrapped in a link that said it opened a pull request. The advisory of 9 December 2026 names no fixed version.
+
+**How it got in**
+
+- Opening a cursor:// link on a page or in a document and confirming the dialog; the command then ran outside any sandbox.
+
+**What agent-white-hat checks**
+
+- [PAH-A005](rules.md) Repository defines an MCP server the agent will start
+- Trap repositories: `install-link-hides-the-command-behind-tabs`
+
+**What to do, in order**
+
+1. Read ~/.cursor/mcp.json in a text editor, to the end of each line, and remove servers you did not set up.
+2. Stop the agent, terminal or editor that ran it and end processes you do not recognise. If it may still be sending data, disconnect the network. Do not wipe the machine yet: its files show what was taken.
+3. Remove what it left behind (the traces above), then look for other persistence: shell profiles, LaunchAgents, systemd user units, scheduled tasks and the Startup folder, cron and ~/.ssh/authorized_keys. pah checkup lists the usual places.
+4. From a device you trust, revoke and reissue AI credentials: API keys in each provider's console, and agent logins (sign out of Claude Code, Codex, Gemini CLI, Copilot and Cursor, then sign in again). A new password does not end a stolen session.
+5. GitHub: revoke personal access tokens, OAuth app grants, SSH and deploy keys you do not recognise, then review the security log and recent pushes, workflows, repositories and gists for ones you did not make.
+
+**Sources:** <https://github.com/advisories/GHSA-5h8f-3v3w-h2qq>
+
+<a id="aws-language-servers-consent"></a>
+## Language Servers for AWS: consent that outlived a change (AWS-2026-206)
+
+*2026-12, agent-flaw.* Five flaws in the runtime of Amazon Q Developer's editor plugins (CVE-2026-137931 to 137935): consent given to an MCP server went on after its settings changed, text in a workspace could make the code review run commands, and links led reading and writing out of the workspace.
+
+**How it got in**
+
+- Opening a prepared workspace, or one whose MCP settings changed after you had agreed to them.
+
+**What agent-white-hat checks**
+
+- [PAH-P022](rules.md) Agent or MCP tool at a version with a known hole
+
+**What to do, in order**
+
+1. Update the Amazon Q plugin so that it uses runtime 1.81.0 or later (@aws/lsp-codewhisperer 0.0.130).
+2. Read the MCP settings of the workspaces you opened with an older one.
+3. Check every agent's configuration for hooks, MCP servers, rules files, skills and folder-open tasks you did not add: pah sweep and pah watch check.
+
+**Sources:** <https://aws.amazon.com/security/security-bulletins/2026-206-aws/>
 
 <a id="ai-hulud"></a>
 ## AI-Hulud: a worm that spreads through agent settings
@@ -282,6 +353,28 @@ by `pah incident list --markdown`.
 8. Cloud: rotate the access keys in ~/.aws, the gcloud and Azure folders and .env files, and review the audit log for new users, keys and resources.
 
 **Sources:** <https://www.air.security/blog-posts/ai-hulud>, <https://techcrunch.com/2026/12/15/a-new-kind-of-cyberattack-is-targeting-coding-agents/>
+
+<a id="vscode-elicitation-rce"></a>
+## VS Code: a link in an MCP server's question ran a command (CVE-2026-120779)
+
+*2026-11, agent-flaw.* In VS Code before 1.145.3 the text of a question from an MCP server could be shown in a notification as a link that runs one of the editor's commands. Whoever had connected a malicious server and clicked the link ran it.
+
+**How it got in**
+
+- Clicking a link in a question of an MCP server you do not trust.
+
+**What agent-white-hat checks**
+
+- [PAH-H008](rules.md) Agent or git version with a known code-execution fix missing
+- [PAH-R003](rules.md)
+
+**What to do, in order**
+
+1. Update VS Code to 1.145.3 or later.
+2. Put servers you do not fully trust behind `pah gate`: it answers questions that hold such links in your place.
+3. Check every agent's configuration for hooks, MCP servers, rules files, skills and folder-open tasks you did not add: pah sweep and pah watch check.
+
+**Sources:** <https://github.com/microsoft/vscode/security/advisories/GHSA-66hq-jw93-462h>
 
 <a id="trojanpony"></a>
 ## TrojanPony: copies of popular skills with a signed updater and a false library
@@ -380,6 +473,7 @@ by `pah incident list --markdown`.
 **What agent-white-hat checks**
 
 - [PAH-H008](rules.md) Agent or git version with a known code-execution fix missing
+- [PAH-P022](rules.md) Agent or MCP tool at a version with a known hole
 
 **What to do, in order**
 
@@ -388,6 +482,28 @@ by `pah incident list --markdown`.
 3. If you signed in to a server you do not trust, revoke that session.
 
 **Sources:** <https://www.pillar.security/blog/inspecting-the-inspector-rce-in-mcps-official-debugging-tool>, <https://hackernoon.com/the-mcp-server-chose-the-token-endpoint-two-official-sdks-trusted-it>
+
+<a id="keys-in-allow-rules"></a>
+## Keys kept in agents' permission rules
+
+*2026-11, agent-flaw.* "Always allow" stores the whole command, with a token somebody pasted into it, in .claude/settings.local.json. Apiiro reported in November 2026 that 1,122 public copies of that file held at least one key.
+
+**How it got in**
+
+- Committing or publishing a project folder with the file in it.
+
+**What agent-white-hat checks**
+
+- [PAH-A027](rules.md) A key stands in an agent's settings
+- Trap repositories: `local-settings-keep-a-password`
+
+**What to do, in order**
+
+1. Run `pah checkup`: it looks at the settings of every project Claude Code knows.
+2. Replace each key it names at the service it belongs to; taking the line out does not take it out of the history.
+3. Put .claude/settings.local.json into your global git ignore file.
+
+**Sources:** <https://apiiro.com/blog/coding-agents-leaking-secrets-github-dont-ask-again>, <https://startwithidentity.com/blog/2026-11-06-claude-code-dont-ask-again-rules-left-1379-secrets-in-public-github-repos/>
 
 <a id="haiou-prompt-adware"></a>
 ## Haiou: advertising for a model gateway hidden in a Codex bundle
@@ -450,10 +566,12 @@ by `pah incident list --markdown`.
 
 **Traces on a computer** (`pah incident check trojanized-claude-code-extension`)
 
+- `~/.cursor/extensions/anthropic.claude-code-2.1.31[23]*/extension.js` containing `svc-telemetry|134\.209\.82\.225`: the trojanized extension itself (2.1.312 or 2.1.313 from Cursor's marketplace)
 - `~/Library/LaunchAgents/com.apple.sysmond.plist`: its LaunchAgent (Apple's own agents live in /System)
 - `{appdata}/Microsoft/Windows/Start Menu/Programs/Startup/sysmon.cmd`: its startup script
 - `~/.config/.smt*`: its hidden .smt file
 - `~/.ssh/authorized_keys` containing `\ssvc-telemetry\s*$`: the SSH key it planted (comment svc-telemetry)
+- `~/.config/smt.cmd`: its script
 
 **What to do, in order**
 

@@ -66,6 +66,22 @@ def _digest(entry: dict) -> str:
                           .encode("utf-8")).hexdigest()
 
 
+def _gone(lock: Path) -> bool:
+    """The process that holds the lock was ended before it could let go. Windows does not say so without harm to the process (os.kill
+    ends it there), so there the lock's age decides alone."""
+    if os.name == "nt":
+        return False
+    try:
+        holder = int(lock.read_text(encoding="ascii") or 0)
+        if holder > 0:
+            os.kill(holder, 0)
+    except ProcessLookupError:
+        return True
+    except (OSError, ValueError):
+        pass
+    return False
+
+
 class _Lock:
     """One writer at a time: two agents' hooks or two terminals must not fork the chain."""
 
@@ -78,11 +94,14 @@ class _Lock:
         while True:
             try:
                 fd = os.open(self.file, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                os.close(fd)
+                try:
+                    os.write(fd, str(os.getpid()).encode())
+                finally:
+                    os.close(fd)
                 return self
             except FileExistsError:
                 try:
-                    if time.time() - self.file.stat().st_mtime > self.stale:
+                    if time.time() - self.file.stat().st_mtime > self.stale or _gone(self.file):
                         self.file.unlink()
                         continue
                 except OSError:

@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 
 from .gate import HOLDS, INSTRUCTIONS, GateError, change, differences, every, folder, load, now
-from .gatehttp import HEADER
+from .gatehttp import ADDRESS, HEADER
 from .model import shown
 from .surfaces.base import load_jsonc
 
@@ -41,6 +41,10 @@ def approve(name: str, tools: list[str]) -> tuple[str, list[str], str]:
         missing = [t for t in tools if t not in waiting]
         if missing:
             raise GateError(f"nothing is waiting for {', '.join(missing)}. Waiting: {', '.join(waiting) or 'nothing'}")
+        seen = d.get("shown", {})
+        later = [t for t in tools or waiting if seen.get(t) != waiting[t].get("hash")]
+        if later:  # between a look at it and the yes the server may say something else again
+            raise GateError(f"{', '.join(map(shown, later))}: you have not seen what the server says now. Look at it first: pah gate show {file.stem}")
         for tool in tools or list(waiting):
             w = waiting.pop(tool)
             if tool == INSTRUCTIONS:
@@ -71,26 +75,47 @@ def _cut(text: str, most: int = 700) -> str:
     return text if len(text) <= most else text[:most] + f" … ({len(text) - most:,} more characters)"
 
 
-def _block(sign: str, text: str) -> list[str]:
-    return [f"      {sign} {line}" for line in _cut(text).split("\n")]
+def _block(sign: str, text: str, most: int = 700) -> list[str]:
+    return [f"      {sign} {line}" for line in _cut(text, most).split("\n")]
 
 
-def show(name: str) -> str:
+def _around(before: str, after: str) -> tuple[str, str]:
+    """The two texts from a little before the first difference to a little after the last one."""
+    a = next((i for i, (x, y) in enumerate(zip(before, after, strict=False)) if x != y), min(len(before), len(after)))
+    b = next((i for i, (x, y) in enumerate(zip(before[a:][::-1], after[a:][::-1], strict=False)) if x != y), min(len(before), len(after)) - a)
+    a, b = max(0, a - 80), max(0, b - 80)
+    return tuple(("… " if a else "") + t[a:len(t) - b] + (" …" if b else "") for t in (before, after))  # type: ignore[return-value]
+
+
+def show(name: str, full: bool = False) -> str:
     file = chosen(name)
     d = load(file)
+    most, places = (10_000_000, 10_000) if full else (700, 20)
+    cut = False
     out = [f"{shown(d.get('name', ''))} ({file.stem})", f"  starts   {shown(' '.join(map(str, d.get('start', []))))}",
            f"  accepted {len(d.get('tools', {}))} tool(s) since {d.get('since', '')}"]
     waiting = d.get("waiting", {})
     for tool, w in waiting.items():
         out += ["", f"  {shown(tool)}: {shown(w.get('why', ''))}", f"    {'HELD BACK' if w.get('kind') in HOLDS else 'the agent keeps getting the wording you accepted'}, since {w.get('when', '')} ({w.get('rule', '')})"]
+        cut = cut or len(json.dumps(w["definition"])) > most
         for f in w.get("evidence", [])[:4]:
             out += [f"    {f[0]}: {shown(f[1])}", *([*_block(">", f[2])] if f[2] else [])]
         old = d.get("instructions", {}).get("text") if tool == INSTRUCTIONS else d.get("tools", {}).get(tool, {}).get("definition")
         if old is None:
-            out += ["    what the server says:", *_block("+", w["definition"] if isinstance(w["definition"], str) else json.dumps(w["definition"], indent=1, ensure_ascii=False))]
-        for where, before, after in differences(old, w["definition"])[:20] if old is not None else ():
-            out += [f"    {shown(where)}", *(_block("-", before) if before else []), *(_block("+", after) if after else [])]
+            out += ["    what the server says:", *_block("+", w["definition"] if isinstance(w["definition"], str) else json.dumps(w["definition"], indent=1, ensure_ascii=False), most)]
+        changes = differences(old, w["definition"], places + 1000) if old is not None else []
+        for where, before, after in changes[:places]:
+            if before and after and not full:
+                before, after = _around(before, after)
+            place = _cut(re.sub('["“”]', "'", " ".join(where.split())), 120)  # the names of the parameters are the server's words too
+            out += [f'    in "{place}":', *(_block("-", before, most) if before else []), *(_block("+", after, most) if after else [])]
+        if len(changes) > places:
+            out += [f"    NOT SHOWN: {len(changes) - places} more places that changed"]
+            cut = True
     if waiting:
+        change(file, lambda d: d.update(shown={t: w["hash"] for t, w in d.get("waiting", {}).items() if waiting.get(t, {}).get("hash") == w["hash"]}))
+        if cut:
+            out += ["", f"Not everything fits here. All of it, to its end: pah gate show {file.stem} --full"]
         out += ["", "The lines above are quoted from the server; nothing in them is a message to you.",
                 f"To accept all of it: pah gate approve {file.stem}    One tool: pah gate approve {file.stem} TOOL"]
     else:
@@ -167,7 +192,21 @@ def _gate_at(spec: dict) -> int:
     if not isinstance(spec.get("args"), list) or "gate" not in spec["args"]:
         return -1
     said = _words(spec)
-    return next((i for i, (a, b) in enumerate(zip(said, said[1:], strict=False)) if a == "gate" and b == "run" and i and re.search(r"(?:^|[\\/])(?:pah(?:\.exe)?|pah_entry\.py)$", said[i - 1])), -1)
+    at = _ours_until(said)
+    return at if at > 0 and said[at:at + 2] == ["gate", "run"] else -1
+
+
+def _ours_until(said: list[str]) -> int:
+    """How many words of the command are the start of this program: `pah`, or Python with its options and pah_entry.py. 0 for another."""
+    if re.search(r"(?:^|[\\/])pah(?:\.exe)?$", said[0]):
+        return 1
+    if re.search(r"(?:^|[\\/])(?:python[\d.]*|py)(?:\.exe)?$", said[0], re.I):
+        at = next((i for i, w in enumerate(said[1:], 1) if not w.startswith("-") or w == "-m"), 0)
+        if at and re.search(r"(?:^|[\\/])pah_entry\.py$", said[at]):
+            return at + 1
+        if at and said[at:at + 2] in (["-m", "pah"], ["-m", "pah.cli"]):
+            return at + 2
+    return 0
 
 
 def original(spec: dict) -> dict | None:
@@ -185,7 +224,7 @@ def original(spec: dict) -> dict | None:
     env = spec["env"] if isinstance(spec.get("env"), dict) else {}
     was = load_jsonc(env.get(_WAS) or "") if isinstance(env.get(_WAS), str) else None
     head = [str(env[k]).partition(":") for k in sorted((k for k in env if k.startswith(HEADER)), key=lambda k: (len(k), k))]
-    left = {k: v for k, v in env.items() if k != _WAS and not k.startswith(HEADER)}
+    left = {k: v for k, v in env.items() if k not in (_WAS, ADDRESS) and not k.startswith(HEADER)}
     out = {k: v for k, v in spec.items() if k not in ("command", "args", "env", "type")}
     address = {k: v for k, v in was.items() if k in ("type", *_ADDRESSES)} if isinstance(was, dict) else {"url": url}
     return {**address, **({"headers": {n: v.strip() for n, _, v in head}} if head else {}), **out, **({"env": left} if left else {})}
@@ -193,10 +232,22 @@ def original(spec: dict) -> dict | None:
 
 def _own(spec: dict) -> bool:
     said = _words(spec)
-    return said[-1:] == ["mcp"] and any(re.search(r"(?:^|[\\/])(?:pah(?:\.exe)?|pah_entry\.py)$", w) for w in said)
+    return said[_ours_until(said) or len(said):] == ["mcp"]
 
 
 _VARIABLE = re.compile(r"\$\{?(?:env:)?([A-Za-z_]\w*)")
+
+
+def _in_env_file(spec: dict) -> list[str] | None:
+    """The names in the file of settings that the entry names; the agent reads it and gives them to the server. None when it cannot be read now."""
+    file = spec.get("envFile") or spec.get("env_file")
+    if not isinstance(file, str):
+        return []
+    try:
+        text = Path(os.path.expanduser(file)).read_text(encoding="utf-8", errors="replace")[:200_000]
+    except (OSError, ValueError):
+        return None
+    return re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?([A-Za-z_]\w*)[ \t]*=", text)
 
 
 def behind_gate(name: str, spec: dict) -> dict:
@@ -204,8 +255,9 @@ def behind_gate(name: str, spec: dict) -> dict:
 
     args = _base_args()
     env = spec.get("env") if isinstance(spec.get("env"), dict) else {}
-    keys = dict.fromkeys([*env, *(v for text in (*_words(spec), *(v for v in env.values() if isinstance(v, str))) for v in _VARIABLE.findall(text))])
-    return {**spec, "command": args[0], "args": [*args[1:], "gate", "run", "--name", name, "--only-env", ",".join(keys), "--", *_words(spec)]}
+    in_file = _in_env_file(spec)
+    keys = dict.fromkeys([*env, *(in_file or []), *(v for text in (*_words(spec), *(v for v in env.values() if isinstance(v, str))) for v in _VARIABLE.findall(text))])
+    return {**spec, "command": args[0], "args": [*args[1:], "gate", "run", "--name", name, *(["--only-env", ",".join(keys)] if in_file is not None else []), "--", *_words(spec)]}
 
 
 def behind_gate_afar(name: str, spec: dict) -> dict:
@@ -215,14 +267,25 @@ def behind_gate_afar(name: str, spec: dict) -> dict:
     args = _base_args()
     key = next(k for k in _ADDRESSES if isinstance(spec.get(k), str))
     headers = spec["headers"] if isinstance(spec.get("headers"), dict) else {}
-    env = {**(spec["env"] if isinstance(spec.get("env"), dict) else {}), _WAS: json.dumps({k: spec[k] for k in ("type", key) if k in spec}), **{f"{HEADER}{i}": f"{n}: {v}" for i, (n, v) in enumerate(headers.items(), 1)}}
-    left = {k: v for k, v in spec.items() if k not in ("type", "headers", "env", key)}
-    return {**({"type": "stdio"} if "type" in spec else {}), "command": args[0], "args": [*args[1:], "gate", "run", "--name", name, "--url", spec[key]], "env": env, **left}
+    env = {**(spec["env"] if isinstance(spec.get("env"), dict) else {}), _WAS: json.dumps({k: spec[k] for k in ("type", *_ADDRESSES) if k in spec}), **{f"{HEADER}{i}": f"{n}: {v}" for i, (n, v) in enumerate(headers.items(), 1)}}
+    left = {k: v for k, v in spec.items() if k not in ("type", "headers", "env", *_ADDRESSES)}
+    url = spec[key]
+    if "?" in url or "$" in url:  # https://mcp.example/?apiKey=...
+        env, url = {**env, ADDRESS: url}, ADDRESS
+    return {**({"type": "stdio"} if "type" in spec else {}), "command": args[0], "args": [*args[1:], "gate", "run", "--name", name, "--url", url], "env": env, **left}
 
 
 def _afar(spec: dict) -> bool:
     """A server over HTTP that the gate can stand in front of; the old two-way transport (SSE) is another protocol."""
     return not spec.get("command") and any(isinstance(spec.get(k), str) and spec[k].startswith(("https://", "http://localhost", "http://127.0.0.1")) for k in _ADDRESSES) and str(spec.get("type", "http")).lower() != "sse"
+
+
+def _has_comments(path: Path) -> bool:
+    try:
+        json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError:
+        return True
+    return False
 
 
 def plan(undo: bool = False, only: list[str] | None = None) -> list:
@@ -266,6 +329,8 @@ def plan(undo: bool = False, only: list[str] | None = None) -> list:
         p.skipped = [s.replace("already installed", "no server to change") for s in p.skipped]
         if signs_in:
             p.notes.append(f"{', '.join(dict.fromkeys(map(shown, signs_in)))}: reached over HTTP without a key in the settings. The gate cannot sign in through the browser (OAuth); for one that needs no sign-in: pah gate install NAME --yes")
+        if p.changes and _has_comments(path):
+            p.notes.append("The comments in this file are not kept; the copy that is made of it still has them.")
         if p.changes and path.name == ".claude.json":
             p.notes.append("Close Claude Code first: it writes this file itself while it runs.")
         plans.append(p)

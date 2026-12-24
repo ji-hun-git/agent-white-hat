@@ -119,6 +119,8 @@ ran            and marks the session, so its later sensitive steps need the user
 | `stepwords.py`, `written.py` | What a single step means for the ones after it; a script, recipe or package script that the session itself wrote, judged as a typed command when it is started |
 | `harmless.py` | What a settings file or a request says when there is nothing in it to ask about: editor options, a linter before each commit, a sign-in answer |
 | `shields.py`, `ed25519.py`, `data/shield-keys.json` | Shields for an incident happening now: matching, monitor and enforce, expiry, signed bundles (Ed25519 and SLH-DSA in pure Python) and the keys shipped with pah ([shields](shields.md)) |
+| `gate.py`, `gatehttp.py`, `gatewords.py`, `gatesetup.py` | The gate between an agent and a running MCP server: messages over stdin and over HTTP, what a text of a server is judged by, and the commands and settings around it ([the gate](gate.md)) |
+| `toolflaws.py`, `data/toolflaws.json`, `surfaces/kept_keys.py` | Known holes of agents' and MCP tools by version (built from OSV by `scripts/build_toolflaws.py`); keys that stand in an agent's settings |
 | `ledger.py` | The protection log: every change to what the guard allows, hash-chained, and its verification |
 | `outputs.py` | What tools return: injected instructions, hidden text, exfiltration links, terminal sequences (PAH-O rules) |
 | `appsec.py` | `pah appsec`: the user's own web app, read route handler by route handler for the sixteen holes attackers try first (PAH-W rules), and the note an agent gets after writing a file with one ([appsec](appsec.md)) |
