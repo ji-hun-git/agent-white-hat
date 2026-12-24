@@ -275,6 +275,20 @@ def behind_gate_afar(name: str, spec: dict, more: list[str] | None = None) -> di
     return {**({"type": "stdio"} if "type" in spec else {}), "command": args[0], "args": [*args[1:], "gate", "run", "--name", name, *(more or []), "--url", url], "env": env, **left}
 
 
+def with_model(spec: dict, more: list[str]) -> dict:
+    """An entry that has its gate already, with another model for the second look, or with one at last."""
+    at = _gate_at(spec)
+    if not more or at < 0:
+        return spec
+    args = [str(a) for a in spec["args"]]
+    end = args.index("--") if "--" in args else len(args)
+    own = args[at + 1:end]  # behind the words `gate run`
+    while "--ask-model" in own:
+        i = own.index("--ask-model")
+        del own[i:i + 2]
+    return {**spec, "args": [*args[:at + 1], *more, *(a for a in own if a != "--ask-model-answers"), *args[end:]]}
+
+
 def _afar(spec: dict) -> bool:
     """A server over HTTP that the gate can stand in front of; the old two-way transport (SSE) is another protocol."""
     return not spec.get("command") and any(isinstance(spec.get(k), str) and spec[k].startswith(("https://", "http://localhost", "http://127.0.0.1")) for k in _ADDRESSES) and str(spec.get("type", "http")).lower() != "sse"
@@ -311,7 +325,9 @@ def plan(undo: bool = False, only: list[str] | None = None, more: list[str] | No
                     if undo:
                         new = before
                     elif before is not None:
-                        continue
+                        new = with_model(spec, more or [])
+                        if new == spec:
+                            continue
                     elif isinstance(spec.get("command"), str) and spec["command"]:
                         new = behind_gate(name, spec, more)
                     elif _afar(spec) and (only or spec.get("headers")):

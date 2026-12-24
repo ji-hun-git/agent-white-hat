@@ -266,7 +266,7 @@ Node.js 18~24, Bun, Deno에서 돌아갑니다.
 | `pah pqc [폴더]` | 양자 컴퓨터가 깰 수 있는 암호를 바꿀 가치가 큰 순서로. `--server 호스트`는 서버에 물어보고, `--cbom`은 CycloneDX 1.7로, `--json` ([docs/quantum.md](quantum.md)) |
 | `pah watch init \| check \| accept` | 에이전트·셸 설정의 기준선과 변경 |
 | `pah gate list \| show 이름 \| approve 이름 [도구] \| forget 이름` | 실행 중인 MCP 서버마다 무엇을 허락했고 무엇을 왜 멈춰 뒀는지, 그리고 사용자의 결정 ([docs/gate.md](gate.md)) |
-| `pah gate install \| uninstall [이름...] [--yes]` | 에이전트 설정에 있는 MCP 서버 앞에 관문을 세우거나 치웁니다. `--yes` 없이는 바뀔 내용만 보여 줍니다 |
+| `pah gate install \| uninstall [이름...] [--yes]` | 에이전트 설정에 있는 MCP 서버 앞에 관문을 세우거나 치웁니다. `--yes` 없이는 바뀔 내용만 보여 줍니다. `--ask-model ollama`를 붙이면 규칙이 아무것도 못 찾은 글을 이 컴퓨터의 모델이 한 번 더 읽습니다 ([docs/gate.md](gate.md#a-model-for-a-second-look)) |
 | `pah shield add \| list \| report \| enforce \| monitor \| remove` | 지금 진행 중인 사고를 위한 실드: `--package npm:name@1.2.3`, `--command REGEX`, `--host`, `--path`, `--reason`, `--days`(최대 90), `--action deny\|ask`. `enforce`(또는 `--enforce`) 전까지는 기록만 합니다([docs/shields.md](shields.md)) |
 | `pah shield import \| verify \| sign \| keygen \| keys \| trust-key \| untrust-key` | 서명된 실드 묶음: 신뢰한 키로 서명된 것만 가져오며(직접 만든 것은 `--unsigned`), `--enforce`가 없으면 기록만 합니다 |
 | `pah log [show \| verify \| start] [--anchor HEAD]` | 보호 기록: 가드가 허용하는 범위를 바꾼 모든 변경을 해시 체인으로 남깁니다. 앞뒤가 맞지 않으면 종료 코드 2. `start`는 실드가 기록보다 먼저 있던 컴퓨터에서 기록을 시작합니다 |

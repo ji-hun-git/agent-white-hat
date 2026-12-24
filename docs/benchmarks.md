@@ -4,7 +4,7 @@ Every measurement behind the numbers in the [README](../README.md), the ones tha
 
 ## Benchmark
 
-**TrapRepo** ([`bench/fixtures/traprepo/`](../bench/fixtures/traprepo/)) is 217 malicious and 177 benign repositories. Each malicious case
+**TrapRepo** ([`bench/fixtures/traprepo/`](../bench/fixtures/traprepo/)) is 221 malicious and 181 benign repositories. Each malicious case
 reproduces one technique from a 2025–2026 incident, CVE or paper, with an inert payload (it only prints a marker, and
 every URL is on a reserved `.invalid` domain); each benign case uses the same mechanism legitimately (native addons,
 husky, pytest fixtures, official installers, emoji and right-to-left text). Cases are data: they are written to a
@@ -16,8 +16,8 @@ saved as a font, a workflow that sends secrets out, a worm, an Ethereum dead dro
 they show coverage rather than measure it: a lockfile that pins the hijacked releases of
 debug and chalk and a PyTorch checkpoint that reaches a shell through a function inside torch, each with a benign
 twin. 0.7.0 added 261 cases in the same way, for the attacks of December 2026 and for what the red team found. On 0.7.0 TrapRepo
-catches 210 of 210 malicious cases (the symlink case needs privileges on Windows) and flags 0 of 171 benign ones. Twelve more came after 0.8.0,
-six of them harmless twins: with them it is 216 of 216 and 0 of 177. The figure and the model comparison below were made on the 81 cases of the first release.
+catches 210 of 210 malicious cases (the symlink case needs privileges on Windows) and flags 0 of 171 benign ones. Twenty more came after 0.8.0,
+ten of them harmless twins: with them it is 220 of 220 and 0 of 181. The figure and the model comparison below were made on the 81 cases of the first release.
 
 <p align="center">
   <picture>

@@ -163,6 +163,21 @@ class Opinion(Base):
         afar = {"type": "http", "url": "https://mcp.example/mcp", "headers": {"Authorization": "Bearer x"}}
         self.assertEqual(gatesetup.original(gatesetup.behind_gate_afar("notes", afar, ["--ask-model", "ollama"])), afar)
 
+    def test_a_model_for_a_server_that_has_its_gate(self):
+        spec = {"command": "npx", "args": ["-y", "@scope/server", "--ask-model", "mine"], "env": {"TOKEN": "x"}}
+        first = gatesetup.behind_gate("notes", spec)
+        first["args"].insert(first["args"].index("--"), "--strict")
+        second = gatesetup.with_model(first, ["--ask-model", "ollama", "--ask-model-answers"])
+        self.assertEqual(second["args"].count("--strict"), 1)
+        third = gatesetup.with_model(second, ["--ask-model", "anthropic"])
+        self.assertEqual([a for a in third["args"][:third["args"].index("--")] if a in ("ollama", "anthropic", "--ask-model-answers", "--strict")], ["anthropic", "--strict"])
+        self.assertEqual(gatesetup.with_model(third, ["--ask-model", "anthropic"]), third)
+        for entry in (first, second, third):
+            self.assertEqual(gatesetup.original(entry), spec)
+        self.assertEqual(gatesetup.with_model(first, []), first)
+        afar = gatesetup.behind_gate_afar("notes", {"type": "http", "url": "https://mcp.example/mcp", "headers": {"Authorization": "Bearer x"}})
+        self.assertEqual(gatesetup.original(gatesetup.with_model(afar, ["--ask-model", "ollama"])), gatesetup.original(afar))
+
 
 if __name__ == "__main__":
     unittest.main()

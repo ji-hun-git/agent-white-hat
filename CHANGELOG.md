@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**New: a gate in front of running MCP servers ([docs/gate.md](docs/gate.md)).** `pah gate install` puts it between your agents and their servers, over stdio and HTTP. A tool that gives the model orders, or asks for more than you accepted,
+is held back until you have looked; an answer with orders in it is marked as data; forms that ask for a password are declined; a call that carries a key does not leave; and a server gets only the keys its entry names.
+Of 100 harmful messages by an author who had not seen it, its rules stopped 36 and touched 10 of 100 ordinary ones. With `--ask-model ollama:qwen3.5:9b`, a model on your own computer that reads what the rules found nothing in, it was 83 and 13
+([how that was measured](docs/red-team.md#round-18-the-gate)). The model is off unless you ask for it, and can only hold back more.
+
+**Known holes in MCP servers and agent tools by version (`PAH-P022`), and links that install a server in one click (`PAH-A027`)**, with the attacks of December 2026 among the [incidents](docs/incidents.md).
+`pah checkup` also finds keys that are written into the settings of your agents.
+
+**Fixed: a home folder one level further down than usual was not protected.** The guard let an agent delete all of a home such as `/home/COMPANY/ann`, as company networks set them up. A home directly in `/home` or `/Users` was not affected.
+
+**`pah scan --deep` asks Claude Opus 5.6** when you use Anthropic. The published comparison of models was made with Opus 5.5.
+
 **Fifteen holes in the tool itself, found by attacking it, are closed ([docs/red-team.md](docs/red-team.md#round-16-the-tool-itself)).** Update if you use the guard or the web guard. A script that the guard
 could not read to the end was started without a question, `pwsh -File` was not read at all, the name of an archive member could speak to the model in the guard's voice, a body in thousands of pieces
 kept a Python server busy for 19 seconds, and behind a proxy the web guard did not know of, one attacker could lock out everybody.

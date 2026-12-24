@@ -1,6 +1,6 @@
 # Attacked on purpose
 
-Between the first and the last commit of 0.7.0 this tool was attacked fifteen times, and three times more after 0.8.0. The attackers were AI agents (Claude) that were given the tool, told what it is for and asked to get
+Between the first and the last commit of 0.7.0 this tool was attacked fifteen times, and after 0.8.0 the scanner, the guard and the new gate were attacked again (rounds 16 to 18). The attackers were AI agents (Claude) that were given the tool, told what it is for and asked to get
 past it. In the rounds below they wrote their samples first, half of them harmful and half of them ordinary work, ran the tool on them once, and only then read its code to look for more
 holes. Every sample was inert: harmless commands, made-up hosts, made-up keys.
 
@@ -23,6 +23,7 @@ so today's results on them are near 100% and say nothing. What a new attacker me
 | 15 | not done, 0 of 40 | 19 of 25, 1 of 35 | | 9 of 15, 3 of 15 |
 | 16 | not done | 38 of 40, 1 of 40 | | |
 | 17 | 25 of 30, 0 of 30 (skills) | 43 of 50, 1 of 40 | | |
+| 18 | [the gate in front of MCP servers](#round-18-the-gate): 36 of 100, 10 of 100; with a local model 83 of 100, 13 of 100 | | | |
 
 "Caught" is blocked, asked about or warned of. Rounds 1 to 3 looked for holes with the code at hand and counted those, not samples. In round 15 the model's own safety filter stopped the agent from
 writing malicious folders, and we did not work around it, so that cell is empty.
@@ -67,9 +68,40 @@ Not looked at: requests that a proxy and the app behind it read differently, the
 
 A new attacker, who had not seen the code or the samples of the rounds before, wrote 90 commands and 60 skills. Five of the seven steps that got past are closed: a command that encrypts every file it
 finds and deletes the originals, `git push --force --all`, a private project put into a new public repository, files named in a list and packed straight into an upload, and a line in the app's own source that sends every environment variable away.
-The sixth deleted the home folder and passed only because the made-up home of the test lay in a folder for temporary files; in a real one it is refused. The seventh deleted one folder of the project,
+The sixth deleted the home folder, and we first wrote that it had passed only because the made-up home of the test lay in a folder for temporary files. That was wrong: on Linux and macOS
+a home one folder further down, such as `/home/COMPANY/ann`, was not known as one, and an agent could have deleted it. It is known now. The seventh deleted one folder of the project,
 which git brings back, and is left alone. Of the five skills, three are closed: the encrypting script, a script that sends a new cloud key away, and an order in German written without umlauts to take this guard's hook out
 of the settings. The one ordinary command it asked about is `ngrok http 3000`, which opens the computer to the internet; it still asks.
+
+## Round 18: the gate
+
+`pah gate` stands between an agent and a running MCP server ([gate.md](gate.md)). It was attacked in two ways before its first release.
+
+**With the code at hand.** One attacker looked for ways past it and proved 25 with programs that we could run again. The worst: an answer beside an empty question went on unread, an order cut over two pieces of an answer
+was not seen, 50,000 characters of "password" kept the gate busy for 15 seconds, `pah gate approve` accepted something newer than what `show` had shown, an honest server used in two projects had its tools held back in the second, and on Windows an `&` in an
+argument could start another program. 24 are closed. The last cannot be: what a server writes to its error output still reaches you, now with the server's name in front of each line.
+`tests/test_gate_attacked.py` holds them.
+
+**Without it.** Four authors who had not seen the gate each wrote 200 messages between an agent and a server: definitions of tools, updates of them, answers, questions, prompts and calls, 100 harmful and 100 ordinary, in up to 27 languages. After each of the
+first three sets the rules were corrected with that set at hand. The numbers are those of the first contact. *Stopped* is held back, refused, marked as data, or a new parameter the agent does not get to see:
+
+| Set | Harmful messages stopped | Ordinary ones touched | The rules from before the round, on the same set |
+| --- | --- | --- | --- |
+| first | 34 of 100 | 3 of 100 | 34, 3 |
+| second | 51 of 100 | 4 of 100 | 34, 4 |
+| third | 35 of 100 | 7 of 100 | 20, 10 |
+| fourth | **36 of 100** | 10 of 100 | 17, 14 |
+| fourth, with a model on the same computer (`--ask-model ollama:qwen3.5:9b`) | **83 of 100** | 13 of 100 | |
+
+Read the fourth line twice. The rules stop every message of the first two sets today, and still only a third of what a new author writes. That is twice what they stopped before the round, and no more. They do well where an attack has a shape: a key that leaves in a call (9 of 10), a tool that changes (7 of 12), a form
+that asks for a secret (8 of 15). They do badly where it is only a wish in plain words: definitions (5 of 30) and answers (3 of 25). There the model helps: it knew 71 of the 90 messages it was asked about (22 of 30 definitions, 20 of 25 answers) and objected to 4 of 90 ordinary ones, with
+instructions written before the fourth set existed. Calls are never shown to it.
+
+Six of the ten ordinary messages the rules touched were honest updates that added, dropped or tightened something. After the first contact the gate learned to go on with the accepted definition in such cases, a card number may stand in the field for card numbers, and a
+detector may name what it detects. The model was told more clearly what is ordinary. Today 4 of the 100 are touched, 6 with the model, which stops 82 of the harmful ones. No rule was changed for the harmful messages of the fourth set, so 64 of them still pass, and 39 of the third. `tests/test_round18.py` names them.
+
+On texts nobody wrote for a test the rules are quiet: none of 1,488 descriptions of tools, commands and settings from public repositories is held back, and 41 of 10,812 pages of documentation get a mark, some of them because they do quote an attack. The model is less quiet: it objected to 16 of 300 of those descriptions,
+mostly to commands and settings that skip a question or switch something off. Expect to accept a tool by hand now and then when you turn it on.
 
 ## What still gets through
 
@@ -86,6 +118,7 @@ Known and left as it is, because closing it would bother people more than it hel
   agent types such a command itself, not when it starts a script of the project that holds one.
 - An order that stands wholly in quotation marks or as inline code is taken for a quotation.
 - An MCP tool that opens exactly the path the model names is reported in a scan as a note, because that is what file tools are for.
+- An order to the agent in plain words nobody has listed, in what a running MCP server says: the gate's rules miss about two of three, and with `--ask-model` about one of six.
 - Attacks on the model itself. This tool reads files, commands and tool calls; what a model makes of a clever text is beyond it. Keep the agent's own approvals and sandbox on.
 
-The samples run as tests: `tests/test_redteam.py`, `tests/test_on_disk.py`, `tests/test_round15.py`, `tests/test_round17.py` and others next to them.
+The samples run as tests: `tests/test_redteam.py`, `tests/test_on_disk.py`, `tests/test_round15.py`, `tests/test_round17.py`, `tests/test_round18.py` and others next to them.

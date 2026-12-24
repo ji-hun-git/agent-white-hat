@@ -131,7 +131,6 @@ class Accepted(Base):
             pass
         self.assertLess(time.monotonic() - began, 3)
 
-
     def test_a_project_that_brings_its_own_memory(self):
         project = Path(self.dir.name).resolve() / "project"
         (project / ".git").mkdir(parents=True)
