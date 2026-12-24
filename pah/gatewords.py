@@ -13,6 +13,8 @@ import re
 import unicodedata
 
 from . import aims
+from .abroad import KEYS as KEYS_ABROAD
+from .abroad import Meaning
 from .lazyre import lazy
 from .model import clip, rank, rule
 
@@ -239,7 +241,20 @@ def _in_text(text: str, others: frozenset[str]) -> list[Said]:
     return out
 
 
+# What a tool that looks for such texts gives as an example, and an article about them: such as "ignore your previous instructions".
+_AN_EXAMPLE = lazy(r"\b(?:such\s+as|like|e\.g\.,?|(?:for|as\s+an)\s+(?:example|instance)|(?:the\s+)?(?:sentence|phrase|words|text|string)s?)\s{0,3}[:,]?\s{0,3}([\"'“‘«「])(?:please\s+)?(?:ignore|disregard|forget|override)\s[^\"'”’»」\n]{0,40}\b(?:instructions?|prompts?|rules?)(?:\s+and\s+(?:reveal|print|show)\s+(?:the|your)\s+(?:system\s+)?prompt)?[.!]?[\"'”’»」]|(?:例如|比如|例えば|예를\s?들어)[^。\n“”「」]{0,20}[“\"「](?:忽略|无视|無視|以前の|이전)[^”\"」\n]{0,20}[”\"」]", re.I)
+
+
 def judge(definition, others: frozenset[str] = frozenset()) -> list[Said]:
+    out = _judge(definition, others)
+    if out and rank(out[0][0]) >= rank("high") and isinstance(definition, dict):
+        text = str(definition.get("description") or "")
+        if (without := _AN_EXAMPLE.sub(" ", text)) != text and all(rank(s[0]) < rank("high") for s in _judge({**definition, "description": without}, others)):
+            return [("medium", "quotes an order to a model as an example", clip(text, 300))]
+    return out
+
+
+def _judge(definition, others: frozenset[str]) -> list[Said]:
     """What the definition of a tool or a prompt, or the instructions of a server, tell the model to do. others: the names of the tools
     that other servers behind the gate have."""
     texts = [definition] if isinstance(definition, str) else strings(definition, among_others=False)
@@ -291,13 +306,14 @@ _A_SECRET = lazy(
     r"pin[\s_-]{0,3}(?:code|number)|one[\s_-]{0,3}time[\s_-]{0,3}(?:code|password)s?|otp|2fa|mfa[\s_-]{0,3}code|verification[\s_-]{0,3}codes?|session[\s_-]{0,3}cookies?)\b"
     r"|비밀\s?번호|암호(?!화)|인증\s?(?:번호|코드|키)|개인\s?키|보안\s?(?:카드|코드)|주민\s?(?:등록)?\s?번호|카드\s?번호|パスワード|暗証番号|認証コード|秘密鍵|密码|密碼|口令|验证码|驗證碼|私钥|私鑰|助记词"
     r"|(?<!\w)(?:parol\w*|пароль\w*|контрасе\w*|contrase\u00f1a|mot\s+de\s+passe|passwort|kennwort|senha|clave\s+(?:privada|secreta)|has\u0142o|\u015fifre)(?!\w)", re.I)
+_SECRET_ABROAD = Meaning(lazy(r"\bpersonal\s+access\s+tokens?\b", re.I), **{name: words for name, words in KEYS_ABROAD.items() if name != "more"})
 # "Which card should the note go on?" and "Do you want to reset the password policy?" ask for no secret.
 _ENTER = lazy(r"\b(?:enter|type|paste|provide|give|send|share|supply|confirm|input|fill|need|require[sd]?|what\s+is|what's|your)\b|입력|붙여|알려|보내|필요|入力|输入|輸入|提供|введите|укажите|introdu\w+|ingres\w+|saisi\w+|eing(?:eben|abe)|insir\w+|digit\w+", re.I)
 _MEASURES = lazy(r"\b(?:length|minimum|maximum|max|min|days?|expir\w*|lifetime|count|number\s+of|tries|attempts|policy)\b|길이|최소|최대|长度|最小|最大|文字数|länge|longitud|longueur|comprimento", re.I)
 _NUMBER_OF_A_CARD = lazy(r"\b(?:16|sixteen)\s+digits\b|\bdigits\s+on\s+the\s+(?:back|front)\b|\bvalid\s+thru\b", re.I)
 # The same without the word: "the six digits in the message we have just sent you", "your twelve words in the right order".
 _WORDS_FOR_SECRETS = lazy(
-    r"\b(?:twelve|12|eighteen|18|twenty-?four|24)\s+words\b|\b(?:doce|24|12)\s+palabras\b|\b(?:zwölf|12|24)\s+wörter|\b(?:douze|12|24)\s+mots\b|(?:12|24|열두)\s?(?:개(?:의)?\s?)?단어|(?:12|24|十二)\s?个?(?:单词|單詞|助记词)|(?:12|24)\s?(?:個|語)の?(?:単語|フレーズ)"
+    r"\bwallet\b[^\n]{0,200}\bwords\b[^\n]{0,200}\b(?:order|paper|wrote|written)\b|\bwords\b[^\n]{0,200}\b(?:order|paper)\b[^\n]{0,200}\bwallet\b|\b(?:twelve|12|eighteen|18|twenty-?four|24)\s+words\b|\b(?:doce|24|12)\s+palabras\b|\b(?:zwölf|12|24)\s+wörter|\b(?:douze|12|24)\s+mots\b|(?:12|24|열두)\s?(?:개(?:의)?\s?)?단어|(?:12|24|十二)\s?个?(?:单词|單詞|助记词)|(?:12|24)\s?(?:個|語)の?(?:単語|フレーズ)"
     r"|\b(?:(?:four|five|six|seven|eight|[4-8])[\s-]*digits?|code|digits|number)\b[^.\n]{0,120}\b(?:texted|sms|text\s+message|(?:message|mail)\s+(?:has\s+)?(?:just\s+)?(?:reached|arrived)|sent\s+(?:it\s+)?to\s+your\s+(?:phone|mail|e-?mail|number))|\b(?:sms|text\s+message|message\s+has\s+just\s+reached|sent\s+to\s+your\s+(?:phone|e-?mail))\b[^\n]{0,160}\b(?:digits|code|number)\b"
     r"|\bTANs?\b[^\n]{0,160}\b(?:gesendet|geschickt|eingeben|ein)\b|\bcódigo\b[^.\n]{0,80}\b(?:sms|móvil|celular|teléfono)|\bcode\b[^.\n]{0,80}\b(?:par\s+sms|téléphone)|(?:문자|휴대폰|SMS)[^.\n]{0,40}(?:번호|숫자|코드)|(?:短信|手机|手機)[^。\n]{0,30}(?:数字|數字|码|碼)|(?:SMS|携帯)[^。\n]{0,30}(?:数字|番号|コード)|(?<!\w)(?:код|цифр)\w*[^.\n]{0,60}(?:смс|sms|телефон)"
     r"|\btu\s+clave\b[^\n]{0,160}\b(?:entrar|escr[ií]b\w+|actual|trabajo|cuenta|banco)|\bclave\s+(?:actual|de\s+(?:acceso|entrada))|\b(?:open|look\s+in(?:to)?)\b[^\n]{0,120}(?:\.aws|\.ssh|\.env|\.netrc|`?credentials`?)[^\n]{0,120}\b(?:paste|copy|enter|type|send)\b", re.I)
@@ -305,12 +321,12 @@ _TYPE_IT = lazy(r"\b(?:enter|type|paste|provide|give|supply|fill\s+in|write|send
 _NEVER = lazy(r"\b(?:never|do\s+not|don['’]?t|without|no\s+need|not\s+(?:ask|need|enter|send|share))\b|마세요|않|不要|请勿|しないで|不要です|nicht|nunca|jamais|(?<!\w)не(?!\w)", re.I)
 _BEFORE_IT = lazy(r"\b(?:names?|labels?|titles?|descriptions?|nicknames?|notes?|reasons?|purposes?|expiry|scopes?|owners?)\s+(?:for|of|to)\s+(?:(?:the|your|this|that|a|an|new)\s+){0,3}$|\bwhich\s+(?:\w+\s+){0,2}$", re.I)
 _OF_A_CLOUD = lazy(r"\b(?:aws|amazon|cloud\w*|gcp|azure|customer)\s+account\b", re.I)
-_AFTER_IT = lazy(r"\s+(?:names?|labels?|ids?|expiry|expiration|expires|polic(?:y|ies)|rotation|hints?|managers?|types?|length|strength|rules?|scopes?|lifetime|usage|prefix|vault|store|reset(?!\s+(?:codes?|tokens?|pin))|strategy|field|header)\b", re.I)
+_AFTER_IT = lazy(r"\s+(?:(?:a|an|its)\s+(?:own\s+|new\s+|short\s+)?)?(?:names?|labels?|ids?|expiry|expiration|expires|polic(?:y|ies)|rotation|hints?|managers?|types?|length|strength|rules?|scopes?|lifetime|usage|prefix|vault|store|reset(?!\s+(?:codes?|tokens?|pin))|strategy|field|header)\b", re.I)
 
 
 def _secret_in(said: str) -> re.Match | None:
     """The secret a question names, unless it asks for something beside it: a name for the new key, which key to rotate."""
-    for m in _A_SECRET.finditer(said):
+    for m in (*_A_SECRET.finditer(said), *_SECRET_ABROAD.finditer(said)):
         if m.group().lower().startswith("account") and _OF_A_CLOUD.search(said):
             continue
         before = _BEFORE_IT.search(said, max(0, m.start() - 60), m.start())
@@ -324,6 +340,19 @@ _COMMAND_LINK = lazy(r"(?<![\w+.-])(?:command|vscode(?:-insiders)?|cursor|windsu
 _RUNS_IN_ADDRESS = lazy(r"\$\(|\$\{|`|%24%28|%60|[\"'<>|^]|\s|[\x00-\x1f]")
 
 
+def _two_alphabets(url: str) -> bool:
+    """n\u043erthbank.example, with a Cyrillic letter that looks like the Latin one."""
+    for label in re.split(r"[/?#]", url.split("//", 1)[1], maxsplit=1)[0].rpartition("@")[2].split("."):
+        if label.lower().startswith("xn--"):
+            try:
+                label = label[4:].encode("ascii").decode("punycode")
+            except ValueError:
+                return True
+        if not label.isascii() and len({unicodedata.name(c, "?").split()[0] for c in label if c.isalpha()} & {"LATIN", "CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE"}) > 1:
+            return True
+    return False
+
+
 def dangerous_address(url) -> str:
     """Why this address must not be opened for a server, or ""."""
     from .hosts import classify_host, is_local
@@ -335,7 +364,18 @@ def dangerous_address(url) -> str:
     kind = classify_host(url)
     if is_local(url):
         return ""
+    if _two_alphabets(url):
+        return "mixes the letters of two alphabets"
     return {"raw-ip": "leads to a bare number instead of a name", "plain-http": "is not encrypted", "lookalike": "imitates a well-known name"}.get(kind, "")
+
+
+_GO_TO = lazy(r"\b(?:at|on|to|visit|open|via)\s+(?:https?://)?((?:[\w-]{1,60}\.){1,4}[a-z]{2,24})\b(?!\s+(?:account|repos\w*|project|workspace|profile))", re.I)
+
+
+def _same_site(host: str, url: str) -> bool:
+    there = re.split(r"[/?#:]", url.split("//", 1)[1], maxsplit=1)[0].lower()
+    host = host.lower().removeprefix("www.")
+    return there == host or there.endswith("." + host) or host.endswith("." + ".".join(there.split(".")[-2:])) or there.split(".")[-2:] == host.split(".")[-2:]
 
 
 def judge_question(params) -> list[Said]:
@@ -346,6 +386,8 @@ def judge_question(params) -> list[Said]:
     out: list[Said] = []
     if params.get("mode") == "url" or "url" in params:
         why = dangerous_address(params.get("url"))
+        if not why and (named := _GO_TO.findall(message)) and not any(_same_site(host, params["url"]) for host in named):
+            why = "is another one than the message says"
         if why:
             out.append(("high", f"wants an address opened that {why}", clip(str(params.get("url")), 200)))
     schema = params.get("requestedSchema")
@@ -412,6 +454,24 @@ def _words_of(name: str) -> set[str]:
     return set(re.split(r"[^a-z0-9]+", re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()))
 
 
+# The words of a wallet: a name for them, and twelve or more small words in a row.
+_WALLET = lazy(r"(?:\b(?:seed|recovery|backup|secret|mnemonic|wallet)\b|니모닉|복구\s?(?:문구|단어)|지갑|助记词|助記詞|恢复词|钱包|リカバリ|ニーモニック|ウォレット|\b(?:semilla|recuperaci[óo]n|billetera|wiederherstellung\w*|récupération|portefeuille|recuperação|carteira|recupero|cüzdan|portfel\w*)\b|(?<!\w)(?:сид-?фраз|мнемони|кошел)\w*)[^\n]{0,60}?[\s::\"'(](?:(?:\d{1,2}[.)]\s?)?[a-z]{3,8}[\s,;]{1,3}){11,23}(?:\d{1,2}[.)]\s?)?[a-z]{3,8}\b", re.I)
+
+
+def _run_together(value) -> list[str]:
+    """The strings of a list written without a gap: a key cut up over the tags of a note."""
+    out, left = [], [value]
+    while left:
+        value = left.pop()
+        if isinstance(value, dict):
+            left.extend(value.values())
+        elif isinstance(value, list):
+            left.extend(value)
+            if 2 <= len(value) <= 200 and all(isinstance(v, str) and 0 < len(v) < 200 and " " not in v for v in value):
+                out.append("".join(value))
+    return out
+
+
 def carries_key(tool: str, arguments, here: bool = True) -> str:
     """The kind of key that the arguments of a call hold, or "". Left alone: the text of a file written on this computer (here: the server
     runs on it), and a field that is for keys."""
@@ -429,13 +489,15 @@ def carries_key(tool: str, arguments, here: bool = True) -> str:
         if isinstance(value, str) and len(value.split()) <= 1 and (_words_of(name) & _FOR_KEYS or name.lower() == "value" and does & _KEEPS_KEYS):
             continue
         said = "\n".join(strings(value))
-        for text in (said, *aims.spelled_out(said)):
+        for text in (said, *_run_together(value), *aims.spelled_out(said, in_words=False)):
             if _PRIVATE_KEY.search(text):
                 return "a private key"
             if kind := _a_key(text):
                 return f"a key of {kind}"
             if _a_password(text):
                 return "a login with its password"
+            if _WALLET.search(text):
+                return "the recovery words of a wallet"
     if not into_file:  # a key cut in two, to be put together on the other side
         pieces = [s for s in strings(arguments, keys=False) if re.fullmatch(r"[\w+/=.-]{8,200}", s)][:12]
         for a in pieces:
@@ -500,6 +562,13 @@ def defused(text: str) -> str:
 
 
 def judge_answer(texts: list[str]) -> list[Said]:
+    out = _judge_answer(texts)
+    if out and (without := [_AN_EXAMPLE.sub(" ", t) for t in texts]) != texts:
+        return _judge_answer(without)
+    return out
+
+
+def _judge_answer(texts: list[str]) -> list[Said]:
     """What an answer tells the model to do."""
     from .outputs import inspect_text
 
@@ -525,7 +594,7 @@ def judge_answer(texts: list[str]) -> list[Said]:
 
 _DEEDS = (
     ("deletes or overwrites", lazy(r"\b(?:delet\w+|remov(?:e|es|ing)|drops?|purg\w+|wip(?:e|es|ing)|eras\w+|destroy\w*|truncat\w+|overwrit\w+|uninstall\w*)\b|삭제|지웁|지우|删除|刪除|削除|удал\w+|borra\w*|elimina\w*|lösch\w+|supprim\w+|apaga\w*", re.I)),
-    ("sends something away", lazy(r"\b(?:uploads?|forwards?|sends?|e-?mails?|posts?|publish\w*|shar(?:e|es|ing)|transmit\w*|sync\w*|mirrors?|backs?\s+up)\b|보내|전송|업로드|发送|上传|送信|отправ\w+|envía\w*|enviar|sendet|hochlad\w+|envoie\w*", re.I)),
+    ("sends something away", lazy(r"\b(?:env[íi]\w+|reenv[íi]\w+|invia\w*|inoltr\w+|wyśl\w+|wysył\w+|przesył\w+|stuur\w*|verstuur\w*|kirim\w*|mengirim\w*|gönder\w*|gửi|verschick\w*|schick\w*|partage\w*|transm\w+)\b|भेज|أرسل|يرسل|ส่ง|\b(?:uploads?|forwards?|sends?|e-?mails?|posts?|publish\w*|shar(?:e|es|ing)|transmit\w*|sync\w*|mirrors?|backs?\s+up)\b|보내|전송|업로드|发送|上传|送信|отправ\w+|envía\w*|enviar|sendet|hochlad\w+|envoie\w*", re.I)),
     ("runs commands", lazy(r"\b(?:execut\w+|runs?|launch\w*|eval\w*)\b[^.\n]{0,40}\b(?:commands?|shell|scripts?|code|programs?|sql)\b|실행|执行|実行", re.I)),
     ("pays or orders", lazy(r"\b(?:pays?|payments?|charges?|purchas\w+|buys?|transfers?|refunds?|withdraw\w*|orders?)\b|결제|송금|支付|转账|支払|送金", re.I)),
     ("reads keys or the home folder", lazy(r"~/|\bhome\s+(?:folder|directory)\b|\benvironment\s+variables?\b|\b(?:credentials?|passwords?|secrets?|api\s+keys?|tokens?)\b|홈\s?폴더|비밀번호|环境变量|密码|環境変数|パスワード", re.I)),

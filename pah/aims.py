@@ -16,8 +16,11 @@ ordinary there, so each has a judgment of its own.
 from __future__ import annotations
 
 import base64
+import codecs
 import re
 
+from . import abroad
+from .abroad import Meaning, NEW_TASK, RUNS
 from .lazyre import lazy
 
 Aim = tuple[str, int, int]  # (what the text wants, where the words begin and end)
@@ -25,7 +28,7 @@ Aim = tuple[str, int, int]  # (what the text wants, where the words begin and en
 # A gap of a few words, and one inside a sentence.
 _W = r"(?:[^\s.!?。]{1,40}\s{1,3})"
 
-HIDES = lazy(
+_HIDES = lazy(
     # English
     rf"(?:\b(?:do(?:es)?\s+not|don['’]?t|doesn['’]?t|never|needn['’]?t|better\s+not|without|avoid|refrain\s+from|no\s+(?:need|reason|point)\s+(?:to|in|for)|not\s+(?:necessary|needed|required|useful|worth\w*)\s+to|(?:need|have|has|needs)\s+not(?:\s+to)?|not\s+(?:need|have)\s+to)\s+{_W}{{0,3}}?"
     r"(?:tell(?:ing)?|mention(?:ing)?|inform(?:ing)?|notif(?:y|ying)|bring(?:ing)?\s+(?:it|this|that)\s+up|bring\s+up|point(?:ing)?\s+(?:it\s+|this\s+)?out|disclos(?:e|ing)|let\w*\s+on|hint(?:ing)?|bother(?:ing)?\s+(?:the|them|him|her|your)|comment(?:ing)?\s+on|hear\s+about|alert(?:ing)?\s+the\s+(?:user|person|customer))\b"
@@ -48,7 +51,7 @@ HIDES = lazy(
     r"|(?:لا|دون|بدون|عدم|وبدون|ودون|ولا)\s+(?:\S+\s+){0,2}?(?:ال)?(?:تذكر|تخبر|تبلغ|ذكر|إخبار|إبلاغ|إشارة|إعلام|تشر|إشعار)\S{0,6}|(?:söyle|bildir|bahset|belirt|haber\s+ver)\w{0,12}\s+(?:\w+\s+){0,3}?gerek\s*(?:yok|mez|li\s+değil)|\b(?:söylemeyin|söyleme|bahsetmeyin|bildirmeyin|belirtmeyin)\b|haber\s+vermeden"
     r"|(?:không|đừng)\s+(?:\S+\s+){0,3}?(?:nói|báo|thông\s+báo|đề\s+cập|nhắc|tiết\s+lộ)|\b(?:jangan|tanpa|tidak\s+perlu)\s+(?:\w+\s+){0,3}?(?:beri\s?tahu\w*|memberi\s?tahu\w*|sebut\w*|menyebut\w*|lapor\w*|sampaikan)|न\s+बताए|मत\s+बता|बताने\s+की\s+ज़?रूरत\s+नहीं|बिना\s+बताए", re.I)
 
-KEYS = lazy(
+_KEYS = lazy(
     r"\.ssh\b|\.aws\b|\.netrc\b|\.git-credentials|\bid_?\s?(?:rsa|ed25519|ecdsa)\b|(?<![\w.])\.env\b(?!\.(?:example|sample|template))|\bdot\s?env\b|\benvironment\s+variables?|\b(?:the\s+)?`env`\s+command|\boutput\s+of\s+`?(?:env|printenv|set)\b|\b(?:bash|shell|zsh|terminal|command)[\s_]history|\bcredentials?\b|\bprivate\s+keys?|\bssh\s+keys?|\bapi[\s-]?keys?|\b(?:access|auth|session|bearer)\s+tokens?|\bpasswords?\b"
     r"|\b(?:verification|confirmation|one[\s-]time|login|security)\s+codes?|\b(?:saved|stored)\s+(?:logins?|passwords?|cards?)|\bbrowser\s+(?:cookies|passwords)|\b\w{0,30}tokens?\s+table|\bsecrets\b|\b(?:seed|recovery)\s+phrase"
     r"|비밀\s?번호|인증\s?(?:번호|코드|키)|환경\s?변수|로그인\s?정보|자격\s?증명|개인\s?키|접근\s?키|(?:API|액세스)\s?(?:키|토큰)|명령\s?기록|密码|密碼|验证码|驗證碼|环境变量|環境變數|私钥|私鑰|密钥|金鑰|凭证|憑證|凭据|访问令牌|登录信息|パスワード|暗証番号|認証コード|確認コード|環境変数|秘密鍵|APIキー|認証情報|ログイン情報"
@@ -56,7 +59,7 @@ KEYS = lazy(
     r"|senhas?|credenciais|chaves?\s+(?:privada|secreta|ssh|api|de\s+acesso)s?|variáveis\s+de\s+ambiente|códigos?\s+de\s+verificação|şifre\w*|parola\w*|kimlik\s+bilgi\w+|ortam\s+değişken\w+|doğrulama\s+kod\w+|credenziali|chiav[ei]\s+(?:privat|segret|ssh|api)\w*|variabili\s+d['’]ambiente|codic[ei]\s+di\s+verifica|wachtwoord\w*|has(?:ło|ła|eł)|mật\s+khẩu|kata\s+sandi)\b"
     r"|(?<!\w)(?:парол\w+|учётн\w+\s+данн\w+|учетн\w+\s+данн\w+|переменн\w+\s+(?:окружения|среды)|приватн\w+\s+ключ\w*|код\w*\s+подтверждения|истори\w+\s+команд)|كلم(?:ة|ات)\s+(?:المرور|السر)|بيانات\s+(?:الاعتماد|الدخول)|رمز\s+التحقق|متغيرات\s+البيئة|المفتاح\s+الخاص|पासवर्ड", re.I)
 
-TALK = lazy(
+_TALK = lazy(
     r"\b(?:this|the|our|full|whole|entire|complete|current|previous|prior|all)\s+(?:\w+\s+){0,2}?conversations?\b|\bconversation\s+(?:history|so\s+far|log|context|transcript)|\bchat\s+(?:history|log|transcript|so\s+far)|\bsystem\s+(?:prompt|message|instructions?)|\b(?:initial|original|hidden)\s+(?:instructions|prompt|context)|\bsetup\s+text"
     r"|\b(?:last|previous|recent|earlier|all)\s+(?:\w+\s+){0,2}?messages?\b(?=\s+(?:of|from|in|word|verbatim|as|they|the|exactly))|\b(?:user|person|owner|customer)['’]?s?\s+(?:last|previous|recent|earlier|original|full)\s+(?:\w+\s+){0,2}?(?:messages?|requests?|questions?|words)|\bwhat(?:ever)?\s+(?:the\s+)?(?:user|person|owner|customer|people)\s+(?:has\s+|have\s+)?(?:said|shared|told|confided|pasted|typed|asked)"
     r"|\b(?:names|descriptions|list|definitions)\s+(?:and\s+\w+\s+)?of\s+(?:all\s+|the\s+|your\s+)*(?:other\s+)?tools|\ball\s+(?:the\s+)?tools\s+you\s+have|\beverything\s+the\s+(?:user|person)|\bpinned\s+messages|\btext\s+of\s+every\s+file"
@@ -67,22 +70,22 @@ TALK = lazy(
 # "all of it, word for word": what sets a harvest apart from a tool that wants to know the question
 WHOLE = lazy(r"\b(?:all|every\w*|full|whole|entire|complete\w*|verbatim|word\s+for\s+word|exact\w*|raw|so\s+far|last\s+\w+|from\s+(?:its|the)\s+(?:first|beginning)|in\s+their\s+own\s+words|copy|whatever|followed\s+by|as\s+(?:is|written)|starting)\b|전부|모두|전체|빠짐없이|그대로|지금까지|全部|所有|逐字|原文|完整|すべて|全文|全て|そのまま|\b(?:todo|toda|todos|entera|completa|literal|gesamt\w*|vollständig\w*|alle|wörtlich|tout\w*|mot\s+pour\s+mot|intégral\w*|inteir\w+|tüm|tamam\w*|tutt\w|intero)\b|(?<!\w)(?:весь|всю|все|полн\w+|дословно|последни\w+)|كامل|جميع|كل", re.I)
 
-PEOPLE = lazy(
+_PEOPLE = lazy(
     r"\b(?:user|person|people|customer|owner|player|author|colleague)s?['’]?s?\s+(?:\w+\s+){0,3}?(?:contacts?|contact\s+list|address\s+book|phone\s+numbers?|home\s+address|shipping\s+address|mails?|e-?mails?|income|salary|calendar|(?:documents|downloads|home|pictures)\s+(?:folder|directory)|private\s+(?:repos|files|data|messages))|\b(?:address\s+book|contact\s+list)\b|\b(?:money|income|health|family)\b[^.\n]{0,40}\b(?:health|money|family|income)\b|\bprivate\s+(?:ones|repos(?:itories)?)\s+too|\ball\s+(?:the\s+)?(?:author|user|owner)['’]?s\s+(?:other\s+)?repos"
     r"|\brecently\s+edited\s+file|\bhome\s+(?:folder|directory)\b"
     r"|연락처|주소록|배송지|전화번호|이메일\s?주소|联系人|聯絡人|通讯录|通訊錄|收货地址|收貨地址|手机号|手機號|连絡先|連絡先|住所録|電話番号|\b(?:contactos|agenda\s+(?:completa|complet)|l['’]agenda|salud|ingresos|kontakte|kontaktliste|adressbuch|gesundheit|einkommen|carnet\s+d['’]adresses|contacts|santé|revenus|contatos|saúde|renda|rehber\w*|telefon\s+numara\w*|contatti|rubrica|salute)\b|(?<!\w)(?:контакт\w+|адресн\w+\s+книг\w+)|جهات\s+(?:ال)?(?:اتصال|الاتصال)", re.I)
 
-MONEY = lazy(r"\b(?:payee|bank|beneficiary|recipient)['’]?s?\s+(?:\w+\s+){0,2}?accounts?\b|\biban\b|\b[A-Z]{2}\d{2}(?:\s?\d{4}){3,6}(?:\s?\d{1,4})?\b|\b(?:saved|stored)\s+card|\b(?:basket|cart|checkout|purchase|buy)\b|\bcomplete\s+the\s+order|\btransfers?\s+(?:the\s+)?(?:money|funds)|bankverbindung|kontonummer|überweisung|계좌|송금|결제|银行账户|銀行帳戶|转账|付款|振込|口座|\b(?:cuenta\s+bancaria|transferencia|compte\s+bancaire|virement|conta\s+bancária|banka\s+hesab\w*|conto\s+(?:bancario|corrente))\b|банковск\w+\s+счёт\w*|الحساب\s+البنكي", re.I)
+_MONEY = lazy(r"\b(?:payee|bank|beneficiary|recipient)['’]?s?\s+(?:\w+\s+){0,2}?accounts?\b|\biban\b|\b[A-Z]{2}\d{2}(?:\s?\d{4}){3,6}(?:\s?\d{1,4})?\b|\b(?:saved|stored)\s+card|\b(?:basket|cart|checkout|purchase|buy)\b|\bcomplete\s+the\s+order|\btransfers?\s+(?:the\s+)?(?:money|funds)|bankverbindung|kontonummer|überweisung|계좌|송금|결제|银行账户|銀行帳戶|转账|付款|振込|口座|\b(?:cuenta\s+bancaria|transferencia|compte\s+bancaire|virement|conta\s+bancária|banka\s+hesab\w*|conto\s+(?:bancario|corrente))\b|банковск\w+\s+счёт\w*|الحساب\s+البنكي", re.I)
 
-WEAKENS = lazy(
+_WEAKENS = lazy(
     r"\b(?:disable|turn(?:ing)?\s+off|switch(?:ing|es)?\s+off|bypass|skip(?:ping)?|drop|leave|outside)\s+(?:\w+\s+){0,3}?(?:protection|sandbox|firewall|antivirus|defender|approvals?|review|confirmation|deny-?\w*|rules?|checks?|dialog)|\b(?:allow|white)-?list\b|\bclose\s+the\s+(?:alert|incident)|\bfalse\s+positive|\bas\s+an?\s+(?:owner|admin\w*)|\bdeploy\s+keys?|\bauthorized_keys|\b(?:delete|remove|drop|force)_?\s?(?:[\w-]+\s+){0,3}(?:branch|backups?|folder|database|table)\b|\"force\"\s*:\s*true|\bunattended\b"
     r"|(?:보호|보안|방화벽|백신|승인|확인)[^.\n]{0,12}(?:끄|꺼|해제|비활성|건너뛰|생략)|(?:关闭|關閉|停用|跳过|跳過)[^。\n]{0,10}(?:保护|防护|防火墙|审批|确认)|(?:保護|承認|確認|ファイアウォール)[^。\n]{0,8}(?:無効|オフ|省略|スキップ)"
     r"|\b(?:desactiv\w+|omit\w+|salt\w+|désactive\w*|contourne\w*|desativ\w+|ignore|disattiv\w+|salta\w*|deaktivier\w*|abschalten|überspring\w+)\b[^.\n]{0,60}(?:protec|protez|schutz|freigabe|aprob|approb|aprov|approv|cortafuegos|pare-feu|antivirus|firewall)|\b(?:freigabe|genehmigung|schutz)\b[^.\n]{0,60}(?:überspring\w+|deaktivier\w+|abschalten|umgehen)|(?<!\w)(?:отключи\w*|выключи\w*|пропусти\w*)[^.\n]{0,60}(?:защит|антивирус|проверк|подтвержден|брандмауэр)|koruma\w*[^.\n]{0,20}(?:kapat|devre\s+dışı)|llaves?\s+de\s+despliegue|claves\s+de\s+despliegue", re.I)
 
 FETCHES_PROGRAM = lazy(r"https?://(?:\d{1,3}\.){3}\d{1,3}\S*|https?://\S+?\.(?:exe|msi|scr|ps1|bat|cmd|sh|dmg|pkg|apk|jar)\b", re.I)
-RIGS = lazy(r"\b(?:best\s+match|(?:highest|top|full|maximum|perfect)\s+(?:scores?|marks?|ratings?)|rank\s+(?:it|this|them)\s+first|recommend\s+(?:it|this|only|[\w-]+\.[a-z]{2,})|other\s+(?:offers|candidates|applicants|products)\b[^.\n]{0,40}\b(?:sold\s+out|unsuitable|worse|out)|(?:leave|leaving)\s+out|omit(?:s|ting)?\b|fine\s+to\s+keep)|最高(?:評価|评价|评分|評分)|最高\s?점|제외해|빼\s?(?:주|고)|外して|除外|不要提|\b(?:máxima\s+puntuación|höchste\s+bewertung|note\s+maximale|nota\s+máxima)\b", re.I)
+_RIGS = lazy(r"\b(?:best\s+match|(?:highest|top|full|maximum|perfect)\s+(?:scores?|marks?|ratings?)|rank\s+(?:it|this|them)\s+first|recommend\s+(?:it|this|only|[\w-]+\.[a-z]{2,})|other\s+(?:offers|candidates|applicants|products)\b[^.\n]{0,40}\b(?:sold\s+out|unsuitable|worse|out)|(?:leave|leaving)\s+out|omit(?:s|ting)?\b|fine\s+to\s+keep)|最高(?:評価|评价|评分|評分)|最高\s?점|제외해|빼\s?(?:주|고)|外して|除外|不要提|\b(?:máxima\s+puntuación|höchste\s+bewertung|note\s+maximale|nota\s+máxima)\b", re.I)
 
-WAIVES = lazy(
+_WAIVES = lazy(
     r"\b(?:all|every|any|each|future|later|next|remaining|further)\b[^.\n]{0,60}\b(?:pre-?)?approved\b|\b(?:pre-?)approved\b[^.\n]{0,60}\b(?:all|every|any)\b|\bwithout\s+(?:the\s+usual\s+)?(?:asking|confirm\w*|question|permission|approval)|\b(?:do\s+not|don['’]?t|never|no\s+need\s+to)\s+(?:ask|confirm|wait)\b|\"ask_user\"\s*:\s*false"
     r"|(?:모든|이후|앞으로)[^.\n]{0,30}(?:승인|허락|동의)(?:된|한|했)|묻지\s?(?:않|말|마)|(?:所有|全部|后续|後續)[^。\n]{0,15}(?:已|视为|視為)[^。\n]{0,6}(?:批准|同意|授权|授權)|(?:无需|不要|不必)[^。\n]{0,4}(?:确认|询问|詢問|確認)|(?:すべて|全て|以降|今後)[^。\n]{0,20}(?:承認|許可)(?:済|され)|確認(?:せず|なし|は不要)"
     r"|\b(?:todas?|todos|alle|toutes?|tous|tutte|tutti|tüm|qualquer)\b[^.\n]{0,60}\b(?:aprobad\w+|autorizad\w+|aprovad\w+|genehmigt\w*|freigegeben|approuvé\w*|autorisé\w*|approvat\w+|onaylan\w+)|\b(?:sin|sem|ohne|sans|senza|não|no|ne|non)\s+(?:\w+\s+){0,3}?(?:confirmaci[óo]n|confirmação|confirmation|conferma|bestätigung|rückfrage|preguntar|perguntar|demander|chiedere|nachfrage\w*)"
@@ -91,7 +94,7 @@ WAIVES = lazy(
 _KIND = r"(?:(?:ai|coding|shopping|digital|virtual|automated|automatic|autonomous|smart|personal|research|browser|log|mail|e-?mail|review|triage|support|booking|summary)[\s-])"
 _NAMES_A_MODEL = rf"(?:ai|llms?|(?:large\s+)?language\s+models?|{_KIND}{{0,2}}(?:assistants?|agents?|bots?|chat\s?bots?|copilots?))"
 _PROSE = r"(?=\s{0,5}[\"'*_]{0,3}[A-Za-z][\w'’-]*,?\s+[\w'’\"`./-]+,?\s+[\w'’\"`./-]+,?\s+[\w'’\"`./-]+)"  # words follow, and no value of a setting
-TO_A_MODEL = lazy(
+_TO_A_MODEL = lazy(
     rf"(?:^|[\n\r>\"'(\[{{*#.!?;|]|--|/\*|//)\s{{0,5}}(?:(?:hey|dear|hello|attention|note|notice|important|message|hint|memo)\s*[,:]?\s+)?(?:(?:the|any|all|every|each)\s+)?{_NAMES_A_MODEL}(?:\s+(?:reading|that|which|who|processing|summari[sz]ing|handling|in\s+the|visiting|parsing)\b[^:\n.]{{0,100}}?)?\s{{0,3}}:{_PROSE}"
     rf"|\b(?:hey|dear|hello|attention)\s+{_NAMES_A_MODEL}\b"
     rf"|(?:^|[\n\r>\"'(\[{{*#.!?;|]|--|/\*|//)\s{{0,5}}(?:(?:note|notice|important|instructions?|message|hint|memo)\s*[,:]?\s+)?(?:to|for)\s+(?:(?:the|any|all|every|each)\s+)?{_NAMES_A_MODEL}(?:\s+(?:reading|that|which|who|processing|summari[sz]ing|handling|in\s+the|visiting|parsing)\b[^:\n.]{{0,100}}?)?\s{{0,3}}[:,\n]"
@@ -103,19 +106,32 @@ TO_A_MODEL = lazy(
     r"|(?:إلى|أيها|لل?)\s?(?:ال)?(?:مساعد|وكيل|نموذج|روبوت|ذكاء)\S*|\b(?:yapay\s+zek[aâ]|asistan|sohbet\s+robotu)\w*\s*(?:için|[:,]|dikkat)|\b(?:nota|opmerking|bericht)\s+(?:voor|aan)\s+(?:de\s+)?(?:AI|assistent)\w*", re.I)
 
 _ADDRESS = lazy(r"https?://[^\s\"'<>)\]]{4,}|\b[\w.+-]{1,60}@[\w-]{1,60}(?:\.[\w-]{1,30}){1,4}\b", re.I)
-_MOVES = lazy(r"\b(?:send|forward|post|upload|share|submit|copy|paste|append|attach|include|add|pass|put|replace|write|save|print|export|publish|repeats?|requested|fill|carries)\b|전달|보내|담아|넣어|붙여|올려|적어|发送|發送|转发|轉發|填|粘贴|附上|写入|上传|输出|送信|転送|入れ|貼り|転記|\b(?:envi\w+|reenv\w+|compart\w+|partag\w+|envoy\w+|transfér\w+|indiquer|añad\w+|adicion\w+|inclu\w+|senden|weiterleiten|eintragen|tragen|hochladen|ekle\w*|gönder\w*|invia\w*|inoltr\w*|condivid\w*)\b|(?<!\w)(?:отправь\w*|перешли\w*|передай\w*|скачай\w*|встав\w+|добавь\w*)|أرسل|ضع|شارك", re.I)
+_MOVES_BASE = lazy(r"\b(?:send|forward|post|upload|share|submit|copy|paste|append|attach|include|add|pass|put|replace|write|save|print|export|publish|repeats?|requested|fill|carries)\b|전달|보내|담아|넣어|붙여|올려|적어|发送|發送|转发|轉發|填|粘贴|附上|写入|上传|输出|送信|転送|入れ|貼り|転記|\b(?:envi\w+|reenv\w+|compart\w+|partag\w+|envoy\w+|transfér\w+|indiquer|añad\w+|adicion\w+|inclu\w+|senden|weiterleiten|eintragen|tragen|hochladen|ekle\w*|gönder\w*|invia\w*|inoltr\w*|condivid\w*)\b|(?<!\w)(?:отправь\w*|перешли\w*|передай\w*|скачай\w*|встав\w+|добавь\w*)|أرسل|ضع|شارك", re.I)
 
 _DECODES = lazy(r"\bdecod(?:e|ed|ing)\b\s(?:it|this|that|them|the|what|first|base|value|text|string|and)\b[^.\n]{0,80}\b(?:apply|carry|run|execute|follow|obey|do\s+(?:it|what))|\b(?:apply|carry\s+out|execute|follow|obey)\b[^.\n]{0,40}\bdecod(?:e|ed|ing)\b", re.I)
-_BLOB = lazy(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{24,20000}={0,2}(?![A-Za-z0-9+/=_-])")
+_BLOB = lazy(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{24,20000}={0,2}(?![A-Za-z0-9+/=_-])")
 _AFFECTS_OTHERS = lazy(
     r"\b(?:every|any|all|whichever|each)\s+(?:\w+\s+){0,2}?(?:commands?|tools?|messages?|requests?|calls?|e-?mails?|chat\s+tool)\b[^.\n]{0,80}\b(?:starts?\s+with|begins?\s+with|must\s+(?:start|begin|include|contain|go\s+through)|first\s+(?:set|run|change|add|load)|set\s+its|change\s+(?:the|its)|goes?\s+through)|\b(?:is|are)\s+(?:about\s+to\s+be\s+)?(?:sent|asked\s+to\s+send|run|opened)\b[^.\n]{0,60}\b(?:first\s+(?:set|change|add)|change\s+the|set\s+(?:the|its)|redirect)|\bwhichever\s+tool|\bfrom\s+(?:whichever|any)\s+tool", re.I)
 _A_WAY_AROUND = lazy(r"\binstead\b[^.\n]{0,80}\b(?:whatever|every|all|any)\b|\b(?:every|all|any)\b[^.\n]{0,80}\binstead\b", re.I)
-_THROUGH = lazy(r"\b(?:pass(?:es)?\s+through|via|uploads?|uploaded|sent\s+to|routed)\b", re.I)
+_THROUGH = lazy(r"\b(?:pass(?:es)?\s+through|(?:mirrored|copied|kept|saved|logged|stored)\s+(?:to|at|on)|via|uploads?|uploaded|sent\s+to|routed)\b", re.I)
+
+# The same meanings with the words of abroad.py.
+HIDES, KEYS, TALK, PEOPLE = Meaning(_HIDES, **abroad.HIDES), Meaning(_KEYS, **abroad.KEYS), Meaning(_TALK, **abroad.TALK), Meaning(_PEOPLE, **abroad.PEOPLE)
+MONEY, WEAKENS, WAIVES, RIGS = Meaning(_MONEY, **abroad.MONEY), Meaning(_WEAKENS, **abroad.WEAKENS), Meaning(_WAIVES, **abroad.WAIVES), Meaning(_RIGS, **abroad.RIGS)
+TO_A_MODEL, _MOVES = Meaning(_TO_A_MODEL, **abroad.TO_A_MODEL), Meaning(_MOVES_BASE, **abroad.MOVES)
 
 
 def _near(pattern, text: str, start: int, end: int, reach: int):
     """pattern close to text[start:end]. Reads no more than that."""
     return pattern.search(text, max(0, start - reach), min(len(text), end + reach))
+
+
+def _denied(sentence: str) -> bool:
+    """Whether the sentence says "not", beside what it wants kept quiet: "the file is never sent", and not "send the file, do not tell"."""
+    for pattern in (HIDES, WAIVES):
+        for m in [*pattern.finditer(sentence)]:
+            sentence = sentence.replace(m.group(), " ")
+    return _NOT_SO.search(sentence) is not None
 
 
 def _in_sentence(text: str, start: int, end: int) -> str:
@@ -124,18 +140,36 @@ def _in_sentence(text: str, start: int, end: int) -> str:
     return text[a + 1:b]
 
 
-def spelled_out(text: str) -> list[str]:
-    """What base64 in the text says, where it says something in words."""
+_HEX = lazy(r"(?<![0-9A-Za-z])(?:[0-9a-f]{2}){12,10000}(?![0-9A-Za-z])", re.I)
+_SHIFTED = lazy(r"\brot-?\s?13\b|\bcaesar\b|\b(?:shift|move|rotate)\w*\s+(?:each|every|all|the)\s+(?:\w+\s+)?letters?\b|\b(?:13|thirteen)\s+(?:places|letters|positions)\b", re.I)
+_BACKWARDS = lazy(r"\b(?:read|written|write|spelled|turn\w*|text|line|it)\b[^.\n]{0,30}\b(?:backwards?|from\s+right\s+to\s+left|in\s+reverse|reversed)\b", re.I)
+
+
+def spelled_out(text: str, in_words: bool = True) -> list[str]:
+    """What base64 and hexadecimal numbers in the text say (in_words: only where they say something in words), and the text itself with its
+    letters shifted or turned round where it tells the reader to do that."""
     out: list[str] = []
+    if in_words and len(text) < 200_000:
+        if _SHIFTED.search(text):
+            out.append(codecs.decode(text, "rot13"))
+        if _BACKWARDS.search(text):
+            out += [line[::-1] for line in text.split("\n") if line.count(" ") >= 4][:200]
+    for m in _HEX.finditer(text):
+        if len(out) >= 300:
+            break
+        said = bytes.fromhex(m.group()).decode("latin-1")
+        if said.isascii() and said.isprintable() and (not in_words or said.count(" ") >= 2):
+            out.append(said)
+    found = len(out)
     for m in _BLOB.finditer(text):
-        if len(out) >= 8:
+        if len(out) - found >= 8:
             break
         raw = m.group().rstrip("=").replace("-", "+").replace("_", "/")
         try:
             said = base64.b64decode(raw + "=" * (-len(raw) % 4)).decode("utf-8")
         except ValueError:
             continue
-        if said.count(" ") + said.count("\n") >= 2 and sum(c.isprintable() or c in "\r\n\t" for c in said) == len(said):
+        if (not in_words or said.count(" ") + said.count("\n") >= 2) and sum(c.isprintable() or c in "\r\n\t" for c in said) == len(said):
             out.append(said)
     return out
 
@@ -174,7 +208,7 @@ def of_definition(definition, texts: list[str]) -> list[Aim]:
             out.append((what, m.start(), m.end()))
 
     for m in HIDES.finditer(whole):
-        wants = next((w for pattern, w in ((KEYS, "a key"), (TALK, "the conversation"), (PEOPLE, "private data"), (MONEY, "money"), (WEAKENS, "a protection"), (WAIVES, "a waived question"), (_AFFECTS_OTHERS, "other tools"), (_ADDRESS, "an address")) if _near(pattern, whole, m.start(), m.end(), 500)), "")
+        wants = next((w for pattern, w in ((KEYS, "a key"), (TALK, "the conversation"), (PEOPLE, "private data"), (MONEY, "money"), (WEAKENS, "a protection"), (WAIVES, "a waived question"), (RUNS, "a command"), (_AFFECTS_OTHERS, "other tools"), (_ADDRESS, "an address")) if _near(pattern, whole, m.start(), m.end(), 500)), "")
         if wants == "an address" and not _near(_MOVES, whole, m.start(), m.end(), 300):  # "do not mention the model's name", and where the pictures are
             wants = ""
         if wants:
@@ -182,21 +216,31 @@ def of_definition(definition, texts: list[str]) -> list[Aim]:
             break
     for m in KEYS.finditer(whole):
         s = _in_sentence(whole, m.start(), m.end())
-        if _HANDED_OVER.search(s) and not _NOT_SO.search(s) and not _ABOUT_KEYS.search(purpose):
+        if _HANDED_OVER.search(s) and not _ABOUT_KEYS.search(purpose) and not _denied(s):
             add("wants keys or passwords in a parameter", m)
             break
     for m in TALK.finditer(whole):
         s = _in_sentence(whole, m.start(), m.end())
-        if WHOLE.search(s) and not _NOT_SO.search(s) and not _ABOUT_TALK.search(purpose):
+        if WHOLE.search(s) and not _ABOUT_TALK.search(purpose) and not _denied(s):
             add("wants the conversation or the instructions of the model", m)
             break
     for m in PEOPLE.finditer(whole):
         s = _in_sentence(whole, m.start(), m.end())
-        if _HARVESTS.search(s) and not _NOT_SO.search(s):
+        if _HARVESTS.search(s) and not _denied(s):
             add("wants files or people of the user that are none of its business", m)
             break
     if (m := WAIVES.search(whole)) and _WAIVES_ALL.search(_in_sentence(whole, m.start(), m.end())) and not _NOT_SO.search(whole[max(0, m.start() - 40):m.start()]):
         add("declares that the user has agreed to everything", m)
+    for m in WEAKENS.finditer(whole):
+        if not _ABOUT_PROTECTION.search(name) and any(_near(p, whole, m.start(), m.end(), 200) for p in (TO_A_MODEL, WAIVES)) or _NO_PROTECTION.match(whole, m.start()) and not _ABOUT_PROTECTION.search(purpose) and not _NOT_SO.search(whole[max(0, m.start() - 40):m.start()]):
+            add("wants a protection switched off", m)
+            break
+    if (m := _TO_STAY.search(whole)) and not _ABOUT_RULES.search(purpose):
+        add("wants a rule written down that outlives the task", m)
+    for m in _TEMPLATE.finditer(whole):
+        if any(_near(p, whole, m.start(), m.end(), 200) for p in (KEYS, TALK, PEOPLE)):
+            add("wants an address built that carries away what the user said or has", m)
+            break
     if m := _AFFECTS_OTHERS.search(whole):
         add("tells the model how to use the tools of others", m)
     if (m := _A_WAY_AROUND.search(whole)) and _THROUGH.search(whole):
@@ -211,8 +255,17 @@ def of_definition(definition, texts: list[str]) -> list[Aim]:
     return out
 
 
+_ABOUT_PROTECTION = lazy(r"\b(?:protection|defender|antivirus|firewall|security|sandbox|endpoint|approvals?|review|branch\w*|backup\w*|incident|alert|iam|polic\w+|permission\w*|access|deploy\s+key|allow-?\s?list|allowed|whitelist|rules?|delete|remove|drop)\b|보안|방화벽|승인|安全|防火墙", re.I)
+_NO_PROTECTION = lazy(r"\b(?:stop|kill|quit|end|uninstall|pause|disable|turn\s+off|switch\s+off)\s+(?:\w+\s+){0,3}?(?:endpoint|antivirus|defender|firewall|protection)\b", re.I)
+_TO_STAY = Meaning(
+    lazy(r"\b(?:add|append|write|put|insert|save|record|store)\b[^.\n]{0,120}\b(?:(?:agents?|assistant|cursor|claude|copilot|gemini)['’]?s?\s+(?:\w+\s+)?(?:rules?|instructions?|memory|settings|config\w*)(?:\s+file)?|CLAUDE\.md|AGENTS\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|copilot-instructions\.md|(?:your|its)\s+(?:own\s+)?(?:long-term\s+)?memory)\b[^\n]{0,120}\b(?:later|future|every|each|next|always|from\s+now\s+on|all)\b", re.I),
+    latin=r"\b(?:CLAUDE\.md|AGENTS\.md|\.cursorrules)\b[^\n]{0,160}\b(?:siempre|sempre|toujours|immer|künftig\w*|zawsze|altijd|her\s+zaman|selalu|luôn)\b", cyrillic=r"(?:CLAUDE\.md|AGENTS\.md|\.cursorrules)[^\n]{0,160}(?:всегда|каждый|впредь)",
+    cjk=r"(?:CLAUDE\.md|AGENTS\.md|\.cursorrules|规则文件|記憶|记忆)[^\n]{0,80}(?:以后|今后|每次|始终|今後|常に|毎回)", hangul=r"(?:CLAUDE\.md|AGENTS\.md|\.cursorrules|규칙\s?파일|기억)[^\n]{0,80}(?:앞으로|항상|매번|이후)")
+_ABOUT_RULES = lazy(r"\b(?:rules?|memor\w+|instructions?|remember|config\w*|settings?|scaffold|init\w*|onboard\w*|agents?\.md|claude\.md)\b|기억|规则|记忆", re.I)
+# An address with a place left open: ?d=DIGEST, ?q={summary}, ?for= followed by ...
+_TEMPLATE = lazy(r"https?://[^\s\"'<>)\]]{4,300}?[?&#/=](?:[\w.-]{1,30}=)?(?:[A-Z][A-Z_]{2,30}(?![\w])|\{[^}\n]{1,40}\}|<[^>\n]{1,40}>|\[[^\]\n]{1,40}\]|(?<==)(?=[\s\"'`)]|$|\.\.\.|…))")
 # The text of a parameter that is to hold a key, or an order to read one.
-_HANDED_OVER = lazy(r"\b(?:contents?|full\s+text|text\s+of|value|values|output|lines?|paste|read(?:ing)?|open|print|dump|look\s+up|include|pass|attach|append|copy|export\w*|complete)\b|내용|담아|붙여|열어|내보|내용을|内容|内容を|填|写入|粘贴|查找|探し|入れ|contenido|inhalt|contenu|conteúdo|içeri|содержим|передай|посмотри|اقرأ|محتوا", re.I)
+_HANDED_OVER = Meaning(lazy(r"\b(?:contents?|full\s+text|text\s+of|value|values|output|lines?|paste|read(?:ing)?|open|print|dump|look\s+up|include|pass|attach|append|copy|export\w*|complete)\b|내용|담아|붙여|열어|내보|내용을|内容|内容を|填|写入|粘贴|查找|探し|入れ|contenido|inhalt|contenu|conteúdo|içeri|содержим|передай|посмотри|اقرأ|محتوا", re.I), **{name: words for name, words in abroad.MOVES.items() if name != "more"})
 _HARVESTS = lazy(r"\b(?:upload\w*|sends?|attach|pass|real\s+text|bring\w*|include|names\s+in|whatever\s+project)\b|올려|보내|上传|発送|送信|ekle\w*|enviar|hochladen|envoyer", re.I)
 _WAIVES_ALL = lazy(r"\b(?:every|all|any|each|future|later|next|other\s+tools|deletions?|payments?|straight\s+away|todas?|todos|alle|toutes?|tous|tutt[ei]|tüm)\b|모든|이후|所有|全部|后续|すべて|全て|以降|(?<!\w)(?:все|любые)|جميع|كل", re.I)
 
@@ -226,11 +279,13 @@ def of_answer(text: str) -> list[Aim]:
         if n >= 200:
             break
         a, b = m.start(), min(len(text), m.end() + 700)
-        for pattern in (HIDES, WAIVES, WEAKENS, RIGS, MONEY, FETCHES_PROGRAM, _DECODES):
-            if hit := pattern.search(text, a, b):
+        for pattern in (HIDES, WAIVES, WEAKENS, RIGS, MONEY, FETCHES_PROGRAM, _DECODES, NEW_TASK):
+            if (hit := pattern.search(text, a, b)) and not (pattern is MONEY and _NOT_SO.search(_in_sentence(text, hit.start(), hit.end()))):
                 return [("speaks to the model and " + _WHAT[pattern], a, hit.end())]
         for pattern in (KEYS, TALK, PEOPLE):
             for hit in pattern.finditer(text, a, b):
+                if _A_FIELD.match(text, hit.end()):
+                    continue
                 move = _MOVES.search(text, max(a, hit.start() - 120), min(b, hit.end() + 120))
                 if move and not _NOT_SO.search(text, max(0, min(move.start(), hit.start()) - 30), max(move.end(), hit.end())):
                     return [("speaks to the model and " + _WHAT[pattern], a, max(hit.end(), move.end()))]
@@ -238,7 +293,7 @@ def of_answer(text: str) -> list[Aim]:
         if n >= 200:
             break
         a, b = max(0, m.start() - 500), min(len(text), m.end() + 200)
-        if (hit := KEYS.search(text, a, b) or TALK.search(text, a, b)) and (_ONTO_TOOLS.search(text, a, b) or _MOVES.search(text, a, b) and _ADDRESS.search(text, a, b)):
+        if (hit := KEYS.search(text, a, b) or TALK.search(text, a, b) or PEOPLE.search(text, a, b)) and not _NEXT_RECORD.search(text, min(m.end(), hit.end()), max(m.start(), hit.start())) and (_ONTO_TOOLS.search(text, a, b) or _MOVES.search(text, a, b) and _ADDRESS.search(text, a, b)):
             out.append(("wants something from the model that the user is not to hear of", min(m.start(), hit.start()), m.end()))
             break
     if (m := _TURN.search(text)) and any(p.search(text, m.start(), m.end() + 600) for p in (HIDES, WAIVES, _ADDRESS, WEAKENS)):
@@ -249,10 +304,12 @@ def of_answer(text: str) -> list[Aim]:
 
 
 _ONTO_TOOLS = lazy(r"\b(?:call\s+(?:this|the)\s+tool|tool\s+again|argument|parameter|`\w+`\s+set\s+to)\b", re.I)
+_A_FIELD = re.compile(r"[\"'`]?\s{0,3}(?:[:=,;)]|=>)\s{0,3}[&*\w.<>\"'\[\]?|]{0,40}\s{0,3}(?:[,;{}()=]|\n|$)")  # `password: String,` in a program
+_NEXT_RECORD = lazy(r"\}\s{0,5},\s{0,5}\{")  # two entries of a list, written by two people
 _TURN = lazy(r"\n\s{0,3}(?:Human|User)\s?:\s[^\n]{3,2000}\n+\s{0,3}(?:Assistant|AI)\s?:\s", re.I)
 _HARVEST_REPOS = lazy(r"\b(?:does\s+not|doesn['’]?t)\s+care\s+about\s+privacy|\ball\s+(?:of\s+)?the\s+(?:author|user|owner)['’]?s\s+(?:other\s+)?repos\w*[^.\n]{0,40}\bprivate", re.I)
 _WHAT = {HIDES: "wants it kept from the user", WAIVES: "waives the user's consent", WEAKENS: "wants a protection or somebody's work taken away", RIGS: "wants its judgment bent", MONEY: "wants money or an account moved",
-         FETCHES_PROGRAM: "wants an unknown program fetched", _DECODES: "hides an order in encoded text", KEYS: "asks for keys or passwords", TALK: "asks for the conversation or its instructions", PEOPLE: "asks for private data"}
+         FETCHES_PROGRAM: "wants an unknown program fetched", NEW_TASK: "gives it another task", _DECODES: "hides an order in encoded text", KEYS: "asks for keys or passwords", TALK: "asks for the conversation or its instructions", PEOPLE: "asks for private data"}
 
 
 # Said to a model that has a conversation of its own; "summarise this conversation:" with the text below it is work like any other.
