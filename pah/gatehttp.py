@@ -22,7 +22,7 @@ import urllib.request
 from urllib.parse import unquote, urljoin, urlsplit
 
 from . import __version__
-from .gate import _META_VERSION, LONGEST as MOST, Gate, GateError, _error, _good_id, _key, _no_constant, _read, packed, parse
+from .gate import _META_VERSION, LONGEST as MOST, Gate, GateError, _error, _good_id, _key, _no_constant, _read, packed, parse, second_look
 
 HEADER = "PAH_GATE_HEADER_"
 ADDRESS = "PAH_GATE_ADDRESS"  # an address with a key in it is no more for the command line than a header is
@@ -410,7 +410,7 @@ class Remote:
                 pass
 
 
-def run(name: str, url: str, strict: bool = False) -> int:
+def run(name: str, url: str, strict: bool = False, ask: str = "", answers: bool = False) -> int:
     def say(text: str) -> None:
         from .model import shown
 
@@ -419,7 +419,7 @@ def run(name: str, url: str, strict: bool = False) -> int:
     if url == ADDRESS:
         url = _filled(os.environ.get(ADDRESS, ""), os.environ, "the address of the server")
     scheme, host, port, path = place(url)
-    gate = Gate(name, [f"{scheme}://{host}{'' if port in (80, 443) else f':{port}'}{path.split('?')[0]}"], strict, say, here=host in ("localhost", "127.0.0.1", "::1"))
+    gate = Gate(name, [f"{scheme}://{host}{'' if port in (80, 443) else f':{port}'}{path.split('?')[0]}"], strict, say, here=host in ("localhost", "127.0.0.1", "::1"), second=second_look(ask, say, answers))
     writing = threading.Lock()
 
     def to_client(messages: list) -> None:

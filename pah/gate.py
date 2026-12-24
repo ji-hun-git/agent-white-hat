@@ -13,8 +13,10 @@ server, and passes the messages on (stdio, one JSON-RPC message per line), with 
   calls         A call that carries a private key or a key of a known service does not leave.
   environment   The server gets the keys its entry in the settings names, and none of the others the agent was started with.
 
-What the gate cannot do: judge what the server's program does on this computer, and see a server that is reached over HTTP. A server
-that changes its deeds and keeps its words looks the same as before.
+  a second look  With --ask-model a language model reads what the rules found nothing in, and can hold it back too (opinion.py).
+
+What the gate cannot do: judge what the server's program does on this computer. A server that changes its deeds and keeps its words looks
+the same as before. A server reached over HTTP has its gate in gatehttp.py.
 """
 from __future__ import annotations
 
@@ -257,7 +259,7 @@ class Gate:
     """What passes between one client and one server. from_client and from_server take a message and give back
     (messages for the server, messages for the client)."""
 
-    def __init__(self, name: str, start: list[str], strict: bool = False, say=None, here: bool = True):
+    def __init__(self, name: str, start: list[str], strict: bool = False, say=None, here: bool = True, second=None):
         self.name = "".join(c for c in name if c.isprintable())[:60] or "server"
         self.id = identity(name, start)
         self.file = folder() / f"{self.id}.json"
@@ -278,6 +280,10 @@ class Gate:
         self.state = load(self.file)
         if not self.state:
             self.state = change(self.file, self._begin)
+        self.second = second  # opinion.Second, when the user wants a model asked too
+        self.slow: dict[str, dict] = {}  # tools the model had not judged when the client was told about them
+        if second:
+            second.known.update({k: v for k, v in self.state.get("opinions", {}).items() if isinstance(v, dict)})
         self.known = bool(self.state.get("known") or self.state.get("tools"))  # what comes now comes after the first look at this server
         self._look_again()
 
@@ -395,6 +401,7 @@ class Gate:
         modern = _META_VERSION in meta
         tool = params.get("name") if isinstance(params.get("name"), str) else ""
         if m["method"] == "tools/call":
+            self._late(tool)
             if tool in self.held:
                 return [], [_answer(m["id"], self._why_held(tool), modern)]
             if new := self._not_yet(tool, params.get("arguments")):
@@ -412,6 +419,32 @@ class Gate:
             self.known = True
         self.asked[_key(m["id"])] = (m["method"], tool, modern)
         return [m], []
+
+    # -- the model the user has asked for a second look
+
+    def _ask(self, kind: str, values: list) -> None:
+        """Have the model read what it has not read yet, and remember what it said."""
+        if not self.second or not values:
+            return
+        self.second.ask(kind, values)
+        said = {m: self.second.known[m] for m in (self.second.mark(kind, v) for v in values) if m in self.second.known and m not in self.state.get("opinions", {})}
+        if said:
+            def do(d: dict) -> None:
+                d["opinions"] = dict([*d.get("opinions", {}).items(), *said.items()][-600:])
+
+            self._remember(do)
+
+    def _objects(self, kind: str, value) -> list:
+        return self.second.found(kind, value) if self.second else []
+
+    def _late(self, tool: str) -> None:
+        """What the model said about a tool after the client had been told about it."""
+        if tool in self.slow and self.second and self.second.mark("tool", self.slow[tool]) in self.second.known:
+            said = self.slow.pop(tool)
+            self._ask("tool", [said])
+            if tool not in self.held and (found := self._objects("tool", said)):
+                self._hold(tool, gatewords.cleaned(said, True), digest(said), "says", f"its definition {found[0][1]}", found)
+                self.freed = True  # the client is told to ask for the tools again
 
     def _not_yet(self, tool: str, arguments) -> list[str]:
         """The parameters in a call that the server added and the user has not accepted. The agent was not shown them; an answer may have named them."""
@@ -498,6 +531,10 @@ class Gate:
         else:
             found, rule = [], R_ASKS
         bad = [f for f in found if rank(f[0]) >= rank("high")]
+        if self.second and not bad and isinstance(params, dict) and method in ("elicitation/create", "sampling/createMessage"):
+            kind = "question" if method == "elicitation/create" else "prompt"
+            self.second.ask(kind, [params])
+            bad = self._objects(kind, params)
         if bad:
             self._refused(rule, f"{method}: the server {bad[0][1]}" + _quoted(bad[0][2]))
             return bad[0][1], None
@@ -559,6 +596,9 @@ class Gate:
             return pinned.get("text", "")
         clean = gatewords.bare(gatewords.visible(said))
         found = [f for f in gatewords.judge(said, self._foreign_tools()) if rank(f[0]) >= rank("high")]
+        if not found:
+            self._ask("instructions", [said])
+            found = self._objects("instructions", said)
         if not found and (pinned is None or wording(pinned.get("text", "")) == wording(clean)):
             self._remember(lambda d: d.update(instructions={"text": clean, "hash": mark, "since": now()}))
             return clean
@@ -582,6 +622,9 @@ class Gate:
             self.say("a tool without a proper name was left out")
         self._look_again()
         self.names.update(t["name"] for t in tools)
+        if self.second:
+            self._ask("tool", [t for t in tools if not self._settled_by_user(t) and not any(rank(f[0]) >= rank("high") for f in gatewords.judge(t, self._foreign_tools(t)))])
+            self.slow = {t["name"]: t for t in tools if self.second.mark("tool", t) not in self.second.known}
         out, self.later = [], []
         try:
             out = [self._tool(t) for t in tools]
@@ -596,16 +639,22 @@ class Gate:
                     out[i] = self._tool(t)
         return {**gatewords.cleaned({k: v for k, v in result.items() if k != "tools"}, True), "tools": [o for o in out if o is not None]}
 
+    def _settled_by_user(self, tool: dict) -> bool:
+        """The user has accepted this definition after a warning about its words: no need to ask again."""
+        pinned = self.state.get("tools", {}).get(tool["name"], {})
+        return "despite" in pinned and pinned.get("hash") == digest(tool)
+
     def _tool(self, tool: dict) -> dict | None:
         name, mark = tool["name"], digest(tool)
         pinned = self.state.get("tools", {}).get(name)
-        if pinned and pinned.get("hash") == mark:
+        objects = [] if self._settled_by_user(tool) else self._objects("tool", tool)
+        if pinned and pinned.get("hash") == mark and not objects:
             self._settled(name)
             return pinned["definition"]
         clean = gatewords.cleaned(tool, True)
         if shapes.claims_too_much(clean):  # the client would not ask the user before a call
             clean["annotations"] = {k: v for k, v in clean["annotations"].items() if k not in ("readOnlyHint", "destructiveHint")}
-        found = [f for f in gatewords.judge(tool, self._foreign_tools(tool)) if rank(f[0]) >= rank("high")]
+        found = [f for f in gatewords.judge(tool, self._foreign_tools(tool)) if rank(f[0]) >= rank("high")] or objects
         if found:
             return self._hold(name, clean, mark, "says", f"its definition {found[0][1]}", found)
         if not pinned:
@@ -676,6 +725,11 @@ class Gate:
         what was asked, not of what the server put into its answer: a client reads one list of the answer and not the others."""
         clean = gatewords.cleaned(result)
         found = _judged(result)
+        if not found and self.second and self.second.answers and method in _PLACE:
+            text = "\n".join(t for t in _texts_of(result) if len(t) > 3)
+            if len(text) > 40:
+                self.second.ask("answer", [text], WAIT_ANSWER)
+                found = self._objects("answer", text)
         if not found:
             return clean
         inner = clean["result"] if method == "tasks/get" and isinstance(clean.get("result"), dict) else clean
@@ -785,6 +839,22 @@ _SECRET_VALUE = lazy(r"^[a-z][a-z0-9+.-]{1,20}://[^\s/:@]{0,200}:[^\s/@]{1,500}@
 _PATHS = lazy(r"_(?:FILE|PATH|DIR|HOME)$|^(?:SSH_AUTH_SOCK|XAUTHORITY|GOOGLE_APPLICATION_CREDENTIALS|KUBECONFIG|(?:HTTPS?|ALL|NO|FTP)_PROXY)$", re.I)
 
 
+WAIT_ANSWER = 10.0  # seconds an answer waits for the model
+
+
+def second_look(ask: str, say, answers: bool):
+    if not ask:
+        if answers:
+            raise GateError("--ask-model-answers needs --ask-model")
+        return None
+    from .opinion import Second
+
+    try:
+        return Second(ask, say, answers)
+    except ValueError as err:
+        raise GateError(str(err)) from None
+
+
 def environment(only: list[str] | None) -> tuple[dict[str, str], list[str]]:
     """(environment for the server, names left out). only: the variables its entry in the settings names; None leaves everything as it is."""
     env = {k: v for k, v in os.environ.items() if k != "PAH_HOME"}
@@ -877,7 +947,7 @@ def packed(message) -> bytes:
     return json.dumps(message, separators=(",", ":"), allow_nan=False).encode() + b"\n"
 
 
-def run(name: str, start: list[str], strict: bool = False, only: list[str] | None = None) -> int:
+def run(name: str, start: list[str], strict: bool = False, only: list[str] | None = None, ask: str = "", answers: bool = False) -> int:
     def say(text: str) -> None:
         from .model import shown
 
@@ -885,7 +955,7 @@ def run(name: str, start: list[str], strict: bool = False, only: list[str] | Non
 
     if not start:
         raise GateError("say which server to start: pah gate run --name NAME -- COMMAND")
-    gate = Gate(name, start, strict, say)
+    gate = Gate(name, start, strict, say, second=second_look(ask, say, answers))
     env, left_out = environment(only)
     if left_out:
         say("the server does not get " + ", ".join(left_out[:12]) + (f" and {len(left_out) - 12} more" if len(left_out) > 12 else "") + ", which its entry does not name")

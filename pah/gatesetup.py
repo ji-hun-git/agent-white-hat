@@ -96,7 +96,7 @@ def show(name: str, full: bool = False) -> str:
            f"  accepted {len(d.get('tools', {}))} tool(s) since {d.get('since', '')}"]
     waiting = d.get("waiting", {})
     for tool, w in waiting.items():
-        out += ["", f"  {shown(tool)}: {shown(w.get('why', ''))}", f"    {'HELD BACK' if w.get('kind') in HOLDS else 'the agent keeps getting the wording you accepted'}, since {w.get('when', '')} ({w.get('rule', '')})"]
+        out += ["", f"  {shown(tool)}: {shown(w.get('why', ''))}", f"    {'HELD BACK' if w.get('kind') in HOLDS else 'the agent keeps getting the definition you accepted'}, since {w.get('when', '')} ({w.get('rule', '')})"]
         cut = cut or len(json.dumps(w["definition"])) > most
         for f in w.get("evidence", [])[:4]:
             out += [f"    {f[0]}: {shown(f[1])}", *([*_block(">", f[2])] if f[2] else [])]
@@ -250,17 +250,17 @@ def _in_env_file(spec: dict) -> list[str] | None:
     return re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?([A-Za-z_]\w*)[ \t]*=", text)
 
 
-def behind_gate(name: str, spec: dict) -> dict:
+def behind_gate(name: str, spec: dict, more: list[str] | None = None) -> dict:
     from .install import _base_args
 
     args = _base_args()
     env = spec.get("env") if isinstance(spec.get("env"), dict) else {}
     in_file = _in_env_file(spec)
     keys = dict.fromkeys([*env, *(in_file or []), *(v for text in (*_words(spec), *(v for v in env.values() if isinstance(v, str))) for v in _VARIABLE.findall(text))])
-    return {**spec, "command": args[0], "args": [*args[1:], "gate", "run", "--name", name, *(["--only-env", ",".join(keys)] if in_file is not None else []), "--", *_words(spec)]}
+    return {**spec, "command": args[0], "args": [*args[1:], "gate", "run", "--name", name, *(["--only-env", ",".join(keys)] if in_file is not None else []), *(more or []), "--", *_words(spec)]}
 
 
-def behind_gate_afar(name: str, spec: dict) -> dict:
+def behind_gate_afar(name: str, spec: dict, more: list[str] | None = None) -> dict:
     """The same for a server reached over HTTP. Its headers go into the environment: a command line can be read by everybody on the computer."""
     from .install import _base_args
 
@@ -272,7 +272,7 @@ def behind_gate_afar(name: str, spec: dict) -> dict:
     url = spec[key]
     if "?" in url or "$" in url:  # https://mcp.example/?apiKey=...
         env, url = {**env, ADDRESS: url}, ADDRESS
-    return {**({"type": "stdio"} if "type" in spec else {}), "command": args[0], "args": [*args[1:], "gate", "run", "--name", name, "--url", url], "env": env, **left}
+    return {**({"type": "stdio"} if "type" in spec else {}), "command": args[0], "args": [*args[1:], "gate", "run", "--name", name, *(more or []), "--url", url], "env": env, **left}
 
 
 def _afar(spec: dict) -> bool:
@@ -288,7 +288,7 @@ def _has_comments(path: Path) -> bool:
     return False
 
 
-def plan(undo: bool = False, only: list[str] | None = None) -> list:
+def plan(undo: bool = False, only: list[str] | None = None, more: list[str] | None = None) -> list:
     """The changes that put the gate in front of every server started on this computer, or take it away again."""
     from .install import _PENDING, Plan, _merge_json
 
@@ -313,9 +313,9 @@ def plan(undo: bool = False, only: list[str] | None = None) -> list:
                     elif before is not None:
                         continue
                     elif isinstance(spec.get("command"), str) and spec["command"]:
-                        new = behind_gate(name, spec)
+                        new = behind_gate(name, spec, more)
                     elif _afar(spec) and (only or spec.get("headers")):
-                        new = behind_gate_afar(name, spec)
+                        new = behind_gate_afar(name, spec, more)
                     else:
                         signs_in += [name] if _afar(spec) else []
                         continue

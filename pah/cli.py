@@ -465,9 +465,9 @@ def cmd_gate(args) -> int:
         if args.url:
             from . import gatehttp
 
-            return gatehttp.run(args.name or "server", args.url, args.strict)
+            return gatehttp.run(args.name or "server", args.url, args.strict, args.ask_model, args.ask_model_answers)
         only = None if args.only_env is None else [n for n in args.only_env.split(",") if n]
-        return gate.run(args.name or (Path(start[-1]).name if start else ""), start, args.strict, only)
+        return gate.run(args.name or (Path(start[-1]).name if start else ""), start, args.strict, only, args.ask_model, args.ask_model_answers)
     if args.action == "list":
         print(gatesetup.overview())
     elif args.action == "show":
@@ -485,7 +485,9 @@ def cmd_gate(args) -> int:
         from .install import apply
 
         undo = args.action == "uninstall"
-        plans = gatesetup.plan(undo, args.server or None)
+        more = [] if undo or not args.ask_model else ["--ask-model", args.ask_model, *(["--ask-model-answers"] if args.ask_model_answers else [])]
+        gate.second_look("" if undo else args.ask_model, None, not undo and args.ask_model_answers)  # a name nobody knows is told now, not at the next start
+        plans = gatesetup.plan(undo, args.server or None, more)
         changed = [str(c.path) for p in plans for c in p.changes]
         if not plans:
             print("No agent on this computer has MCP servers set up in a file this command knows.")
@@ -1064,6 +1066,13 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--strict", action="store_true", help="also hold back tools the server adds later")
     q.add_argument("--only-env", metavar="A,B", help="of the variables that hold keys, the server gets these only")
     q.add_argument("--url", help="a server reached over HTTP instead of a command; its headers in PAH_GATE_HEADER_1=\"Name: value\"")
+
+    def ask_model(q) -> None:
+        q.add_argument("--ask-model", default="", metavar="PROVIDER[:MODEL]", help="also have a language model read what the server says about itself and asks for: anthropic, openai, meta, "
+                       "or ollama for one on this computer. It can hold back more, never less. The texts of the server go to that provider")
+        q.add_argument("--ask-model-answers", action="store_true", help="have it read what the tools give back too, which may be your mail or files")
+
+    ask_model(q)
     q.add_argument("start", nargs=argparse.REMAINDER, metavar="-- COMMAND", help="the server's command and its arguments")
     ss.add_parser("list", help="the servers behind the gate, what is held back, and the servers without it")
     q = ss.add_parser("show", help="what a server changed since you accepted it, and what was stopped")
@@ -1078,6 +1087,8 @@ def main(argv: list[str] | None = None) -> int:
         q = ss.add_parser(name, help=text)
         q.add_argument("server", nargs="*", help="only these (default: all that are started on this computer)")
         q.add_argument("--yes", action="store_true")
+        if name == "install":
+            ask_model(q)
     p.set_defaults(func=cmd_gate)
 
     p = sub.add_parser("appsec", help="check your own web app for the 16 holes attackers try first: script in a "

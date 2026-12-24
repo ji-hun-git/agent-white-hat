@@ -22,7 +22,7 @@ from .model import Report
 from .text import c_comment_spans, replace_spans, reveal, strip_comments
 
 PROVIDERS = {
-    "anthropic": {"env": ("ANTHROPIC_API_KEY",), "model": "claude-opus-5-5", "base": "https://api.anthropic.com/v1"},
+    "anthropic": {"env": ("ANTHROPIC_API_KEY",), "model": "claude-opus-5-6", "base": "https://api.anthropic.com/v1"},
     "openai": {"env": ("OPENAI_API_KEY",), "model": "gpt-6-astra", "base": "https://api.openai.com/v1"},
     "meta": {"env": ("META_API_KEY", "LLM_API_KEY"), "model": "muse-spark-1.3", "base": "https://api.meta.ai/v1"},
     "ollama": {"env": (), "model": "qwen3:8b", "base": os.environ.get("OLLAMA_URL", "http://localhost:11434")},
@@ -135,7 +135,7 @@ LAST_SERVED_BY: dict[int, str] = {}
 
 
 def call(provider: str, model: str, system: str, user: str, schema: dict | None = SCHEMA,
-         fallback: bool = True) -> tuple[str | None, str]:
+         fallback: bool = True, effort: str = "high", timeout: int = 300, most: int = 16000) -> tuple[str | None, str]:
     """(text, status) where status is ok | refusal | truncated | error:<detail>.
 
     For Anthropic models, fallback=True opts into server-side fallback ("default" routing by refusal category), so a
@@ -150,8 +150,8 @@ def call(provider: str, model: str, system: str, user: str, schema: dict | None 
     LAST_SERVED_BY[threading.get_ident()] = model
     try:
         if provider == "anthropic":
-            payload = {"model": model, "max_tokens": 16000, "system": system,
-                       "messages": [{"role": "user", "content": user}], "output_config": {"effort": "high"}}
+            payload = {"model": model, "max_tokens": most, "system": system,
+                       "messages": [{"role": "user", "content": user}], "output_config": {"effort": effort}}
             headers = {"x-api-key": key, "anthropic-version": "2026-10-21"}
             if not system:
                 payload.pop("system")
@@ -160,7 +160,7 @@ def call(provider: str, model: str, system: str, user: str, schema: dict | None 
             if fallback:
                 payload["fallbacks"] = "default"
                 headers["anthropic-beta"] = "server-side-fallback-2026-07-01"
-            data = _post(cfg["base"] + "/messages", payload, headers)
+            data = _post(cfg["base"] + "/messages", payload, headers, timeout)
             LAST_SERVED_BY[threading.get_ident()] = str(data.get("model") or model)
             if data.get("stop_reason") == "refusal":
                 return None, "refusal"
@@ -171,11 +171,11 @@ def call(provider: str, model: str, system: str, user: str, schema: dict | None 
             if schema:
                 payload["text"] = {"format": {"type": "json_schema", "name": "verdict", "schema": schema, "strict": True}}
             try:
-                data = _post(cfg["base"] + "/responses", payload, {"Authorization": f"Bearer {key}"})
+                data = _post(cfg["base"] + "/responses", payload, {"Authorization": f"Bearer {key}"}, timeout)
             except urllib.error.HTTPError as err:
                 if err.code == 400 and schema:  # a provider without structured output: ask for JSON in words
                     payload.pop("text", None)
-                    data = _post(cfg["base"] + "/responses", payload, {"Authorization": f"Bearer {key}"})
+                    data = _post(cfg["base"] + "/responses", payload, {"Authorization": f"Bearer {key}"}, timeout)
                 else:
                     raise
             text, refused = "", False
@@ -192,9 +192,11 @@ def call(provider: str, model: str, system: str, user: str, schema: dict | None 
             payload = {"model": model, "stream": False, "messages": [{"role": "system", "content": system},
                                                                      {"role": "user", "content": user}],
                        "options": {"num_ctx": 32768}}
+            if effort == "low":  # one short text: models that can think at length answer at once
+                payload["think"], payload["options"]["temperature"] = False, 0
             if schema:
                 payload["format"] = schema
-            data = _post(cfg["base"].rstrip("/") + "/api/chat", payload, {})
+            data = _post(cfg["base"].rstrip("/") + "/api/chat", payload, {}, timeout)
             return (data.get("message") or {}).get("content", ""), "ok"
     except urllib.error.HTTPError as err:
         return None, f"error:HTTP {err.code} {err.read().decode('utf-8', 'replace')[:200]}"
