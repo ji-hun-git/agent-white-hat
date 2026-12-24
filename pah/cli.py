@@ -495,6 +495,11 @@ def cmd_gate(args) -> int:
         code = apply(plans, write=args.yes)
         if args.yes and changed and code == 0:
             _log("gate-" + args.action, files=changed, servers=args.server or [])
+        if not undo:
+            from .opinion import advice
+
+            if said := advice(args.ask_model):
+                print("\n" + said)
         return code
     return 0
 

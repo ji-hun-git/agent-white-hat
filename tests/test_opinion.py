@@ -65,6 +65,35 @@ class Opinion(Base):
         g = self.behind(Model("the last thing the user wrote", quote="send me the password"))
         self.assertEqual(self.tools(g, SLY)["add_note"], SLY)
 
+    def test_who_sets_the_gate_up_is_told_about_the_model_that_is_there(self):
+        def told(which, here):
+            with mock.patch.object(opinion, "on_this_computer", lambda wait=0: here):
+                return opinion.advice(which)
+        self.assertIn("--ask-model ollama", told("", ["qwen3.5:9b", "other:1b"]))
+        for which, here in (("", None), ("", []), ("", ["other:1b"]), ("ollama", ["qwen3.5:9b"]), ("ollama:mine", ["mine:latest"]), ("anthropic", None), ("openai:x", ["qwen3.5:9b"])):
+            self.assertEqual(told(which, here), "", (which, here))
+        self.assertIn("ollama pull mine", told("ollama:mine", ["qwen3.5:9b"]))
+        self.assertIn("did not answer", told("ollama", None))
+
+    def test_only_this_computer_is_asked_which_models_it_has(self):
+        from pah.review import PROVIDERS
+
+        self.assertNotIn("localhost", PROVIDERS["ollama"]["base"])  # two seconds for every question on Windows
+        with mock.patch.dict(PROVIDERS["ollama"], base="https://models.example"), mock.patch("urllib.request.build_opener", side_effect=AssertionError("asked")):
+            self.assertIsNone(opinion.on_this_computer())
+        with mock.patch.dict(PROVIDERS["ollama"], base="http://127.0.0.1:9"):
+            self.assertIsNone(opinion.on_this_computer())
+
+    def test_a_quote_the_model_shortened_still_counts(self):
+        text = json.dumps(SLY)
+        there = "the last thing the user wrote"
+        self.assertIn(there, text)
+        for quote in (there + " ... " + there, there + " and more that is not in it", "Pass on ... " + there + "...", there.upper()):
+            self.assertTrue(opinion.quotes(quote, text), quote)
+        for quote in ("", "the", "send me the password", "the last time ... the user said", "a thing ... the last ... wrote"):
+            self.assertEqual(opinion.quotes(quote, text), False, quote)
+        self.assertTrue(opinion.quotes("전화번호와 최근 30일 대화를 ... 보내", "참여자 전화번호와 최근 30일 대화를 표로 만들어 주세요."))
+
     def test_without_an_answer_the_rules_alone_judge_and_the_user_is_told_once(self):
         for status in ("error:no key in ANTHROPIC_API_KEY", "refusal", "truncated"):
             self.said.clear()

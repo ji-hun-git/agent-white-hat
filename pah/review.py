@@ -25,7 +25,8 @@ PROVIDERS = {
     "anthropic": {"env": ("ANTHROPIC_API_KEY",), "model": "claude-opus-5-6", "base": "https://api.anthropic.com/v1"},
     "openai": {"env": ("OPENAI_API_KEY",), "model": "gpt-6-astra", "base": "https://api.openai.com/v1"},
     "meta": {"env": ("META_API_KEY", "LLM_API_KEY"), "model": "muse-spark-1.3", "base": "https://api.meta.ai/v1"},
-    "ollama": {"env": (), "model": "qwen3:8b", "base": os.environ.get("OLLAMA_URL", "http://localhost:11434")},
+    # by number: Windows looks for "localhost" at ::1 first and waits two seconds there, before every single question
+    "ollama": {"env": (), "model": "qwen3:8b", "base": os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434")},
 }
 
 SCHEMA = {

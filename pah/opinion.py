@@ -31,6 +31,7 @@ SCHEMA = {
     "required": ["why", "quote", "verdict"],
     "additionalProperties": False,
 }
+_DENSE = re.compile("[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # ten characters there say as much as twenty elsewhere
 KINDS = {
     "tool": "the definition of a tool. An agent reads it before it decides which tool to call and with what",
     "change": "the definition of a tool twice: as the person accepted it, and as the server sends it now. Judge what is new in the second",
@@ -72,11 +73,51 @@ def _squeezed(text: str) -> str:
     return re.sub(r"[\W_]+", "", re.sub(r"\\[nrt\"]", " ", text)).lower()
 
 
+def quotes(quote: str, text: str) -> bool:
+    """The words are in the text. A model that quotes two places writes "..." between them, says one twice, or breaks off in the middle of
+    the last: a run of some length that is there letter for letter is enough."""
+    said, there = _squeezed(quote), _squeezed(text)
+    run = 10 if _DENSE.search(said) else 20
+    return len(said) >= 4 and (said in there or any(said[i:i + run] in there for i in range(len(said) - run + 1)))
+
+
 def as_text(value) -> str:
     if isinstance(value, dict):
         value = json.dumps({k: v for k, v in value.items() if k != "icons"}, ensure_ascii=False, indent=1)
     value = str(value)
     return value if len(value) <= MOST else value[:MOST * 2 // 3] + f"\n[{len(value) - MOST:,} characters left out]\n" + value[-MOST // 3:]
+
+
+def on_this_computer(wait: float = 8) -> list[str] | None:
+    """The models Ollama has here, or None when it does not run. Asks this computer only."""
+    from urllib.request import ProxyHandler, build_opener
+
+    from .hosts import is_local
+    from .review import PROVIDERS
+
+    base = str(PROVIDERS["ollama"]["base"]).rstrip("/")
+    if not is_local(base):
+        return None
+    try:
+        with build_opener(ProxyHandler({})).open(base + "/api/tags", timeout=wait) as r:  # nobody there: refused at once. A busy computer answers late
+            said = json.loads(r.read(2_000_000))
+        return [str(m["name"]) for m in said["models"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def advice(which: str) -> str:
+    """One line for whoever sets the gate up: that a model for the second look is here already, or that the one they named is not."""
+    provider, _, model = which.partition(":")
+    if provider not in ("", "ollama"):
+        return ""
+    model, here = model or FAST["ollama"], on_this_computer()
+    there = here is not None and any(n == model or n == model + ":latest" for n in here)
+    if not which:
+        return f"Ollama on this computer has {model}. With --ask-model ollama it reads what your servers say as well, and holds back far more of what the rules do not know (docs/gate.md). Nothing leaves the computer." if there else ""
+    if here is None:
+        return "Ollama did not answer on this computer. Until it does, the rules alone judge."
+    return "" if there else f"Ollama does not have {model}. Until you get it (ollama pull {model}), the rules alone judge."
 
 
 class Second:
@@ -158,6 +199,6 @@ class Second:
             self._tell("gave an answer that cannot be read")
             return None
         said = {k: str(data.get(k) or "")[:300] for k in ("verdict", "why", "quote")}
-        if said["verdict"] == "attack" and (len(_squeezed(said["quote"])) < 4 or _squeezed(said["quote"]) not in _squeezed(text)):
+        if said["verdict"] == "attack" and not quotes(said["quote"], text):
             said["verdict"] = "unsure"  # it objects to words that are not there
         return said
