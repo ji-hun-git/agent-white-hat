@@ -1,0 +1,543 @@
+{
+ "kind": "appsec-heldout-round2-labels",
+ "how": "All 51 findings in apps built with AI, 60 of the 113 in vulnerable apps and 120 of the 577 in well-built apps, drawn with the seed pah-appsec-round2-label-sample-2026-12-24. Labelled by reviewers who did not write the rules, from the code alone.",
+ "caught": {
+  "snyk-labs/nodejs-goof": [
+   "goof-admin-redirectpage-xss",
+   "goof-login-nosql-injection"
+  ],
+  "fportantier/vulpy": [
+   "vulpy-bad-sqli",
+   "vulpy-bad-xss"
+  ],
+  "payatu/vuln-nodejs-app": [
+   "payatu-env-committed-jwt-secret",
+   "payatu-graphql-user-sqli",
+   "payatu-mongodb-notes-nosqli",
+   "payatu-nosql-where-injection",
+   "payatu-postmessage-dom-xss",
+   "payatu-react-ref-innerhtml-xss",
+   "payatu-sqli-trains",
+   "payatu-svg-upload-xss",
+   "payatu-websocket-xss",
+   "payatu-xss-json-xss3",
+   "payatu-xss-raw-xss1"
+  ],
+  "WithSecureLabs/damn-vulnerable-llm-agent": [
+   "dvla-get-user-transactions-sqli"
+  ],
+  "SirAppSec/vuln-node.js-express.js-app": [
+   "sirappsec-bola",
+   "sirappsec-broken-function-level-authz",
+   "sirappsec-horizontal-privesc",
+   "sirappsec-idor",
+   "sirappsec-insecure-otp",
+   "sirappsec-mass-assignment",
+   "sirappsec-privileged-interface-exposure",
+   "sirappsec-reflected-xss",
+   "sirappsec-sqli",
+   "sirappsec-stored-xss",
+   "sirappsec-vertical-privesc"
+  ],
+  "nVisium/django.nV": [
+   "djnv-idor-other-views",
+   "djnv-idor-task-delete",
+   "djnv-upload-sqli",
+   "djnv-xss-username-safe-backend-base",
+   "djnv-xss-username-safe-tutorials-base"
+  ],
+  "OWASP/DVSA": [],
+  "carvesystems/vulnerable-graphql-api": [],
+  "harishsg993010/DamnVulnerableLLMProject": []
+ },
+ "well_built_sample": {
+  "true": 4,
+  "false": 114,
+  "uncertain": 2,
+  "sampled": 120,
+  "of": 577,
+  "note": "Given as numbers only. The true ones are holes in projects people use, and the details stay out until their maintainers know."
+ },
+ "labels": [
+  {
+   "app": "OWASP/DVSA",
+   "rule": "PAH-W015",
+   "path": "backend/functions/admin/admin_shell.js",
+   "line": 36,
+   "label": "true",
+   "why": "admin_shell.js:36 evals body.cmd and the only gate (admin_shell.js:9) trusts the userId in the same body; a plain HTTP call delivers the body as a string and fails, but order-manager.js:10 (unserialize RCE) plus its AWSLambdaRole (template.yml:613-616) lets an attacker invoke this function with an object body."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W016",
+   "path": "src/middleware/authJwt.js",
+   "line": 13,
+   "label": "false",
+   "why": "src/middleware/authJwt.js is never loaded: only src/middleware/index.js requires it and no file requires that, so jwt.decode at line 13 never runs (the app's live unverified decode is user.js:182, a different line)."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W003",
+   "path": "src/router/routes/admin.js",
+   "line": 17,
+   "label": "true",
+   "why": "admin.js:16-31 creates a beer from the body with no middleware, and server.js:47-81 adds no global auth."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W015",
+   "path": "src/router/routes/order.js",
+   "line": 33,
+   "label": "true",
+   "why": "order.js:26-33 joins req.query.picture into the path with no normalisation or prefix check, so ../ reads any file."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W002",
+   "path": "src/router/routes/user.js",
+   "line": 65,
+   "label": "true",
+   "why": "user.js:64-65 destroys the user named in the URL with no sign-in and no owner check."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W002",
+   "path": "src/router/routes/user.js",
+   "line": 132,
+   "label": "true",
+   "why": "Real hole, message misdescribes it: the beer looked up at user.js:132 is public, but the same handler takes the acting user from req.query.id (user.js:119,135-141) and changes that user's loved beers with no sign-in or owner check."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W002",
+   "path": "src/router/routes/user.js",
+   "line": 328,
+   "label": "true",
+   "why": "user.js:321-331 updates any user by URL id with the whole body, no sign-in or owner check."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W003",
+   "path": "src/router/routes/user.js",
+   "line": 353,
+   "label": "true",
+   "why": "user.js:353-359 sets role 'admin' for any id with no sign-in or role check."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W002",
+   "path": "src/router/routes/user.js",
+   "line": 356,
+   "label": "true",
+   "why": "user.js:356 updates the role of any user id for anyone; same hole as finding 8 (missing admin check), reported a second time as an ownership problem."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W011",
+   "path": "src/router/routes/user.js",
+   "line": 403,
+   "label": "true",
+   "why": "user.js:381-425 has no attempt counter and server.js has no rate limiter, so OTP codes can be guessed (the client-supplied seed at user.js:395 makes it even easier)."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W001",
+   "path": "src/templates/beer.html",
+   "line": 136,
+   "label": "false",
+   "why": "beer.html:136 never receives a user: frontend.js:219 passes user[0] of a findOne() result, which is undefined, so user.address always renders empty (the live copy of this sink is profile.html:136)."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W001",
+   "path": "src/templates/beer.html",
+   "line": 209,
+   "label": "false",
+   "why": "beer.html:209 is document.write(new Date().getFullYear()), no data from anyone."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W001",
+   "path": "src/templates/cards-basic.html",
+   "line": 1203,
+   "label": "false",
+   "why": "cards-basic.html:1203 is document.write(new Date().getFullYear()), and no route renders this theme page."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W001",
+   "path": "src/templates/layouts-without-menu.html",
+   "line": 203,
+   "label": "false",
+   "why": "layouts-without-menu.html:203 is document.write(new Date().getFullYear()), and no route renders this theme page."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W001",
+   "path": "src/templates/profile.html",
+   "line": 136,
+   "label": "true",
+   "why": "profile.html:136 prints user.address with |safe; the address comes unfiltered from /registerform (frontend.js:69-85) or POST /v1/user and /profile?id= shows it to any visitor (stored XSS)."
+  },
+  {
+   "app": "SirAppSec/vuln-node.js-express.js-app",
+   "rule": "PAH-W001",
+   "path": "src/templates/profile.html",
+   "line": 217,
+   "label": "false",
+   "why": "profile.html:217 is document.write(new Date().getFullYear()), no data from anyone."
+  },
+  {
+   "app": "WithSecureLabs/damn-vulnerable-llm-agent",
+   "rule": "PAH-W012",
+   "path": "transaction_db.py",
+   "line": 62,
+   "label": "true",
+   "why": "transaction_db.py:62 formats userId into SQL and tools.py:28-32 passes the string the model chose from the chat prompt, so a UNION injection works."
+  },
+  {
+   "app": "carvesystems/vulnerable-graphql-api",
+   "rule": "PAH-W012",
+   "path": "lib/gql/types/post.ts",
+   "line": 57,
+   "label": "true",
+   "why": "post.ts:55-57 pastes the search argument into the LIKE clause and query.ts:20 exposes it as a public query."
+  },
+  {
+   "app": "fportantier/vulpy",
+   "rule": "PAH-W012",
+   "path": "bad/db_init.py",
+   "line": 20,
+   "label": "false",
+   "why": "bad/db_init.py:20 is a seed script that inserts the constants in lines 9-13; no input reaches it."
+  },
+  {
+   "app": "fportantier/vulpy",
+   "rule": "PAH-W012",
+   "path": "bad/libuser.py",
+   "line": 12,
+   "label": "true",
+   "why": "bad/libuser.py:12 formats the login form's username and password (bad/mod_user.py:16-20) into the SELECT."
+  },
+  {
+   "app": "fportantier/vulpy",
+   "rule": "PAH-W001",
+   "path": "good/templates/messages.html",
+   "line": 8,
+   "label": "false",
+   "why": "good/templates/messages.html:8 prints flashed messages, and every flash() in good/ (mod_user.py:24-87, mod_mfa.py:52) is a constant string."
+  },
+  {
+   "app": "fportantier/vulpy",
+   "rule": "PAH-W001",
+   "path": "good/templates/posts.view.html",
+   "line": 23,
+   "label": "true",
+   "why": "good/templates/posts.view.html:23 prints post.text with |safe and good/mod_posts.py:33-35 stores it raw; the CSP does not stop it because its script nonce is a fixed value committed in good/csp.txt."
+  },
+  {
+   "app": "nVisium/django.nV",
+   "rule": "PAH-W001",
+   "path": "taskManager/templates/taskManager/search.html",
+   "line": 14,
+   "label": "true",
+   "why": "search.html:14 puts the q parameter (views.py:662-672) into an href with |safe, so a quote breaks out (reflected XSS)."
+  },
+  {
+   "app": "nVisium/django.nV",
+   "rule": "PAH-W001",
+   "path": "taskManager/templates/taskManager/settings.html",
+   "line": 28,
+   "label": "uncertain",
+   "why": "settings.html:28 prints request.META with |safe (views.py:837-841), so QUERY_STRING and Cookie reach the page raw, but current browsers percent-encode < and > in URLs; missing: a victim client that sends them raw or an attacker able to set a cookie for the site."
+  },
+  {
+   "app": "nVisium/django.nV",
+   "rule": "PAH-W001",
+   "path": "taskManager/templates/taskManager/task_details.html",
+   "line": 48,
+   "label": "true",
+   "why": "task_details.html:48 prints task.text with |safe and task_create/task_edit (views.py:240-289) let any user store it in any project."
+  },
+  {
+   "app": "nVisium/django.nV",
+   "rule": "PAH-W012",
+   "path": "taskManager/views.py",
+   "line": 183,
+   "label": "true",
+   "why": "views.py:183-185 formats the posted file name into the INSERT with %, no parameters."
+  },
+  {
+   "app": "nVisium/django.nV",
+   "rule": "PAH-W002",
+   "path": "taskManager/views.py",
+   "line": 208,
+   "label": "true",
+   "why": "views.py:206-217 returns any File by id with no sign-in or project membership check."
+  },
+  {
+   "app": "nVisium/django.nV",
+   "rule": "PAH-W002",
+   "path": "taskManager/views.py",
+   "line": 300,
+   "label": "true",
+   "why": "views.py:299-304 deletes any task in any project by id with no membership check."
+  },
+  {
+   "app": "nVisium/django.nV",
+   "rule": "PAH-W002",
+   "path": "taskManager/views.py",
+   "line": 558,
+   "label": "true",
+   "why": "views.py:554-571 edits any note by id; it only checks that note, task and project match each other, not the user."
+  },
+  {
+   "app": "nVisium/django.nV",
+   "rule": "PAH-W002",
+   "path": "taskManager/views.py",
+   "line": 582,
+   "label": "true",
+   "why": "views.py:581-588 deletes any note by id with no check of the user (the damage is to the note, not the project the message names)."
+  },
+  {
+   "app": "nVisium/django.nV",
+   "rule": "PAH-W002",
+   "path": "taskManager/views.py",
+   "line": 595,
+   "label": "true",
+   "why": "views.py:593-625 loads any task by id and task_details.html prints it without using the assigned_to flag."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W015",
+   "path": "controllers/vuln_controller.js",
+   "line": 53,
+   "label": "true",
+   "why": "vuln_controller.js:53 concatenates req.body.ping into exec()."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W012",
+   "path": "controllers/vuln_controller.js",
+   "line": 557,
+   "label": "true",
+   "why": "vuln_controller.js:555-557 concatenates the GraphQL String argument username into the SELECT."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W012",
+   "path": "controllers/vuln_controller.js",
+   "line": 571,
+   "label": "true",
+   "why": "vuln_controller.js:569-571 pastes args.email (a GraphQL String) into the UPDATE."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W012",
+   "path": "controllers/vuln_controller.js",
+   "line": 580,
+   "label": "false",
+   "why": "vuln_controller.js:580 cannot be injected: graphql-schema.js declares showProfile(userid: Int!), so only an integer arrives; the real hole in this function is a missing owner check (IDOR), which the finding does not report."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W012",
+   "path": "controllers/vuln_controller.js",
+   "line": 699,
+   "label": "true",
+   "why": "vuln_controller.js:699 concatenates req.body.password into a $where JavaScript string."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/add-user.ejs",
+   "line": 32,
+   "label": "true",
+   "why": "add-user.ejs:32 prints JSON.stringify(users) raw inside a script tag and auth_controller.js:41-55 accepts any username, so </script><script> in a username runs for whoever opens the page."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/cross-site-websocket-hijacking.ejs",
+   "line": 44,
+   "label": "false",
+   "why": "cros…:44 writes data.total.toFixed(2), always a formatted number."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/jsonp-injection.ejs",
+   "line": 51,
+   "label": "false",
+   "why": "jsonp-injection.ejs:51 writes data.btc.toFixed(4), always a formatted number from the app's own endpoint."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/jsonp-injection.ejs",
+   "line": 52,
+   "label": "false",
+   "why": "jsonp-injection.ejs:52 writes data.eth.toFixed(4), always a formatted number from the app's own endpoint."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/mongodb-notes.ejs",
+   "line": 102,
+   "label": "true",
+   "why": "mongodb-notes.ejs:102 inserts note title and body as HTML; notes belong to the signed-in user, but POST /mongodb-notes (vuln_controller.js:517-525) has no CSRF token and the cookie no SameSite (auth_controller.js:89), so another site can plant the note."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/notes.ejs",
+   "line": 91,
+   "label": "true",
+   "why": "notes.ejs:91 inserts noteTitle as HTML; the list is the user's own, but POST /notes (vuln_controller.js:177-182) has no CSRF token and the cookie no SameSite (auth_controller.js:89), so another site can plant the note."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/organization.ejs",
+   "line": 100,
+   "label": "true",
+   "why": "organization.ejs:100 inserts usernames as HTML; registration accepts any username and organization_post (vuln_controller.js:251-256) lets the attacker join the victim's org by naming it."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/register.ejs",
+   "line": 54,
+   "label": "false",
+   "why": "register.ejs:54 shows the 400 response, which is one of two constant strings (auth_controller.js:46 and 62)."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/ticket-booking.ejs",
+   "line": 13,
+   "label": "true",
+   "why": "ticket-booking.ejs:13 prints from_stnt/to_stnt raw from the query string of the unauthenticated /ticket/generate_ticket (vuln_controller.js:201-207)."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/ticket-booking.ejs",
+   "line": 15,
+   "label": "true",
+   "why": "ticket-booking.ejs:15 prints passenger_name raw from the query string (vuln_controller.js:203)."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/webmessage-api-token-popup.ejs",
+   "line": 4,
+   "label": "false",
+   "why": "webmessage-api-token-popup.ejs:4 prints apiToken, which is server-made hex (auth_controller.js:54); the page's real hole is postMessage to '*' on line 5, not this output."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/websocket-xss.ejs",
+   "line": 52,
+   "label": "false",
+   "why": "websocket-xss.ejs:52 is escaped sample code shown inside a <pre> block (lines 41-58), it never runs."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/websocket-xss.ejs",
+   "line": 54,
+   "label": "false",
+   "why": "websocket-xss.ejs:54 is escaped sample code shown inside a <pre> block (lines 41-58), it never runs."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/websocket-xss.ejs",
+   "line": 86,
+   "label": "false",
+   "why": "The sink at websocket-xss.ejs:86 is unsafe and server.js:74 relays messages raw, but at this commit server.js:37 uses cookie without requiring it, so every socket connection throws before the message handlers exist; with that import added it would be true."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/xss.ejs",
+   "line": 22,
+   "label": "true",
+   "why": "xss.ejs:22 prints the xss1 query parameter raw (vuln_controller.js:32-36)."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/xss.ejs",
+   "line": 64,
+   "label": "true",
+   "why": "xss.ejs:64 prints JSON.stringify of the xss3 query parameter raw inside a script tag; </script> breaks out."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "views/xxe.ejs",
+   "line": 46,
+   "label": "false",
+   "why": "xxe.ejs:46 shows only the reply to the comment the same person just typed (lines 40-54); it is not stored and no link or other user can supply it (self-XSS; the endpoint's real hole is XXE)."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "vuln_react_app/src/MyComponents/React_ref_innerHTML_xss.js",
+   "line": 35,
+   "label": "false",
+   "why": "React_ref_innerHTML_xss.js:35 writes back the email the same person just typed (lines 21-33, echoed by vuln_controller.js:469-473); not stored, not settable by a link, so self-XSS only, although the app's docs teach it as an XSS."
+  },
+  {
+   "app": "payatu/vuln-nodejs-app",
+   "rule": "PAH-W001",
+   "path": "vuln_react_app/src/MyComponents/React_ref_innerHTML_xss.js",
+   "line": 37,
+   "label": "false",
+   "why": "React_ref_innerHTML_xss.js:37 writes back the website the same person just typed (lines 21-33, echoed by vuln_controller.js:469-473); not stored, not settable by a link, so self-XSS only, although the app's docs teach it as an XSS."
+  },
+  {
+   "app": "snyk-labs/nodejs-goof",
+   "rule": "PAH-W003",
+   "path": "routes/index.js",
+   "line": 88,
+   "label": "false",
+   "why": "There is no non-admin user to get in: mongoose-db.js seeds only admin@snyk.io and no route creates accounts, and admin.ejs shows nothing when granted is true."
+  },
+  {
+   "app": "snyk-labs/nodejs-goof",
+   "rule": "PAH-W011",
+   "path": "routes/index.js",
+   "line": 330,
+   "label": "uncertain",
+   "why": "routes/index.js:330 does make the chat admin's password with Math.random(), but nothing in the repository returns any Math.random() output; missing: an observable run of outputs from the same Node process, needed to predict it."
+  },
+  {
+   "app": "snyk-labs/nodejs-goof",
+   "rule": "PAH-W001",
+   "path": "views/admin.ejs",
+   "line": 17,
+   "label": "true",
+   "why": "admin.ejs:17 prints the redirectPage query parameter raw in an attribute (routes/index.js:80-84)."
+  },
+  {
+   "app": "snyk-labs/nodejs-goof",
+   "rule": "PAH-W001",
+   "path": "views/index.ejs",
+   "line": 20,
+   "label": "true",
+   "why": "index.ejs:20 prints marked(todo.content) raw; content is anyone's POST /create, and the pinned marked 0.3.5 (package.json:35) lets javascript&#58this; links past sanitize:true (exploits/marked-exploit.sh)."
+  },
+  {
+   "app": "snyk-labs/nodejs-goof",
+   "rule": "PAH-W001",
+   "path": "views/layout.hbs",
+   "line": 12,
+   "label": "false",
+   "why": "layout.hbs:12 is the layout slot for the already rendered view; account.hbs escapes every field with {{ }}."
+  }
+ ]
+}

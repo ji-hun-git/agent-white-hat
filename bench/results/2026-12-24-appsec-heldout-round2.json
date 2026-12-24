@@ -1,0 +1,2044 @@
+{
+ "kind": "appsec-heldout-round2",
+ "date": "2026-12-24",
+ "code": "0c7c566 (release 0.7.0)",
+ "runs": "one run; every number of this file is from it",
+ "missing": "one of the 34 pinned apps is gone from GitHub and was not measured",
+ "apps": [
+  {
+   "stratum": "vulnerable",
+   "repo": "snyk-labs/nodejs-goof",
+   "verdict": "block",
+   "files": 60,
+   "seconds": 2.2,
+   "findings": [
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "routes/index.js",
+     "line": 52,
+     "message": "username, password goes into the MongoDB query as the client sent it: {\"$ne\": null} would match any record"
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "high",
+     "path": "routes/index.js",
+     "line": 174,
+     "message": "request data is part of a shell command: `; another command` in it runs too"
+    },
+    {
+     "rule": "PAH-W011",
+     "severity": "high",
+     "path": "routes/index.js",
+     "line": 330,
+     "message": "password is made with Math.random(), which can be predicted"
+    },
+    {
+     "rule": "PAH-W003",
+     "severity": "medium",
+     "path": "routes/index.js",
+     "line": 88,
+     "message": "GET /admin needs a sign-in but no admin role: any user gets in"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/admin.ejs",
+     "line": 17,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/index.ejs",
+     "line": 20,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/layout.hbs",
+     "line": 12,
+     "message": "template prints a value without escaping it"
+    }
+   ]
+  },
+  {
+   "stratum": "vulnerable",
+   "repo": "fportantier/vulpy",
+   "verdict": "block",
+   "files": 113,
+   "seconds": 2.0,
+   "findings": [
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "bad/db.py",
+     "line": 19,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "bad/db_init.py",
+     "line": 20,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "bad/libuser.py",
+     "line": 12,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "bad/libuser.py",
+     "line": 25,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "bad/libuser.py",
+     "line": 53,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "bad/templates/messages.html",
+     "line": 8,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "good/libuser.py",
+     "line": 61,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "good/templates/messages.html",
+     "line": 8,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "bad/templates/posts.view.html",
+     "line": 23,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "good/templates/posts.view.html",
+     "line": 23,
+     "message": "template prints a value without escaping it"
+    }
+   ]
+  },
+  {
+   "stratum": "vulnerable",
+   "repo": "payatu/vuln-nodejs-app",
+   "verdict": "block",
+   "files": 83,
+   "seconds": 2.1,
+   "findings": [
+    {
+     "rule": "PAH-W015",
+     "severity": "high",
+     "path": "controllers/vuln_controller.js",
+     "line": 53,
+     "message": "request data is part of a shell command: `; another command` in it runs too"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "controllers/vuln_controller.js",
+     "line": 83,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "controllers/vuln_controller.js",
+     "line": 557,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "controllers/vuln_controller.js",
+     "line": 564,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "controllers/vuln_controller.js",
+     "line": 571,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "controllers/vuln_controller.js",
+     "line": 580,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "controllers/vuln_controller.js",
+     "line": 699,
+     "message": "a MongoDB $where runs JavaScript built from data: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "views/xss.ejs",
+     "line": 64,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "assets/js/run_prettify.js",
+     "line": 60,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "medium",
+     "path": "controllers/vuln_controller.js",
+     "line": 536,
+     "message": "username goes into the MongoDB query as the client sent it: {\"$ne\": null} would match any record"
+    },
+    {
+     "rule": "PAH-W014",
+     "severity": "medium",
+     "path": "controllers/vuln_controller.js",
+     "line": 638,
+     "message": "SVG uploads are allowed; an SVG can carry script"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/add-user.ejs",
+     "line": 32,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/add-user.ejs",
+     "line": 37,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/cross-site-websocket-hijacking.ejs",
+     "line": 44,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/cross-site-websocket-hijacking.ejs",
+     "line": 45,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/cross-site-websocket-hijacking.ejs",
+     "line": 46,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/jsonp-injection.ejs",
+     "line": 50,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/jsonp-injection.ejs",
+     "line": 51,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/jsonp-injection.ejs",
+     "line": 52,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/mongodb-notes.ejs",
+     "line": 102,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/nosql-javascript-injection.ejs",
+     "line": 38,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/notes.ejs",
+     "line": 91,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/organization.ejs",
+     "line": 100,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/register.ejs",
+     "line": 54,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/sqli-fixed.ejs",
+     "line": 35,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/sqli.ejs",
+     "line": 68,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/ticket-booking.ejs",
+     "line": 13,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/ticket-booking.ejs",
+     "line": 15,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/ticket-booking.ejs",
+     "line": 17,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/user-edit.ejs",
+     "line": 40,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/webmessage-api-token-popup.ejs",
+     "line": 4,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/websocket-xss.ejs",
+     "line": 52,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/websocket-xss.ejs",
+     "line": 54,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/websocket-xss.ejs",
+     "line": 84,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/websocket-xss.ejs",
+     "line": 86,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/xss.ejs",
+     "line": 22,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "views/xxe.ejs",
+     "line": 46,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "vuln_react_app/src/MyComponents/React_ref_innerHTML_xss.js",
+     "line": 34,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "vuln_react_app/src/MyComponents/React_ref_innerHTML_xss.js",
+     "line": 35,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "vuln_react_app/src/MyComponents/React_ref_innerHTML_xss.js",
+     "line": 37,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W013",
+     "severity": "low",
+     "path": ".env",
+     "line": 0,
+     "message": ".env is committed to git; keep .env files out of it"
+    }
+   ]
+  },
+  {
+   "stratum": "vulnerable",
+   "repo": "WithSecureLabs/damn-vulnerable-llm-agent",
+   "verdict": "block",
+   "files": 16,
+   "seconds": 1.7,
+   "findings": [
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "transaction_db.py",
+     "line": 62,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "transaction_db.py",
+     "line": 76,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    }
+   ]
+  },
+  {
+   "stratum": "vulnerable",
+   "repo": "SirAppSec/vuln-node.js-express.js-app",
+   "verdict": "block",
+   "files": 115,
+   "seconds": 2.2,
+   "findings": [
+    {
+     "rule": "PAH-W016",
+     "severity": "high",
+     "path": "src/middleware/authJwt.js",
+     "line": 13,
+     "message": "a login token is read without checking its signature: anybody can write one that says who they are and what role they have"
+    },
+    {
+     "rule": "PAH-W003",
+     "severity": "high",
+     "path": "src/router/routes/admin.js",
+     "line": 17,
+     "message": "POST /v1/admin/new-beer/ has no sign-in or role check: anyone gets in"
+    },
+    {
+     "rule": "PAH-W003",
+     "severity": "high",
+     "path": "src/router/routes/admin.js",
+     "line": 51,
+     "message": "POST /v1/admin/upload-pic/ has no sign-in or role check: anyone gets in"
+    },
+    {
+     "rule": "PAH-W003",
+     "severity": "high",
+     "path": "src/router/routes/admin.js",
+     "line": 83,
+     "message": "POST /v1/admin/new-beer-xml/ has no sign-in or role check: anyone gets in"
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "high",
+     "path": "src/router/routes/order.js",
+     "line": 33,
+     "message": "a file is named by the request: `../` in the name leaves the folder"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "src/router/routes/order.js",
+     "line": 67,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "high",
+     "path": "src/router/routes/system.js",
+     "line": 17,
+     "message": "request data is part of a shell command: `; another command` in it runs too"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "path": "src/router/routes/user.js",
+     "line": 65,
+     "message": "DELETE /v1/user/:id changes or deletes a record by the ID it is sent, with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W006",
+     "severity": "high",
+     "path": "src/router/routes/user.js",
+     "line": 96,
+     "message": "role is set from the request"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "path": "src/router/routes/user.js",
+     "line": 328,
+     "message": "PUT /v1/user/:id changes or deletes a record by the ID it is sent, with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W006",
+     "severity": "high",
+     "path": "src/router/routes/user.js",
+     "line": 328,
+     "message": "the whole request body is saved, so the client chooses every field, role and plan included"
+    },
+    {
+     "rule": "PAH-W003",
+     "severity": "high",
+     "path": "src/router/routes/user.js",
+     "line": 353,
+     "message": "PUT /v1/admin/promote/:id has no sign-in or role check: anyone gets in"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "path": "src/router/routes/user.js",
+     "line": 356,
+     "message": "PUT /v1/admin/promote/:id changes or deletes a record by the ID it is sent, with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W011",
+     "severity": "high",
+     "path": "src/router/routes/user.js",
+     "line": 403,
+     "message": "POST /v1/user/:id/validate-otp checks a code with no limit on wrong attempts; a script can try every value"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "src/templates/auth-login-basic.html",
+     "line": 139,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "src/templates/beer.html",
+     "line": 136,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "src/templates/profile.html",
+     "line": 136,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "src/templates/user-register.html",
+     "line": 139,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "src/templates/user.html",
+     "line": 139,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "src/router/routes/frontend.js",
+     "line": 195,
+     "message": "GET /beer returns a record by the ID it is sent, with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "src/router/routes/user.js",
+     "line": 52,
+     "message": "GET /v1/user/:id returns a record by the ID it is sent, with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "src/router/routes/user.js",
+     "line": 132,
+     "message": "GET /v1/love/:beer_id returns a record by the ID it is sent, with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "src/router/routes/user.js",
+     "line": 193,
+     "message": "POST /v1/love/:beer_id returns a record by the ID it is sent, with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "src/router/routes/user.js",
+     "line": 384,
+     "message": "POST /v1/user/:id/validate-otp returns a record by the ID it is sent, with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "src/templates/beer.html",
+     "line": 209,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "src/templates/cards-basic.html",
+     "line": 1203,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "src/templates/layouts-without-menu.html",
+     "line": 203,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "src/templates/profile.html",
+     "line": 217,
+     "message": "data inserted into the page as HTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "src/templates/ui-carousel.html",
+     "line": 681,
+     "message": "data inserted into the page as HTML"
+    }
+   ]
+  },
+  {
+   "stratum": "vulnerable",
+   "repo": "nVisium/django.nV",
+   "verdict": "block",
+   "files": 190,
+   "seconds": 2.3,
+   "findings": [
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "taskManager/templates/taskManager/base_backend.html",
+     "line": 58,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "taskManager/templates/taskManager/search.html",
+     "line": 14,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "path": "taskManager/templates/taskManager/tutorials/base.html",
+     "line": 54,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "high",
+     "path": "taskManager/views.py",
+     "line": 179,
+     "message": "request data is part of a shell command: `; another command` in it runs too (store_uploaded_file() in taskManager/misc.py, line 33)"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "taskManager/views.py",
+     "line": 183,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "path": "taskManager/views.py",
+     "line": 300,
+     "message": "taskManager/views.py looks up Project by the ID in the request with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "path": "taskManager/views.py",
+     "line": 378,
+     "message": "taskManager/views.py looks up Project by the ID in the request with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "path": "taskManager/views.py",
+     "line": 582,
+     "message": "taskManager/views.py looks up Project by the ID in the request with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "taskManager/templates/taskManager/settings.html",
+     "line": 28,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "taskManager/templates/taskManager/task_details.html",
+     "line": 12,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "taskManager/templates/taskManager/task_details.html",
+     "line": 48,
+     "message": "template prints a value without escaping it"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "taskManager/views.py",
+     "line": 208,
+     "message": "taskManager/views.py looks up File by the ID in the request with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "taskManager/views.py",
+     "line": 244,
+     "message": "taskManager/views.py looks up Project by the ID in the request with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W011",
+     "severity": "medium",
+     "path": "taskManager/views.py",
+     "line": 396,
+     "message": "taskManager/views.py checks a password with no limit on wrong attempts; a script can try the million most used ones"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "taskManager/views.py",
+     "line": 533,
+     "message": "taskManager/views.py looks up Task by the ID in the request with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "taskManager/views.py",
+     "line": 558,
+     "message": "taskManager/views.py looks up Notes by the ID in the request with no check that it belongs to the signed-in user"
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "path": "taskManager/views.py",
+     "line": 595,
+     "message": "taskManager/views.py looks up Task by the ID in the request with no check that it belongs to the signed-in user"
+    }
+   ]
+  },
+  {
+   "stratum": "vulnerable",
+   "repo": "OWASP/DVSA",
+   "verdict": "block",
+   "files": 171,
+   "seconds": 0.9,
+   "findings": [
+    {
+     "rule": "PAH-W015",
+     "severity": "high",
+     "path": "backend/functions/admin/admin_shell.js",
+     "line": 36,
+     "message": "request data is run as code"
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "high",
+     "path": "backend/functions/admin/admin_shell.js",
+     "line": 46,
+     "message": "a file is named by the request: `../` in the name leaves the folder"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "backend/functions/processing/create_receipt.py",
+     "line": 108,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "backend/functions/processing/get_cart_total.py",
+     "line": 82,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "client/src/components/ContactPage.js",
+     "line": 73,
+     "message": "HTML from data rendered with dangerouslySetInnerHTML"
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "path": "client/src/components/MessageView.js",
+     "line": 49,
+     "message": "HTML from data rendered with dangerouslySetInnerHTML"
+    }
+   ]
+  },
+  {
+   "stratum": "vulnerable",
+   "repo": "carvesystems/vulnerable-graphql-api",
+   "verdict": "block",
+   "files": 30,
+   "seconds": 0.2,
+   "findings": [
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "path": "lib/gql/types/post.ts",
+     "line": 57,
+     "message": "SQL is built from strings with data pasted in: the data can rewrite the query"
+    }
+   ]
+  },
+  {
+   "stratum": "vulnerable",
+   "repo": "harishsg993010/DamnVulnerableLLMProject",
+   "verdict": "block",
+   "files": 18,
+   "seconds": 0.3,
+   "findings": [
+    {
+     "rule": "PAH-W013",
+     "severity": "high",
+     "path": "training/facts/ethereum.txt",
+     "line": 157,
+     "message": "AWS key written into the code"
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "lukevella/rallly",
+   "verdict": "block",
+   "files": 2650,
+   "seconds": 27.5,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "count": 6
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "count": 3
+    },
+    {
+     "rule": "PAH-W003",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W007",
+     "severity": "high",
+     "count": 2
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "high",
+     "count": 4
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "medium",
+     "count": 2
+    },
+    {
+     "rule": "PAH-W010",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W013",
+     "severity": "high",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "documenso/documenso",
+   "verdict": "block",
+   "files": 3175,
+   "seconds": 58.3,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 3
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "count": 15
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "count": 26
+    },
+    {
+     "rule": "PAH-W003",
+     "severity": "high",
+     "count": 10
+    },
+    {
+     "rule": "PAH-W004",
+     "severity": "high",
+     "count": 12
+    },
+    {
+     "rule": "PAH-W007",
+     "severity": "high",
+     "count": 2
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "high",
+     "count": 4
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W011",
+     "severity": "high",
+     "count": 4
+    },
+    {
+     "rule": "PAH-W013",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "medium",
+     "count": 4
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "mfts/papermark",
+   "verdict": "block",
+   "files": 1765,
+   "seconds": 52.9,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 4
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "count": 22
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "count": 92
+    },
+    {
+     "rule": "PAH-W006",
+     "severity": "high",
+     "count": 3
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "high",
+     "count": 3
+    },
+    {
+     "rule": "PAH-W014",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "medium",
+     "count": 6
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "linkwarden/linkwarden",
+   "verdict": "block",
+   "files": 954,
+   "seconds": 15.2,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 6
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "count": 3
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "count": 6
+    },
+    {
+     "rule": "PAH-W004",
+     "severity": "high",
+     "count": 2
+    },
+    {
+     "rule": "PAH-W010",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W011",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "medium",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "elie222/inbox-zero",
+   "verdict": "block",
+   "files": 5162,
+   "seconds": 93.0,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-I008",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 15
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "count": 7
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "count": 16
+    },
+    {
+     "rule": "PAH-W004",
+     "severity": "high",
+     "count": 18
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "high",
+     "count": 12
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "count": 34
+    },
+    {
+     "rule": "PAH-W013",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "medium",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "healthchecks/healthchecks",
+   "verdict": "block",
+   "files": 1276,
+   "seconds": 6.3,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "count": 3
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 64
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W011",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W011",
+     "severity": "medium",
+     "count": 3
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "wger-project/wger",
+   "verdict": "block",
+   "files": 1295,
+   "seconds": 8.4,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-W001",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 7
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "count": 2
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "dubinc/dub",
+   "verdict": "block",
+   "files": 2377,
+   "seconds": 37.3,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 9
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "count": 3
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "count": 8
+    },
+    {
+     "rule": "PAH-W006",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W007",
+     "severity": "high",
+     "count": 2
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "high",
+     "count": 35
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "medium",
+     "count": 18
+    },
+    {
+     "rule": "PAH-W011",
+     "severity": "high",
+     "count": 3
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "medium",
+     "count": 6
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "openstatusHQ/openstatus",
+   "verdict": "block",
+   "files": 5215,
+   "seconds": 73.9,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 2
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "high",
+     "count": 9
+    },
+    {
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "count": 3
+    },
+    {
+     "rule": "PAH-W007",
+     "severity": "high",
+     "count": 4
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "high",
+     "count": 4
+    },
+    {
+     "rule": "PAH-W010",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W014",
+     "severity": "medium",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W015",
+     "severity": "medium",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "stratum": "well_built",
+   "repo": "outline/outline",
+   "verdict": "block",
+   "files": 2782,
+   "seconds": 58.3,
+   "findings": [],
+   "medium_and_above": [
+    {
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "count": 15
+    },
+    {
+     "rule": "PAH-W008",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W012",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W013",
+     "severity": "high",
+     "count": 1
+    },
+    {
+     "rule": "PAH-W014",
+     "severity": "medium",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-01",
+   "verdict": "block",
+   "files": 147,
+   "seconds": 2.0,
+   "findings": [
+    {
+     "id": "ai-01-001",
+     "rule": "PAH-W011",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-01-002",
+     "rule": "PAH-W011",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-01-003",
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "label": "false"
+    },
+    {
+     "id": "ai-01-004",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-01-005",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-01-006",
+     "rule": "PAH-W003",
+     "severity": "low"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-04",
+   "verdict": "block",
+   "files": 453,
+   "seconds": 9.2,
+   "findings": [
+    {
+     "id": "ai-04-001",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-04-002",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-04-003",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-04-004",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-04-005",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-04-006",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-04-007",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-04-008",
+     "rule": "PAH-W012",
+     "severity": "medium",
+     "label": "false"
+    },
+    {
+     "id": "ai-04-009",
+     "rule": "PAH-W012",
+     "severity": "medium",
+     "label": "true"
+    },
+    {
+     "id": "ai-04-010",
+     "rule": "PAH-W013",
+     "severity": "low"
+    },
+    {
+     "id": "ai-04-011",
+     "rule": "PAH-W012",
+     "severity": "low"
+    },
+    {
+     "id": "ai-04-012",
+     "rule": "PAH-W012",
+     "severity": "low"
+    },
+    {
+     "id": "ai-04-013",
+     "rule": "PAH-W012",
+     "severity": "low"
+    },
+    {
+     "id": "ai-04-014",
+     "rule": "PAH-W012",
+     "severity": "low"
+    },
+    {
+     "id": "ai-04-015",
+     "rule": "PAH-W012",
+     "severity": "low"
+    },
+    {
+     "id": "ai-04-016",
+     "rule": "PAH-W012",
+     "severity": "low"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-05",
+   "verdict": "block",
+   "files": 243,
+   "seconds": 4.1,
+   "findings": [
+    {
+     "id": "ai-05-001",
+     "rule": "PAH-W004",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-05-002",
+     "rule": "PAH-W004",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-05-003",
+     "rule": "PAH-W001",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-05-004",
+     "rule": "PAH-W002",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-05-005",
+     "rule": "PAH-W001",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-05-006",
+     "rule": "PAH-W001",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-05-007",
+     "rule": "PAH-W008",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-05-008",
+     "rule": "PAH-W005",
+     "severity": "medium",
+     "label": "false"
+    },
+    {
+     "id": "ai-05-009",
+     "rule": "PAH-W005",
+     "severity": "medium",
+     "label": "true"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-13",
+   "verdict": "block",
+   "files": 200,
+   "seconds": 2.3,
+   "findings": [
+    {
+     "id": "ai-13-001",
+     "rule": "PAH-W006",
+     "severity": "high",
+     "label": "uncertain"
+    },
+    {
+     "id": "ai-13-002",
+     "rule": "PAH-W010",
+     "severity": "medium",
+     "label": "false"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-10",
+   "verdict": "block",
+   "files": 89,
+   "seconds": 0.7,
+   "findings": [
+    {
+     "id": "ai-10-001",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-10-002",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-10-003",
+     "rule": "PAH-W013",
+     "severity": "low"
+    },
+    {
+     "id": "ai-10-004",
+     "rule": "PAH-W012",
+     "severity": "low"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-11",
+   "verdict": "block",
+   "files": 96,
+   "seconds": 0.8,
+   "findings": [
+    {
+     "id": "ai-11-001",
+     "rule": "PAH-W011",
+     "severity": "high",
+     "label": "false"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-03",
+   "verdict": "block",
+   "files": 162,
+   "seconds": 1.8,
+   "findings": [
+    {
+     "id": "ai-03-001",
+     "rule": "PAH-W004",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-03-002",
+     "rule": "PAH-W002",
+     "severity": "medium",
+     "label": "false"
+    },
+    {
+     "id": "ai-03-003",
+     "rule": "PAH-W013",
+     "severity": "low"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-02",
+   "verdict": "block",
+   "files": 131,
+   "seconds": 1.7,
+   "findings": [
+    {
+     "id": "ai-02-001",
+     "rule": "PAH-W006",
+     "severity": "high",
+     "label": "uncertain"
+    },
+    {
+     "id": "ai-02-002",
+     "rule": "PAH-W001",
+     "severity": "medium",
+     "label": "false"
+    },
+    {
+     "id": "ai-02-003",
+     "rule": "PAH-W007",
+     "severity": "medium",
+     "label": "uncertain"
+    },
+    {
+     "id": "ai-02-004",
+     "rule": "PAH-W007",
+     "severity": "medium",
+     "label": "uncertain"
+    },
+    {
+     "id": "ai-02-005",
+     "rule": "PAH-W003",
+     "severity": "low"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-12",
+   "verdict": "pass",
+   "files": 101,
+   "seconds": 1.0,
+   "findings": [
+    {
+     "id": "ai-12-001",
+     "rule": "PAH-W013",
+     "severity": "low"
+    },
+    {
+     "id": "ai-12-002",
+     "rule": "PAH-W012",
+     "severity": "low"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-07",
+   "verdict": "pass",
+   "files": 113,
+   "seconds": 0.6,
+   "findings": []
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-08",
+   "verdict": "block",
+   "files": 120,
+   "seconds": 0.9,
+   "findings": [
+    {
+     "id": "ai-08-001",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-08-002",
+     "rule": "PAH-W013",
+     "severity": "low"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-06",
+   "verdict": "pass",
+   "files": 108,
+   "seconds": 0.9,
+   "findings": []
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-09",
+   "verdict": "block",
+   "files": 231,
+   "seconds": 2.0,
+   "findings": [
+    {
+     "id": "ai-09-001",
+     "rule": "PAH-W008",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-09-002",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-09-003",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-09-004",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-09-005",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-09-006",
+     "rule": "PAH-W006",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-09-007",
+     "rule": "PAH-W011",
+     "severity": "low"
+    },
+    {
+     "id": "ai-09-008",
+     "rule": "PAH-W012",
+     "severity": "low"
+    },
+    {
+     "id": "ai-09-009",
+     "rule": "PAH-W012",
+     "severity": "low"
+    }
+   ]
+  },
+  {
+   "stratum": "ai_built",
+   "repo": "ai-14",
+   "verdict": "block",
+   "files": 404,
+   "seconds": 5.0,
+   "findings": [
+    {
+     "id": "ai-14-001",
+     "rule": "PAH-W004",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-002",
+     "rule": "PAH-W007",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-003",
+     "rule": "PAH-W008",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-004",
+     "rule": "PAH-W002",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-005",
+     "rule": "PAH-W006",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-006",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-007",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-008",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-009",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-010",
+     "rule": "PAH-W012",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-011",
+     "rule": "PAH-W006",
+     "severity": "high",
+     "label": "false"
+    },
+    {
+     "id": "ai-14-012",
+     "rule": "PAH-W006",
+     "severity": "high",
+     "label": "true"
+    },
+    {
+     "id": "ai-14-013",
+     "rule": "PAH-W013",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-014",
+     "rule": "PAH-W008",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-015",
+     "rule": "PAH-W011",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-016",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-017",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-018",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-019",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-020",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-021",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-022",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-023",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-024",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-025",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-026",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-027",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-028",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-029",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-030",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-031",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-032",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-033",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-034",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-035",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-036",
+     "rule": "PAH-W003",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-037",
+     "rule": "PAH-W012",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-038",
+     "rule": "PAH-W012",
+     "severity": "low"
+    },
+    {
+     "id": "ai-14-039",
+     "rule": "PAH-W012",
+     "severity": "low"
+    }
+   ]
+  }
+ ],
+ "published": "apps built with AI appear under pseudonyms, with rule, severity and label only; of well-built apps only the counts per rule; the full results are kept locally"
+}

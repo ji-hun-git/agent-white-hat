@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import shutil
 import statistics
 import subprocess
@@ -62,7 +63,13 @@ class Ours:
 
 
 class Redme:
-    name = "redme-shield 6.5.0, open source"
+    name = "redme-shield, open source"
+
+    @classmethod
+    def version(cls, path: str) -> str:
+        """The release a checkout says it is. It is written into the result: an unreleased commit answers differently from the release after it."""
+        said = re.search(r'(?m)^SDK_VERSION = "([\w.-]{1,30})"', (Path(path) / "python" / "redmeshield.py").read_text(encoding="utf-8"))
+        return said.group(1) if said else "unknown"
 
     def __init__(self, path: str):
         import socket
@@ -223,6 +230,9 @@ def main() -> None:
 
     parts, engines = args.only or ["waf", "crs", "scan", "speed"], ["ours"] + (["redme"] if args.redme else [])
     started, result = time.monotonic(), {"split": args.split, "date": time.strftime("%Y-%m-%d")}
+    if args.redme:
+        result["redme_version"] = Redme.version(args.redme)
+        Redme.name = f"redme-shield {result['redme_version']}, open source"
 
     def line(name, what, hit, n):
         lo, hi = exact_ci(hit, n)

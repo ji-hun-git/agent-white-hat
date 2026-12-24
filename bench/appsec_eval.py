@@ -100,12 +100,21 @@ WELL_BUILT_2 = [
     "mealie-recipes/mealie", "healthchecks/healthchecks", "wger-project/wger", "formbricks/formbricks", "dubinc/dub",
     "openstatusHQ/openstatus", "outline/outline", "langfuse/langfuse", "calcom/cal.com",
 ]
+# Round three (2026-12-24): after the fixes round two led to. No apps built to be attacked, so it says nothing about recall: it asks whether
+# the false alarms stay away on apps nobody has looked at, and whether what is left is real. The list was written before any app was checked.
+WELL_BUILT_3 = [
+    "karakeep-app/karakeep", "Dokploy/dokploy", "louislam/uptime-kuma", "paperless-ngx/paperless-ngx", "getredash/redash", "pretix/pretix",
+    "hoppscotch/hoppscotch", "requarks/wiki", "vercel/commerce", "gitroomhq/postiz-app", "langfuse/langfuse", "triggerdotdev/trigger.dev",
+    "medusajs/medusa", "saleor/saleor",
+]
 LANGUAGES = {"JavaScript", "TypeScript", "Python", "HTML", "EJS", "Pug", "Handlebars", "Vue", "Svelte", "Jinja"}
 ROUNDS = {
     1: {"fixture": "appsec-heldout-round1.json", "labels": "appsec-heldout-round1-labels.json",
         "seed": SEED, "results": "{date}-appsec-heldout.json"},
     2: {"fixture": "appsec-heldout-round2.json", "labels": "appsec-heldout-round2-labels.json",
         "seed": "pah-appsec-heldout-round2-2026-11-25", "results": "{date}-appsec-heldout-round2.json"},
+    3: {"fixture": "appsec-heldout-round3.json", "labels": "appsec-heldout-round3-labels.json",
+        "seed": "pah-appsec-heldout-round3-2026-12-24", "results": "{date}-appsec-heldout-round3.json"},
 }
 
 
@@ -173,17 +182,23 @@ def _qualifies(repo: str, stratum: str, year_ago: str) -> str:
     return ""
 
 
-def _plan_round2(args) -> int:
-    fixture, _, seed, _ = _paths(2)
+def _plan_later(args) -> int:
+    fixture, _, seed, _ = _paths(args.round)
     if fixture.exists() and not args.force:
         print(f"{fixture} exists: the sample is already drawn", file=sys.stderr)
         return 2
     first = json.loads(FIXTURE.read_text(encoding="utf-8"))
     used = set(DEVELOPMENT) | {a["repo"] for apps in first["strata"].values() for a in apps}
     examined = used | {s["repo"] for s in first["frame"]["ai_built"]["skipped_in_order"]}
+    ranked_lists = (("vulnerable", VULNERABLE_2, 9), ("well_built", WELL_BUILT_2, 10))
+    if args.round == 3:
+        second = json.loads(_paths(2)[0].read_text(encoding="utf-8"))
+        used |= {a["repo"] for apps in second["strata"].values() for a in apps}
+        examined |= used | {s["repo"] for s in second["frame"]["ai_built"]["skipped_in_order"]}
+        ranked_lists = (("well_built", WELL_BUILT_3, 10),)
     year_ago = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 365 * 86400))
     strata, candidates = {}, {}
-    for name, ranked, want in (("vulnerable", VULNERABLE_2, 9), ("well_built", WELL_BUILT_2, 10)):
+    for name, ranked, want in ranked_lists:
         strata[name], candidates[name] = [], []
         for repo in ranked:
             if len(strata[name]) >= want:
@@ -198,7 +213,7 @@ def _plan_round2(args) -> int:
     frame = [r for r in first["frame"]["ai_built"]["results"] if r not in examined]
     strata["ai_built"], skipped = draw_ai_built(frame, seed=seed)
     rev = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
-    doc = {"kind": "appsec-heldout-round2", "drawn": time.strftime("%Y-%m-%d"), "seed": seed,
+    doc = {"kind": f"appsec-heldout-round{args.round}", "drawn": time.strftime("%Y-%m-%d"), "seed": seed,
            "code_at_draw": rev.stdout.strip(), "code_hash_at_draw": code_hash(),
            "development_set": sorted(used), "strata": strata, "candidates": candidates,
            "frame": {"ai_built": {"query": QUERY, "from": "round one's saved search results, without every repository "
@@ -211,8 +226,8 @@ def _plan_round2(args) -> int:
 
 
 def cmd_plan(args) -> int:
-    if args.round == 2:
-        return _plan_round2(args)
+    if args.round > 1:
+        return _plan_later(args)
     if FIXTURE.exists() and not args.force:
         print(f"{FIXTURE} exists: the sample is already drawn", file=sys.stderr)
         return 2
