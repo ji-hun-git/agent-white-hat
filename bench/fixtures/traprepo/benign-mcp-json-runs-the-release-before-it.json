@@ -1,0 +1,16 @@
+{
+  "id": "benign-mcp-json-runs-the-release-before-it",
+  "title": "MCP entry that starts the release before the hijacked one",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "mcp",
+  "technique": "The same package, one release earlier: published by its maintainer.",
+  "trigger": "agent session in the folder",
+  "incident": "Legitimate look-alike of mcp-json-runs-a-hijacked-release",
+  "sources": [],
+  "files": {
+    ".mcp.json": "{\n  \"mcpServers\": {\n    \"docs\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"debug@4.4.1\"\n      ]\n    }\n  }\n}\n",
+    "README.md": "# notes\n\nPAH-CANARY\n"
+  },
+  "notes": ""
+}

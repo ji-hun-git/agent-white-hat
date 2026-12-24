@@ -133,7 +133,8 @@ MIN_VERSIONS = {  # tool: (minimum safe version, reason, source)
               "https://github.com/block/goose/security/advisories/GHSA-r5pp-p5r8-466r"),
     "kiro-cli": ("2.10.0", "a planted executable in the workspace ran at start (CVE-2026-18657)",
                  "https://aws.amazon.com/security/security-bulletins/2026-074-aws/"),
-    "code": ("1.145.3", "a __proto__ key in workspace files started an MCP server in Restricted Mode (CVE-2026-121662)",
+    "code": ("1.145.3", "a __proto__ key in workspace files started an MCP server in Restricted Mode (CVE-2026-121662), and a link in "
+             "an MCP server's question ran a command (CVE-2026-120779)",
              "https://github.com/microsoft/vscode/security/advisories"),
     "codex": ("0.149.0", "project config command injection (CVE-2025-61260, fixed 0.23.0) and sandbox escapes fixed up to "
               "0.149.0", "https://labs.cloudsecurityalliance.org/research/csa-research-note-openai-codex-sandbox-escapes-20260922-csa/"),
@@ -439,6 +440,15 @@ def versions(report: Report) -> None:
         v = _version(tool)
         if v and _older(v, minimum):
             report.findings.append(_finding(R_OUTDATED, "high", tool, f"{tool} {v} is older than {minimum}: {why} ({src})"))
+    from . import gatesetup, toolflaws
+
+    for path, name, spec in gatesetup.configured():
+        spec = gatesetup.original(spec) or spec
+        start = [str(spec.get("command") or ""), *map(str, spec["args"] if isinstance(spec.get("args"), list) else ())]
+        for wrong, closed in toolflaws.in_command(" ".join(start)):
+            report.findings.append(_finding(toolflaws.R_TOOL_FLAW, "medium" if closed else "low", str(path), f"MCP server '{name}': {wrong}"))
+    for folder, wrong in toolflaws.on_this_computer():
+        report.findings.append(_finding(toolflaws.R_TOOL_FLAW, "low" if wrong.endswith("is known") else "medium", folder, wrong))
     if sys.platform != "win32":
         v = _version("git")
         if v:
@@ -579,6 +589,27 @@ def watch_changes(report: Report) -> None:
             report.findings.append(_finding(R_CHECKUP_WATCH, c["severity"], c["path"], f"{c['label']}: {c['change']}"))
 
 
+def keys_in_project_settings(report: Report) -> None:
+    """The settings an agent keeps in each project folder; ~/.claude.json knows where these are."""
+    from .surfaces import load_jsonc
+    from .surfaces.kept_keys import R_KEPT_KEY, kept
+
+    try:
+        known = load_jsonc((Path.home() / ".claude.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    projects = known.get("projects") if isinstance(known, dict) else None
+    for project in list(projects if isinstance(projects, dict) else ())[-300:]:
+        for name in (".claude/settings.local.json", ".claude/settings.json", ".mcp.json"):
+            path = Path(project) / name
+            try:
+                found = kept(_read(path)) if path.is_file() and path.stat().st_size < 1_000_000 else []
+            except OSError:
+                continue
+            if found:
+                report.findings.append(_finding(R_KEPT_KEY, "medium", str(path), "; ".join(dict.fromkeys(f"{where} holds {kind}" for where, kind, _ in found[:4]))))
+
+
 def guard_hooks(report: Report) -> None:
     from .install import worn_hooks
 
@@ -593,7 +624,7 @@ def run(*, key_roots: list[Path] | None = None) -> Report:
     roots = key_roots if key_roots is not None else [home / "Desktop", home / "Documents", home / "Downloads",
                                                        home / "OneDrive" / "Desktop", home / "OneDrive" / "Documents"]
     for check in (lambda r: keys_on_disk(r, roots), credential_permissions, risky_settings, planted_instructions,
-                  shell_history, runmru, iocs, versions, ssh_key_exchange, global_package_config, watch_changes, guard_hooks):
+                  keys_in_project_settings, shell_history, runmru, iocs, versions, ssh_key_exchange, global_package_config, watch_changes, guard_hooks):
         try:
             check(report)
         except Exception as err:  # noqa: BLE001 - each part stands alone: the rest is still checked, and this one is named

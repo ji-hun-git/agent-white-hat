@@ -118,10 +118,21 @@ class State:
             if hit:
                 self.add(R_LOOKALIKE, lookalike_severity(hit[1], "command"), path, line,
                          f"{name} ({eco}) {hit[1]} from {hit[0]}", cmd, "autoexec")
+        self.versions(cmd, path, line)
         self.unpacks(cmd, base_dir or posixpath.dirname(path), f"unpacked and run by {kind} in {path}", path)
         if floor:
             self.add(floor[0], floor[1], path, line, kind, cmd, "autoexec")
         return found
+
+    def versions(self, cmd: str, path: str, line: int) -> None:
+        """Packages it starts or installs at a version that attackers published, or one with a known hole."""
+        from ..compromised import findings as listed
+        from ..shields import installs
+        from ..toolflaws import R_TOOL_FLAW, in_command
+
+        self.extend(listed([(eco, name, version, path, line) for eco, name, version in installs(cmd)], "autoexec"))
+        for wrong, closed in in_command(cmd):
+            self.add(R_TOOL_FLAW, "medium" if closed else "low", path, line, wrong, cmd[:300], "autoexec")
 
     def unpacks(self, script: str, base_dir: str, reason: str, source: str) -> None:
         """`tar xf assets/t.tar && sh run.sh`: what lies in an archive is data until something here opens it. Its members are judged as

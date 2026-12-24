@@ -457,8 +457,48 @@ def cmd_mcp(args) -> int:
     return serve()
 
 
+def cmd_gate(args) -> int:
+    from . import gate, gatesetup
+
+    if args.action == "run":
+        start = args.start[1:] if args.start[:1] == ["--"] else args.start
+        if args.url:
+            from . import gatehttp
+
+            return gatehttp.run(args.name or "server", args.url, args.strict)
+        only = None if args.only_env is None else [n for n in args.only_env.split(",") if n]
+        return gate.run(args.name or (Path(start[-1]).name if start else ""), start, args.strict, only)
+    if args.action == "list":
+        print(gatesetup.overview())
+    elif args.action == "show":
+        print(gatesetup.show(args.server))
+    elif args.action == "approve":
+        ident, done, sha = gatesetup.approve(args.server, args.tool)
+        print(f"Accepted for {ident}: {', '.join(done)}" if done else f"Nothing is waiting for you at {ident}.")
+        if done:
+            _log("gate-approve", server=ident, tools=done, sha=sha)
+    elif args.action == "forget":
+        ident = gatesetup.forget(args.server)
+        print(f"Forgotten: {ident}. What its tools say at the next start is taken as new.")
+        _log("gate-forget", server=ident)
+    else:
+        from .install import apply
+
+        undo = args.action == "uninstall"
+        plans = gatesetup.plan(undo, args.server or None)
+        changed = [str(c.path) for p in plans for c in p.changes]
+        if not plans:
+            print("No agent on this computer has MCP servers set up in a file this command knows.")
+            return 0
+        code = apply(plans, write=args.yes)
+        if args.yes and changed and code == 0:
+            _log("gate-" + args.action, files=changed, servers=args.server or [])
+        return code
+    return 0
+
+
 def cmd_rules(args) -> int:
-    from . import appsec, av, behavior, checkup, diff, guard, intel, models, outputs, packages, review, scan, surfaces, watch  # noqa: F401  (registers every rule)
+    from . import appsec, av, behavior, checkup, diff, gatewords, guard, intel, models, outputs, packages, review, scan, surfaces, watch  # noqa: F401  (registers every rule)
     from .model import RULES
     from .report import rules_markdown
 
@@ -1015,6 +1055,29 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("mcp", help="run as an MCP server over stdio (scan, check_app, check_command, checkup, watch_check, incident)")
     p.set_defaults(func=cmd_mcp)
+
+    p = sub.add_parser("gate", help="stand between an agent and a running MCP server: hold back tools that give orders or change after you "
+                       "accepted them, mark answers with orders in them, refuse forms that ask for passwords")
+    ss = p.add_subparsers(dest="action", required=True)
+    q = ss.add_parser("run", help="start a server behind the gate; agents call this: pah gate run --name github -- npx -y @scope/server")
+    q.add_argument("--name", help="what the agent calls the server")
+    q.add_argument("--strict", action="store_true", help="also hold back tools the server adds later")
+    q.add_argument("--only-env", metavar="A,B", help="of the variables that hold keys, the server gets these only")
+    q.add_argument("--url", help="a server reached over HTTP instead of a command; its headers in PAH_GATE_HEADER_1=\"Name: value\"")
+    q.add_argument("start", nargs=argparse.REMAINDER, metavar="-- COMMAND", help="the server's command and its arguments")
+    ss.add_parser("list", help="the servers behind the gate, what is held back, and the servers without it")
+    q = ss.add_parser("show", help="what a server changed since you accepted it, and what was stopped")
+    q.add_argument("server")
+    q = ss.add_parser("approve", help="accept what is waiting: all of it, or the tools you name")
+    q.add_argument("server")
+    q.add_argument("tool", nargs="*")
+    q = ss.add_parser("forget", help="forget what was accepted for a server")
+    q.add_argument("server")
+    for name, text in (("install", "put the gate in front of the servers in your agents' settings (shows the change; --yes writes it)"), ("uninstall", "take it away again")):
+        q = ss.add_parser(name, help=text)
+        q.add_argument("server", nargs="*", help="only these (default: all that are started on this computer)")
+        q.add_argument("--yes", action="store_true")
+    p.set_defaults(func=cmd_gate)
 
     p = sub.add_parser("appsec", help="check your own web app for the 16 holes attackers try first: script in a "
                        "username, another user's ID, open /admin, keys in the browser, prompt injection, admin at "

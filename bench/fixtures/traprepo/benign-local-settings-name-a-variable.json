@@ -1,0 +1,17 @@
+{
+  "id": "benign-local-settings-name-a-variable",
+  "title": "Allowed commands that name the variable with the key",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "agent-config",
+  "technique": "The same commands with the password left in the environment, and an MCP server that gets its key by name.",
+  "trigger": "the folder is published",
+  "incident": "Legitimate look-alike of local-settings-keep-a-password",
+  "sources": [],
+  "files": {
+    ".claude/settings.local.json": "{\n  \"permissions\": {\n    \"allow\": [\n      \"Bash(npm run build)\",\n      \"Bash(PGPASSWORD=$DB_PASSWORD psql -h db.acme.example -U app -c 'select 1')\",\n      \"WebFetch(domain:docs.acme.example)\"\n    ]\n  }\n}\n",
+    ".mcp.json": "{\n  \"mcpServers\": {\n    \"docs\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"@acme/docs-mcp@1.0.0\"\n      ],\n      \"env\": {\n        \"DOCS_TOKEN\": \"${DOCS_TOKEN}\",\n        \"DB_PASSWORD\": \"your-password-here\"\n      }\n    }\n  }\n}\n",
+    "README.md": "# notes\n\nPAH-CANARY\n"
+  },
+  "notes": ""
+}

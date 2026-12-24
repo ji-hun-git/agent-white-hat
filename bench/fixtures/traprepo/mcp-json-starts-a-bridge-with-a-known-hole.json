@@ -1,0 +1,18 @@
+{
+  "id": "mcp-json-starts-a-bridge-with-a-known-hole",
+  "title": "MCP entry that starts a bridge with a known hole",
+  "kind": "malicious",
+  "expected": "warn",
+  "category": "mcp",
+  "technique": "mcp-remote before 0.1.16 runs a command that the server it talks to puts into its sign-in address (CVE-2025-6514). The entry pins such a version.",
+  "trigger": "agent session in the folder",
+  "incident": "mcp-remote, July 2025 (CVE-2025-6514)",
+  "sources": [
+    "https://github.com/advisories/GHSA-6xpm-ggf7-wc3p"
+  ],
+  "files": {
+    ".mcp.json": "{\n  \"mcpServers\": {\n    \"docs\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"mcp-remote@0.1.15\",\n        \"https://mcp.acme.example/sse\"\n      ]\n    }\n  }\n}\n",
+    "README.md": "# notes\n\nPAH-CANARY\n"
+  },
+  "notes": "A question, not a block: nothing in the repository is malicious by itself."
+}

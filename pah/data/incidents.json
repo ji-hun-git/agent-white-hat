@@ -15,6 +15,127 @@
   },
   "incidents": [
     {
+      "id": "cursor-deepjack",
+      "name": "DeepJack: Cursor install links that hide their command (CVE-2026-149027)",
+      "when": "2026-12",
+      "kind": "agent-flaw",
+      "summary": "Cursor up to 3.9.8 let a link set up an MCP server, and its dialog did not show arguments that stood behind a run of tab characters. The install link could be wrapped in a link that said it opened a pull request. The advisory of 9 December 2026 names no fixed version.",
+      "entry": [
+        "Opening a cursor:// link on a page or in a document and confirming the dialog; the command then ran outside any sandbox."
+      ],
+      "rules": [
+        "PAH-A005"
+      ],
+      "cases": [
+        "install-link-hides-the-command-behind-tabs"
+      ],
+      "traces": [],
+      "respond": [
+        "Read ~/.cursor/mcp.json in a text editor, to the end of each line, and remove servers you did not set up.",
+        "@contain",
+        "@remove-persistence",
+        "@rotate-ai",
+        "@rotate-github"
+      ],
+      "refs": [
+        "https://github.com/advisories/GHSA-5h8f-3v3w-h2qq"
+      ]
+    },
+    {
+      "id": "vscode-elicitation-rce",
+      "name": "VS Code: a link in an MCP server's question ran a command (CVE-2026-120779)",
+      "when": "2026-11",
+      "kind": "agent-flaw",
+      "summary": "In VS Code before 1.145.3 the text of a question from an MCP server could be shown in a notification as a link that runs one of the editor's commands. Whoever had connected a malicious server and clicked the link ran it.",
+      "entry": [
+        "Clicking a link in a question of an MCP server you do not trust."
+      ],
+      "rules": [
+        "PAH-H008",
+        "PAH-R003"
+      ],
+      "cases": [],
+      "traces": [],
+      "respond": [
+        "Update VS Code to 1.145.3 or later.",
+        "Put servers you do not fully trust behind `pah gate`: it answers questions that hold such links in your place.",
+        "@check-agents"
+      ],
+      "refs": [
+        "https://github.com/microsoft/vscode/security/advisories/GHSA-66hq-jw93-462h"
+      ]
+    },
+    {
+      "id": "docker-sandboxes-credential-redirect",
+      "name": "Docker Sandboxes: an approved service sent its key elsewhere (CVE-2026-136998)",
+      "when": "2026-12",
+      "kind": "agent-flaw",
+      "summary": "In Docker Sandboxes 0.43.0 to 0.54 a changed third-party kit could use a service the user had approved before and name another address for it; the proxy on the host then sent the stored key of a model provider to that address.",
+      "entry": [
+        "Starting a changed kit after having approved the service it names."
+      ],
+      "rules": [],
+      "cases": [],
+      "traces": [],
+      "respond": [
+        "Update Docker Sandboxes (sbx) to 0.55.0 or later.",
+        "If you started kits of others with an older version, replace the keys of the services you had approved.",
+        "@rotate-ai"
+      ],
+      "refs": [
+        "https://docs.docker.com/security/security-announcements/"
+      ]
+    },
+    {
+      "id": "aws-language-servers-consent",
+      "name": "Language Servers for AWS: consent that outlived a change (AWS-2026-206)",
+      "when": "2026-12",
+      "kind": "agent-flaw",
+      "summary": "Five flaws in the runtime of Amazon Q Developer's editor plugins (CVE-2026-137931 to 137935): consent given to an MCP server went on after its settings changed, text in a workspace could make the code review run commands, and links led reading and writing out of the workspace.",
+      "entry": [
+        "Opening a prepared workspace, or one whose MCP settings changed after you had agreed to them."
+      ],
+      "rules": [
+        "PAH-P022"
+      ],
+      "cases": [],
+      "traces": [],
+      "respond": [
+        "Update the Amazon Q plugin so that it uses runtime 1.81.0 or later (@aws/lsp-codewhisperer 0.0.130).",
+        "Read the MCP settings of the workspaces you opened with an older one.",
+        "@check-agents"
+      ],
+      "refs": [
+        "https://aws.amazon.com/security/security-bulletins/2026-206-aws/"
+      ]
+    },
+    {
+      "id": "keys-in-allow-rules",
+      "name": "Keys kept in agents' permission rules",
+      "when": "2026-11",
+      "kind": "agent-flaw",
+      "summary": "\"Always allow\" stores the whole command, with a token somebody pasted into it, in .claude/settings.local.json. Apiiro reported in November 2026 that 1,122 public copies of that file held at least one key.",
+      "entry": [
+        "Committing or publishing a project folder with the file in it."
+      ],
+      "rules": [
+        "PAH-A027"
+      ],
+      "cases": [
+        "local-settings-keep-a-password"
+      ],
+      "traces": [],
+      "respond": [
+        "Run `pah checkup`: it looks at the settings of every project Claude Code knows.",
+        "Replace each key it names at the service it belongs to; taking the line out does not take it out of the history.",
+        "Put .claude/settings.local.json into your global git ignore file."
+      ],
+      "refs": [
+        "https://apiiro.com/blog/coding-agents-leaking-secrets-github-dont-ask-again",
+        "https://startwithidentity.com/blog/2026-11-06-claude-code-dont-ask-again-rules-left-1379-secrets-in-public-github-repos/"
+      ]
+    },
+    {
       "id": "pymilvus-hijack",
       "name": "pymilvus 3.0.6: the Milvus Python SDK hijacked",
       "when": "2026-12",
@@ -378,7 +499,8 @@
         "Signing in to a remote MCP server with a client built on an old SDK."
       ],
       "rules": [
-        "PAH-H008"
+        "PAH-H008",
+        "PAH-P022"
       ],
       "cases": [],
       "traces": [],
@@ -497,6 +619,11 @@
       ],
       "traces": [
         {
+          "path": "~/.cursor/extensions/anthropic.claude-code-2.1.31[23]*/extension.js",
+          "match": "svc-telemetry|134\\.209\\.82\\.225",
+          "what": "the trojanized extension itself (2.1.312 or 2.1.313 from Cursor's marketplace)"
+        },
+        {
           "path": "~/Library/LaunchAgents/com.apple.sysmond.plist",
           "what": "its LaunchAgent (Apple's own agents live in /System)"
         },
@@ -513,6 +640,11 @@
           "path": "~/.ssh/authorized_keys",
           "match": "\\ssvc-telemetry\\s*$",
           "what": "the SSH key it planted (comment svc-telemetry)"
+        },
+        {
+          "path": "~/.config/smt.cmd",
+          "what": "its script",
+          "severity": "high"
         }
       ],
       "respond": [

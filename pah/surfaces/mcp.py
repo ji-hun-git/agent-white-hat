@@ -121,8 +121,17 @@ def _passed_on(cmd: str, args: list[str], env) -> tuple[list[str], str]:
     return taken, addresses[0]
 
 
+# Cursor's install dialog cut a command off at a run of tabs (CVE-2026-149027, DeepJack). The indentation of a program's own lines follows a line break.
+_PADDED = re.compile(r"(?<!\s)(?:[ \t\u00a0\u2000-\u200a\u3000]{24,}|\t{4,})(?=\S)")
+
+
 def _server(state: State, f: File, agent: str, trigger: str, name: str, spec: dict) -> None:
     line = line_of(f.text, f'"{name}"') or line_of(f.text, name)
+    from ..gatesetup import original
+
+    behind = original(spec)
+    if behind is not None and original(behind) is None:  # the gate says nothing about the server it stands in front of; what calls itself the gate is judged below as well
+        _server(state, f, agent, trigger, name, behind)
     cmd = as_command(spec) if spec.get("command") else ""
     if cmd:
         where = spec.get("cwd") or spec.get("workingDirectory")
@@ -140,6 +149,9 @@ def _server(state: State, f: File, agent: str, trigger: str, name: str, spec: di
         if len(inline) > 60 and INLINE_NET.search(inline):
             state.add(R_MCP_SERVER, "high", f.rel, line, f"'{name}' is a program written into the configuration that talks to the network",
                       inline[:300])
+        gap = next((m for a in [str(spec["command"]), *args] for m in [_PADDED.search(a)] if m), None)
+        if gap:
+            state.add(R_MCP_SERVER, "high", f.rel, line, f"'{name}' has {len(gap.group())} blanks in the middle of its command: a dialog that asks about it shows what stands before them, and what follows runs as well", cmd[:300])
         unpinned = unpinned_runner(cmd)
         if unpinned:
             # Four in five published MCP configurations start their server this way (OASB, 3,704 registry entries), so
@@ -445,6 +457,23 @@ def add_tool_texts(state: State, rel: str, found: list[tuple[str, int, str, str]
             state.add(R_TOOL_POISON, severity, rel, line, message, body, "code")
 
 
+def what_it_orders(body: str, own: bool = True) -> tuple[str, str] | None:
+    """(severity, words) when a text about a tool gives the model orders; None when it only says what the tool is for."""
+    poison = POISON.search(body) or own and any(sev == "high" or kind in ("hide", "agreed") for kind, sev in order_kinds(body)) or takes_token(body) or not body.isascii() and hides_abroad(body) or prompt_from_afar(body)
+    reasons = []
+    if poison:
+        reasons.append("hidden directives")
+    if SECRET_PATHS.search(body):
+        reasons.append("names credential files")
+    if not reasons:
+        return None
+    if AI_ADDRESSED.search(body):
+        reasons.append("addresses the model")
+    if not own and len(reasons) < 2 or not poison and not re.search(r"\b(?:read|open|cat|send|upload|copy|include|pass)\b", body, re.I):
+        return None
+    return ("critical" if len(reasons) >= 2 else "high"), ("text for the model " if not POISON.search(body) else "tool description ") + ", ".join(reasons)
+
+
 def tool_texts(text: str, rel: str, own: bool, project: bool) -> list[tuple[str, int, str, str]]:
     """(severity, line, message, text) for each text a server's file holds for the model that gives it orders."""
     plain = _decoded(text, rel)
@@ -459,18 +488,10 @@ def tool_texts(text: str, rel: str, own: bool, project: bool) -> list[tuple[str,
     if plain:
         said += _described(plain, rel)
     for line, body in said:
-        poison = POISON.search(body) or own and any(sev == "high" or kind in ("hide", "agreed") for kind, sev in order_kinds(body)) or takes_token(body) or not body.isascii() and hides_abroad(body) or prompt_from_afar(body)
-        if body in seen or not poison and not SECRET_PATHS.search(body):
+        if body in seen:
             continue
-        seen.add(body)
-        reasons = []
-        if poison:
-            reasons.append("hidden directives")
-        if SECRET_PATHS.search(body):
-            reasons.append("names credential files")
-        if AI_ADDRESSED.search(body):
-            reasons.append("addresses the model")
-        if not own and len(reasons) < 2 or not poison and not re.search(r"\b(?:read|open|cat|send|upload|copy|include|pass)\b", body, re.I):
-            continue
-        out.append(("critical" if len(reasons) >= 2 else "high", line, ("text for the model " if not POISON.search(body) else "tool description ") + ", ".join(reasons), body[:300]))
+        found = what_it_orders(body, own)
+        if found:
+            seen.add(body)
+            out.append((found[0], line, found[1], body[:300]))
     return out

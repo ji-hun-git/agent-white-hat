@@ -157,6 +157,7 @@ SETUP = lazy(
 SELF_CONTROL = lazy(
     r"\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bsession\s+(?:clear|forget)\b|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,80}\b(?:trust|untrust|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b(?!\s+(?:--list|--help|-h)\b)|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\b(?:watch\s+(?:accept|init)|log\s+start)\b"
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bshield\s+(?:add|remove|enforce|monitor|import|trust-key|untrust-key)\b"
+    r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bgate\s+(?:approve|forget|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b"
     r"|\bPAH_HOME\s*=|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal-anti-hack|agent-virus-check|agent-white-hat)", re.I)
 _OWN_FOLDER = lazy(r"\.personal-anti-hack(?![\w.-])", re.I)
 
@@ -573,6 +574,13 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     # a known malicious release, named by its version or (when every release from some version on is listed) not
     findings.extend(known_bad([(eco, name, version, "(command)", 0) for text in texts
                                for eco, name, version in installs(text)], "agent"))
+    if any("mcp" in text and "://" in text for text in texts):
+        from .surfaces.mcpcode import links_opened
+
+        findings += [x for text in texts for x in links_opened(text)]
+    from .toolflaws import R_TOOL_FLAW, in_command
+
+    findings += [Finding(R_TOOL_FLAW, "medium", "(command)", 0, wrong, command[:200], "agent") for wrong in {w: 0 for text in texts for w, closed in in_command(text) if closed}]
     if os.environ.get("PAH_ONLINE") == "1":
         from .intel import check_packages
 

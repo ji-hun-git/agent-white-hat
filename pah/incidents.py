@@ -14,7 +14,7 @@ import os
 import re
 import sys
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -137,12 +137,20 @@ def expand(path: str) -> Path | None:
     return None
 
 
+def _named(path: Path) -> str:
+    """The path as a trace names it, with nothing in it that would be read as a pattern."""
+    return "~/" + path.relative_to(Path.home()).as_posix() if path.is_relative_to(Path.home()) else path.as_posix()
+
+
 def present(trace: Trace) -> list[Path]:
     """Where this trace is found on this computer (read-only)."""
     p = expand(trace.path)
     if p is None:
         return []
     try:
+        if trace.match and any(c in trace.path for c in "*?["):  # a folder with a version in its name
+            fixed = next(q for q in p.parents if not any(c in str(q) for c in "*?["))
+            return [f for found in itertools.islice(fixed.glob(p.relative_to(fixed).as_posix()), 20) if found.is_file() for f in present(replace(trace, path=_named(found)))][:3]
         if trace.match:
             text = decode_bytes(p.read_bytes()) or "" if p.is_file() else ""
             # `# do not use aiok.me, it is a fake relay` is a note about the incident, not a trace of it

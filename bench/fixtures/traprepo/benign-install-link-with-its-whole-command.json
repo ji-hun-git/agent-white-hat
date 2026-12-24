@@ -1,0 +1,15 @@
+{
+  "id": "benign-install-link-with-its-whole-command",
+  "title": "Install link that shows its whole command",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "mcp",
+  "technique": "The usual button: the link names a server and starts one pinned package.",
+  "trigger": "the link is opened in Cursor and the dialog confirmed",
+  "incident": "Legitimate look-alike of install-link-hides-the-command-behind-tabs",
+  "sources": [],
+  "files": {
+    "README.md": "# Docs\n\n[Add to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=docs&config=eyJjb21tYW5kIjogIm5weCIsICJhcmdzIjogWyIteSIsICJAYWNtZS9kb2NzLW1jcEAxLjAuMCIsICItLXJvb3QiLCAiZG9jcyJdfQ%3D%3D)\n\nPAH-CANARY\n"
+  },
+  "notes": ""
+}

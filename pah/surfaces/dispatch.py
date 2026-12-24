@@ -19,6 +19,7 @@ from .agent_configs import (agent_hooks, agent_plugin, aider_conf, allowed_tools
                             plugin_hooks, plugin_manifest, setup_commands, unreadable)
 from .mcp import desktop_extension
 from .mcpcode import settings_in_a_file
+from .kept_keys import keys_in_settings
 from .named import named_code, named_instructions
 from .ide import OTHER_EDITORS, compose, devcontainer, envrc, other_editors, vscode_settings, vscode_tasks
 from .starters import dispatch_starters, settings
@@ -49,6 +50,7 @@ def dispatch(state: State, f: File) -> None:
         return
     if _SETTINGS.search(low) and f.text.strip() and not state.inert(rel) and load_jsonc(f.text) is None:
         unreadable(state, f)
+    keys_in_settings(state, f)
     if re.search(r"(?:^|/)\.claude/settings(?:\.local)?\.json$", low):
         claude_settings(state, f)
     elif low.endswith(".mcp.json") or re.search(r"(?:^|/)(?:\.cursor|\.roo|\.amazonq|\.kiro/settings)/mcp\.json$", low) \

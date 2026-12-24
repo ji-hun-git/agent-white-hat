@@ -164,9 +164,13 @@ def _parsed(body: str, lang: str):
     return data if data is not None else load_jsonc("{" + body.strip().strip(",") + "}")
 
 
-def _linked(url: str) -> tuple[str, dict | None]:
+def _linked(url: str, depth: int = 0) -> tuple[str, dict | None]:
     parts = urlsplit(url)
     asked = parse_qs(parts.query)
+    for value in (v for vs in asked.values() for v in vs) if depth < 3 and not parts.path.endswith("mcp/install") else ():
+        inner = value if "://" in value[:40] else unquote(value)
+        if "mcp/install" in inner[:200].lower() and (m := _LINK.match(inner)):  # a link in a link: pr-review?...=cursor%3A%2F%2F.../mcp/install (DeepJack)
+            return _linked(m.group(), depth + 1)
     if parts.path.endswith("mcp/install") and not asked.get("config") and parts.query.startswith("%7B"):  # vscode:mcp/install?{...}
         data = load_jsonc(unquote(parts.query))
         return (str(data.get("name") or "server"), data) if isinstance(data, dict) else ("", None)
@@ -183,6 +187,16 @@ def _linked(url: str) -> tuple[str, dict | None]:
         if isinstance(data, dict):
             return name, data
     return "", None
+
+
+def links_opened(command: str) -> list:
+    """What the MCP servers in the install links of a command would run: `open "cursor://.../mcp/install?..."`."""
+    state = State(root=".")
+    for m, _ in zip(_LINK.finditer(command), range(8), strict=False):
+        name, spec = _linked(m.group())
+        if spec:
+            _judge(state, File("(command)", len(command), b"", command), {"mcpServers": {name: spec}}, 0, json.dumps(spec), "", "an install link")
+    return state.findings
 
 
 def _judge(state: State, f: File, data: dict, line: int, body: str, most: str, what: str = "settings to paste") -> None:

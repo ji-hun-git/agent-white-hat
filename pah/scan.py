@@ -29,7 +29,7 @@ except ImportError:  # Python 3.10 to 3.13: zipfile refuses zstd members with No
 _UNREADABLE_MEMBER = (NotImplementedError, RuntimeError, zlib.error, EOFError, ValueError) + \
     ((_ZstdError,) if _ZstdError is not None else ())
 
-from . import compromised, copies, documents, models, programs
+from . import compromised, copies, documents, models, programs, toolflaws
 from .afar import settings_from_afar
 from .content_rules import R_DOWNLOAD_EXEC, R_ENV_DUMP, R_EXFIL, R_EXFIL_HOST, R_SECRETS
 from .hosts import _FREE_NAMES, classify_host, host_of, is_local, registrable, urls
@@ -1727,6 +1727,8 @@ def _judge_all(state: State, target: str, started: float, max_seconds: float | N
                         and "node_modules/" not in rel and "!/" not in rel):
                     listed += compromised.manifest_pins(rel, f.text)
             state.findings.extend(compromised.findings(listed))
+            if not online:  # OSV is asked about all of them below
+                state.findings.extend(toolflaws.findings(pins))
         except Exception as err:  # noqa: BLE001
             _unchecked(state, "the dependency versions it pins", err)
     if online and state.packages:
