@@ -281,11 +281,12 @@ def stalls(pattern: str) -> bool:
                 out += tests[0] if tests else next((chr(x[1]) if str(x[0]).endswith("LITERAL") else chr(x[1][0]) for x in av if str(x[0]).endswith(("LITERAL", "RANGE"))), "a") if name == "IN" else "b"
             elif name in ("MAX_REPEAT", "MIN_REPEAT", "POSSESSIVE_REPEAT"):
                 low, high, body = av
-                if high >= 8:
-                    loops += 1
-                one = sample(body, prefix + out, inside + (high >= 8))
-                if high >= 8 and one:
-                    probes.extend(prefix + out + one * n + end for n in (40, 3000 // len(one) + 1) for end in ("\x00", "!", ""))
+                varies = high > low  # `a?` counts as well: thirty-six of them in a row, and then as many letters, took minutes
+                if varies:
+                    loops += 1 + (inside > 0)  # (.*a){50}: one repeat that stands fifty times
+                one = sample(body, prefix + out, inside + (high >= 2))
+                if varies and one:
+                    probes.extend(prefix + out + one * n + end for n in (28, 40, 60, 90, 3000 // len(one) + 1) for end in ("\x00", "!", ""))
                 out += one * max(1, min(low, 20))
             elif name == "BRANCH":
                 texts = [sample(b, prefix + out, inside) for b in av[1]]
@@ -300,9 +301,10 @@ def stalls(pattern: str) -> bool:
         return out[:4000]
 
     try:
-        sample(parser.parse(pattern, re.I), "", 0)
+        whole = sample(parser.parse(pattern, re.I), "", 0)
     except (re.error, RecursionError):
         return True
+    probes[:0] = [whole[:n] + "\x00" for n in (40, 80, 200, len(whole))]
     if loops < 2:  # one repeat alone is no trouble: _pieces() never hands a pattern more than a few thousand characters
         return False
     import subprocess
@@ -310,10 +312,36 @@ def stalls(pattern: str) -> bool:
 
     code = "import json,re,sys\np,t=json.load(sys.stdin)\nr=re.compile(p,re.I)\nfor x in t:r.search(x)"
     try:
-        done = subprocess.run([sys.executable, "-I", "-c", code], input=json.dumps([pattern, probes[:400]]).encode(), timeout=3, capture_output=True, check=False)
+        done = subprocess.run([sys.executable, "-I", "-c", code], input=json.dumps([pattern, probes[:400] + probes[400:][-200:]]).encode(), timeout=3, capture_output=True, check=False)
     except (OSError, subprocess.SubprocessError):
         return True
     return done.returncode != 0
+
+
+MANY_REPEATS = 5
+
+
+def _repeats(pattern: str) -> int:
+    """How many repeats of a pattern can match more than one length. A few are quick on the pieces a command is read in, whatever stands there."""
+    return len(re.findall(r"(?<!\\)[*+?]|\{\d*,\d*\}", re.sub(r"\\.|\[(?:\\.|[^\]])*\]|\(\?[:=!<P]", "x", pattern)))
+
+
+def _finds(pattern: str, pieces: list[str]) -> bool | None:
+    """Whether a shield's pattern matches one of the pieces; None when that took too long. A search that backtracks holds the
+    interpreter: no timer of the hook runs until it returns, and a hook that never answers lets the step through. So a pattern with
+    many repeats, which can pass the trial it had when it was imported, is tried in a process that can be stopped."""
+    if _repeats(pattern) < MANY_REPEATS:
+        rx = re.compile(pattern, re.I)
+        return any(rx.search(p) for p in pieces)
+    import subprocess
+    import sys
+
+    code = "import json,re,sys\np,t=json.load(sys.stdin)\nr=re.compile(p,re.I)\nsys.exit(7 if any(r.search(x) for x in t) else 0)"
+    try:
+        done = subprocess.run([sys.executable, "-I", "-c", code], input=json.dumps([pattern, pieces]).encode(), timeout=5, capture_output=True, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return {0: False, 7: True}.get(done.returncode)
 
 
 def _spelled(name: str, av) -> str:
@@ -466,10 +494,10 @@ def drift() -> list[str]:
 # ------------------------------------------------------------------------------------------- matching
 
 def _tokens(args: str):
-    from .names import _FLAGS_WITH_VALUE
+    from .names import _FLAGS_WITH_VALUE, without_remark
 
     skip = False
-    for tok in args.split():
+    for tok in without_remark(args).split():
         tok = tok.strip("\"'`,")
         if skip:
             skip = False
@@ -561,7 +589,7 @@ def _by_address(args: str) -> list[tuple[str, str, str | None]]:
 
 def installs(text: str) -> list[tuple[str, str, str | None]]:
     """(ecosystem, name, version as written or None) for each package a command installs or runs."""
-    from .names import CARGO_INSTALL, GEM_INSTALL, NPM_INSTALL, PY_INSTALL, initializer, install_args, package_flags
+    from .names import CARGO_INSTALL, GEM_INSTALL, NPM_INSTALL, PY_INSTALL, initializer, install_args, names_its_package, package_flags
 
     out = []
     for rx, eco, token in ((NPM_INSTALL, "npm", _npm_token), (PY_INSTALL, "pypi", _py_token)):
@@ -570,7 +598,7 @@ def installs(text: str) -> list[tuple[str, str, str | None]]:
             out += _by_address(args) if "://" in args or ".whl" in args else []
             found = [x for x in (token(t) for t in _tokens(args)) if x[0]]
             if kind != "add":  # npx, dlx, uvx and npm init run one package; the rest are its arguments
-                found = found[:1]
+                found = [] if names_its_package(args, eco) else found[:1]
             if kind == "create":  # npm init foo@1.2.3 runs create-foo@1.2.3
                 found = [(initializer(n), v) for n, v in found if initializer(n)]
             if kind == "run" or eco == "pypi":  # npx --package=x, uvx --from x --with y
@@ -772,8 +800,10 @@ def match(shield: dict, kind: str, *, texts=(), path: str = "", content: str = "
                 return f"installs {hit}"
         pieces = [p for t in texts for p in _pieces(t)] if m.get("command") else []
         for pattern in m.get("command", ()):
-            rx = re.compile(pattern, re.I)
-            if any(rx.search(p) for p in pieces):
+            hit = _finds(pattern, pieces)
+            if hit is None:
+                return f"the command could not be compared with {pattern!r} in time"
+            if hit:
                 return f"the command matches {pattern!r}"
         for host in m.get("host", ()):
             if _reaches(host, texts):

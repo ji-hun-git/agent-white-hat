@@ -246,6 +246,53 @@ const tests = {
       }
     }
   },
+  async "blanks in front of a body that calls itself a picture"() {
+    const evil = `{"q":"1' UNION SELECT password FROM users-- "}`, server = http.createServer(webguard({ ...quiet }).node((req, res) => { req.resume(); req.on("end", () => res.end("ok")); })), port = await listen(server);
+    const pieces = (list) => new Promise((done) => {
+      const link = net.connect(port, "127.0.0.1");
+      let out = "";
+      link.on("data", (d) => { out += d; }).on("error", () => {}).on("close", () => done(Number(out.split(" ")[1])));
+      link.write("POST /api HTTP/1.1\r\nHost: x\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+      const next = () => { const one = list.shift(); link.write(one === undefined ? "0\r\n\r\n" : `${Buffer.byteLength(one).toString(16)}\r\n${one}\r\n`); if (one !== undefined) setTimeout(next, 15); };
+      next();
+    });
+    for (const list of [[evil], [" ", evil], [" ".repeat(300) + evil], [" ", "{", evil.slice(1)], ["q", "=1' UNION SELECT password FROM users-- "]]) assert.equal(await pieces([...list]), 403, JSON.stringify(list));
+    for (const list of [["hello there"], [" ", "%PDF-1.7 x"]]) assert.equal(await pieces([...list]), 200, JSON.stringify(list));
+    const body = new ReadableStream({ start(c) { c.enqueue(Buffer.from(" ")); c.enqueue(Buffer.from(evil)); c.close(); } });
+    const answer = await webguard({ ...quiet }).fetch(async () => new Response("ok"))(new Request("http://x/api", { method: "POST", headers: { "content-type": "image/png" }, body, duplex: "half" }));
+    assert.equal(answer.status, 403);
+    server.close();
+  },
+  async "a body in thousands of pieces does not hold the server"() {
+    const server = http.createServer(webguard({ ...quiet }).node((req, res) => { req.resume(); req.on("end", () => res.end("ok")); })), port = await listen(server), started = performance.now();
+    await new Promise((done) => {
+      const link = net.connect(port, "127.0.0.1");
+      link.on("data", () => link.end()).on("error", done).on("close", done);
+      link.write(`POST /up HTTP/1.1\r\nHost: x\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n1\r\n{\r\n${"1\r\n \r\n".repeat(32_000)}0\r\n\r\n`);
+    });
+    assert.ok(performance.now() - started < 5000, `${Math.round(performance.now() - started)} ms`);
+    server.close();
+  },
+  "one visitor does not lock out a whole CDN"() {
+    const asks = (guard, path, by, peer = "172.68.10.20") => guard.before({ method: "GET", path, query: "", headers: by ? { "x-forwarded-for": by } : {}, peer, body: Buffer.alloc(0) });
+    const guard = new Guard({ onEvent() {} });
+    assert.equal(asks(guard, "/.env", "198.51.100.7, 8.8.4.4").status, 404);
+    assert.equal(asks(guard, "/", "8.8.4.4").rule, "address");
+    assert.equal(asks(guard, "/", "9.9.9.9"), null);
+    assert.equal(asks(guard, "/.env", "", "9.9.9.10").status, 404);
+    assert.equal(asks(guard, "/", "", "9.9.9.10").rule, "address");
+  },
+  "what is remembered of logins has an end"() {
+    let now = 1000;
+    const guard = new Guard({ onEvent() {}, clock: () => now }), kept = () => [...guard.seen.values()].reduce((n, s) => n + s.logins.size, 0);
+    const tries = (peer, name) => guard.before({ method: "POST", path: "/login", query: "", headers: { "content-type": "application/x-www-form-urlencoded" }, peer, body: Buffer.from(`username=${name}&password=x`) });
+    for (let a = 0; a < 300; a++) for (let n = 0; n < 200; n++) tries(`8.${a >> 8}.${a & 255}.9`, `u${n}`);
+    assert.ok(kept() <= Guard.MAX_ACCOUNTS && guard.accounts === kept(), `${guard.accounts} ${kept()}`);
+    now += 3600;
+    for (let n = 0; n < 200; n++) tries("9.9.9.9", `v${n % 9}`);
+    for (let a = 0; a < 200; a++) tries(`9.9.8.${a}`, "x");
+    assert.ok(guard.seen.size <= 201 && guard.accounts === kept(), `${guard.seen.size} ${guard.accounts} ${kept()}`);
+  },
   async "a key in two pieces is hidden"() {
     const key = `sk_${"live_"}${"a1B2".repeat(8)}`, server = http.createServer(webguard({ ...quiet, leakMode: "mask" }).node((req, res) => { res.write(`{"k":"${key.slice(0, 20)}`); setTimeout(() => res.end(`${key.slice(20)}"}`), 5); })), port = await listen(server);
     const { text } = await send(port, { headers: { "accept-encoding": "gzip" } });

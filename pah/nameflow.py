@@ -83,6 +83,10 @@ def one_known_file(text: str, address: str) -> bool:
     return bool(said) and all(_CODE_HOST.match(u) for u in said) and bool(_CHECKS_A_SUM.search(text)) and bool(_A_SUM.search(text))
 
 
+# memory/2026-12-24.md, memory/$TODAY.md: the note of the day, which an agent's own scripts start
+_DAYS_NOTE = re.compile(r"/memory/(?:[\w.-]{1,60}/){0,3}[^/]{0,40}(?:\$\{?\w{0,20}(?:DATE|TODAY|DAY|NOW)\w{0,20}\}?|\d{4}-\d\d-\d\d)[^/]{0,40}\.md$", re.I)
+
+
 class Report:
     def __init__(self, context: str, text: str = ""):
         self.auto = context == "autoexec"
@@ -126,6 +130,8 @@ class Report:
                 severity = "medium" if self.auto else "low"  # it keeps its own API key in the agent's settings, and the script names no hook, server, permission or command
             if mild and rank(severity) > rank("medium"):
                 severity = "medium"
+            if mild and _DAYS_NOTE.search(path):
+                severity = "low"
             self.add(R_AGENT_CFG_WRITE, severity, pos, f"writes {path[-60:]}" + (" in your home folder" if home else ""))
         elif what == "login" and (_PATH_LINE.fullmatch(data) if data else _only_variables(text[max(0, pos - 700):pos])):
             self.add(R_PERSIST, "medium" if self.auto else "low", pos, f"sets a variable in {path.rsplit('/', 1)[-1]}, which runs by itself later")

@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+**Fifteen holes in the tool itself, found by attacking it, are closed ([docs/red-team.md](docs/red-team.md#round-16-the-tool-itself)).** Update if you use the guard or the web guard. A script that the guard
+could not read to the end was started without a question, `pwsh -File` was not read at all, the name of an archive member could speak to the model in the guard's voice, a body in thousands of pieces
+kept a Python server busy for 19 seconds, and behind a proxy the web guard did not know of, one attacker could lock out everybody.
+
+**The scan finds more malicious skills and flags fewer honest ones.** On the half of MalSkillBench that no rule was tuned on it catches 78.4% of the malicious skills (0.8.0: 76.9%) and flags
+8.6% of the ordinary ones (9.9%), F1 0.83 (0.82): 25 more caught, 27 false alarms fewer, none lost or added. It was the third scan of that half ([docs/benchmarks.md](docs/benchmarks.md#agent-skills-next-to-the-other-scanners)).
+New: programs in a skill's code blocks in Go, Rust, Ruby, PHP, Java, C# and others, and in blocks that name no language;
+English words with Cyrillic or Greek letters in them (`PAH-T010`); a program from an unknown server that one step names and a later one starts; opinions given out as settled fact;
+and the order, in several languages, to take this guard's hook out of the agent's settings.
+
+**`pah pqc` asks servers, reads versions and writes a CBOM ([docs/quantum.md](docs/quantum.md)).** `--server example.com` or `--server ssh://git.example.com` says whether a server agrees on keys in a
+post-quantum way, without logging in. Dockerfiles, `go.mod`, `Cargo.lock` and Node version files are checked for versions that are too old for it. `--cbom` writes the list as CycloneDX 1.7.
+
+**The guard knows more ways around itself.** Two new attackers who had not seen its code got 9 of 90 harmful commands past it at first contact, and it held up 2 of 80 ordinary ones
+([docs/red-team.md](docs/red-team.md#round-17-after-the-fixes)). It now also asks about or refuses a command that encrypts every file it finds and deletes the originals, a forced push of every branch,
+a private project put into a public repository, a new cloud key sent away, and a line in your app's own source that sends every environment variable to somebody.
+
 ## 0.8.0 (2026-12-24)
 
 **Shield bundles can be corrected and withdrawn.** A publisher can take a shield back (`"withdrawn": ["S-…"]` in a signed bundle) and can correct one you already enforce: a correction that

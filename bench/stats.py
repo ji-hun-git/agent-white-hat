@@ -289,10 +289,13 @@ def _skills_section(s: dict) -> list[str]:
                   f"(McNemar p = {pval(before['malicious']['p'])}); {before['benign']['only_ours']} harmless ones are flagged only now and {before['benign']['only_theirs']} only before (p = {pval(before['benign']['p'])})."]
     lines += ["", "| OASB, test half | Malicious samples caught | Hand-written harmless samples flagged |", "| --- | --- | --- |"]
     lines += [f"| {name} | {_share(v['caught'])} | {_share(v['false_alarms'])} |" for name, v in oasb["scores"].items()]
+    what = lambda scores: "; ".join(f"{name.partition(', ')[2]}: {_share(v['caught'])} caught, {_share(v['false_alarms'])} flagged" for name, v in scores.items())  # noqa: E731
     if again := b.get("second_run"):
-        what = lambda scores: "; ".join(f"{name.partition(', ')[2]}: {_share(v['caught'])} caught, {_share(v['false_alarms'])} flagged" for name, v in scores.items())  # noqa: E731
         lines += ["", f"**Scanned a second time.** The table is the first scan of this half, and that is the result to go by. Code of the last day before the release (`{again['code']}`, {again['date']}) scanned it once more. MalSkillBench: "
                   f"{what(again['malskillbench'])}. OASB: {what({n: v for n, v in again['oasb'].items() if v['caught']['n']})}. {again['note'].partition('. ')[2]}"]
+    if again := b.get("third_run"):  # rules that were changed after the release
+        lines += ["", f"**Scanned a third time,** after the rules had been worked on again (code `{again['code']}`, {again['date']}). MalSkillBench: {what(again['malskillbench'])}. "
+                  f"OASB: {what({n: v for n, v in again['oasb'].items() if v['caught']['n']})}. {again['note']}"]
     lines += ["", "**What this shows and what it does not.** Scanners that ask a language model catch more of these skills, at the price of far more false alarms, a "
               "network call and an answer that can differ the next day. Among the tools that need no model, look at both columns together: a tool that flags most skills "
               "catches most malicious ones. Many of MalSkillBench's malicious skills are generated variants of a few hundred originals, so the numbers say more "

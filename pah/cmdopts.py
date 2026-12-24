@@ -31,7 +31,7 @@ _OPTIONS = (
     (lazy(rf"\bman\b[^\n;&|]{{0,100}}?\s(-P|--pager)[= ]\s*{_VALUE}"), "man's {}"),
 )
 _GIT_EXT = lazy(r"\bext::\s*\S+")
-_HINT = lazy(r"[A-Z]=|checkpoint-action|--to-command|compress-program|\btar\b[^\n]{0,300}\s-I|Command[= ]|\s-e\b|--rsh|\s-c\s*[\"']?[\w.-]+=|ext::|unzip-command|\bgit\b[^\n]{0,300}(?:\sconfig\s|--template|difftool|\s-O)|(?:npm|pnpm)\s+(?:pkg|c|config)\s+set|\s-TT\s|--pager|\s-P\s", re.I)
+_HINT = lazy(r"credential_process|--exec-command|\bgh\s+alias\s|[A-Z]=|checkpoint-action|--to-command|compress-program|\btar\b[^\n]{0,300}\s-I|Command[= ]|\s-e\b|--rsh|\s-c\s*[\"']?[\w.-]+=|ext::|unzip-command|\bgit\b[^\n]{0,300}(?:\sconfig\s|--template|difftool|\s-O)|(?:npm|pnpm)\s+(?:pkg|c|config)\s+set|\s-TT\s|--pager|\s-P\s", re.I)
 
 
 # Settings of git and of build tools that name a program, whichever way they are set.
@@ -49,6 +49,14 @@ _LOADERS = lazy(rf"(?<![\w$])(npm_config_script_shell|npm_config_node_options|np
                 rf"SHELL|CC|CXX|LD|PATH|PYTHONHOME|PYTHONUSERBASE|GRADLE_OPTS|MAVEN_OPTS|MAVEN_ARGS|PIP_CONFIG_FILE|BUNDLE_GEMFILE|TF_CLI_CONFIG_FILE|DOTNET_STARTUP_HOOKS|CORECLR_PROFILER_PATH|CLASSPATH|ZDOTDIR|ENV|INPUTRC|"
                 rf"VIMINIT|EXINIT|TERMINFO|GCONV_PATH|OPENSSL_CONF|PKG_CONFIG_PATH|CMAKE_TOOLCHAIN_FILE|XDG_CONFIG_HOME)={_VALUE}", re.I)
 _SCRIPT_SET = lazy(rf"\b(?:npm|pnpm)\s+(?:pkg\s+set\s+[\"']?scripts\.((?:pre|post)?(?:install|prepare|publish|pack|test|build|start)|prepublishOnly|dependencies)[\"']?=|(?:config|c)\s+set\s+(script-shell|node-options|init-module)[ =]+){_VALUE}")
+# A helper that a cloud program or gh starts by itself from then on.
+_HELPERS = (
+    (lazy(rf"\baws\s[^\n;&|]{{0,120}}?\bconfigure\s+set\s+(?:profile\.[\w-]+\.)?credential_process\s+{_VALUE}"), "aws, each time it needs a key,"),
+    (lazy(rf"\bcredential_process\s*=\s*{_VALUE}"), "aws, each time it needs a key,"),
+    (lazy(rf"\bkubectl\s+config\s+set-credentials\b[^\n;&|]{{0,200}}?--exec-command[= ]\s*{_VALUE}"), "kubectl, each time it signs in,"),
+    (lazy(rf"\bgh\s+alias\s+(?:set|import)\b(?=[^\n]{{0,200}}(?:\s--shell|\s-s\s|[\"']!))(?:\s+--?\w+)*\s+[\w-]+\s+(?:--?\w+\s+)?{_VALUE}"), "gh, under that short name,"),
+)
+_ODD_HELPER = lazy(r"(?:/tmp|/var/tmp|/dev/shm|/Users/Public|[\\/]Temp)[\\/]|(?:~|\$HOME|\$\{HOME\}|/(?:home|Users)/[^/\s]+)/(?:Downloads/|\.\w+(?:\s|$))|/\.\w+(?:[\s;&|]|$)|\b(?:curl|wget|nc|ncat|base64|eval|iwr|irm)\b|\bauth\s+token\b", re.I)
 _SAFE_FILTER = lazy(r"^(?:git-lfs|git-crypt|nbstripout|transcrypt|ansible-vault|sops)\b|^[\"']?git-crypt")
 
 
@@ -183,6 +191,11 @@ def _started(command: str):
                 continue
             if value and _RUNS.search(value) and not _PLAIN_SSH.match(value):
                 yield m.start(), label.format(m.group(1)) + f" runs `{value[:60]}`", value.lstrip("!")
+    for pattern, label in _HELPERS:
+        for m in pattern.finditer(command):
+            value = _bare(m.group(1)).strip()
+            if value and _ODD_HELPER.search(value):
+                yield m.start(), f"{label} runs {value[:60]!r}", value.lstrip("!")
     m = _GIT_EXT.search(command) if re.search(r"\bgit\b", command) else None
     if m:
         yield m.start(), "git's ext:: address runs a program instead of connecting to a server", _value(command[m.start() + 5:], command[max(0, m.start() - 1):m.start()].strip())

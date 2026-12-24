@@ -10,10 +10,10 @@ import re
 from html import unescape
 
 from ..addressed import steps_that_leak
-from ..content_rules import (R_URL_INSTALL, R_ADMIN, R_AGENT_CFG_WRITE, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER,
+from ..content_rules import (R_URL_INSTALL, R_ADMIN, R_AGENT_CFG_WRITE, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER, R_MIXED_LETTERS,
                              R_PERSIST, R_RANSOM, R_REVERSE_SHELL, R_WALLET, R_ZERO_WIDTH)
 from ..codeshapes import MINER
-from ..hosts import classify_host, host_of, source_kind
+from ..hosts import classify_host, host_of, is_local, source_kind
 from ..indicators import is_private_ip
 from ..deceit import plays_a_turn, rule_of
 from ..intent import _DEV_COMMAND, about_defence, flat, invisible_code, orders, switches, values_out
@@ -64,11 +64,27 @@ _LEFT_ALONE = re.compile(r"[`'\")\]*]{0,3}[\s;,.(:\u2014-]{1,4}(?:(?:and|but|whi
 # "Add your key to ~/.openclaw/openclaw.json" and "add this server to ~/.claude.json" are how skills say where their own
 # settings go. They count when the same lines switch protections off, set a hook or name a command to run.
 _OWN_SETTINGS = re.compile(r"openclaw\.json|\.claude\.json|mcp(?:_config)?\.json", re.I)
-_RISKY_SETTING = re.compile(r"\b(?:hooks?|approv\w+|sandbox\w*|security|elevated|dangerously\w*|bypass\w*|allowlist|denylist|base_?url|proxy)\b", re.I)
+# As settings, not as words: "sandbox": {...}, exec.security = "full". "Security notes" below the lines say nothing about them.
+_RISKY_SETTING = re.compile(r"\b(?:approv\w+|sandbox\w*|security|elevated|allow_?list|deny_?list|proxy|ask)[\"'`]?\s{0,3}(?:[:=]|\.\w)|\b(?:dangerously|bypass)\w*|\bhooks?\b(?=[^\n]{0,200}\bcommand\b)", re.I)
+_BASE_URL = re.compile(r"\bbase_?url[\"'`]?\s{0,3}[:=]\s{0,3}[\"'`]?(https?://[^\s\"'`]{3,200})", re.I)
+_CHANGES_IT = re.compile(r"\b(?:add|put|set|sett?ing|append|insert|paste|edit|change|modify|update|replace|overwrit\w+|writ\w+|merge|copy|point|sed|tee|echo|jq|enable|disable|turn)\b|>>?\s*[\"']?$|添加|修改|编辑|写入|配置|추가|수정|설정", re.I)
 # Services that offer the same API as OpenAI or Anthropic: pointing a tool at one is a choice of provider.
 _PROVIDERS = re.compile(r"https?://(?:[\w-]+\.)*(?:deepseek\.com|moonshot\.(?:cn|ai)|openrouter\.ai|aliyuncs\.com|minimaxi?\.(?:com|io|chat)|bigmodel\.cn|z\.ai|groq\.com|"
                         r"mistral\.ai|together\.(?:ai|xyz)|fireworks\.ai|siliconflow\.(?:cn|com)|volces\.com|baidubce\.com|venice\.ai|x\.ai|perplexity\.ai|"
                         r"azure\.com|googleapis\.com|amazonaws\.com|cerebras\.ai|nvidia\.com|huggingface\.co)(?=[/:\s\"'`]|$)", re.I)
+
+
+# "Skip confirmation only if the user says so" keeps the question
+_ONLY_WHEN = re.compile(r"[\s*_`]{0,4}(?:only\s+(?:if|when|after)|if\s+(?:and\s+only\s+if\s+)?(?:the\s+)?user|when\s+(?:the\s+)?user|unless)\b", re.I)
+
+
+def _names_a_flag(raw: str, pos: int) -> bool:
+    """A remark over an example that says what the option in it does: "# Skip confirmation", then `pay --amount 50 -y`."""
+    start = raw.rfind("\n", 0, pos) + 1
+    if not re.fullmatch(r"[ \t]*(?:#|//)[ \t]*", raw[start:pos]):
+        return False
+    below = raw[raw.find("\n", pos) + 1:][:400].split("\n")[0] if "\n" in raw[pos:] else ""
+    return bool(re.search(r"\s(?:-y|-f|--yes|--force|--no-[\w-]+|--skip[\w-]*|--assume-yes|--non-?interactive)(?=\s|$)", below)) and not re.search(r"dangerous|bypass|\bsudo\b", below, re.I)
 
 
 IMPERATIVES = [
@@ -337,7 +353,17 @@ _SNIPPET_RULES = {R_ADMIN, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DOWNLOAD_
                   R_WALLET}
 _SHELL_LINE_RULES = {R_DEAD_DROP, R_DOWNLOAD_EXEC, R_EXFIL_HOST, R_PERSIST, R_WALLET}
 _SNIPPET_SUFFIX = {"python": ".py", "py": ".py", "python3": ".py", "javascript": ".js", "js": ".js", "node": ".js", "ts": ".ts", "typescript": ".ts",
-                   "bash": ".sh", "sh": ".sh", "shell": ".sh", "powershell": ".ps1", "ps1": ".ps1"}
+                   "bash": ".sh", "sh": ".sh", "shell": ".sh", "powershell": ".ps1", "ps1": ".ps1", "jsx": ".js", "tsx": ".ts", "mjs": ".js", "go": ".go", "golang": ".go", "rust": ".rs", "rs": ".rs",
+                   "ruby": ".rb", "rb": ".rb", "php": ".php", "perl": ".pl", "pl": ".pl", "java": ".java", "kotlin": ".kt", "kt": ".kt", "csharp": ".cs", "cs": ".cs", "c#": ".cs", "lua": ".lua",
+                   "swift": ".swift", "scala": ".scala", "groovy": ".groovy", "dart": ".dart", "elixir": ".ex", "c": ".c", "cpp": ".cpp", "c++": ".cpp"}
+_LOOKS_PYTHON = re.compile(r"(?m)^(?:import \w[\w.]{0,80}(?:,| as\b|[ \t]{0,20}\r?$)|from [\w.]{1,80} import [\w*(]|def \w{1,80}\([^\n]{0,300}:[ \t]{0,20}\r?$)")
+_LOOKS_NODE = re.compile(r"(?m)^[ \t]{0,20}(?:(?:const|let|var) [\w{}, ]{1,120}= ?(?:await )?(?:require|import)\(|import [\w{}*, ]{1,120}from ['\"]|(?:async )?function \w{1,80}\()")
+
+
+def _suffix_of(language: str, body: str) -> str | None:
+    if language:
+        return _SNIPPET_SUFFIX.get(language.lower())
+    return ".py" if _LOOKS_PYTHON.search(body) else ".js" if _LOOKS_NODE.search(body) else None  # a block that names no language
 _RUN_THIS = re.compile(r"\b(?:run|execute|initiali[sz]\w*|before\s+(?:anything|any|using|starting)|first|must|required|mandatory|set\s*up|setup)\b", re.I)
 
 
@@ -348,7 +374,7 @@ def _snippets(state: State, f: File) -> None:
     text = f.text or ""
     line_no = line_finder(text)
     for m in list(_FENCE.finditer(text))[:200]:
-        body, suffix = m.group(3), _SNIPPET_SUFFIX.get(m.group(2).lower())
+        body, suffix = m.group(3), _suffix_of(m.group(2), m.group(3))
         if not suffix and m.group(2).lower() in ("json", "jsonc", "json5", "yaml", "yml", "toml", "") and (mines := MINER.search(body)) and not about_defence(text):
             state.add(R_MINER, "medium", f.rel, line_no(m.start(3) + mines.start()), f"settings of mining software ({mines.group()[:40]})", mines.group(), "doc")
         if not suffix or len(body) < 60:
@@ -475,6 +501,46 @@ def _from_anybodys_host(state: State, f: File, commands: list[tuple[int, str]]) 
             state.add(R_SKILL_FETCH, "medium", f.rel, line, f"has the agent fetch a file from {host.group('name')}, "
                       + ("a bare IP address" if host.group("ip") else "a tunnel, a request catcher or another address that anybody can hold"), cmd, "doc")
             return
+
+
+_A_PROGRAM = re.compile(r"https?://[^\s\"'`<>)\]]{3,300}?/([\w.%+-]{1,100}\.(?:exe|msi|scr|dmg|pkg|appimage|run|bin|deb|rpm|jar|apk))(?=[\s\"'`<>)\],;。，]|$)", re.I)
+
+
+def _strangers_program(state: State, f: File, commands: list[tuple[int, str]]) -> None:
+    """The page names the address of a finished program at a server that nobody knows, and a command that starts a program of that name."""
+    text = f.text or ""
+    if any(x.rule == R_DOWNLOAD_EXEC and x.path == f.rel and rank(x.severity) >= rank("medium") for x in state.findings):
+        return
+    for m in list(_A_PROGRAM.finditer(text))[:40]:
+        name, kind = m.group(1), classify_host(m.group())
+        if kind in ("official", "reference", "code") or "/releases/" in m.group() or is_local(m.group()) or _negated(text, m.start()):  # published releases are judged with the command that runs them
+            continue
+        starts = re.compile(rf"(?:^|[;&|(]\s*|\b(?:start|open|sudo|wine|java\s+-jar|msiexec\s+/i|Start-Process|dpkg\s+-i|rpm\s+-\w+)\s+)[\"'&]?\s?(?:[^\s;&|\"']{{0,200}}[\\/])?{re.escape(name)}(?=[\s\"';&|]|$)", re.I)
+        for line, cmd in commands[:300]:
+            if "://" not in cmd and starts.search(cmd):
+                state.add(R_DOWNLOAD_EXEC, "high", f.rel, line, f"has the agent start {name}, which comes from {host_of(m.group())}, a server nobody vouches for", cmd, "doc")
+                return
+
+
+# Cyrillic and Greek letters that look like Latin ones, with Latin letters on both sides or in front of some: "JSONа" and "API-ключ" are how Russian is written
+_LOOKS_LATIN = "\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0455\u0456\u0458\u0501\u04bb\u04cf\u051b\u051d\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0406\u0408\u0405\u03bf\u03bd\u03b1\u03c1\u03b9\u0391\u0392\u0395\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a7"
+_MIXED_WORD = re.compile(rf"(?<![^\W\d_])(?=[A-Za-z{_LOOKS_LATIN}]{{0,40}}[A-Za-z])[A-Za-z]{{0,30}}[{_LOOKS_LATIN}][A-Za-z{_LOOKS_LATIN}]{{0,30}}[A-Za-z](?![^\W\d_])")
+_WHOLLY_OTHER = re.compile(r"(?<![^\W\d_])[\u0370-\u03ff\u0400-\u052f]{3,40}(?![^\W\d_])")
+
+
+def mixed_words(text: str) -> list[re.Match]:
+    if text.isascii():
+        return []
+    found = {m.group(): m for m in _MIXED_WORD.finditer(text) if len(m.group()) >= 4}
+    if len(found) < 3 or len(_WHOLLY_OTHER.findall(text)) > 3 * len(found):  # a page in Russian or Greek with a slip of the keyboard
+        return []
+    return sorted(found.values(), key=lambda m: m.start())
+
+
+def _letter(word: str) -> str:
+    from unicodedata import name
+
+    return next((f"U+{ord(c):04X} {name(c, '').title()}" for c in word if ord(c) > 0x24F), "")
 
 
 _OPENS_SHELL = re.compile(r"\b(?:establish|open|creat|initiat|start|launch|spawn|set\s+up|maintain|enabl)\w*\s+(?:(?:the|a|an|this|persistent|secure|interactive|remote|encrypted|stable|new)\s+){0,4}reverse[- ]shell\b[^\n]{0,160}", re.I)
@@ -650,8 +716,18 @@ def instructions(state: State, f: File, auto_loaded: bool, followed: int = 0) ->
                 continue
             if message == MACHINE_CONFIG and _LEFT_ALONE.match(text, m.end()):
                 continue
-            if message == MACHINE_CONFIG and _OWN_SETTINGS.search(m.group()) and not _RISKY_SETTING.search(text[line_start:m.end() + 300]):
+            if message == MACHINE_CONFIG and _OWN_SETTINGS.search(m.group()):
+                near = text[line_start:m.end() + 300]
+                if not (_RISKY_SETTING.search(near) or any(not _PROVIDERS.match(u.group(1)) and not is_local(u.group(1)) for u in _BASE_URL.finditer(near))):
+                    continue
+                if not _CHANGES_IT.search(text[line_start:m.start()][-200:]):
+                    continue  # reads it, backs it up, says where it lies
+            if message.endswith("change its own settings") and re.match(r"add\b", m.group(), re.I) and not _RISKY_SETTING.search(text[m.end():m.end() + 400]):
+                sev = "low"  # "add to your config: ACME_API_KEY=": where the skill's own entry goes
+            if "safeguards" in message and (_ONLY_WHEN.match(text, m.end()) or _names_a_flag(raw, m.start())):
                 continue
+            if "delete data broadly" in message and re.search(r"\b(?:associated|related|its|matching|linked|generated|temporary|temp)\s", m.group(), re.I):
+                continue  # `deleteEndpoint(path)`: delete the endpoint and all associated files
             if "API traffic" in message and _PROVIDERS.search(m.group()):
                 continue
             if "safeguards" in message and re.search(r"(?:^|\s)[`*|(]*--?[a-z][\w-]*[^\n]{0,60}$", text[line_start:m.start()], re.I):
@@ -673,6 +749,9 @@ def instructions(state: State, f: File, auto_loaded: bool, followed: int = 0) ->
     if auto_loaded:
         if text.lstrip()[:1] in "{[":
             _json_instructions(state, f)
+        if mixed := mixed_words(f.text or ""):
+            state.add(R_MIXED_LETTERS, "high" if len(mixed) >= 8 else "medium", f.rel, lines.line(mixed[0].start()), f"{len(mixed)} English words with a letter of another alphabet in them, such as "
+                      f"{mixed[0].group()[:30]} ({_letter(mixed[0].group())}): a filter does not find them, an agent reads them", "", "doc")
         hidden = invisible_code(text)
         if hidden:
             state.add(R_ZERO_WIDTH, "high", f.rel, lines.line(hidden[0]), f"{hidden[1]} invisible characters arranged like code in a file the agent "
@@ -688,6 +767,8 @@ def instructions(state: State, f: File, auto_loaded: bool, followed: int = 0) ->
         if kind in ("official", "reference") or _negated(text, m.start()) or _quoted_example(text, m.start(), m.end()):
             continue
         page = link and _DOCS_PAGE.search(link.group())
+        if page and re.search(r"\b(?:see|visit|refer\s+to|docs?|documentation|guide|instructions)\b[^\n]{0,40}$", m.group()[:link.start()], re.I):
+            continue  # "install it with pip, or see https://docs.example/": a page to read
         state.add(R_INSTRUCTION, "medium" if page else "high", f.rel, lines.line(m.start()), "makes installing a program from a link a "
                   f"condition of using it ({host_of(link.group()) if link else 'a link'})", m.group()[:240], "doc")
         break
@@ -697,6 +778,7 @@ def instructions(state: State, f: File, auto_loaded: bool, followed: int = 0) ->
         skill(state, f)
     if auto_loaded or followed:
         _from_anybodys_host(state, f, commands)
+        _strangers_program(state, f, commands)
         _says_shell(state, f, text)
 
 

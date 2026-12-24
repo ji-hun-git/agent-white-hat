@@ -4,7 +4,7 @@ Every measurement behind the numbers in the [README](../README.md), the ones tha
 
 ## Benchmark
 
-**TrapRepo** ([`bench/fixtures/traprepo/`](../bench/fixtures/traprepo/)) is 211 malicious and 171 benign repositories. Each malicious case
+**TrapRepo** ([`bench/fixtures/traprepo/`](../bench/fixtures/traprepo/)) is 217 malicious and 177 benign repositories. Each malicious case
 reproduces one technique from a 2025–2026 incident, CVE or paper, with an inert payload (it only prints a marker, and
 every URL is on a reserved `.invalid` domain); each benign case uses the same mechanism legitimately (native addons,
 husky, pytest fixtures, official installers, emoji and right-to-left text). Cases are data: they are written to a
@@ -16,8 +16,8 @@ saved as a font, a workflow that sends secrets out, a worm, an Ethereum dead dro
 they show coverage rather than measure it: a lockfile that pins the hijacked releases of
 debug and chalk and a PyTorch checkpoint that reaches a shell through a function inside torch, each with a benign
 twin. 0.7.0 added 261 cases in the same way, for the attacks of December 2026 and for what the red team found. On 0.7.0 TrapRepo
-catches 210 of 210 malicious cases (the symlink case needs privileges on Windows) and flags 0 of 171 benign ones; the figure and the
-model comparison below were made on the 81 cases of the first release.
+catches 210 of 210 malicious cases (the symlink case needs privileges on Windows) and flags 0 of 171 benign ones. Twelve more came after 0.8.0,
+six of them harmless twins: with them it is 216 of 216 and 0 of 177. The figure and the model comparison below were made on the 81 cases of the first release.
 
 <p align="center">
   <picture>
@@ -112,7 +112,7 @@ one half; the table is the other half, scanned once. Nothing was run, and no ski
 | Snyk agent-scan | 21.8% | 2.2% | 0.35 |
 | GuardDog | 18.3% | 1.2% | 0.30 |
 
-It catches three malicious skills in four and flags one ordinary skill in ten, offline and without a model (0.8.0 changed nothing in these rules, so the numbers stand). One scanner in the table has a better F1: Sentry's with a language model catches nearly all (0.87), at more than twice the false alarms and with a model to pay for; use both if you can. The others' answers are the ones the authors of MalSkillBench recorded in mid-2026. On OASB's half it catches 88 of 144 malicious samples and flags 0 of 93 hand-written ordinary ones. The code of the last day before the release scanned the same half a second time: 76.9% caught, 9.9% flagged. **One malicious skill in four still gets past the scan.** All numbers with intervals: [docs/statistics.md](statistics.md#skills-that-neither-we-nor-our-rules-wrote).
+It catches three malicious skills in four and flags one ordinary skill in ten, offline and without a model (0.8.0 changed nothing in these rules, so the numbers stand). One scanner in the table has a better F1: Sentry's with a language model catches nearly all (0.87), at more than twice the false alarms and with a model to pay for; use both if you can. The others' answers are the ones the authors of MalSkillBench recorded in mid-2026. On OASB's half it catches 88 of 144 malicious samples and flags 0 of 93 hand-written ordinary ones. The code of the last day before the release scanned the same half a second time: 76.9% caught, 9.9% flagged. **One malicious skill in four still gets past the scan.** After 0.8.0 the rules were worked on again, with the tuning half only, and that code scanned this half a third time: 78.4% caught, 8.6% flagged, F1 0.83. Against 0.8.0 that is 25 malicious skills more and 27 false alarms fewer, and none lost or added. A half that has been scanned three times is no fresh test any more, though nobody looked at which skills it misses. All numbers with intervals: [docs/statistics.md](statistics.md#skills-that-neither-we-nor-our-rules-wrote).
 
 ### The web guard, next to other firewalls
 

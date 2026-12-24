@@ -105,8 +105,9 @@ ran            and marks the session, so its later sensitive steps need the user
 | `openings.py` | What opens this computer, a cluster or a cloud account to somebody else (PAH-C040) |
 | `shellnames.py` | Which program a command starts when it does not write the name down: arrays, loop variables, globs, `$(printf ...)` |
 | `cmdread.py`, `effects.py`, `places.py` | What a shell or PowerShell command reads, writes and deletes, `cd`, variables, redirections and globs worked out; what that means (keys read whole, a start-up file or an agent's settings changed, a download that the next program picks up by itself); which files hold keys, start something later or steer an agent |
+| `sidesteps.py` | Ordinary programs with an unusual argument that go around the guard: an agent started without its hooks, a key inside a commit message, a package from somebody's own index |
 | `limits.py` | Where a check stopped early, so that the scan is reported as incomplete and never as clean |
-| `pqc.py`, `slhdsa.py` | `pah pqc`: cryptography a quantum computer would break; SLH-DSA (FIPS 205) in pure Python for the second signature on shield bundles ([quantum](quantum.md)) |
+| `pqc.py`, `pqversions.py`, `pqserver.py`, `slhdsa.py` | `pah pqc`: cryptography a quantum computer would break, versions too old for a post-quantum key exchange, and the question to a server which one it picks; SLH-DSA (FIPS 205) in pure Python for the second signature on shield bundles ([quantum](quantum.md)) |
 | `webguard.py`, `data/webguard.json`, `web/` | The [web guard](webguard.md) for the app you put online: the Python and the Node.js engine, and the rules both read, written by `scripts/build_webguard.py` |
 | `parallel.py`, `lazyre.py`, `needed.py` | Large folders on all processor cores: the rules, and the documents agents follow, which workers begin to read while the folder is still being gone through; patterns compiled when they are first used, which is what keeps a hook call short, and tried only where a word they need stands |
 | `flows.py` | Toxic flows (PAH-A021) and pre-approved commands that run any program (PAH-A020) |

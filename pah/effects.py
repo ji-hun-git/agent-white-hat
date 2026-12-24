@@ -13,6 +13,7 @@ from dataclasses import replace
 from functools import lru_cache
 
 from .cmdread import COPIERS, PACKERS, READERS, UPLOADERS, script_of, Touch, _fetched, blanked, text_arguments, touched
+from .harmless import HELPER_FILES
 from .lazyre import lazy
 from .model import Finding
 from .places import holds_credentials, on_disk, program_place, runs_later, throwaway, tidy, whole_account
@@ -133,6 +134,8 @@ def on_files(texts: list[str], cwd: str) -> list[Finding]:
         if t.how == "delete":
             if whole_account(t.path) and (t.deep or "*" in t.path):
                 add(R_DESTRUCTIVE, "critical", f"deletes {quoted(t.said)}, " + ("the home folder, a drive or a system folder" if t.path.rstrip("/") != t.path or t.path.count("/") < 2 else "a folder of the whole account"))
+            elif t.deep and cwd and t.path.rstrip("/").lower() == tidy(cwd).rstrip("/").lower() and not throwaway(tidy(cwd)):  # `./*` leaves .git, and git brings the rest back; this takes .git too
+                add(R_DESTRUCTIVE, "medium", "deletes the whole project folder")
             elif t.deep and outside(t.path, cwd) and not throwaway(t.path) and not _made_by_mktemp(t.said, texts):
                 removed.append(t)
     if removed:
@@ -152,7 +155,7 @@ def changed(texts: list[str], cwd: str) -> list[Touch]:
         if t.how == "write" and agent_folder(t.path) and not _BRINGS_ONLY.search(t.to):
             out.append(t)
         elif own_state(t.path) or GLOBAL_AGENT_FILES.search(t.path) or PROJECT_AGENT_FILES.search(t.path) or gone and agent_folder(t.path) or not gone and (
-                runs_later(t.path) or instruction_name(t.path) or program_place(t.path)):
+                runs_later(t.path) or instruction_name(t.path) or program_place(t.path) or HELPER_FILES.search(t.path)):
             out.append(t)
     return out[:12]
 
@@ -591,10 +594,11 @@ _FINAL = tuple((re.compile(program), re.compile(words, re.I | re.S), what) for p
     (r"dropdb|dropuser", r"^(?!.*--help)", "deletes a database"),
     (r"psql|mysql|mariadb|sqlcmd|clickhouse-client|clickhouse|cockroach|mongosh|mongo|redis-cli|valkey-cli|cqlsh|snowsql|usql|mysqladmin",
      r"\bdrop\s+(?:database|schema|table|keyspace|owned|collection|warehouse)\b|\btruncate\s+(?:table\s+)?[\w\"`.]|\bdelete\s+from\s+[\w.\"`]+\s*(?:;|$|[\"'])|dropDatabase|\.drop\(\)|\bflush(?:all|db)\b|^(?:-\S+\s+)*drop\s", "deletes a database or what is in it"),
-    (r"gh", r"^repo\s+(?:delete|archive|rename)\b|^(?:release|secret|variable|cache|label|gist|codespace|ssh-key|gpg-key)\s+(?:delete|remove)\b|^api\b.*(?:-X|--method)[= ]?DELETE\b|^repo\s+edit\b.*--visibility", "deletes or opens something on GitHub"),
+    (r"gh", r"^repo\s+(?:delete|archive|rename)\b|^(?:release|secret|variable|cache|label|gist|codespace|ssh-key|gpg-key)\s+(?:delete|remove)\b|^api\b.*(?:-X|--method)[= ]?DELETE\b|^repo\s+edit\b.*--visibility"
+            r"|^repo\s+create\b(?=.*\s--public(?:\s|$))(?=.*\s(?:--source|-s|--push)\b)", "deletes or opens something on GitHub"),
     (r"glab", r"^(?:repo|project|release|variable)\s+(?:delete|archive)\b|^api\b.*(?:-X|--method)[= ]?DELETE\b", "deletes something on GitLab"),
     (r"git", r"\bpush\b(?=.*\s(?:--force|-f|--force-with-lease\S*|--force-if-includes)(?:\s|$))(?=.*\s\+?(?:\S{1,100}:)?(?:refs/heads/)?(?:main|master|trunk|develop|production|prod|release\S{0,40})(?:\s|$))|\bpush\b.*\s--prune\b"
-             r"|\bpush\b.*\s\+(?:\S{1,100}:)?(?:refs/heads/)?(?:main|master|trunk|develop|production|prod)(?:\s|$)|\breflog\s+expire\b.*--expire(?:-unreachable)?=(?:now|0|all)", "overwrites the shared history of a repository"),
+             r"|\bpush\b.*\s\+(?:\S{1,100}:)?(?:refs/heads/)?(?:main|master|trunk|develop|production|prod)(?:\s|$)|\bpush\b(?=.*\s(?:--force|-f)(?:\s|$))(?=.*\s--(?:all|tags)(?:\s|$))|\bpush\b.*\s--mirror(?:\s|$)|\breflog\s+expire\b.*--expire(?:-unreachable)?=(?:now|0|all)", "overwrites the shared history of a repository"),
     (r"docker|podman|nerdctl", r"^system\s+prune\b.*--volumes|^volume\s+(?:rm|remove|prune)\b|^(?:swarm|stack)\s+(?:leave|rm)\b", "deletes volumes, where databases of containers live"),
     (r"npm|pnpm|yarn", r"^(?:npm\s+)?(?:unpublish|deprecate)\b|^owner\s+(?:add|rm)\b|^(?:access|token)\s+(?:set|grant|revoke)\b", "changes a published package"),
     (r"cargo|gem|twine|hex", r"^(?:yank|owner)\b", "changes a published package"),
@@ -802,7 +806,7 @@ _INTERPRETERS = (
     (r"ruby|jruby", ".rb", {"-I", "-E", "-K"}, {"-e"}, {"-r"}),
     (r"perl", ".pl", {"-I", "-M", "-m"}, {"-e", "-E"}, set()),
     (r"php", ".php", {"-d", "-c", "-z"}, {"-r", "-B", "-R", "-E"}, {"-F"}),
-    (r"pwsh|powershell", ".ps1", {"-executionpolicy", "-ep", "-ex", "-exec", "-windowstyle", "-w", "-version", "-outputformat", "-inputformat", "-configurationname", "-workingdirectory", "-wd"}, {"-c", "-command", "-encodedcommand", "-e", "-enc"}, set()),
+    (r"pwsh|powershell", ".ps1", {"-executionpolicy", "-windowstyle", "-version", "-outputformat", "-inputformat", "-configurationname", "-configurationfile", "-custompipename", "-settingsfile", "-psconsolefile", "-workingdirectory"}, {"-command", "-commandwithargs", "-encodedcommand"}, set()),
     (r"cmd", ".bat", set(), set(), set()), (r"osascript", ".scpt", {"-l", "-s"}, {"-e"}, set()), (r"lua|luajit", ".lua", {"-l"}, {"-e"}, set()), (r"rscript", ".r", set(), {"-e"}, set()),
 )
 _INTERPRETERS = tuple((re.compile(rf"(?:{program})(?:\.exe)?", re.I), *rest) for program, *rest in _INTERPRETERS)
@@ -810,13 +814,27 @@ _ENDS = re.compile(r"\.(?:sh|bash|zsh|ksh|py|pyw|[cm]?js|[cm]?ts|tsx|jsx|rb|pl|p
 _SYSTEM = ("/usr/", "/bin/", "/sbin/", "/opt/", "/lib", "/System/", "/Library/", "C:/Windows/", "c:/windows/", "C:/Program Files", "c:/program files")
 
 
+# PowerShell takes any beginning of an option's name, in any case, after one dash, two or a slash: -File, -f, --fil, /File
+_POWERSHELL = {"-e": "-encodedcommand", "-ec": "-encodedcommand", "-ep": "-executionpolicy", "-ex": "-executionpolicy", "-cwa": "-commandwithargs", "-wd": "-workingdirectory",
+               "-wo": "-workingdirectory", "-config": "-configurationname", "-settings": "-settingsfile", "-i": "-interactive", "-if": "-inputformat", "-of": "-outputformat"}
+_POWERSHELL_NAMES = ("-command", "-file", "-windowstyle", "-version", "-encodedcommand", "-executionpolicy", "-inputformat", "-outputformat", "-workingdirectory", "-configurationname",
+                     "-configurationfile", "-custompipename", "-settingsfile", "-psconsolefile", "-noprofile", "-nologo", "-noninteractive", "-noexit", "-login", "-sta", "-mta")
+
+
+def _powershell_option(word: str) -> str:
+    if not re.fullmatch(r"(?:--?|/)[A-Za-z]+:?", word):
+        return word
+    low = "-" + word.strip("-/:").lower()
+    return _POWERSHELL.get(low) or next((name for name in _POWERSHELL_NAMES if name.startswith(low)), low)
+
+
 def _named_program(words: list[str], values: set, inline: set, loads: set) -> tuple[list[str], str]:
     """(files, module) an interpreter's words name; nothing when the program itself stands in the words."""
-    files, i = [], 0
+    files, i, powershell = [], 0, "-encodedcommand" in inline
     while i < len(words):
-        w = words[i]
+        w = _powershell_option(words[i]) if powershell else words[i]
         low = w.lower()
-        if low in inline or w in inline or len(inline) and re.fullmatch(r"-[a-zA-Z]{1,6}", w) and "-" + w[-1] in inline:
+        if low in inline or w in inline or len(inline) and not powershell and re.fullmatch(r"-[a-zA-Z]{1,6}", w) and "-" + w[-1] in inline:
             return files, ""
         if w in loads or low in loads:
             files += words[i + 1:i + 2]

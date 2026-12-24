@@ -29,6 +29,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 
 from .addresses import Addresses, Route
+from .model import shown
 
 MOST, SECONDS, EACH, LARGEST = 300, 90.0, 5.0, 2_000_000
 CONFIRMED, NOT_SHOWN, NOT_TRIED = "confirmed", "not shown", "not tried"
@@ -109,7 +110,13 @@ class Visitor:
         else:
             link = http.client.HTTPConnection(self.end, self.port, timeout=EACH)
         shown = f"[{self.host}]" if ":" in self.host else self.host
+        # EACH is the limit for one wait on the network; an app that sends a byte a second would never reach it.
+        late: threading.Timer | None = None
         try:
+            link.connect()
+            late = threading.Timer(EACH, _hang_up, (link.sock,))
+            late.daemon = True
+            late.start()
             link.request("GET", path, headers={"Host": f"{shown}:{self.port}", "User-Agent": "agent-white-hat-confirm", "Accept": "text/html,application/json;q=0.9,*/*;q=0.8", **self.headers})
             got = link.getresponse()
             data = got.read(LARGEST)
@@ -117,7 +124,17 @@ class Visitor:
         except (OSError, http.client.HTTPException, ValueError):
             return None
         finally:
+            if late:
+                late.cancel()
             link.close()
+
+
+def _hang_up(sock: socket.socket) -> None:
+    """Ends a request from outside: a reader that waits on the socket gets an error or the end of the data."""
+    try:
+        sock.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
 
 
 class Listener:
@@ -396,8 +413,8 @@ def render(outcome: Outcome, lang: str = "en") -> str:
     head, words, end = _HEAD.get(lang, _HEAD["en"])
     lines = [head.format(base=outcome.base, sent=outcome.sent)]
     for t in sorted(outcome.tried, key=lambda t: (_ORDER[t.verdict], t.rule, t.path, t.line)):
-        lines.append(f"  [{words[t.verdict]}] {t.rule} {t.path}" + (f":{t.line}" if t.line else ""))
-        lines.append(f"      {t.asked + ': ' if t.asked and t.verdict != NOT_TRIED else ''}{t.said}")
+        lines.append(f"  [{words[t.verdict]}] {t.rule} {shown(t.path)}" + (f":{t.line}" if t.line else ""))
+        lines.append(f"      {shown(t.asked) + ': ' if t.asked and t.verdict != NOT_TRIED else ''}{shown(t.said)}")
     if not outcome.tried:
         lines.append("  nothing to ask about" if lang != "ko" else "  확인할 항목이 없습니다")
     return "\n".join([*lines, "  " + end])

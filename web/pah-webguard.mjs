@@ -302,7 +302,7 @@ const KEY = "\0key", FILE = "\0file", TEXT = "\0text";
 const STRING = /"((?:[^"\\]+|\\[^])*)(?:"|\\?$)([ \t\n\r\f\v]{0,50}:)?|'((?:[^'\\]+|\\[^])*)(?:'|\\?$)([ \t\n\r\f\v]{0,50}:)?/g;
 const ESCAPED = { b: "\b", f: "\f", n: "\n", r: "\r", t: "\t" };
 const FETCHES = /<!entity[ \t\n\r\f\v]{1,50}(?:%[ \t\n\r\f\v]{1,50})?[^ \t\n\r\f\v<>]{1,80}[ \t\n\r\f\v]{1,50}(?:system|public)\b[^>]{0,300}|<!doctype[ \t\n\r\f\v]{1,50}[^ \t\n\r\f\v<>[]{1,80}[ \t\n\r\f\v]{1,50}system\b[^>]{0,300}/i;
-const JSON_REST = /^[ \t\n\r\f\v{}[\]:,\d.eE+\-truefalsnINity]*$/, FORM = /^[\w.[\]%+$-]{1,80}=/;
+const JSON_REST = /^[ \t\n\r\f\v{}[\]:,\d.eE+\-truefalsnINity]*$/, FORM = /^[\w.[\]%+$-]{1,80}=/, HALF_A_NAME = /^[\w.[\]%+$-]{0,80}$/;
 const BOUNDARY = /boundary="?([^";,\r\n]{1,200})/i;
 // A part that every server takes for a file: a name, a file name that is not empty, and nothing that programs read in different ways
 const VALUE = String.raw`=(?:"(?:[^"\\\r\n]|\\(?!")){0,1000}"|[^;"\\ \t\n\r\f\v]{1,1000})`, OTHERS = String.raw`(?:[ \t]{0,20};[ \t]{0,20}(?!filename=)[\w*-]{1,40}${VALUE}){0,8}`;
@@ -393,13 +393,13 @@ export function* bodyValues(body, contentType) {
   else if (start && '{["'.includes(start)) yield* strings(text);
   else if (!kind || STREAMS.test(kind)) {
     const fetched = start === "<" ? FETCHES.exec(text) : null;
-    if (FORM.test(text)) yield* pairs(text);
+    if (FORM.test(text.trimStart())) yield* pairs(text);
     else if (fetched) yield [TEXT, fetched[0]]; // XML that loads something; the rest of a picture or a file is its own
     else if (text.startsWith("rO0AB")) yield [TEXT, text.slice(0, 200)];
   }
   else if (!text.slice(0, 2000).includes("\ufffd")) {
     if (start === "<" && kind.includes("xml")) yield* xml(text); else yield [TEXT, text];
-    if (kind === "text/plain" && FORM.test(text)) yield* pairs(text);
+    if (kind === "text/plain" && FORM.test(text.trimStart())) yield* pairs(text);
   }
 }
 
@@ -470,7 +470,7 @@ const isSecret = (path) => SECRET_FILE.test(path);
  */
 export class Guard {
   static BLOCK_SECONDS = 600; static WINDOW = 60; static MISSES = 20; static PRODUCT_MISSES = 3; static ATTACKS = 3; static EXCUSED = 60;
-  static LOGINS = 10; static LOGIN_WINDOW = 300; static MAX_ADDRESSES = 20_000;
+  static LOGINS = 10; static LOGIN_WINDOW = 300; static MAX_ADDRESSES = 20_000; static MAX_ACCOUNTS = 50_000;
 
   #names; #told = new Set();
 
@@ -492,23 +492,32 @@ export class Guard {
     }
     this.seen = new Map();
     this.known = new Map();
+    this.accounts = 0; // names of accounts remembered for all addresses together
   }
 
   /** [address, may it be blocked]. IPv6 clients are taken by their /64, which one customer usually holds. */
   address(req) {
     let raw = req.peer ?? "";
-    if (this.proxies) {
-      const hops = (req.headers["x-forwarded-for"] ?? "").slice(-1024).split(",").map(strip).filter(Boolean);
-      if (hops.length >= this.proxies) raw = hops[hops.length - this.proxies];
+    const hops = "x-forwarded-for" in req.headers ? String(req.headers["x-forwarded-for"] ?? "").slice(-1024).split(",").map(strip).filter(Boolean) : [];
+    if (this.proxies && hops.length >= this.proxies) raw = hops[hops.length - this.proxies];
+    const known = this.#judged(raw);
+    if (!known[1]) {
+      if (raw && !known[0]) this.#once("setup", "address not understood");
+      else if (!this.proxies && "x-forwarded-for" in req.headers) this.#once("setup", "behind a proxy, but proxies is 0: nobody can be blocked");
+    } else if (hops.length && !this.proxies) {
+      // Somebody's proxy with a public address (a CDN) that nobody told this guard about, or a visitor who writes the header.
+      // Blocking the address alone would lock out everybody who comes through that proxy, for one request of one of them.
+      this.#once("setup", "requests carry x-forwarded-for, but proxies is 0: if a CDN or a proxy of yours stands in front, set proxies");
+      return [`${known[0]} for ${this.#judged(hops.at(-1))[0] || "nobody"}`, true];
     }
+    return known;
+  }
+
+  #judged(raw) {
     let known = this.known.get(raw);
     if (!known) {
       if (this.known.size > Guard.MAX_ADDRESSES) this.known.clear();
       this.known.set(raw, (known = this.#judgeAddress(raw)));
-    }
-    if (!known[1]) {
-      if (raw && !known[0]) this.#once("setup", "address not understood");
-      else if (!this.proxies && "x-forwarded-for" in req.headers) this.#once("setup", "behind a proxy, but proxies is 0: nobody can be blocked");
     }
     return known;
   }
@@ -534,8 +543,19 @@ export class Guard {
     if (state) this.seen.delete(address);
     else state = { until: 0, misses: [], hits: [], excused: [0, 0, 0], logins: new Map() };
     this.seen.set(address, state);
-    if (this.seen.size > Guard.MAX_ADDRESSES) this.seen.delete(this.#oldest(address));
+    if (this.seen.size > Guard.MAX_ADDRESSES) this.#forget(this.#oldest(address));
+    const now = (state.at = this.clock());
+    for (let n = 0; n < 2; n++) { // the longest unseen stand first; two for each one that comes keeps the list as short as the traffic
+      const [old, was] = this.seen.entries().next().value;
+      if (old === address || was.until > now || now - was.at <= Guard.LOGIN_WINDOW) break;
+      this.#forget(old);
+    }
     return state;
+  }
+
+  #forget(address) {
+    this.accounts -= this.seen.get(address)?.logins.size ?? 0;
+    this.seen.delete(address);
   }
 
   /** The address to forget: the one not seen for longest, but rather one that is not blocked right now. */
@@ -557,7 +577,7 @@ export class Guard {
     this.#event("blocked", why, address);
   }
 
-  unblock(address) { this.seen.delete(address); }
+  unblock(address) { this.#forget(address); }
 
   // ------------------------------------------------------------------------------------------------- judging
 
@@ -724,12 +744,19 @@ export class Guard {
     for (const [n, key] of keys.entries()) {
       if (!logins.has(key)) {
         logins.set(key, { at: [], most: limit * (n ? 5 : 1) });
-        if (logins.size > 200) logins.delete(logins.keys().next().value);
+        this.accounts++;
+        if (logins.size > 200) { logins.delete(logins.keys().next().value); this.accounts--; }
       }
       tries.push(logins.get(key) ?? { at: [], most: limit });
     }
     if (tries.some((t) => t.at.length === t.most && now - t.at[0] <= Guard.LOGIN_WINDOW)) return false;
     for (const t of tries) { t.at.push(now); if (t.at.length > t.most) t.at.shift(); }
+    if (this.accounts > Guard.MAX_ACCOUNTS) {
+      for (const state of this.seen.values()) { // from the address not seen for longest
+        if (state.logins !== logins) { this.accounts -= state.logins.size; state.logins.clear(); }
+        if (this.accounts <= 0.9 * Guard.MAX_ACCOUNTS) break;
+      }
+    }
     return true;
   }
 
@@ -873,7 +900,17 @@ function flat(headers) {
   return out;
 }
 
-const texty = (body) => { const start = strip(body.subarray(0, 200).toString("latin1")); return start[0] === "{" || start[0] === "[" || FORM.test(start); };
+/** Whether a body that calls itself a picture or a stream begins like something an app would read as data. Give it each piece as it comes:
+ * true, false, or null while there is too little to tell, since the first piece can be a single blank or half a name. */
+function texty() {
+  let start = "";
+  return (piece) => {
+    let from = 0;
+    if (!start) while (from < piece.length && (piece[from] === 32 || (piece[from] >= 9 && piece[from] <= 13))) from++;
+    start += Buffer.from(piece.buffer, piece.byteOffset + from, Math.min(200, piece.length - from)).toString("latin1");
+    return start[0] === "{" || start[0] === "[" || FORM.test(start) ? true : HALF_A_NAME.test(start) ? null : false;
+  };
+}
 
 /** [up to MAX_BODY bytes of a node request, is there more?], put back so that the app can read the whole body. */
 async function peek(req) {
@@ -883,7 +920,8 @@ async function peek(req) {
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(typeof req.body === "string" ? req.body : JSON.stringify(req.body) ?? "");
     return [body.subarray(0, MAX_BODY), body.length > MAX_BODY];
   }
-  const parts = [], stream = STREAMS.test(req.headers["content-type"] ?? "");
+  const parts = [], begins = texty();
+  let judged = STREAMS.test(req.headers["content-type"] ?? "") ? null : true;
   // Reading on when all has come would end the request, and then nothing can be put back
   const arrived = () => req.complete || Boolean(req.httpVersionMajor > 1 && req.stream?.readableEnded);
   let size = 0;
@@ -892,7 +930,8 @@ async function peek(req) {
     if (chunk) {
       parts.push(chunk);
       size += chunk.length;
-      if (size >= length || (stream && !texty(Buffer.concat(parts)))) break; // not something that is judged, and the app may answer before it ends
+      if (judged === null) judged = begins(chunk); // once known, not looked at again: a body can come in thousands of pieces
+      if (size >= length || judged === false) break; // not something that is judged, and the app may answer before it ends
     } else if (req.readableEnded || req.destroyed || arrived()) break;
     else {
       await new Promise((resolve) => {
@@ -982,13 +1021,15 @@ export function webguard(options = {}) {
       let size = 0, cut = false;
       asked = { method: request.method, path: url.pathname, query: url.search.slice(1), headers, peer: address(request, ...rest) ?? "" };
       if (request.body && headers["content-length"] !== "0" && guard.readsBody(asked)) {
-        const reader = request.clone().body.getReader(), stream = STREAMS.test(headers["content-type"] ?? "");
+        const reader = request.clone().body.getReader(), begins = texty();
+        let judged = STREAMS.test(headers["content-type"] ?? "") ? null : true;
         for (cut = true; size < MAX_BODY;) {
           const { done, value } = await reader.read();
           if (done) { cut = false; break; }
           parts.push(value);
           size += value.length;
-          if (stream && !texty(Buffer.concat(parts))) { cut = false; break; }
+          if (judged === null) judged = begins(value);
+          if (judged === false) { cut = false; break; }
         }
         reader.cancel().catch(() => {});
       }

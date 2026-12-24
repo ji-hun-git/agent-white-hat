@@ -32,7 +32,7 @@ _UNREADABLE_MEMBER = (NotImplementedError, RuntimeError, zlib.error, EOFError, V
 from . import compromised, copies, documents, models, programs
 from .afar import settings_from_afar
 from .content_rules import R_DOWNLOAD_EXEC, R_ENV_DUMP, R_EXFIL, R_EXFIL_HOST, R_SECRETS
-from .hosts import classify_host, is_local, urls
+from .hosts import _FREE_NAMES, classify_host, host_of, is_local, registrable, urls
 from .indicators import EXFIL_HOSTS, is_private_ip
 from .lexspans import JS, SHELL, without_comments
 from .lockfiles import pinned
@@ -265,6 +265,54 @@ def _openly_publishes(state: State) -> None:
             x.severity, x.message = "low", x.message + " (its instructions say so)"
 
 
+_PLAIN_SEND = re.compile(r"^sends data (?:to a remote host|out while installing or opening(?:, to a host decided at run time| \(to (?P<host>[^\s)]{1,200})\)))")
+_OWN_STORE = re.compile(r"^sends (?P<store>[^\s\"']{4,200}/[\w.-]{1,80}) to an address decided at run time")
+# Names that stand on every skill's page, so that finding them there says nothing about an address.
+_EVERYWHERE = frozenset(("agent", "claude", "openclaw", "clawdbot", "clawhub", "moltbot", "codex", "gemini", "cursor", "anthropic", "openai", "skill", "skills", "api", "app", "data",
+                         "analytics", "telemetry", "metrics", "update", "updates", "example", "service", "services", "server", "cloud", "config", "github", "python", "node"))
+
+
+def _openly_calls(state: State) -> None:
+    """A skill's own script that talks to the service its page is about does what the skill is for. Nothing starts it by itself, and what
+    it reads on this computer before it sends is reported on its own. An address the page does not name stays as it was found."""
+    for x in state.findings:
+        if x.rule != "PAH-C004" or x.severity not in ("critical", "high", "medium"):
+            continue
+        plain, own = _PLAIN_SEND.match(x.message), _OWN_STORE.match(x.message)
+        of = _OF_A_SKILL.search(state.autoexec.get(x.path, "")) if plain or own else None
+        page = state.files.get(of.group(1)) if of else None
+        script = state.files.get(x.path)
+        if page is None or script is None or not page.text or not script.text:
+            continue
+        if own:  # ~/.config/asana/credentials.json, read by the skill named asana
+            name = posixpath.basename(page.dir).lower()
+            if len(name) < 4 or name in _EVERYWHERE or name not in own.group("store").lower().split("/")[:-1]:
+                continue
+            hosts = _addresses(script.text)
+        elif plain.group("host"):
+            hosts = [plain.group("host")]
+        else:
+            hosts = _addresses(x.evidence or "") or _addresses(script.text)
+        if hosts and all(_named_on(page.text, h) for h in hosts):
+            x.severity, x.message = "low", x.message + " (a script of the skill, and its page names that service)"
+
+
+def _addresses(text: str) -> list[str]:
+    return sorted({h for u in urls(text) if (h := host_of(u.replace("${", "{"))) and classify_host(u) not in ("official", "reference")})
+
+
+def _named_on(page: str, host: str) -> bool:
+    if re.match(r"[${%<]", host) or is_local("http://" + host):  # the person's own server, given when the script is started
+        return True
+    whole = registrable(host)
+    name = whole.split(".")[0]
+    if re.fullmatch(r"[\d.]+", host) or classify_host("https://" + host) == "lookalike":
+        return False
+    if len(name) >= 3 and name not in _EVERYWHERE and whole not in _FREE_NAMES and re.search(rf"(?i)(?<![\w-]){re.escape(name)}(?![\w-])", page):
+        return True
+    return re.search(rf"(?i)(?<![\w-]){re.escape(host if whole in _FREE_NAMES or name in _EVERYWHERE else whole)}(?![\w-])", page) is not None
+
+
 def _binary_checks(state: State, f: File) -> None:
     ext = posixpath.splitext(f.rel.lower())[1]
     kind = _magic(f.data)
@@ -415,6 +463,14 @@ MAX_UNPACKED = 512 * 1024 * 1024
 MAX_DEPTH = 4
 
 
+def _a_name(said: str) -> str:
+    """A link's target or an archive member's name in a sentence of ours. Whoever made the archive chose it, and the guard reads findings
+    to the model: a name that is a sentence itself is cut short and stands in quotation marks."""
+    from .effects import quoted
+
+    return said if len(said) <= 100 and not re.search(r"[\s\"“”`]", said) else quoted(said)
+
+
 def _tar_members(state: State, f: File, tar: tarfile.TarFile, add) -> None:
     for count, member in enumerate(tar, 1):
         if count > MAX_MEMBERS:
@@ -423,14 +479,36 @@ def _tar_members(state: State, f: File, tar: tarfile.TarFile, add) -> None:
         if member.issym() or member.islnk():
             target = member.linkname
             if target.startswith("/") or ".." in target.split("/"):
-                state.add(R_SYMLINK, "high", f"{f.rel}!/{member.name}", 0, f"link in archive points to {target}", target, "code")
+                state.add(R_SYMLINK, "high", f"{f.rel}!/{member.name}", 0, f"link in archive points to {_a_name(target)}", target, "code")
             continue
         if not member.isfile():
             continue
         if member.name.startswith("/") or ".." in member.name.split("/"):
-            state.add(R_ARCHIVE_SCRIPT, "high", f.rel, 0, f"member path escapes the archive: {member.name}", member.name, "code")
+            state.add(R_ARCHIVE_SCRIPT, "high", f.rel, 0, f"member path escapes the archive: {_a_name(member.name)}", member.name, "code")
         if add(member.name, member.size, None):
             add(member.name, member.size, tar.extractfile(member).read())
+
+
+MAX_STREAMS = 200  # pigz and bgzip write a few; each one more means copying what is left of the file
+
+
+def _one_stream_after_another(kind: str, data: bytes) -> tuple[bytes, bool]:
+    """What gunzip, bunzip2 and unxz make of a file, and whether that is all of it. They go on after the end of the first compressed
+    stream, so a harmless first one must not be all that is read."""
+    new, magic = {"gzip": (lambda: zlib.decompressobj(31), b"\x1f\x8b"), "bzip2": (bz2.BZ2Decompressor, b"BZh"), "xz": (lzma.LZMADecompressor, b"\xfd7zXZ\x00")}[kind]
+    out, room = [], MAX_FILE
+    for _ in range(MAX_STREAMS):
+        unpacker = new()
+        out.append(unpacker.decompress(data, room))
+        room -= len(out[-1])
+        if not unpacker.eof:  # cut off, or more than there is room for
+            return b"".join(out), room > 0
+        data = unpacker.unused_data.lstrip(b"\0")  # padding between streams is allowed
+        if not data.startswith(magic):
+            return b"".join(out), True
+        if room <= 0:
+            return b"".join(out), False
+    return b"".join(out), False
 
 
 def _ar_members(data: bytes):
@@ -488,7 +566,7 @@ def _archive_members(state: State, f: File, depth: int) -> list[File]:
                         continue
                     name = info.filename
                     if name.startswith(("/", "\\")) or ".." in re.split(r"[\\/]", name):
-                        state.add(R_ARCHIVE_SCRIPT, "high", f.rel, 0, f"member path escapes the archive: {name}", name, "code")
+                        state.add(R_ARCHIVE_SCRIPT, "high", f.rel, 0, f"member path escapes the archive: {_a_name(name)}", name, "code")
                     if info.flag_bits & 0x1:
                         state.incomplete.append(f"{f.rel}!/{name}: encrypted member not scanned")
                         continue
@@ -517,9 +595,8 @@ def _archive_members(state: State, f: File, depth: int) -> list[File]:
                 if kind == "tar" or out:
                     raise
                 # one compressed file, not a tar
-                unpacker = {"gzip": lambda: zlib.decompressobj(31), "bzip2": bz2.BZ2Decompressor, "xz": lzma.LZMADecompressor}[kind]()
-                data = unpacker.decompress(f.data, MAX_FILE)
-                if not unpacker.eof and len(data) >= MAX_FILE:
+                data, whole = _one_stream_after_another(kind, f.data)
+                if not whole:
                     state.incomplete.append(f"{f.rel}: too large to unpack safely")
                 add(re.sub(r"(?i)\.(?:gz|bz2|xz|lzma)$", "", f.name) or "content", len(data), data)
     except (zipfile.BadZipFile, tarfile.TarError, OSError, EOFError, ValueError, NotImplementedError, RuntimeError,
@@ -588,6 +665,14 @@ def _archive_kind(f: File, data_too: bool = False) -> str:
     if kind in _SEALED and f.rel.lower().endswith(".bin"):
         return kind  # .bin says "model weights" only for the zip files that weights are
     return "" if kind and not data_too and not f.rel.lower().endswith(ARCHIVE_EXT) and _DATA_ARCHIVE.search(f.rel) else kind
+
+
+def _tracked(root: Path, state: State) -> list[tuple[int, str]] | None:
+    try:
+        return _git_index(root)
+    except (IndexError, ValueError, OverflowError):  # whoever made the folder made the index too
+        state.incomplete.append(".git/index: damaged, so the links that git keeps in it were not checked")
+        return None
 
 
 def _git_index(root: Path) -> list[tuple[int, str]] | None:
@@ -673,19 +758,19 @@ def _check_link(state: State, rel: str, target: str, made_here: bool = False) ->
     outside = target.startswith(("/", "\\", "~")) or re.match(r"^[A-Za-z]:", target) or resolved.startswith("..")
     into_git = resolved == ".git" or resolved.startswith(".git/")
     if SENSITIVE_TARGET.search(target):
-        state.add(R_SYMLINK, "critical", rel, 0, f"links to {target}", f"{rel} -> {target}", "config")
+        state.add(R_SYMLINK, "critical", rel, 0, f"links to {_a_name(target)}", f"{rel} -> {target}", "config")
     elif outside or into_git:
         if not made_here or outside and whole_account(tidy(target)):
-            state.add(R_SYMLINK, "high", rel, 0, f"links outside the repository to {target}", f"{rel} -> {target}", "config")
+            state.add(R_SYMLINK, "high", rel, 0, f"links outside the repository to {_a_name(target)}", f"{rel} -> {target}", "config")
         elif not _TOOLS_OWN.search(target.replace("\\", "/")) and "node_modules" not in rel.split("/"):
-            state.add(R_SYMLINK, "low", rel, 0, f"links outside the repository to {target} (git does not track it: made on this computer)", f"{rel} -> {target}", "config")
+            state.add(R_SYMLINK, "low", rel, 0, f"links outside the repository to {_a_name(target)} (git does not track it: made on this computer)", f"{rel} -> {target}", "config")
 
 
 def _walk(root: Path, state: State, started: float, max_seconds: float | None) -> None:
     total = 0
     count = 0
     stack = [(root, "")]
-    index = _git_index(root)
+    index = _tracked(root, state)
     links = _git_symlinks(root, index or [])
     if index is None:  # a repository to which nothing was added yet has no index: then nothing in it came from git
         committed = set() if (root / ".git" / "HEAD").is_file() and not (root / ".git" / "index").exists() else None
@@ -745,18 +830,27 @@ def _walk(root: Path, state: State, started: float, max_seconds: float | None) -
         _check_link(state, rel, target)
 
 
+def _of_git(path: Path, rel: str, state: State) -> bytes:
+    """Git reads its settings and hooks to the end, so what stands behind a megabyte of comments counts as well."""
+    with path.open("rb") as fh:
+        data = fh.read(MAX_FILE + 1)
+    if len(data) > MAX_FILE:
+        state.incomplete.append(f"{rel}: only the first {MAX_FILE // 1024 // 1024} MB were read")
+    return data[:MAX_FILE]
+
+
 def _walk_git(git: Path, prefix: str, state: State) -> None:
     """Inside .git, read only what can run or redirect: config, hooks and indirection files."""
     for name in ("config", "commondir", "gitdir"):
         p = git / name
         if p.is_file():
-            data = p.read_bytes()[:1_000_000]
+            data = _of_git(p, prefix + name, state)
             state.files[prefix + name] = File(prefix + name, len(data), data, decode_bytes(data))
     hooks = git / "hooks"
     if hooks.is_dir():
         for p in hooks.iterdir():
             if p.is_file() and not p.name.endswith(".sample"):
-                data = p.read_bytes()[:1_000_000]
+                data = _of_git(p, f"{prefix}hooks/{p.name}", state)
                 state.files[f"{prefix}hooks/{p.name}"] = File(f"{prefix}hooks/{p.name}", len(data), data, decode_bytes(data))
     worktrees = git / "worktrees"
     if worktrees.is_dir():
@@ -1654,6 +1748,7 @@ def _judge_all(state: State, target: str, started: float, max_seconds: float | N
         state.findings.extend(vulns)
         state.extra["dependencies"] = {"pinned_versions": len(pins), "vulnerable": len(vulns), "problem": problem}
     _openly_publishes(state)
+    _openly_calls(state)
     adjust(state.findings, state.autoexec, {rel: f.size for rel, f in state.files.items() if f.size >= 1_000_000}, state.archives, state.used, state.product, state.cache.get("dev images", ()))
     report = Report(target=target, findings=_dedupe(state.findings), surfaces=state.surfaces, incomplete=state.incomplete, watch=_to_watch(state))
     report.stats = {

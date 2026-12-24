@@ -295,8 +295,8 @@ def judge(event, act, wrote: set[str], decision) -> str:
     from .behavior import _URL, _host_kind, _norm_path, act_of, store_of
     from .agents import ToolEvent
     from .cmdread import without_documents
-    from .effects import runs_project, touches
-    from .guard import _script_findings, _summary, check_command, is_trusted, project_root, SETUP, target_dir
+    from .effects import runs_project, started_files, touches
+    from .guard import _script_findings, _summary, _unread, check_command, is_trusted, project_root, SETUP, target_dir
     from .joined import taken
     from .model import rank
     from .shellfold import unfold
@@ -314,6 +314,9 @@ def judge(event, act, wrote: set[str], decision) -> str:
     said = without_documents(event.command[:MOST])
     todo = [(said, [said] + [text for text, _, _ in unfold(said)[0]], 0)]
     where = str(target_dir(event.command, cwd)) if cwd else cwd
+    for path, language in started_files([said], cwd):
+        if _norm_path(path, cwd) in wrote and (why := _unread(path, language, cwd, fresh=True)):
+            decision.stricter("ask", f"agent-white-hat: {posixpath.basename(path)[:80]}, which this session wrote, {why}")
     while todo:
         _, texts, depth = todo.pop(0)
         for s in started(texts, cwd, wrote, now):

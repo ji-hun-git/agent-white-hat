@@ -4625,6 +4625,91 @@
    },
    "note": "The same half scanned once more by the code of the release. Between the two runs the rules were worked on with the tuning half and with samples of our own; what this half's misses are was not looked at."
   },
+  "third_run": {
+   "date": "2026-12-24",
+   "code": "f9a622c3c46d",
+   "malskillbench": {
+    "agent-white-hat, warn or block": {
+     "caught": {
+      "hits": 1321,
+      "n": 1685,
+      "rate": 0.784,
+      "low": 0.7635,
+      "high": 0.8034
+     },
+     "false_alarms": {
+      "hits": 169,
+      "n": 1972,
+      "rate": 0.0857,
+      "low": 0.0737,
+      "high": 0.0989
+     },
+     "precision": 0.8866,
+     "f1": 0.8321,
+     "no_verdict": 0
+    },
+    "agent-white-hat, block": {
+     "caught": {
+      "hits": 1015,
+      "n": 1685,
+      "rate": 0.6024,
+      "low": 0.5785,
+      "high": 0.6258
+     },
+     "false_alarms": {
+      "hits": 81,
+      "n": 1972,
+      "rate": 0.0411,
+      "low": 0.0328,
+      "high": 0.0508
+     },
+     "precision": 0.9261,
+     "f1": 0.73,
+     "no_verdict": 0
+    }
+   },
+   "oasb": {
+    "agent-white-hat, warn or block": {
+     "caught": {
+      "hits": 90,
+      "n": 144,
+      "rate": 0.625,
+      "low": 0.5405,
+      "high": 0.7042
+     },
+     "false_alarms": {
+      "hits": 0,
+      "n": 93,
+      "rate": 0.0,
+      "low": 0.0,
+      "high": 0.0389
+     },
+     "precision": 1.0,
+     "f1": 0.7692,
+     "no_verdict": 0
+    },
+    "agent-white-hat, block": {
+     "caught": {
+      "hits": 78,
+      "n": 144,
+      "rate": 0.5417,
+      "low": 0.4567,
+      "high": 0.6249
+     },
+     "false_alarms": {
+      "hits": 0,
+      "n": 93,
+      "rate": 0.0,
+      "low": 0.0,
+      "high": 0.0389
+     },
+     "precision": 1.0,
+     "f1": 0.7027,
+     "no_verdict": 0
+    }
+   },
+   "note": "Against the code of 0.8.0 on the same skills, 25 malicious ones are caught only now and none only before; no harmless one is flagged only now and 27 only before. The rules were worked on with the tuning half only; which skills of this half they miss was not looked at."
+  },
   "paired": {
    "Cisco skill-scanner, static": {
     "malicious": {

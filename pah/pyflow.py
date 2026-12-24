@@ -89,6 +89,7 @@ def _place(value) -> str:
 
 
 _HOME_WORDS = lazy(r"expanduser|expandvars|\bhome\b|HOMEPATH|USERPROFILE|\bHOME\b|getpwuid|user_config|user_data|platformdirs|appdirs|['\"]~", re.I)
+_ANYBODYS_FOLDER = lazy(r"(?:/private)?/(?:tmp|var/tmp|dev/shm)/|[A-Za-z]:/(?:Windows/)?Te?mp/", re.I)
 _RUN_PATH = {"runpy.run_path", "execfile", "builtins.execfile", "importlib.util.spec_from_file_location", "importlib.machinery.sourcefileloader", "imp.load_source",
              "ctypes.cdll", "ctypes.windll", "ctypes.cdll.loadlibrary", "os.startfile", "subprocess.run_path", "site.addsitedir"}
 _IMPORT = {"importlib.import_module", "__import__", "builtins.__import__", "runpy.run_module"}
@@ -175,6 +176,7 @@ class Flow(ast.NodeVisitor):
         self.returns: dict[str, Val] = {}
         self.params: dict[str, dict[str, Val]] = {}
         self.modules: dict[str, Flow] = {}
+        self.written: set[str] = set()  # every file it wrote
         self.saved: dict[str, str] = {}  # files the script wrote with something it downloaded: path or name -> address
         self.made: dict[str, str] = {}  # the same for something it decoded first
         self.unpacked: dict[str, str] = {}  # folders it unpacked a downloaded archive into -> address
@@ -751,6 +753,7 @@ class Flow(ast.NodeVisitor):
             self.report(R_PERSIST, self.sev("high", "medium") if sets_up == "login" else self.sev("medium", "low"), node, f"writes to {posixpath.basename(where)}, which "
                         + ("runs by itself later" if sets_up == "login" else "can make other tools start a program"))
         if where:
+            self.written.add(where)
             for tag, kept in ((_NET, self.saved), (_DECODED, self.made), (_CRED, self.holds)):
                 if tag in data.tags:
                     kept[where] = data.detail
@@ -794,6 +797,8 @@ class Flow(ast.NodeVisitor):
             self.report(R_DECODE_EXEC, self.sev("critical", "high"), node, f"{how} data it decodes first")
         elif _FILE in data.tags and data.detail:
             self.loads.append(data.detail)
+            if _ANYBODYS_FOLDER.match(data.detail) and data.detail not in self.written:
+                self.report(R_DOWNLOAD_EXEC, "medium", node, f"{how} whatever stands in {data.detail[:80]}, a folder that every program on this computer can write to")
 
     def kept_code(self, node, text: str) -> Val | None:
         """Go through a program that stands in the script as a text, exec("import os; ..."), as if its lines stood there. The value of an expression."""
@@ -1030,7 +1035,7 @@ class Flow(ast.NodeVisitor):
                 self.came(inside.group())
             for known in (*self.saved, *self.made):
                 if path == known and (known != HOLE or i == 0) or known != HOLE and not words and re.search(
-                        rf"(?:^|[;&|(]\s*|\b{_STARTERS}(?:\.exe)?\s+(?:-\S+\s+|\S+=\S+\s+|\+x\s+|\d{{3,4}}\s+)*)[\"']?(?:\./)?{re.escape(known)}(?![\w-])", path):
+                        rf"(?:^|[;&|(]\s*|-\w{{0,4}}c\s+[\"']|\b(?:do|then|else)\s+|\b{_STARTERS}(?:\.exe)?\s+(?:-\S+\s+|\S+=\S+\s+|\+x\s+|\d{{3,4}}\s+)*)[\"']?(?:\./)?{re.escape(known)}(?![\w-])", path):
                     self.started(node, known)
         # Downloaded or decoded data that is the command, its program, or the code an interpreter is given; as one argument
         # of another program ("wc -l stations.csv", f"pip install {version}") it is data.
@@ -1048,7 +1053,7 @@ class Flow(ast.NodeVisitor):
                 return Val(None, frozenset({_CRED}), (), "", f"the output of {token.group()[:60]}")
             fetched = re.search(r"\b(?:curl|wget)\b[^\n|;]*?(https?://[^\s'\"|;]+)", text)
             if fetched:
-                out = re.search(r"(?:^|\s)(?:-o|-O|--output)\s*'?([^\s';|&]+)", text)
+                out = re.search(r"(?:^|\s)(?:-[A-Za-z]{0,6}[oO]|--output(?:-document)?)[\s=]*'?([^\s';|&]+)", text)
                 if out and out.group(1) != "-":
                     self.saved[out.group(1).removeprefix("./")] = fetched.group(1)
                 elif not re.search(r"\|\s*\w", text):

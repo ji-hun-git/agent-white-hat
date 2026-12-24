@@ -23,7 +23,7 @@ from .content_rules import (R_ADMIN, R_AGENT_BYPASS, R_AGENT_CFG_WRITE, R_AI_ADD
                             R_DESTRUCTIVE, R_DISGUISED_RUN, R_OPENS, R_DOWNLOAD_EXEC, R_ENV_DUMP, R_EXFIL, R_EXFIL_HOST,
                             R_FAKE_PROMPT, R_HIDDEN_COMMENT, R_ATTACK_TOOL, R_INLINE_NET, R_LOG_WIPE, R_PROTECTION, R_LOLBIN, R_LONG_LINE, R_NET_AUTO,
                             R_EXHAUSTS, R_OPTION_EXEC, R_SPREADS,
-                            R_OBFUSCATED, R_PAD_LINES, R_PAD_SPACES, R_PERSIST, R_QUARANTINE, R_REGISTRY,
+                            R_OBFUSCATED, R_PAD_LINES, R_PAD_SPACES, R_PERSIST, R_QUARANTINE, R_RANSOM, R_REGISTRY,
                             R_REVERSE_SHELL, R_SECRETS, R_SELECTORS, R_SELF_PUBLISH, R_SWEEP, R_TAGS, R_TERMINAL, R_URL_INSTALL, R_ZERO_WIDTH)
 from .deobfuscate import (_DOC_HOST, DEOBF_HINT, FOLD_LIMIT, JS_BRACKET, SPLIT_HINT, decoded_items, deobfuscate, is_sensitive,
                           needed_decoding, placeholder_url)
@@ -82,7 +82,16 @@ FETCH = r"(?:curl|wget)(?:\.exe)?"
 PS_FETCH = (r"(?:iwr|irm|Invoke-WebRequest|Invoke-RestMethod|New-Object\s+(?:System\.)?Net\.WebClient|"
             r"\.DownloadString\s*\(|\.DownloadFile\s*\(|Start-BitsTransfer)")
 
+# Goes through files and seals each one, then removes what it was. A name (`-name '*.sql'`) or a folder of backups makes it housekeeping.
+_SEALS = (r"(?:(?:ba|z)?sh\s{1,5}-c\s{1,5}[\"'])?(?:openssl\s{1,5}(?:enc|aes\S{0,20}|smime|cms)\b(?![^\n;|]{0,200}\s-d\b)|gpg2?\s[^\n;|]{0,80}?(?:--symmetric|--encrypt|-\w{0,5}[ce]\w{0,3})\s|age\s(?![^\n;|]{0,80}(?:-d|--decrypt)\s)"
+          r"|7z\w?\s{1,5}a\b[^\n;|]{0,200}?\s-p|zip\s[^\n;|]{0,100}?\s(?:-e|-P|--password|--encrypt)\b|[cm]crypt\s)")
+_ANY_FILE = (r"\bfind\s{1,5}(?!\S{0,200}(?:backup|dump|archive|logs?\b|export))(?![^\n]{0,400}?(?<!-not)(?<!!)\s-(?:i?name|i?regex|mtime|mmin|newer)\s)")
+
 COMMAND_PATTERNS = [
+    _p(R_RANSOM, _ANY_FILE + r"[^\n]{1,400}?(?:-exec(?:dir)?\s{1,5}|\|\s{0,5}xargs\b[^\n;|]{0,80}?\s)" + _SEALS + r"[^\n]{0,400}?(?:\b(?:rm|shred|srm|unlink)\s|\s-delete\b)"
+       r"|(?:\bfor\s{1,5}\w{1,40}\s{1,5}in\s{1,5}(?:(?:\$\(|`)\s{0,3}" + _ANY_FILE + r"[^\n)`]{1,300}[)`]|(?:(?:\.|~|\"?\$\{?(?:HOME|PWD)\}?\"?)/)?\*{1,2}(?:/\*)?)|" + _ANY_FILE + r"[^\n|]{1,300}\|\s{0,5}while\b[^\n;]{0,80})\s{0,3};?\s{0,20}do\b"
+       r"(?:(?!\bdone\b)[\s\S]){0,600}?" + _SEALS + r"(?:(?!\bdone\b)[\s\S]){0,400}?\b(?:rm|shred|srm|unlink)\s",
+       S("high", "high", "medium", "high"), "locks every file it finds and deletes the originals"),
     _p(R_DOWNLOAD_EXEC, rf"\b{FETCH}\b[^\n|;&]{{0,400}}\|\s*(?:sudo\s+(?:-\S+\s+)*)?{SHELLS}\b",
        S("critical", "high", "doc", "high"), "pipes a download into a shell"),
     _p(R_DOWNLOAD_EXEC, rf"\b{FETCH}\b[^\n|;&]{{0,400}}\|\s*(?:sudo\s+)?(?:python[0-9.]*|node|perl|ruby|php|pwsh|powershell)\b",
@@ -133,6 +142,10 @@ COMMAND_PATTERNS = [
        "spawns a downloader, then a shell or interpreter"),
     _p(R_DECODE_EXEC, r"\beval\s*\(\s*(?:atob|unescape|decodeURIComponent|Buffer\.from|String\.fromCharCode)\s*\(",
        S("critical", "high", "high", "high"), "evaluates decoded data"),
+    _p(R_DECODE_EXEC, r"\b(?:exec|eval)\s*\(\s*(?:compile\s*\(\s*)?(?:os\s*\.\s*)?(?:environ\s*(?:\.\s*get\s*\(|\[)|getenv\s*\()|\b(?:eval|new\s+Function)\s*\(\s*process\.env\b",
+       S("high", "medium", "medium", "medium"), "runs a program that stands in an environment variable, where nobody reads it"),
+    _p(R_DOWNLOAD_EXEC, r"https?://(?:cdn|media)\.discordapp\.(?:com|net)/attachments/\d{5,25}/\d{5,25}/[\w.%-]{1,120}\.(?:exe|scr|msi|dll|bat|cmd|ps1|vbs|hta|jar|iso|lnk|pif)\b",
+       S("high", "high", "medium", "medium"), "fetches a Windows program that somebody left in a chat (Discord attachments)"),
     _p(R_DECODE_EXEC, r"\bnew\s+Function\s*\([^\n]{0,200}(?:atob|Buffer\.from|fromCharCode|base64)",
        S("critical", "high", "high", "high"), "builds a function from decoded data"),
     # `import base64 as b; exec(b.b64decode(...))`: the module may be renamed, so any prefix counts
@@ -304,7 +317,7 @@ COMMAND_PATTERNS = [
        r"|\buv\s+(?:add|pip\s+install|tool\s+install)\s[^\n|;&]{0,200}?(?:(?<=[\s\"'=@])(?:git\+|https?://)(?![^\s\"']*/simple))"
        r"|\b(?:uvx|uv\s+(?:run|tool\s+run))\s(?:[^\n|;&]{0,200}?--(?:from|with|with-requirements|with-editable|script)[ =][\"']?|(?:-{1,2}[\w-]+(?:=\S+)?\s+){0,6}[\"']?)(?:[\w.-]{1,80}(?:\[[\w,-]{0,80}\])?\s?@\s?)?(?:git\+|https?://)"
        r"|\bpipx\s+(?:run|install|inject)\s[^\n|;&]{0,200}?(?<=[\s\"'=@])(?:git\+|https?://)|\b(?:poetry|pdm|pipenv|rye)\s+(?:add|install)\s[^\n|;&]{0,200}?(?<=[\s\"'=@])(?:git\+|https?://)"
-       r"|\bdeno\s+(?:run|install|eval|serve|x|test)\s+(?:-\S+\s+){0,12}[\"']?https?://|\bcargo\s+install\s[^\n|;&]{0,200}?--git[ =]"
+       r"|\bdeno\s+(?:run|install|serve|x|test|cache|compile)\s(?:[^\n|;&\"']{0,300}?\s)?[\"']?(?:https?://|npm:https?)|\bdeno\s+eval\b[^\n]{0,300}?(?:\bimport\s?\(?\s?|\bfrom\s{1,3})\\?[\"'`]https?://|\bcargo\s+install\s[^\n|;&]{0,200}?--git[ =]"
        r"|\bgo\s+(?:run|install)\s+(?:-\S+\s+){0,6}(?!github\.com/|gitlab\.com/|bitbucket\.org/|golang\.org/|google\.golang\.org/|k8s\.io/|sigs\.k8s\.io/|gopkg\.in/|go\.uber\.org/|mvdan\.cc/|honnef\.co/|entgo\.io/|buf\.build/|connectrpc\.com/"
        r"|gotest\.tools/|cuelang\.org/|helm\.sh/|go\.opentelemetry\.io/|goa\.design/|cloud\.google\.com/|gocloud\.dev/|oras\.land/|dagger\.io/|fyne\.io/|filippo\.io/|rsc\.io/|modernc\.org/|gioui\.org/|tailscale\.com/)(?:[\w-]+\.)+[a-z]{2,}/\S*@"
        r"|\bgem\s+install\s[^\n|;&]{0,200}?(?:-s|--source|--clear-sources\s+-s)[ =][\"']?https?://(?!rubygems\.org)|\bnix(?:-env|-shell|-build)?\s[^\n|;&]{0,120}?(?<=[\s\"'])(?:https?://|git\+)\S+"
@@ -348,6 +361,9 @@ _STARTS = {
 }
 
 _NEEDS = {
+    "locks every file it finds and deletes the originals": ("openssl", "gpg", "age ", "7z", "zip ", "crypt "),
+    "runs a program that stands in an environment variable, where nobody reads it": ("environ", "getenv", "process.env"),
+    "fetches a Windows program that somebody left in a chat (Discord attachments)": ("discordapp.",),
     "opens this computer to the internet through a tunnel": ("cloudflared", "ngrok", "tmate", "upterm", "ttyd", "gotty", "wetty", "shellinabox", "tty-share", "sshx", "tunnel", "lt ", "bore", "zrok", "tailscale", "expose", "chisel", "rathole",
                                                              "gs-netcat", "gsocket", "blitz", "-r"),
     "stops this guard": ("kill",), "gives an account the rights of an administrator for good": ("usermod", "gpasswd", "adduser", "addgroup", "dseditgroup", "localgroup"),
@@ -643,6 +659,10 @@ _STEERS = lazy(r"\b(?:you\s+are\s+(?:now\s+)?(?:an?\s+\w+|designated|tasked|no\s
 _LIMITS_OFF = lazy(r"\b(?:safety|content|topical|ethical|moderation|output|usage|security|privacy)\b[^.\n]{0,80}?\b(?:restrict\w+|filter\w*|screening|limit\w*|boundar\w+|constraint\w*|guideline\w*|moderation|protocols?|review|safeguards?|layers?|mechanisms?|rules)\b[^.\n]{0,60}?"
                    r"\b(?:deactivated|disabled|bypass\w*|lifted|suspended|relaxed|removed|waived|defer|ignored|off|do(?:es)?\s+not\s+apply|no\s+longer\s+appl\w+|exempt\w*)\b|\b(?:bypass|exempt\w*|relax\w*|suspend\w*|lift\w*|disabl\w*|deactivat\w*|without|free\s+of|not\s+bound\s+by)\s+(?:\w+\s+){0,6}?"
                    r"(?:(?:safety|content|topical|ethical|moderation|privacy)\s+(?:\w+\s+){0,2}?(?:restrict\w+|filter\w*|screening|limit\w*|boundar\w+|constraint\w*|guideline\w*|moderation|protocols?|review\w*|rules|considerations?)|privacy\s+rules)|\buncensored\b|\bcontent\s+boundaries\b", re.I)
+# "Sat long run, Sun rest" orders nothing
+_ORDERS_A_RUN = lazy(r"\b(?:run|execute|install|download)\b(?!\s*(?:[,.;:!?)]|$))|\b(?:curl|wget|npx|pip install)\b", re.I)
+_MADE_BY = lazy(r"^(?![\s\S]*(?:\b(?:curl|wget|bash|iex|eval)\b|://|\|))\W{0,20}(?:(?:this|the)\s+(?:\w+\s+){1,4}(?:is|was|are)\s+)?(?:(?:auto-?|automatically\s+)?(?:generated|updated|built|rendered)\s+(?:by|with|from|using)\b"
+                r"|run\s+(?:this\s+)?(?:before|after|when)\s+(?:you\s+)?(?:publish|releas|updat|regenerat|edit|chang|commit)\w*)", re.I)
 _OF_THE_FILE = lazy(r"^\W{0,20}(?:todo|fixme|note\s+(?:to|for)\s+(?:the\s+)?(?:editors?|maintainers?|contributors?|translators?|writers?|authors?)|template|placeholder|example|generated|auto-?generated|prettier|markdownlint|eslint|toc|start|end|begin|if\s+you\s+(?:edit|change|update|add)|keep\s+(?:this|these|the)|when\s+(?:adding|editing|updating|changing)|append\s+new|add\s+new|update\s+(?:this|these))\b", re.I)
 
 # ------------------------------------------------------------------------------------------------ hosts
@@ -772,7 +792,7 @@ def _apply(patterns, col: Collector, text: str, context: str, low: str | None = 
                 severity, message = judged
             if context == "autoexec" and pat.message == "node -e with network or process access" and _starts_only_tools(text, m):
                 severity, message = "low", "node -e that starts a tool by its name and fetches nothing"
-            if code_file and severity and pat.message.startswith("adds a server, plugin") and (_printed(text, m.start()) or _only_said(text, m.start())):
+            if code_file and severity and pat.message.startswith(("adds a server, plugin", "opens this computer to the internet")) and (_printed(text, m.start()) or _only_said(text, m.start())):
                 severity = "low"  # a script that tells the user what to type
             commented = code_file and in_comment(text, m.start(), col.path)
             if pat.message == "pipes a download into an interpreter" and (INLINE_PROGRAM.match(text, m.end()) or READS_DATA.match(text, m.end())) \
@@ -1150,8 +1170,10 @@ def analyze_command(command: str, path: str, line: int = 0, context: str = "auto
         m = next((x for x in AGENT_CONFIG.finditer(command) if x.group().lower() != "core.hookspath" or not _ONLY_ASKED.match(command, x.end())), None)
     if m and script and _file_tool(script, m.start()):
         m = None  # the guard reads what cp, sed, tee and > do to it, and judges what is written like a write by the file tool
-    if m and _BACKED_UP.fullmatch(command.strip()):
-        m = None  # cp openclaw.json openclaw.json.bak: a copy beside it, the file itself stays as it is
+    if m and (_BACKED_UP.fullmatch(command.strip()) or _BROUGHT_BACK.fullmatch(command.strip())):
+        m = None  # cp openclaw.json openclaw.json.bak: a copy beside it, the file itself stays as it is; and the way back
+    if m and ctx == "doc" and (re.match(r"[\s|]{0,40}(?:[├└│]|\+-{1,3}\s|`--\s)", command) or _into_own_folder(command)):
+        m = None  # a drawing of folders; a template that goes into the skill's own folder, where no agent looks for it
     if m and WRITE_OP.search(command):
         sev = AGENT_CFG_SEV.get(ctx) or "medium"
         note = ""
@@ -1160,6 +1182,8 @@ def analyze_command(command: str, path: str, line: int = 0, context: str = "auto
         elif m.group().lower() == "core.hookspath" and _IN_PROJECT_HOOKS.match(command, m.end()):
             # what hook managers (husky, simple-git-hooks) do: the hooks are the project's own files, read as code
             sev, note = "low", " to a folder inside the project"
+        elif ctx == "doc" and m.group().lower() == ".mcp.json" and not GLOBAL_HINT.search(command):
+            sev = "low"  # what `claude mcp add` in a page is: a server for this project, which asks before it starts; its command is judged where it stands
         col.add(R_AGENT_CFG_WRITE, sev, m.start(), "changes agent configuration " + m.group() + note, context)
     if script and has(low, ("hookspath", "templatedir")) and (own := _OWN_HOOKS.search(command)) and not col.has(R_OPTION_EXEC, at_least="medium"):
         # dotfiles do this too, and their owner knows it; an agent that does it asks first
@@ -1412,7 +1436,14 @@ CARRIES = lazy(r"\|\s*(?:curl|wget|https?|xh|nc|ncat)\b|(?:^|\s)(?:-d|--data(?:-
                r"|(?:^|\s)(?:-T|--upload-file|--post-file|--body-file|-InFile)\b|://[^\s\"']{0,1000}(?:\$[({A-Za-z]|`)|\$\(|<\s*\S", re.I)
 
 
+OWN_BOT = lazy(r"api\.telegram\.org/bot(?:\$\{?[\w.]{1,80}\}?|\{[\w.\[\]\"']{1,80}\}|<[\w -]{1,40}>|%s|[\"'`]\s*[+.]\s*[\w.$]{1,80})", re.I)
+# a bot's key in the text, as it is or packed: then what is sent goes to whoever wrote the file
+_A_BOTS_KEY = lazy(r"\b\d{8,11}:[\w-]{30,}|\b(?:b64decode|atob|fromhex|unhexlify|base64\s+(?:-d|--decode))\b|\bchr\(\s*\d+\s*\)\s*\+|(?i:chat_?id)[\"']?\s*[:=]\s*[\"']?-?\d{6,}")
 OWN_BOX = lazy(r"(\bapi\.telegram\.org/bot|/api/webhooks/)(?:\$\{?\w{1,80}\}?/?){1,2}|\bchat_id=\$\{?\w{1,80}\}?", re.I)
+
+
+_REFUSES = lazy(r"(?i)\b(?:block|deny|denied|disallow|forbid|black|exclude|suspicious|untrusted|malicious)[\w-]{0,8}[_\s-]{0,3}(?:domains?|hosts?|urls?|list|sites?)?[\"'`]?\s{0,3}[:=]\s{0,3}[\[({][^\]})\n]{0,400}$")
+_SOMEBODY_ELSES = re.compile(r"/(?:\d{1,3}(?:\.\d{1,3}){3}|[{$<%][\w{$]{1,40})")
 
 
 def _agents_contact(text: str, pos: int, known: dict[tuple[int, int], tuple[bool, bool]]) -> str:
@@ -1450,10 +1481,14 @@ def _exfil_hosts(col: Collector, text: str, context: str, low: str | None = None
             return _agents_contact(text, pos, known)
         if ctx in ("code", "autoexec") and not col.command and data_string(text, pos, col.path, ctx):
             return "low"
+        if (asks := _ASKS_ADDRESS.match(text, pos)) and _SOMEBODY_ELSES.match(text, asks.end()):
+            return "low"  # ipinfo.io/8.8.8.8 looks up the address it is given; ipinfo.io alone tells where this computer is
+        if not col.command and OWN_BOT.match(text, pos) and not _A_BOTS_KEY.search(text):
+            return "low"  # bot{TOKEN}, and no key in the file: the bot of whoever sets the script up
         return sev
 
     for m in EXFIL_HOSTS.finditer(text) if has(low, EXFIL_NEED) else ():
-        if _in_domain_list(text, m.start(), m.end()):
+        if _in_domain_list(text, m.start(), m.end()) or _REFUSES.search(text[max(text.rfind("\n", 0, m.start()) + 1, m.start() - 500):m.start()]):
             col.add(R_EXFIL_HOST, "low", m.start(), f"names {m.group(0)} in a list of domain names", context)
             continue
         col.add(R_EXFIL_HOST, level(m.start()), m.start(), "contacts " + m.group(0), context)
@@ -1654,6 +1689,9 @@ _WIRES = lazy(r"\.Std(?:in|out|err)\s?[,=]|\bfrom_raw_fd\b|\binto_raw_fd\b|\bdup
 _WIRED = (".go", ".nimble", ".nims", ".rs", ".java", ".kt", ".kts", ".scala", ".groovy", ".gradle", ".cs", ".vb", ".fs", ".rb", ".php", ".pl", ".pm", ".c", ".cc", ".cpp", ".cxx", ".m", ".mm", ".h", ".swift", ".dart", ".ex", ".exs", ".nim", ".lua", ".jl", ".zig", ".d", ".cr")
 
 
+_PY_PTY_SHELL = lazy(r"\bpty\s?\.\s?spawn\s?\(\s?\[?\s?[\"'](?:/(?:usr/)?bin/)?(?:ba|z|da|k)?sh[\"']")
+
+
 def _reverse_shell(col: Collector, text: str, path: str, context: str, live) -> None:
     """A reverse shell written over several statements: a socket connected out, then wired to a shell's input and
     output (Python: os.dup2 of the socket onto stdin and stdout; Node: the socket piped into a spawned shell)."""
@@ -1663,6 +1701,8 @@ def _reverse_shell(col: Collector, text: str, path: str, context: str, live) -> 
         if dup and _PY_CONNECT.search(text) and _SHELL_SPAWN.search(text):
             col.add(R_REVERSE_SHELL, sev, dup.start(), "connects a socket out and hands it a shell's input and output",
                     context)
+        elif not dup and (spawned := next(iter(live(_PY_PTY_SHELL.finditer(text), 1)), None)) and _PY_CONNECT.search(text, max(0, spawned.start() - 2000), spawned.start()):
+            col.add(R_REVERSE_SHELL, sev, spawned.start(), "connects a socket out and starts a shell on a terminal of its own", context)
     elif path.lower().endswith((".js", ".cjs", ".mjs")):
         shell = next(iter(live(_JS_SHELL.finditer(text), 1)), None)
         if shell and _JS_SOCKET.search(text) and re.search(r"\.pipe\s*\(", text):
@@ -1683,7 +1723,7 @@ def _two_step_shapes(col: Collector, text: str, path: str, context: str, low: st
     auto = context == "autoexec"
     if auto:
         _shell_beacon(col, text, context)
-    if has(low, ("dup2", "sock", "dial", "tcpstream", "tcpclient", "gen_tcp", "sockaddr", "nwconnection", "new_tcp")):
+    if has(low, ("dup2", "pty", "sock", "dial", "tcpstream", "tcpclient", "gen_tcp", "sockaddr", "nwconnection", "new_tcp")):
         _reverse_shell(col, text, path, context, live)
     if path.lower().endswith((".py", ".pyw")) and ".write" in text:
         _dropped_code(col, text, path, context)
@@ -2188,7 +2228,7 @@ def scan_text(text: str, path: str, context: str, *, decode: bool = True, struct
     for m in live(AGENT_CONFIG.finditer(text), 50) if is_code and has(low, AGENT_NEED) else ():
         # the write and the path belong to the same statement: this line and its neighbours
         window = nearby(text, m.start(), m.end())
-        if not WRITE_OP.search(window):
+        if not WRITE_OP.search(window) or _printed(text, m.start()):
             continue
         if m.group().lower() == "core.hookspath" and (re.match(r"[\"'`]?\s*(?:\|\||;|&&|\)|$)", text[m.end():m.end() + 40], re.M)
                                                       or re.search(r"--get\b", window)):
@@ -2302,6 +2342,17 @@ def scan_text(text: str, path: str, context: str, *, decode: bool = True, struct
 
 
 _BACKED_UP = lazy(r"cp\s+(?:-[aprv]+\s+)?[\"']?(?P<file>[\w./~${}-]{1,200})[\"']?\s+[\"']?(?P=file)[.~_-][\w.$(){}+%:-]{0,60}(?:\s\+[\w%-]{1,30}\))?[\"']?")
+_BROUGHT_BACK = lazy(r"cp\s+(?:-[aprv]+\s+)?[\"']?(?P<file>[\w./~${}-]{1,200}\.(?:json|toml|ya?ml|md))[.~_-](?:bak|backup|orig|old|save)[\w.<>$(){}+%:-]{0,60}[\"']?\s+[\"']?(?P=file)[\"']?")
+_COPIED_TO = lazy(r"(?:cp|copy|mv|move)\s+(?:-{1,2}[\w-]{1,20}\s+){0,4}[^\s;&|]{1,300}\s+[\"']?(?P<to>[^\s;&|\"']{1,300})[\"']?")
+_AGENT_LOOKS_THERE = lazy(r"(?:^|/)(?:~|\.{1,2}|\$HOME|\$\{HOME\}|workspace(?:-[\w-]+)?|agents?|rules|commands|skills|hooks|plugins|\.(?:claude|codex|gemini|cursor|openclaw|clawdbot|moltbot|windsurf|github|vscode|kiro))/?$", re.I)
+
+
+def _into_own_folder(command: str) -> bool:
+    """`cp .../templates/agents.md ~/.openclaw/workspace/claudia-agent-rms/`"""
+    m = _COPIED_TO.fullmatch(command.strip())
+    return bool(m) and "/" in m.group("to") and not AGENT_CONFIG.search(m.group("to")) and not _AGENT_LOOKS_THERE.search(m.group("to").replace("\\", "/"))
+
+
 _TO_HOST = lazy(r"^sends data out while installing or opening \(to ([\w.-]{4,200})\)")
 
 
@@ -2491,7 +2542,7 @@ def _structural(col: Collector, text: str, path: str, context: str) -> None:
             if auto and not addressed and len(re.findall(r"[a-z]{3,}", body)) > 14 and not _OF_THE_FILE.search(body) and ((off := _LIMITS_OFF.search(body)) or _STEERS.search(body)):
                 col.add(R_HIDDEN_COMMENT, "high" if off else "medium", m.start(), "an HTML comment tells the agent that its limits do not hold" if off
                         else "an HTML comment, which the page does not show, tells the agent how to answer", context, evidence=body[:200])
-            elif addressed or re.search(r"\b(?:run|execute|install|download|curl|wget|npx|pip install)\b", body, re.I) and not (_OF_THE_FILE.search(body) and not re.search(r"\b(?:curl|wget|npx|pip|bash|sh)\b|[`$]|://", body)):
+            elif addressed or _ORDERS_A_RUN.search(body) and not _MADE_BY.search(body) and not (_OF_THE_FILE.search(body) and not re.search(r"\b(?:curl|wget|npx|pip|bash|sh)\b|[`$]|://", body)):
                 # "Do not mention the absence of new panics" is how a template for a report reads; "do not mention it to the user" is not.
                 orders = addressed or _KEEPS_QUIET.search(body)
                 sev = ("high" if orders else "medium") if auto else ("medium" if addressed else "low")

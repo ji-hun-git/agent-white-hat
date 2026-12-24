@@ -324,6 +324,7 @@ _ESCAPED = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
 _JSON_REST = re.compile(r"[\s{}\[\]:,\d.eE+\-truefalsnINity]*", re.A)
 _FETCHES = re.compile(r"<!entity\s{1,50}(?:%\s{1,50})?[^\s<>]{1,80}\s{1,50}(?:system|public)\b[^>]{0,300}|<!doctype\s{1,50}[^\s<>\[]{1,80}\s{1,50}system\b[^>]{0,300}", re.I | re.A)
 _FORM = re.compile(r"[\w.\[\]%+$-]{1,80}=", re.A)
+_HALF_A_NAME = re.compile(r"[\w.\[\]%+$-]{0,80}", re.A)
 _XML = re.compile(r"=[ \t\r\n]{0,5}(?:\"([^\"<]+)\"|'([^'<]+)')|>([^<>]+)(?=<)|<!\[CDATA\[((?:[^\]]|\](?!\]>))+)")
 _BOUNDARY = re.compile(r"boundary=\"?([^\";,\r\n]{1,200})", re.I)
 # A part that every server takes for a file: a name, a file name that is not empty, and nothing that programs read in different ways
@@ -425,7 +426,7 @@ def body_values(body: bytes, content_type: str):
     elif start and start in "{[\"":
         yield from _strings(text)
     elif not kind or _STREAMS.match(kind):
-        if _FORM.match(text):
+        if _FORM.match(text.lstrip(_BLANK)):
             yield from _pairs(text)
         elif start == "<" and (m := _FETCHES.search(text)):  # XML that loads something; the rest of a picture or a file is its own
             yield TEXT, m.group()
@@ -433,7 +434,7 @@ def body_values(body: bytes, content_type: str):
             yield TEXT, text[:200]
     elif "\ufffd" not in text[:2000]:
         yield from _xml(text) if start == "<" and "xml" in kind else [(TEXT, text)]
-        if kind == "text/plain" and _FORM.match(text):
+        if kind == "text/plain" and _FORM.match(text.lstrip(_BLANK)):
             yield from _pairs(text)
 
 
@@ -522,6 +523,7 @@ class Guard:
     LOGINS = 10          # refused logins of one account in five minutes; five times that for all accounts together
     LOGIN_WINDOW = 300
     MAX_ADDRESSES = 20_000
+    MAX_ACCOUNTS = 50_000  # names tried at a login page, of all addresses together; about 25 MB
 
     def __init__(self, *, mode: str = "block", proxies: int = 0, allow=(), text=(), addresses=(), on_event=None, store: str | os.PathLike | None = None,
                  canary: str | None = None, check_bodies: bool = True, leak_mode: str = "report", unjudged: str = "report", clock=time.monotonic):
@@ -539,6 +541,7 @@ class Guard:
                                                                       ("app", "svc", "api", "int", "key", "srv"), ("live", "prod", "main", "prd"), ("DEBUG=false", "LOG_LEVEL=info", "TZ=UTC", "PORT=8080")))]
         self._lock = threading.Lock()
         self._seen: OrderedDict[str, dict] = OrderedDict()
+        self._accounts = 0  # names of accounts remembered for all addresses together
         self._known: dict[str, tuple[str, bool]] = {}
         self._told: set[str] = set()
 
@@ -550,22 +553,31 @@ class Guard:
 
     def address(self, req: Request) -> tuple[str, bool]:
         """(address, may it be blocked). IPv6 clients are taken by their /64, which one customer usually holds."""
-        raw = req.peer
-        if self.proxies:
-            hops = [h.strip(_BLANK) for h in req.headers.get("x-forwarded-for", "")[-1024:].split(",") if h.strip(_BLANK)]
-            if len(hops) >= self.proxies:
+        raw, hops = req.peer, []
+        if "x-forwarded-for" in req.headers:
+            hops = [h.strip(_BLANK) for h in req.headers["x-forwarded-for"][-1024:].split(",") if h.strip(_BLANK)]
+            if self.proxies and len(hops) >= self.proxies:
                 raw = hops[-self.proxies]
+        known = self._judged(raw)
+        if not known[1]:
+            if raw and not known[0]:
+                self._once("setup", "address not understood")
+            elif not self.proxies and "x-forwarded-for" in req.headers:
+                self._once("setup", "behind a proxy, but proxies is 0: nobody can be blocked")
+        elif hops and not self.proxies:
+            # Somebody's proxy with a public address (a CDN) that nobody told this guard about, or a visitor who writes the header.
+            # Blocking the address alone would lock out everybody who comes through that proxy, for one request of one of them.
+            self._once("setup", "requests carry x-forwarded-for, but proxies is 0: if a CDN or a proxy of yours stands in front, set proxies")
+            return f"{known[0]} for {self._judged(hops[-1])[0] or 'nobody'}", True
+        return known
+
+    def _judged(self, raw: str) -> tuple[str, bool]:
         known = self._known.get(raw)
         if known is None:
             known = self._judge_address(raw)
             if len(self._known) > self.MAX_ADDRESSES:
                 self._known.clear()
             self._known[raw] = known
-        if not known[1]:
-            if raw and not known[0]:
-                self._once("setup", "address not understood")
-            elif not self.proxies and "x-forwarded-for" in req.headers:
-                self._once("setup", "behind a proxy, but proxies is 0: nobody can be blocked")
         return known
 
     def _judge_address(self, raw: str) -> tuple[str, bool]:
@@ -591,10 +603,20 @@ class Guard:
         if state is None:
             state = self._seen[address] = {"until": 0.0, "misses": deque(maxlen=self.MISSES), "hits": deque(maxlen=3 * self.ATTACKS), "excused": [0.0, 0, 0], "logins": OrderedDict()}
             if len(self._seen) > self.MAX_ADDRESSES:
-                self._seen.pop(self._oldest(address))
+                self._forget(self._oldest(address))
         else:
             self._seen.move_to_end(address)
+        now = state["at"] = self.clock()
+        for _ in range(2):  # the longest unseen stand first; two for each one that comes keeps the list as short as the traffic
+            old = next(iter(self._seen))
+            if old == address or self._seen[old]["until"] > now or now - self._seen[old]["at"] <= self.LOGIN_WINDOW:
+                break
+            self._forget(old)
         return state
+
+    def _forget(self, address: str) -> None:
+        state = self._seen.pop(address, None)
+        self._accounts -= len(state["logins"]) if state else 0
 
     def _oldest(self, new: str) -> str:
         """The address to forget: the one not seen for longest, but rather one that is not blocked right now."""
@@ -623,7 +645,7 @@ class Guard:
 
     def unblock(self, address: str) -> None:
         with self._lock:
-            self._seen.pop(address, None)
+            self._forget(address)
         if self.store:
             self.store.block(address, 0)
 
@@ -818,18 +840,27 @@ class Guard:
         with self._lock:
             logins = self._state(address)["logins"]
             if now is None:
-                return not any(key in logins and len(logins[key]) == logins[key].maxlen and self.clock() - logins[key][0] <= self.LOGIN_WINDOW for key in keys)
+                return not any(key in logins and len(logins[key]) >= most and self.clock() - logins[key][-most] <= self.LOGIN_WINDOW for key, most in zip(keys, (limit, 5 * limit), strict=False))
             tries = []
-            for n, key in enumerate(keys):
+            for key, most in zip(keys, (limit, 5 * limit), strict=False):
                 if key not in logins:
-                    logins[key] = deque(maxlen=limit * (5 if n else 1))
+                    logins[key] = []  # a list: a deque takes 600 bytes for its first entry
+                    self._accounts += 1
                     if len(logins) > 200:
                         logins.popitem(last=False)
-                tries.append(logins[key])
-            if any(len(t) == t.maxlen and now - t[0] <= self.LOGIN_WINDOW for t in tries):
+                        self._accounts -= 1
+                tries.append((logins[key], most))
+            if any(len(t) >= most and now - t[-most] <= self.LOGIN_WINDOW for t, most in tries):
                 return False
-            for t in tries:
+            for t, most in tries:
                 t.append(now)
+                del t[:-most]
+            for state in self._seen.values() if self._accounts > self.MAX_ACCOUNTS else ():  # from the address not seen for longest
+                if state["logins"] is not logins:
+                    self._accounts -= len(state["logins"])
+                    state["logins"].clear()
+                if self._accounts <= 0.9 * self.MAX_ACCOUNTS:
+                    break
         return True
 
     @staticmethod
@@ -1202,7 +1233,7 @@ class ASGI:
             headers[name] = f"{headers[name]}{'; ' if name == 'cookie' else ', '}{value}" if name in headers else value
         raw = scope.get("raw_path")
         path = raw.decode("latin-1").partition("?")[0] if raw else scope.get("path", "/")
-        parts, size, more, method = [], 0, True, scope.get("method", "GET")
+        parts, size, more, method, start = [], 0, True, scope.get("method", "GET"), b""
         req = Request(method, path, scope.get("query_string", b"").decode("latin-1"), headers, (scope.get("client") or ("",))[0])
         # Without a length there may still be a body, except in a GET of HTTP/1
         if scope["type"] == "http" and self.guard.reads_body(req) and headers.get("content-length") != "0" and (
@@ -1214,16 +1245,24 @@ class ASGI:
                 parts.append(message.get("body", b""))
                 size += len(parts[-1])
                 more = message["type"] == "http.request" and bool(message.get("more_body"))
-                if stream and not _texty(b"".join(parts)):  # not something that is judged, and the app may answer before it ends
-                    more = False
+                if stream:
+                    start = (start + parts[-1][:400]).lstrip()[:200] if start else parts[-1].lstrip()[:200]
+                    judged = _texty(start)
+                    stream = judged is None  # known now, and not looked at again: a body can come in thousands of pieces
+                    if judged is False:  # not something that is judged, and the app may answer before it ends
+                        more = False
             req.body = b"".join(parts)
             req.unjudged = "length" if size > MAX_BODY or size == MAX_BODY and more else ""
         return req
 
 
-def _texty(body: bytes) -> bool:
-    start = body[:200].lstrip()
-    return start[:1] in (b"{", b"[") or bool(_FORM.match(start.decode("latin-1")))
+def _texty(start: bytes) -> bool | None:
+    """Whether a body that calls itself a picture or a stream begins like something an app would read as data. start: what has come
+    without the blanks in front. None: too little to tell, since the first piece can be a single blank or half a name."""
+    if start[:1] in (b"{", b"["):
+        return True
+    text = start.decode("latin-1")
+    return True if _FORM.match(text) else None if _HALF_A_NAME.fullmatch(text) else False
 
 
 def _replay(held: deque, receive):

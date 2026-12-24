@@ -525,6 +525,25 @@ def _shell(act: Act, command: str, cwd: str) -> None:
                 act.add("cred", f"env|{found[:60]}")
 
 
+_A_POST = lazy(r"\bgh\s+(?:pr|issue)\s+(?:create|comment)\b")
+
+
+def _only_words(command: str, cwd: str) -> bool:
+    """`gh pr create --title "Fix db host" --body "Uses the new host"`: everything it posts stands in the command, and nothing of it looks
+    like a key. No file is attached, and no other program's output or variable goes along."""
+    from .cmdread import script_of
+
+    if len(command) > 20_000 or any(not _A_POST.match(m.group()) for m in PUBLISH.finditer(command)):
+        return False
+    for cmd, _, k in script_of(command, cwd).each:
+        said = [w.text for w in cmd.words]
+        if cmd.program == "gh" and said[1:2] and said[1] in ("pr", "issue") and (
+                k or cmd.here or cmd.redirs or any(w.inner or "$" in w.text or re.match(r"-F|--body-file|--template|--recover|--editor", w.text) for w in cmd.words)
+                or _KEY_SHAPE.search(" ".join(said)) or any(_random_looking(v, 10) for w in said for v in w.split())):
+            return False
+    return True
+
+
 def _shell_text(act: Act, command: str, cwd: str) -> None:
     segs = _segments(command)
     progs = []
@@ -610,6 +629,8 @@ def _shell_text(act: Act, command: str, cwd: str) -> None:
                 act.add("kept", _norm_path(m.group(1), cwd))
     if PUBLISH.search(command):
         act.add("send", f"publish|{PUBLISH.search(command).group()[:50]}")
+        if _only_words(command, cwd):
+            act.add("worded", "1")
     if TAMPER_CMD.search(command):
         act.add("tamper", TAMPER_CMD.search(command).group()[:60])
     else:
@@ -1016,7 +1037,7 @@ def evaluate(act: Act, history: list[dict], clones: bool = False) -> list[tuple[
         elif kind in UNTRUSTED_SEND and weak and host not in allowed and not (kind == "unknown" and host in _own_hosts(live + [now])):
             alerts.append((R_CRED_SEND, "medium", f"sends data to {host} ({kind} host) after this session read "
                                                   f"{weak[0][2].split('|', 1)[-1]}"))
-        elif kind in ("publish", "mcp") and strong:
+        elif kind in ("publish", "mcp") and strong and not tags.get("worded"):
             e, tag, v = strong[0]
             alerts.append((R_CRED_SEND, "medium", f"publishes or posts data ({host}) after this session read "
                                                   f"{v.split('|', 1)[-1]} ({_step(e)})"))

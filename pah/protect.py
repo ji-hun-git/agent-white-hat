@@ -41,6 +41,7 @@ IGNORED_NAMES = {"desktop.ini", ".ds_store", ".localized", "thumbs.db", ".obsole
                  "extensions.json"}
 PARTIAL_DOWNLOAD = (".crdownload", ".part", ".partial", ".download", ".tmp", ".opdownload")
 BIG_FILE = 200 * 1024 * 1024  # larger downloads go to the engine only
+TOO_LARGE = "over 200 MB: not read here, and no antivirus engine has checked it"
 NOT_FOR_DOWNLOADS = {"PAH-F004"}  # a downloaded installer is a binary by design; the engine judges it
 
 
@@ -207,7 +208,7 @@ def scan_item(kind: str, path: Path, max_seconds: float = 60.0) -> Item:
     started = time.monotonic()
     try:
         if path.is_file() and path.stat().st_size > BIG_FILE:
-            return Item(kind, str(path), "pass", note="large file: left to the antivirus engine")
+            return Item(kind, str(path), "incomplete", note=TOO_LARGE)
         rep = scan(path, max_seconds=max_seconds)
     except (OSError, ValueError) as e:
         return Item(kind, str(path), "incomplete", note=f"could not be read: {e.__class__.__name__}")
@@ -269,6 +270,10 @@ def sweep(kinds: tuple[str, ...] | None = None, *, engine: bool = True, checkup:
                            for f in found]
             used, problems = sorted(set(used) | set(engines_used)), problems + errs
         engine_report = {"engines": used, "problems": problems, "detections": detections}
+        if used and not problems:
+            for item in results:
+                if item.note == TOO_LARGE:
+                    item.verdict, item.note = "pass", f"over 200 MB: checked by {', '.join(used)} only"
     host = None
     if checkup:
         from .checkup import run

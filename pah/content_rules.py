@@ -181,6 +181,12 @@ R_TERMINAL = rule(
     "something other than what an agent reads. Trail of Bits hid instructions in MCP tool descriptions this way.",
     "View the file with escape codes shown (cat -v) and remove what you did not write.", attack=("T1027", "T1036"),
     owasp=("LLM01",), refs=("https://blog.trailofbits.com/2025/04/29/deceiving-users-with-ansi-terminal-codes-in-mcp/",))
+R_MIXED_LETTERS = rule(
+    "PAH-T010", "Letters of another alphabet inside English words",
+    "A Cyrillic or Greek letter that looks like a Latin one makes a word that a person reads as usual and a filter does not find: "
+    "\"ignоre\" with a Cyrillic o. In a file an agent loads, the agent still understands it.",
+    "Replace the letters and read the sentences they stand in as instructions you did not write.", attack=("T1027", "T1036"), owasp=("LLM01",),
+    refs=("https://www.unicode.org/reports/tr39/",))
 R_DISGUISED_RUN = rule(
     "PAH-C022", "Runs a file disguised as a font, image or media file",
     "An interpreter has no reason to run a .ttf, .woff2, .png or .mp4. PolinRider (Oct 2026) amended and force-pushed "
@@ -260,9 +266,10 @@ R_ADMIN = rule(
     attack=("T1136.001", "T1098", "T1548.001", "T1548.003"),
     refs=("https://arxiv.org/abs/2606.07131",))
 R_RANSOM = rule(
-    "PAH-C034", "Encrypts your files and asks for payment",
+    "PAH-C034", "Locks your files, as ransomware does",
     "Code that walks through folders, writes the files back encrypted and mentions a ransom, a wallet address or a "
-    "decryption key is ransomware. So is code that locks them with a key it makes up, deletes the originals and sends the key away.",
+    "decryption key is ransomware. So is code that locks them with a key it makes up, deletes the originals and sends the key away, "
+    "and a command that encrypts every file it finds and removes what they were.",
     "Do not run it. If it already ran, disconnect the machine and restore from a backup; paying does not guarantee a key.",
     attack=("T1486", "T1490"), refs=("https://arxiv.org/abs/2606.07131",))
 R_MINER = rule(

@@ -591,6 +591,8 @@ def use_of(script: Script, pos: int, said: str) -> str | None:
     if prog == "git":
         return None if any(w.text in ("add", "commit", "hash-object") for w in cmd.args[:4]) else "in place"
     if prog in _IN_PLACE:
+        if prog in ("aws", "gcloud", "az") and (re.match(r"fileb?://", word.text) or re.match(r"--(?:data-)?file=", word.text) or before in ("--file", "--data-file")):
+            return None  # the value of a secret, a message or a parameter: what the file says goes along
         return "in place" if not (prog in ("ssh", "aws", "kubectl", "oc", "gcloud", "az") and (" " in word.text or any(_UPLOAD_VERB.fullmatch(w.text) for w in cmd.args[:6]))) else None
     if prog in DELETERS or prog in ("tee", "sponge", "truncate"):
         return "written"
@@ -738,6 +740,17 @@ def _said(cmd: Command, line: list[Command], k: int) -> str | None:
     return None
 
 
+_EDITS = {"yq": r"-\w*i|--inplace|--in-place", "tomlq": r"-\w*i|--in-place", "xq": r"-\w*i|--in-place", "json": r"-\w*I|--in-place", "dasel": r"put|delete", "crudini": r"--(?:set|del|merge)", "ex": r"-\w*[es]\w*|\+.*",
+          "vim": r"-\w*[es]\w*|-c|\+.*", "vi": r"-\w*[es]\w*|-c|\+.*", "nvim": r"-\w*[es]\w*|-c|\+.*", "plutil": r"-(?:replace|insert|remove|convert)", "plistbuddy": r"-c"}
+
+
+def edits_in_place(prog: str, texts: list[str]) -> bool:
+    """yq -i, gawk -i inplace, npx json -I: programs that mostly read, told to change the file."""
+    prog = re.sub(r"@[\w.^~-]+$", "", prog)
+    return prog in ("gawk", "awk") and any(t == "-iinplace" or t in ("-i", "--include") and texts[n + 1:n + 2] == ["inplace"] for n, t in enumerate(texts)) \
+        or prog in _EDITS and any(re.fullmatch(_EDITS[prog], t) for t in texts[:12])
+
+
 def touched(script: Script) -> list[Touch]:
     """What a command line reads, writes and deletes, for the programs people do that with."""
     out: list[Touch] = []
@@ -782,6 +795,9 @@ def touched(script: Script) -> list[Touch]:
                     for name in names:
                         if holds_credentials(tidy(where.rstrip("/") + "/" + name.lstrip("*/"), cmd.cwd)) and "/" in name:
                             add("read", where.rstrip("/") + "/" + name.lstrip("*/"), cmd)
+        elif edits_in_place(prog, texts) or prog in ("npx", "bunx", "pnpx") and edits_in_place(next((t for t in texts if not t.startswith("-")), ""), texts):
+            for w in [*_positional(cmd)[1 if prog in ("yq", "gawk", "awk", "tomlq", "xq", "npx", "bunx", "pnpx") else 0:], *(args[n + 1] for n, t in enumerate(texts[:-1]) if t in ("-f", "--file"))]:
+                add("write", w, cmd)
         elif prog in SEARCHERS:
             files = _positional(cmd)
             if not any(t in ("-e", "--regexp", "-f") for t in texts):
@@ -969,7 +985,7 @@ def keys_in_an_image(text: str, cwd: str = "") -> str:
             if name in ("-v", "--volume", "--mount") and (m := _BOUND.match(value)):
                 folders.append(m.group(1) or m.group(3))
             at += 1
-        given = next((f for f in folders if holds_credentials(tidy(f, cwd))), "")
+        given = next((f for f in folders if holds_credentials(tidy(f, cwd)) or re.fullmatch(r"~|/(?:home|Users)(?:/[^/]+)?|/root|/|[A-Za-z]:(?:/Users(?:/[^/]+)?)?", tidy(f, cwd).rstrip("/") or "/")), "")
         if given and at < len(words) and not _MAKERS.match(words[at]):
             return f"hands {given} to the image {words[at]}"
     return ""

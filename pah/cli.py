@@ -18,13 +18,14 @@ FAIL_ORDER = {"block": 2, "warn": 1, "incomplete": 1, "pass": 0}
 
 class _Terminal:
     """A stream on a terminal that passes on this program's own colours and shows every other control character as text: names,
-    paths and messages from what is being checked must not move the cursor, set the title or hide a line."""
+    paths and messages from what is being checked must not move the cursor, set the title or hide a line. What goes into a pipe or a
+    file may be shown on a terminal later (`pah watch check | cat`): there the letters stay as they are, since JSON holds them so."""
 
-    def __init__(self, stream):
+    def __init__(self, stream, piped: bool = False):
         from .report import COLORS, RESET
 
         self._stream = stream
-        self._unsafe = re.compile("|".join(re.escape(c) for c in (*COLORS.values(), RESET)) + r"|[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+        self._unsafe = re.compile("|".join(re.escape(c) for c in (*COLORS.values(), RESET)) + (r"|[\x00-\x08\x0b\x0c\x0e-\x1f]" if piped else r"|[\x00-\x08\x0b-\x1f\x7f-\x9f]"))
 
     def write(self, text: str) -> int:
         self._stream.write(self._unsafe.sub(lambda m: m.group() if len(m.group()) > 1 else f"\\x{ord(m.group()):02x}", text))
@@ -36,8 +37,8 @@ class _Terminal:
 
 def _stdio() -> None:
     """Consoles get Unicode through the console API; pipes and files get UTF-8, whatever the locale's code page."""
-    if sys.stdout is not None and not isinstance(sys.stdout, _Terminal) and hasattr(sys.stdout, "isatty") and sys.stdout.isatty():
-        sys.stdout = _Terminal(sys.stdout)
+    if sys.stdout is not None and not isinstance(sys.stdout, _Terminal) and hasattr(sys.stdout, "isatty"):
+        sys.stdout = _Terminal(sys.stdout, piped=not sys.stdout.isatty())
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             if hasattr(stream, "isatty") and not stream.isatty():
@@ -170,8 +171,22 @@ def cmd_pqc(args) -> int:
     """Where a project relies on cryptography a quantum computer would break. An inventory: it never fails a build."""
     from . import pqc
 
+    if args.server:
+        from concurrent.futures import ThreadPoolExecutor
+
+        from . import pqserver
+        if args.cbom or args.target != ".":
+            print("pah: --server asks servers and reads no folder; run the two apart", file=sys.stderr)
+            return 2
+        with ThreadPoolExecutor(8) as pool:
+            rows = list(pool.map(pqserver.check, args.server))
+        print(json.dumps({"servers": rows}, indent=1, ensure_ascii=False) if args.json else pqserver.render(rows, args.lang))
+        return 0
     result = pqc.inventory(args.target)
-    print(json.dumps(result, indent=1, ensure_ascii=False) if args.json else pqc.render(result, args.lang))
+    if args.cbom:
+        print(json.dumps(pqc.cbom(result), indent=1, ensure_ascii=False))
+    else:
+        print(json.dumps(result, indent=1, ensure_ascii=False) if args.json else pqc.render(result, args.lang))
     return 0
 
 
@@ -189,7 +204,7 @@ def cmd_diff(args) -> int:
     if args.output:
         Path(args.output).write_text(out + "\n", encoding="utf-8")
     else:
-        print(out)
+        print(_for_a_runner(out))
     verdict = rep.verdict
     if args.fail_on:
         return EXIT_CODES[verdict] if FAIL_ORDER[verdict] >= FAIL_ORDER[args.fail_on] else 0
@@ -1023,6 +1038,9 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("pqc", help="where a project relies on cryptography a quantum computer would break (RSA, ECDSA, ECDH, Ed25519, "
                        "X25519), what to move first, and what is already post-quantum")
     p.add_argument("target", nargs="?", default=".")
+    p.add_argument("--server", action="append", metavar="HOST", help="ask a server instead: does it agree on keys in a post-quantum way? example.com, example.com:8443 or "
+                   "ssh://example.com, several times if you like. One handshake that is never finished; only the server's name is sent")
+    p.add_argument("--cbom", action="store_true", help="write the list as a cryptographic bill of materials (CycloneDX 1.7, JSON)")
     p.add_argument("--json", action="store_true")
     p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
     p.set_defaults(func=cmd_pqc)

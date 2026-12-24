@@ -22,6 +22,7 @@ OFFICIAL_INSTALLERS = {
     "rpm.nodesource.com", "packages.microsoft.com", "download.docker.com", "apt.releases.hashicorp.com", "dl.google.com",
     "install.julialang.org", "sh.vector.dev", "get.jetify.com", "install.lunarvim.org", "repo.yarnpkg.com", "yarnpkg.com",
     "nodejs.org", "go.dev", "golang.org", "www.python.org", "rustup.rs", "brew.sh", "repo.anaconda.com", "dl.k8s.io",
+    "release.anza.xyz",
 }
 
 

@@ -241,10 +241,22 @@ def initializer(name: str) -> str | None:
     return None if "/" in name else f"create-{name}"
 
 
+def without_remark(args: str) -> str:
+    """`npm install aap-agent-server  # Server`: what follows the # is a remark, not a package."""
+    return re.split(r"(?:^|\s)#(?=\s|\w|$)", args, maxsplit=1)[0]
+
+
+def names_its_package(args: str, eco: str) -> bool:
+    """`uvx --from mcp-mineru python -m x` and `npx -p typescript tsc` name the package with an option; the word after it is a program."""
+    flags = ("--from", "--spec") if eco == "pypi" else ("--package", "-p")
+    before = without_remark(args).split(" -- ")[0].split()
+    return any(tok.partition("=")[0] in flags for tok in before)
+
+
 def package_flags(args: str, eco: str) -> list[str]:
     """Packages named as flag values (npx --package=x, uvx --from x --with y,z)."""
     flags = _PACKAGE_FLAGS[eco]
-    out, tokens = [], args.split()
+    out, tokens = [], without_remark(args).split()
     for i, tok in enumerate(tokens):
         flag, eq, value = tok.partition("=")
         if flag in flags:
@@ -259,7 +271,7 @@ _FLAGS_WITH_VALUE = {"-r", "--requirement", "-c", "--constraint", "-i", "--index
 
 def _names_from_args(args: str, npm: bool) -> list[str]:
     names = []
-    tokens = args.split()
+    tokens = without_remark(args).split()
     skip = False
     for tok in tokens:
         tok = tok.strip("\"'`,")
@@ -292,7 +304,7 @@ def names_in_command(command: str) -> list[tuple[str, str]]:
             args, kind = install_args(m)
             names = _names_from_args(args, npm=eco == "npm")
             if kind != "add":  # npx, dlx, uvx and npm init run one package; the rest are its arguments
-                names = names[:1]
+                names = [] if names_its_package(args, eco) else names[:1]
             if kind == "create":
                 names = [n for n in map(initializer, names) if n]
             if kind == "run" or eco == "pypi":  # uv tool install x --with y installs y too

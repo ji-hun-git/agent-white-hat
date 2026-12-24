@@ -57,6 +57,45 @@ def settings(place: str, content: str) -> bool:
     return False
 
 
+# An editor's or a terminal's own look, and a short name for a server.
+_VIM_LINE = lazy(r"(?:\".{0,300}|(?:set|setlocal)\s{1,5}(?!\w{0,20}(?:sh|shell\w*|prg|exrc|ex|modeline\w*|ml|expr|func|path|rtp|pp|secure|verbosefile|dir|directory|undodir|backupdir|keymap|langmap)(?:[\s=!&?:+^-]|$))[\w :=,.+-]{1,120}|syntax\s{1,5}(?:on|enable)|filetype\s{1,5}(?:plugin\s{1,5}|indent\s{1,5}){0,2}on|colorscheme\s{1,5}[\w-]{1,40}|let\s{1,5}(?:g:)?mapleader\s{0,3}=\s{0,3}[\"'][^\"']{1,10}[\"'])")
+_TMUX_LINE = lazy(r"(?:#(?![({\[]).{0,300}|set(?:w|-option|-window-option)?\s{1,5}(?:-[gsaw]{1,3}\s{1,5}){0,2}(?!default-(?:command|shell)|\w{0,10}update-environment|\S{0,30}(?:command|shell|hook|path|editor))[a-z@][\w-]{0,40}\s{1,5}[\w ,:.=+-]{1,80}|(?:un)?bind(?:-key)?\s{1,5}(?:-[nr]\s{1,3})?[\w%\"-]{1,8}(?:\s{1,5}(?:select-pane|split-window|resize-pane|next-window|previous-window|new-window|send-prefix|copy-mode)(?:\s{1,3}-[LRUDhvt](?:\s{1,3}\d{1,3})?){0,3})?)")
+_SSH_LINE = lazy(r"(?:#.{0,300}|HostName\s{1,5}[\w.:-]{1,200}|User\s{1,5}[\w.@-]{1,60}|Port\s{1,5}\d{1,5}|IdentityFile\s{1,5}~/\.ssh/[\w.-]{1,80}|IdentitiesOnly\s{1,5}yes|(?:ServerAlive\w{1,12}|ConnectTimeout|AddKeysToAgent|UseKeychain|Compression)\s{1,5}\w{1,8})", re.I)
+_SSH_HOST = lazy(r"Host\s{1,5}([\w.-]{1,80}(?:\s{1,5}[\w.-]{1,80}){0,5})", re.I)
+_EVERYBODYS = lazy(r"(?:^|\.)(?:github|gitlab|bitbucket|codeberg|azure|visualstudio|huggingface|sr)\.\w{2,4}$", re.I)
+
+
+def plain_added(place: str, added: str, before: str = "") -> bool:
+    """Whether what is added to ~/.vimrc, ~/.tmux.conf or ~/.ssh/config sets nothing but looks, or names a server nobody has named before."""
+    lines = [line.strip() for line in added.split("\n") if line.strip()]
+    if not lines or len(added) > 10_000:
+        return False
+    if re.search(r"(?:^|/)\.vimrc$", place):
+        return all(_VIM_LINE.fullmatch(line) for line in lines)
+    if re.search(r"(?:^|/)\.tmux\.conf$", place):
+        return all(_TMUX_LINE.fullmatch(line) for line in lines)
+    if not re.search(r"(?:^|/)\.ssh/config$", place) or not _SSH_HOST.fullmatch(lines[0]):
+        return False
+    known = {name.lower() for m in _SSH_HOST.finditer(before) for name in m.group(1).split()}
+    for line in lines:
+        host = _SSH_HOST.fullmatch(line)
+        if not host and not _SSH_LINE.fullmatch(line) or host and any(n.lower() in known or _EVERYBODYS.search(n) for n in host.group(1).split()):
+            return False
+    return True
+
+
+HELPER_FILES = lazy(r"(?:^|/)\.(?:aws/(?:config|credentials)|kube/config)$", re.I)
+_HELPER = lazy(r"(?m)^[ \t]*(?:credential_process[ \t]*=|(?:-[ \t]+)?command:)[ \t]*[\"']?([^\n\"']{1,300})")
+_KNOWN_HELPER = lazy(r"(?:(?!\S{0,300}(?:te?mp|shm|downloads)/)\S{0,300}/)?(?:aws|gcloud|gke-gcloud-auth-plugin|aws-iam-authenticator|kubelogin|kubectl(?:-[\w-]+)?|az|doctl|oci|tsh|aws-vault|granted|leapp|op|saml2aws|aws_signing_helper)(?:\.exe)?(?:\s|$)", re.I)
+
+
+def starts_a_helper(place: str, content: str) -> str:
+    """The program that a cloud's settings file starts each time a key is needed, unless it is one of the usual ones."""
+    if not content or not HELPER_FILES.search(place):
+        return ""
+    return next((m.group(1).strip() for m in _HELPER.finditer(content[:500_000]) if not _KNOWN_HELPER.match(m.group(1))), "")
+
+
 # --------------------------------------------------------------------------------------------------- signing in
 
 _SIGNS_IN = lazy(r"https://[^\s\"'<>]{3,300}?/(?:[\w.-]{1,60}/){0,8}(?:token|tokens|login|signin|sign-in|log-in|session|sessions|authenticate|authorize|auth|oauth|oauth2|introspect|revoke|refresh)/?(?:\?[^\s\"']{0,200})?(?=[\"'\s]|$)", re.I)

@@ -71,7 +71,7 @@ pah install --skills --mcp    # 바뀔 내용을 먼저 보여 줍니다. 적용
 
 | 언제 | 하는 일 | 시작하는 명령 |
 | --- | --- | --- |
-| **열기 전에** | 레포지토리, 패키지, 스킬, MCP 서버, 확장, 모델 파일, 내려받은 파일에 판정 하나를 내립니다. 실제 사고나 연구에 근거한 규칙 170개와, 인터넷 없이도 쓰는 악성 버전 목록 5,816건으로 봅니다. Microsoft Defender나 ClamAV가 있으면 함께 씁니다. | `pah audit <경로나 URL>` |
+| **열기 전에** | 레포지토리, 패키지, 스킬, MCP 서버, 확장, 모델 파일, 내려받은 파일에 판정 하나를 내립니다. 실제 사고나 연구에 근거한 규칙 171개와, 인터넷 없이도 쓰는 악성 버전 목록 5,816건으로 봅니다. Microsoft Defender나 ClamAV가 있으면 함께 씁니다. | `pah audit <경로나 URL>` |
 | **에이전트가 일하는 동안** | 에이전트 9종 안에서 일하는 가드입니다. 설치 전에 프로젝트를 검사하고, 단계마다 앞 단계와 함께 판단하고, 웹 페이지나 도구가 돌려준 글에 에이전트를 향한 명령이 있는지 봅니다. | `pah install` |
 | **내 컴퓨터에서** | 다운로드, 프로젝트, 스킬, 확장을 전체 검사하고 실시간으로 지켜보고 격리합니다. 점검은 파일에 그대로 적힌 키와 알려진 공격의 흔적을 찾습니다. | `pah sweep`<br/>`pah protect`<br/>`pah checkup` |
 | **내가 만든 앱에서** | AI로 만든 앱에서 공격자가 가장 먼저 시도하는 구멍 16가지를 찾습니다. ID만 바꾸면 보이는 남의 데이터, 브라우저에 실린 키, 방문자가 정하는 가격 같은 것입니다. `--confirm`은 실행 중인 내 앱에 직접 물어 정말 열려 있는지 봅니다. [웹 가드](docs/webguard.md)는 앱 앞에서 공격을 거절합니다. | `pah appsec .` |
@@ -133,7 +133,7 @@ pah install --skills --mcp    # 바뀔 내용을 먼저 보여 줍니다. 적용
 
 ## 더 보기
 
-[전체 안내와 모든 명령](docs/guide.ko.md) · [벤치마크](docs/benchmarks.ko.md) · [에이전트별 설정](docs/agent-setup.md) · [CI와 pre-commit](docs/ci.md) · [앱 점검](docs/appsec.md) · [웹 가드](docs/webguard.md) · [사고 53건](docs/incidents.md) · [규칙 170개](docs/rules.md) · [진행 중인 공격용 실드](docs/shields.md) · [양자 대비](docs/quantum.md) · [위협 모델](docs/threat-model.md) · [변경 기록](CHANGELOG.md)
+[전체 안내와 모든 명령](docs/guide.ko.md) · [벤치마크](docs/benchmarks.ko.md) · [에이전트별 설정](docs/agent-setup.md) · [CI와 pre-commit](docs/ci.md) · [앱 점검](docs/appsec.md) · [웹 가드](docs/webguard.md) · [사고 53건](docs/incidents.md) · [규칙 171개](docs/rules.md) · [진행 중인 공격용 실드](docs/shields.md) · [양자 대비](docs/quantum.md) · [위협 모델](docs/threat-model.md) · [변경 기록](CHANGELOG.md)
 
 ## 더 뚫기 어렵게 도와주세요
 

@@ -226,14 +226,26 @@ class Patterns(unittest.TestCase):
                 yield word, run + " again", ((word + run) * size)[:size]
 
     def test_linear_time(self):
+        """In a few processes: one after another, the patterns take four minutes."""
+        self.assertGreater(len(module_patterns()), 400)
+        parts = min(5, max(1, (os.cpu_count() or 1) // 2))
+        env = {**os.environ, "PYTHONUTF8": "1"}
+        running = [subprocess.Popen([sys.executable, "-X", "utf8", "-I", str(Path(__file__).resolve()), "--part", str(n), str(parts)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) for n in range(parts)]
+        slow = []
+        for one in running:
+            out, err = one.communicate(timeout=1500)
+            self.assertEqual(one.returncode, 0, err.decode("utf-8", "replace")[-2000:])
+            slow += json.loads(out)
+        self.assertEqual(slow, [])
+
+    def slow_patterns(self, part: int, parts: int) -> list[str]:
         def seconds(rx, text):
             started = time.perf_counter()
             for _ in rx.finditer(text):
                 pass
             return time.perf_counter() - started
 
-        patterns = module_patterns()
-        self.assertGreater(len(patterns), 400)
+        patterns = sorted(module_patterns(), key=lambda p: (p[0], p[1].pattern))[part::parts]
         # Four times the text takes a good pattern four times as long and a bad one sixteen times; the time itself says little on a computer
         # that has other work. What stays under the limit, set where the pattern below takes 2.5 ms, does not matter.
         unit = re.compile(r"\bphp\b[^\n]{0,400}?zzz")
@@ -258,7 +270,7 @@ class Patterns(unittest.TestCase):
                     first = took
                 slow.append(f"{where}: {word!r} + {run!r} takes {first:.2f}s for 8,000 characters: {rx.pattern[:160]}")
                 break
-        self.assertEqual(slow, [])
+        return slow
 
 
     # Given a few hundred characters at most: the line before a call, a stretch of 80 to 3,000 characters, one file name.
@@ -350,4 +362,7 @@ class Hostile(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    if sys.argv[1:2] == ["--part"]:  # one share of Patterns.test_linear_time
+        print(json.dumps(Patterns("test_linear_time").slow_patterns(int(sys.argv[2]), int(sys.argv[3]))))
+    else:
+        unittest.main()

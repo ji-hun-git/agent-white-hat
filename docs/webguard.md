@@ -50,7 +50,7 @@ If the guard itself fails, the request goes to your app: it must never be the re
 | Python | Node.js / proxy | |
 | --- | --- | --- |
 | `mode="observe"` | `mode: "observe"`, `--observe` | Report, refuse nothing |
-| `proxies=1` | `proxies: 1`, `--proxies 1` | How many proxies of your own (nginx, a load balancer, Cloudflare) stand in front. **Set this when there is one**: with 0 the address is the proxy's, which is private, and then nobody can be blocked (the log says so once). With more than there are, visitors choose their own address |
+| `proxies=1` | `proxies: 1`, `--proxies 1` | How many proxies of your own (nginx, a load balancer, Cloudflare) stand in front. **Set this when there is one.** With 0 behind a proxy with a private address, nobody can be blocked. With 0 behind one with a public address (Cloudflare), a visitor is blocked by that address together with the last one in `X-Forwarded-For`, so that one visitor cannot lock out all the others, but somebody who reaches your server directly can write a new header each time. The log says both once. With more than there are, visitors choose their own address |
 | `text=["/api/chat"]` | `text: [...]`, `--text /api/chat` | Paths whose bodies are free text or code: a chat with an AI, a code editor, a CMS. Those bodies are not read at all, so two-way streams work there too |
 | `allow=["/hooks/github"]` | `allow: [...]`, `--allow /hooks/github` | Paths to leave alone, with all below them |
 | `addresses=["203.0.113.0/24"]` | `addresses: [...]`, `--address 203.0.113.0/24` | Addresses that are never blocked, such as your office |

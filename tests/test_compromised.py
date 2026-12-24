@@ -318,9 +318,8 @@ class Guard(unittest.TestCase):
         from pah.names import names_in_command
         from pah.shields import installs
 
-        self.assertEqual(installs("uvx --from litellm==1.82.7 litellm"),
-                         [("pypi", "litellm", None), ("pypi", "litellm", "1.82.7")])
-        self.assertEqual(installs("npx -p typescript tsc"), [("npm", "tsc", None), ("npm", "typescript", None)])
+        self.assertEqual(installs("uvx --from litellm==1.82.7 litellm"), [("pypi", "litellm", "1.82.7")])  # the word after it is a program of that package
+        self.assertEqual(installs("npx -p typescript tsc"), [("npm", "typescript", None)])
         self.assertEqual(installs("cargo add proc-macro1@1.0.107 serde"),  # a caret range: no exact version
                          [("crates", "proc-macro1", None), ("crates", "serde", None)])
         self.assertEqual(installs("gem install a b -v 1.0"), [("rubygems", "a", "1.0"), ("rubygems", "b", "1.0")])

@@ -22,7 +22,8 @@ _SENDS = ("curl", "wget", "/dev/tcp", "/dev/udp", "nc", "ncat", "netcat", "socat
 _NAME = lazy(r"\$(?:\{(\w{1,60})(?:(?::?[-=+?#%/^,@][^{}]{0,200})|\[[^\]{}]{0,20}\])?\}|(\w{1,60})|([@*]))")
 _KEY_NAMES = lazy(r"(?:^|/)[*]?(?:id_(?:rsa|dsa|ecdsa|ed25519)[*]?|\*?\.(?:pem|key|p12|pfx|kdbx|keystore|jks|ppk|ovpn)|\*?\.env[*.\w]*|\*?credentials?\*?|\*?wallet\*?|\*?secrets?\*?|\.netrc|\.git-credentials|\.npmrc|\.pypirc)$", re.I)
 _HOME_FILES = lazy(r"^~/\.(?:netrc|git-credentials|npmrc|pypirc|pgpass|my\.cnf|(?:bash|zsh|python|psql|mysql|node_repl)_history|claude\.json|claude/\.credentials\.json|codex/auth\.json|gemini/oauth_creds\.json|vault-token|terraform\.d/credentials\S*|config/solana/\S+|ethereum(?:/\S*)?|bitcoin(?:/\S*)?|electrum(?:/\S*)?)$", re.I)
-_PRINTS_KEYS = lazy(r"^(?:gh\s+auth\s+token|glab\s+auth\s+token|gcloud\s+auth\s+(?:application-default\s+)?print-(?:access|identity)-token|aws\s+configure\s+(?:get|export-credentials)|aws\s+sts\s+get-session-token|az\s+account\s+get-access-token"
+_PRINTS_KEYS = lazy(r"^(?:gh\s+auth\s+token|glab\s+auth\s+token|gcloud\s+auth\s+(?:application-default\s+)?print-(?:access|identity)-token|aws\s+configure\s+(?:get|export-credentials)|aws\s+sts\s+(?:get-session-token|assume-role[\w-]*)|aws\s+iam\s+create-access-key|aws\s+secretsmanager\s+get-secret-value|aws\s+ssm\s+get-parameters?[\w-]*"
+                    r"|gcloud\s+secrets\s+versions\s+access|az\s+keyvault\s+secret\s+show|heroku\s+config|az\s+account\s+get-access-token"
                     r"|security\s+(?:find-(?:generic|internet)-password|dump-keychain|export)|pass\s+(?:show\s+)?[\w/.-]+|op\s+(?:read|item\s+get)|bw\s+(?:get|list|export)|secret-tool\s+(?:lookup|search)|kubectl\s+get\s+secrets?|vault\s+(?:read|kv\s+get|print\s+token)"
                     r"|npm\s+config\s+get\s+\S*_authToken|git\s+credential\s+fill|docker\s+config\s+inspect|gpg2?\s+(?:-\S+\s+)*--export-secret|ssh-add\s+-L|history(?=\s*$|\s+\d)|fc\s+-l)(?!\w)", re.I)
 _ENVIRONMENT = lazy(r"^(?:env|printenv|set|export\s+-p|declare\s+-[xp]+)\s*$")
@@ -243,7 +244,7 @@ class _Flow:
             for t in touched(SimpleNamespace(each=[(filled, [filled], 0)])):  # type: ignore[arg-type]
                 if t.how in ("read", "move"):
                     out = out or self.file(t.said, cmd.cwd if not t.path.startswith("~") else "", t.deep) or self.file(t.path, "", t.deep)
-            if not out and prog in PACKERS and not cmd.cwd and any(t in (".", "./", "*", "$PWD", "$(pwd)", "`pwd`") for t in texts) and "--exclude" not in whole:
+            if not out and prog in PACKERS and not cmd.cwd and any(t in (".", "./", "*", "$PWD", "$(pwd)", "`pwd`", "src", "./src", "src/", "-T", "-@") or t.startswith("--files-from") for t in texts) and "--exclude" not in whole:
                 out = PROJECT
             if "{}" in texts:  # find ... -exec cat {} +
                 out = out or self.files.get(tidy("{}", cmd.cwd), "")
@@ -422,7 +423,7 @@ def leaks(text: str) -> list[Leak]:
     if not any(s in low for s in _SENDS):
         return []
     if not any(s in low for s in ("~", "$home", "${home", "/root", "/home/", "/users/", "env", "/etc/", "auth", "secret", "security", "id_", ".pem", ".key", "pass", ".aws", ".ssh", "%userprofile", "credential", "history", "pbpaste", "xclip", "xsel", "wl-paste", "clipboard", "screen", "scrot", "grim", "maim", "arecord", "avfoundation", "x11grab", "gdigrab")) \
-            and not ((" ." in low or " *" in low or "pwd" in low) and any(s in low for s in ("tar ", "zip ", "7z "))) and not PACKS.search(text):
+            and not any(s in low for s in ("access-key", "assume-role", "get-parameter", "heroku config")) and not (any(s in low for s in (" .", " *", "pwd", " src", " -t ", "--files-from", " -@")) and any(s in low for s in ("tar ", "zip ", "7z "))) and not PACKS.search(text):
         return []
     script = Script(text)
     flow = _Flow(script)

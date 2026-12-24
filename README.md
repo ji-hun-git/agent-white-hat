@@ -71,7 +71,7 @@ From then on, when it finds a trap in a project, `npm install` is refused before
 
 | When | What it does | Start with |
 | --- | --- | --- |
-| **Before you open it** | One verdict on a repository, package, skill, MCP server, extension, model file or download. 170 rules, each tied to a real incident or study, and a list of 5,816 known malicious releases that works offline. Adds Microsoft Defender or ClamAV if you have one. | `pah audit <path or URL>` |
+| **Before you open it** | One verdict on a repository, package, skill, MCP server, extension, model file or download. 171 rules, each tied to a real incident or study, and a list of 5,816 known malicious releases that works offline. Adds Microsoft Defender or ClamAV if you have one. | `pah audit <path or URL>` |
 | **While your agent works** | A guard inside nine agents. It scans a project before setup, judges each step by the steps before it, and checks what web pages and tools send back for orders aimed at the agent. | `pah install` |
 | **On your computer** | A full scan, real-time protection and quarantine for downloads, projects, skills and extensions. A checkup finds keys lying in plain files and traces of known attacks. | `pah sweep`<br/>`pah protect`<br/>`pah checkup` |
 | **In the app you ship** | The sixteen holes attackers try first in apps built with AI: other people's data one ID away, keys in the browser, prices set by the visitor. `--confirm` asks your own running app which ones really answer. A [web guard](docs/webguard.md) refuses attacks in front of it. | `pah appsec .` |
@@ -133,7 +133,7 @@ Keep your antivirus. This covers the doors it does not know about.
 
 ## Go deeper
 
-[Full guide and all commands](docs/guide.md) · [Benchmarks](docs/benchmarks.md) · [Set up each agent](docs/agent-setup.md) · [CI and pre-commit](docs/ci.md) · [App check](docs/appsec.md) · [Web guard](docs/webguard.md) · [53 incidents](docs/incidents.md) · [170 rules](docs/rules.md) · [Shields for an attack happening now](docs/shields.md) · [Quantum readiness](docs/quantum.md) · [Threat model](docs/threat-model.md) · [Changelog](CHANGELOG.md)
+[Full guide and all commands](docs/guide.md) · [Benchmarks](docs/benchmarks.md) · [Set up each agent](docs/agent-setup.md) · [CI and pre-commit](docs/ci.md) · [App check](docs/appsec.md) · [Web guard](docs/webguard.md) · [53 incidents](docs/incidents.md) · [171 rules](docs/rules.md) · [Shields for an attack happening now](docs/shields.md) · [Quantum readiness](docs/quantum.md) · [Threat model](docs/threat-model.md) · [Changelog](CHANGELOG.md)
 
 ## Help make it harder to beat
 

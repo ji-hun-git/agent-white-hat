@@ -21,6 +21,7 @@ import os
 import re
 from pathlib import Path
 
+from . import pqversions
 from .model import shown
 from .text import decode_bytes, in_comment, line_at, line_finder
 
@@ -191,7 +192,7 @@ def _files(root: Path):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for name in sorted(names):
             path = Path(folder) / name
-            if Path(name).suffix.lower() in CODE | CONFIG | KEYS and not path.is_symlink():
+            if (Path(name).suffix.lower() in CODE | CONFIG | KEYS or pqversions.reads(name)) and not path.is_symlink():
                 yield path, path.relative_to(root).as_posix()
 
 
@@ -200,7 +201,7 @@ def inventory(target: str | os.PathLike) -> dict:
     root = Path(target)
     if not root.exists():
         raise FileNotFoundError(str(target))
-    out, read, unread = [], 0, []
+    out, old, read, unread = [], [], 0, []
     for path, rel in _files(root):
         if read >= MAX_FILES:
             unread.append(f"everything after {MAX_FILES} files")
@@ -216,16 +217,65 @@ def inventory(target: str | os.PathLike) -> dict:
         read += 1
         if text:
             out += uses(text, rel)
+            line = line_finder(text)
+            old += [{"path": rel, "line": line(at), "why": why, "evidence": line_at(text, at)} for at, why in pqversions.outdated(text, rel) if not in_comment(text, at, rel)]
     order = {"exchange": 0, "signature": 1, "ready": 2}
     out.sort(key=lambda u: (order[u["kind"]], u["algorithm"], u["path"], u["line"]))
-    return {"target": str(target), "files": read, "unread": unread, "uses": out,
+    return {"target": str(target), "files": read, "unread": unread, "uses": out, "updates": old,
             "counts": {k: sum(1 for u in out if u["kind"] == k) for k in order},
             "deadlines": {"deprecated_after": 2030, "disallowed_after": 2035, "source": SOURCE}}
+
+
+# CycloneDX names a cryptographic asset by what it does; only what the code shows for certain is filled in.
+_ASSETS = {"RSA encryption": ("pke", ["encrypt", "decrypt"], None), "X25519": ("key-agree", ["keyderive"], "ECDH"), "ECDH": ("key-agree", ["keyderive"], "ECDH"),
+           "Diffie-Hellman": ("key-agree", ["keyderive"], "FFDH"), "RSA": ("signature", ["sign", "verify"], None), "ECDSA": ("signature", ["sign", "verify"], "ECDSA"),
+           "Ed25519": ("signature", ["sign", "verify"], "EdDSA"), "DSA": ("signature", ["sign", "verify"], "DSA"), "RSA or ECDSA": ("signature", ["sign", "verify"], None),
+           "ML-KEM": ("kem", ["encapsulate", "decapsulate"], "ML-KEM"), "sntrup761": ("kem", ["encapsulate", "decapsulate"], None),
+           "ML-DSA": ("signature", ["sign", "verify"], "ML-DSA"), "SLH-DSA": ("signature", ["sign", "verify"], "SLH-DSA")}
+_LEVELS = {"512": 1, "768": 3, "1024": 5, "44": 2, "65": 3, "87": 5, "128": 1, "192": 3, "256": 5}  # NIST categories: FIPS 203, 204 and 205
+_SET = re.compile(r"(?i)ml[-_]?kem[-_]?(512|768|1024)|ml[-_]?dsa[-_]?(44|65|87)|slh[-_]?dsa[-_]?(?:sha2|shake)[-_]?(128|192|256)")
+
+
+def cbom(result: dict) -> dict:
+    """The inventory as a CycloneDX 1.7 bill of materials: one cryptographic asset per algorithm, with every place it was seen.
+    There is no date or random number in it, so that the same project gives the same file."""
+    from . import __version__
+
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for use in result["uses"]:
+        m = _SET.search(use["evidence"]) if use["kind"] == "ready" else None
+        groups.setdefault((use["algorithm"], next((g for g in m.groups() if g), "") if m else ""), []).append(use)
+    parts = []
+    for (name, size), uses_ in sorted(groups.items()):
+        if name in _ASSETS:
+            primitive, functions, family = _ASSETS[name]
+            algorithm = {"primitive": primitive, "cryptoFunctions": functions}
+            if family:
+                algorithm["algorithmFamily"] = family
+            if size:
+                algorithm["parameterSetIdentifier"] = size
+            if uses_[0]["kind"] != "ready":
+                algorithm["nistQuantumSecurityLevel"] = 0  # none of the categories is met
+            elif size:
+                algorithm["nistQuantumSecurityLevel"] = _LEVELS[size]
+            crypto = {"assetType": "algorithm", "algorithmProperties": algorithm}
+        else:
+            ssh = all("ssh" in Path(u["path"]).name.lower() or re.match(r"\s*KexAlgorithms", u["evidence"], re.I) for u in uses_)
+            crypto = {"assetType": "protocol", "protocolProperties": {"type": "ssh" if ssh else "tls"}}
+        full = f"{name}-{size}" if size else name
+        parts.append({"type": "cryptographic-asset", "bom-ref": "crypto/" + re.sub(r"[^a-z0-9]+", "-", full.lower()).strip("-"), "name": full, "cryptoProperties": crypto,
+                      "evidence": {"occurrences": [{"location": u["path"], "line": u["line"]} for u in uses_]},
+                      "properties": [{"name": "agent-white-hat:order", "value": {"exchange": "first", "signature": "second", "ready": "already post-quantum"}[uses_[0]["kind"]]}]})
+    return {"$schema": "http://cyclonedx.org/schema/bom-1.7.schema.json", "bomFormat": "CycloneDX", "specVersion": "1.7", "version": 1,
+            "metadata": {"tools": {"components": [{"type": "application", "name": "agent-white-hat", "version": __version__}]},
+                         "component": {"type": "application", "name": Path(result["target"]).resolve().name or "project"}},
+            "components": parts}
 
 
 TEXT = {
     "en": {"exchange": "Move first: key exchange and encryption (recorded today, readable later)",
            "signature": "Move next: signatures, keys and certificates", "ready": "Already post-quantum",
+           "updates": "Update: too old to agree on keys in a post-quantum way by itself",
            "none": "No public-key cryptography found in {files} files. This list knows the calls of common libraries and server settings (OpenSSL, Web Crypto, Node, Python "
                    "cryptography, Go, Java, .NET, PHP, Ruby, Swift, Rust, libsodium, JWT, SSH, nginx, Terraform); a wrapper of your own or a rarer library is not on it. "
                    "TLS, SSH and libraries do their own; check their versions.",
@@ -235,6 +285,7 @@ TEXT = {
            "more": "  ... and {n} more (--json lists them all)", "unread": "Not read: {what}"},
     "ko": {"exchange": "먼저 바꿀 것: 키 교환과 암호화 (오늘 녹음해 두면 나중에 풀 수 있어요)",
            "signature": "다음에 바꿀 것: 서명, 키, 인증서", "ready": "이미 양자내성",
+           "updates": "업데이트할 것: 너무 오래돼서 양자내성 키 교환을 스스로 하지 못해요",
            "none": "파일 {files}개에서 공개키 암호를 찾지 못했어요. 이 목록은 널리 쓰는 라이브러리와 서버 설정(OpenSSL, Web Crypto, Node, Python cryptography, Go, "
                    "Java, .NET, PHP, Ruby, Swift, Rust, libsodium, JWT, SSH, nginx, Terraform)의 호출만 알아요. 직접 만든 래퍼나 드문 라이브러리는 못 찾아요. "
                    "TLS, SSH, 라이브러리가 쓰는 암호는 각 버전을 확인하세요.",
@@ -248,8 +299,10 @@ TEXT = {
 def render(result: dict, lang: str = "en", limit: int = 12) -> str:
     t = TEXT.get(lang, TEXT["en"])
     counts = result["counts"]
+    old = result["updates"]
+    updates = ["", t["updates"]] + [f"  {shown(u['path'])}:{u['line']}  {shown(u['why'])}" for u in old[:limit]] + ([t["more"].format(n=len(old) - limit)] if len(old) > limit else []) if old else []
     if not result["uses"]:
-        lines = [t["none"].format(files=result["files"])]
+        lines = [t["none"].format(files=result["files"]), *updates]
     else:
         lines = [t["head"].format(target=shown(result["target"]), files=result["files"], n=counts["exchange"] + counts["signature"], ready=counts["ready"])]
         for kind in ("exchange", "signature", "ready"):
@@ -258,6 +311,8 @@ def render(result: dict, lang: str = "en", limit: int = 12) -> str:
                 lines += ["", t[kind]] + [f"  {shown(u['path'])}:{u['line']}  {u['algorithm']}  {shown(u['evidence'][:100])}" for u in rows[:limit]]
                 if len(rows) > limit:
                     lines.append(t["more"].format(n=len(rows) - limit))
+            if kind == "exchange":
+                lines += updates
         lines += ["", t["tail"].format(source=result["deadlines"]["source"])]
     if result["unread"]:
         lines.append(t["unread"].format(what=", ".join(shown(u) for u in result["unread"][:5]) + (" ..." if len(result["unread"]) > 5 else "")))
