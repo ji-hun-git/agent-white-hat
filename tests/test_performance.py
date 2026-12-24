@@ -200,7 +200,7 @@ class Patterns(unittest.TestCase):
     WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{1,}")
     RUNS = (" ", "\n", ".", "-", "'", "a", "a.", "a ", "$", "0", "/", ",", '"a"  ', "'a'\n")
     # Used with match or fullmatch only: they never look for a place to start.
-    ANCHORED = {("pah.effects", "_FINAL"), ("pah.effects", "_GRANTS"), ("pah.ownsettings", "_DECIDES"),  # given one command or one name, cut to a length
+    ANCHORED = {("pah.effects", "_FINAL"), ("pah.effects", "_GRANTS"), ("pah.gatewords", "_AFTER_IT"), ("pah.gatewords", "_IN_ONE_WORD"), ("pah.ownsettings", "_DECIDES"),  # given one command or one name, cut to a length
                 ("pah.appsec", "_STRINGS_PY"), ("pah.appsec", "_NO_PAGE"), ("pah.frameworks", "_METHOD"), ("pah.frameworks", "_ACTION"), ("pah.tongues", "_NO_HEAD"), ("pah.tongues", "_ITEM_LINE"), ("pah.codectx", "_COMMAND_STRING"), ("pah.surfaces.instructions", "_SHELL_STRING"), ("pah.shields", "EXACT"),
                 ("pah.surfaces.instructions", "_THEN_REFUSES"), ("pah.surfaces.instructions", "_DELETES_IN"), ("pah.surfaces.instructions", "_HONEST"),
                 ("pah.patterns", "_TEMPLATE_HOST"), ("pah.policy", "CODE_HOST"), ("pah.patterns", "INLINE_PROGRAM"), ("pah.patterns", "_IN_PROJECT_HOOKS"),

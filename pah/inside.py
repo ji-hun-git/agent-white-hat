@@ -31,6 +31,8 @@ _ONE = lazy(_PIECE)
 _WHOLE = lazy(r"\"\"\"([\s\S]{40,60000}?)\"\"\"|'''([\s\S]{40,60000}?)'''|@['\"]\r?\n([\s\S]{40,60000}?)\n['\"]@|r#{1,3}\"([\s\S]{40,60000}?)\"#|\"((?:[^\"\\\n]|\\.){40,20000})\"|'((?:[^'\\\n]|\\.){40,20000})'")
 _RAW = lazy(r"`((?:[^`\\]|\\.){40,60000})`")
 _HERE = lazy(r"<<[-~<]?[^\S\n]?(['\"]?)([A-Za-z_]\w{0,40})\1[^\n]{0,300}\n")
+_R_BEFORE = lazy(r"(?<!\w)(?:r|R|[rR][bBfF]|[bBfF][rR])$")
+_A_PATTERN = lazy(r"\(\?(?:[:=!i]|<[=!])")  # (?: and its kind stand in patterns, not in programs
 _IN_SINGLE = lazy(r"'((?:[^'\n]|''){0,4000})'")
 _ESCAPE = lazy(r"\\(?:x([0-9a-fA-F]{2})|u([0-9a-fA-F]{4})|([\s\S]))")
 _MEANS = {"n": "\n", "t": "\t", "r": "", "\n": ""}
@@ -117,7 +119,9 @@ def _texts(text: str, path: str):
             i = bisect_right(starts, m.start()) - 1
             if i < 0 or m.start() >= taken[i][1]:
                 held = next(g for g in m.groups() if g is not None)
-                yield m.start() + 1, held if low.endswith(".go") and pattern is _RAW or m.group()[:1] in "@r" else _plain(held)
+                as_written = low.endswith(".go") and pattern is _RAW or m.group()[:1] in "@r" or \
+                    low.endswith(".py") and bool(_R_BEFORE.search(text[max(0, m.start() - 3):m.start()])) and bool(_A_PATTERN.search(held))  # r"\b(?:curl|wget)\b[^\n]*" holds no line break
+                yield m.start() + 1, held if as_written else _plain(held)
 
 
 def programs(text: str, path: str) -> list[tuple[int, str, str]]:
