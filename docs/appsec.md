@@ -47,7 +47,7 @@ pah appsec path/to/app --confirm http://localhost:3000
 pah appsec path/to/app --confirm http://localhost:3000 --header "Cookie: session=..."   # as an ordinary test user
 ```
 
-For each finding it says one of three things. The verdicts are mechanical, no model judges anything:
+For each finding it says one of three things: confirmed, not shown or not tried. The answers are mechanical, no model judges anything:
 
 | Finding | What it sends | Confirmed when |
 | --- | --- | --- |

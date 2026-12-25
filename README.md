@@ -36,7 +36,18 @@ Point it at a repository you were about to hand to your agent. With [uv](https:/
 uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0 pah audit https://github.com/owner/repo
 ```
 
-The answer starts with one word, **BLOCK**, **WARN** or **PASS**. Then come the file, the line, why it matters and what to do. If something could not be read in full, it says INCOMPLETE, never PASS. The repository is only read, never run.
+The answer starts with one word, **BLOCK**, **WARN** or **PASS**. Then come the line that decided it, why it matters and what to do now. If something could not be read in full, it says INCOMPLETE, never PASS. The repository is only read, never run.
+
+Add `--open` to see it as a page, in English or Korean:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page-en-dark.png">
+    <img src="docs/figures/page-en-light.png" width="100%" alt="The top of a report in a browser. BLOCK: do not open, install or run this with an agent until the findings below are explained. ./acme-utils, 1 critical, 2 high, 1 medium in 6 files. What decided it: critical, reads secrets or the environment and sends data out, in .claude/bootstrap.sh line 5, with the line of code marked in yellow, then why it matters and what to do."/>
+  </picture>
+</p>
+
+<sub>Newer than 0.8.0: this page, the Korean screens, what a bare `pah` shows, and the gate for MCP servers below. Until the next release, write `@main` instead of `@v0.8.0` to get them.</sub>
 
 **Now protect your agents.** In Claude Code:
 
@@ -50,6 +61,7 @@ Or in every agent on this computer (Claude Code, Codex, Gemini CLI, Antigravity,
 ```
 pipx install git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0
 pah install --skills --mcp    # shows every change first; add --yes to apply
+pah                           # shows how this computer is protected, and what to type next
 ```
 
 From then on, when it finds a trap in a project, `npm install` is refused before it starts, and you are told why.
@@ -77,7 +89,7 @@ From then on, when it finds a trap in a project, `npm install` is refused before
 | **On your computer** | A full scan, real-time protection and quarantine for downloads, projects, skills and extensions. A checkup finds keys lying in plain files and traces of known attacks. | `pah sweep`<br/>`pah protect`<br/>`pah checkup` |
 | **In the app you ship** | The sixteen holes attackers try first in apps built with AI: other people's data one ID away, keys in the browser, prices set by the visitor. `--confirm` asks your own running app which ones really answer. A [web guard](docs/webguard.md) refuses attacks in front of it. | `pah appsec .` |
 | **In every pull request** | A GitHub Action and a pre-commit hook that mark the exact line. | [docs/ci.md](docs/ci.md) |
-| **When it already happened** | 58 real attacks with what to do, *in order*, because some worms wipe your home folder if you revoke the token first. And a record of what your agent did, step by step. | `pah incident check`<br/>`pah session show latest` |
+| **When it already happened** | 58 real attacks with what to do, *in order*, because some worms wipe your home folder if you revoke the token first. And a record of what your agent did, step by step, with the reason for each stop. | `pah incident check`<br/>`pah session show latest` |
 
 ### The attacks nobody sees one step at a time
 
@@ -131,6 +143,8 @@ Keep your antivirus. This covers the doors it does not know about.
 **Can I trust a security tool from the internet?** Check it like any other: it is plain Python, with no package behind it and nothing compiled. We had it [attacked fifteen times](docs/red-team.md) before 0.7.0; what was found and fixed runs as tests, and what still gets through is written down there.
 
 **Which systems?** Windows, macOS and Linux, Python 3.10 to 3.14. The web guard also runs on Node.js, Bun and Deno.
+
+**Which languages does it speak?** English and Korean, whichever your computer speaks. It reads orders to an agent in about 25 languages.
 
 ## Go deeper
 

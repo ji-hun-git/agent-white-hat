@@ -1277,7 +1277,7 @@ by `pah incident list --markdown`.
 
 1. Treat what MCP tools return as data: read a suggested command before letting an agent run it.
 2. Keep agent-white-hat's output hook on, so such output is flagged and the next package install in that session needs your approval (pah install adds it for Claude Code, Codex, Gemini CLI, Cursor and Copilot).
-3. If the package already ran: @contain
+3. If the package already ran: Stop the agent, terminal or editor that ran it and end processes you do not recognise. If it may still be sending data, disconnect the network. Do not wipe the machine yet: its files show what was taken.
 4. npm and PyPI: revoke your tokens (npm token list, npm token revoke) and check whether any of your packages got a version you did not publish; deprecate or yank it and tell its users.
 
 **Sources:** <https://tenetsecurity.ai/blog/agentjacking-coding-agents-with-fake-sentry-errors/>

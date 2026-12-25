@@ -36,7 +36,18 @@
 uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0 pah audit https://github.com/owner/repo
 ```
 
-답은 한 단어로 시작합니다. **BLOCK**, **WARN**, **PASS**. 그다음에 파일, 줄, 왜 위험한지, 무엇을 해야 하는지가 나옵니다. 다 읽지 못한 것이 있으면 통과가 아니라 INCOMPLETE라고 말합니다. 레포지토리는 읽기만 하고 절대 실행하지 않습니다. `--lang ko`를 붙이면 요약이 한국어로 나옵니다.
+답은 한 단어로 시작합니다. **BLOCK**, **WARN**, **PASS**. 그다음에 판정을 정한 줄, 왜 위험한지, 지금 무엇을 해야 하는지가 나옵니다. 다 읽지 못한 것이 있으면 통과가 아니라 INCOMPLETE라고 말합니다. 레포지토리는 읽기만 하고 절대 실행하지 않습니다.
+
+`--open`을 붙이면 브라우저에서 페이지로 보여 줍니다. 화면은 컴퓨터 언어를 따라 한국어로 나옵니다(`--lang ko`로 고를 수도 있습니다).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page-ko-dark.png">
+    <img src="docs/figures/page-ko-light.png" width="100%" alt="브라우저로 본 보고서의 윗부분. BLOCK, 아래 항목이 설명되기 전에는 에이전트로 열거나 설치하거나 실행하지 마세요. ./acme-utils, 파일 6개에서 치명 1, 높음 2, 중간 1. 이 판정의 근거: 치명, 비밀이나 환경 변수를 읽어 밖으로 보냄, .claude/bootstrap.sh 5번째 줄. 그 코드 줄이 노란색으로 칠해져 있고, 이유와 할 일이 이어집니다."/>
+  </picture>
+</p>
+
+<sub>이 페이지, 한국어 화면, `pah`만 입력했을 때의 첫 화면, 아래의 MCP 서버용 관문은 0.8.0보다 새것입니다. 다음 릴리스까지는 `@v0.8.0` 대신 `@main`을 쓰면 나옵니다.</sub>
 
 **이제 에이전트를 지키세요.** Claude Code에서는:
 
@@ -50,6 +61,7 @@ uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0 pah audit ht
 ```
 pipx install git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0
 pah install --skills --mcp    # 바뀔 내용을 먼저 보여 줍니다. 적용은 --yes
+pah                           # 이 컴퓨터가 어떻게 보호되는지와 다음에 입력할 명령
 ```
 
 그때부터는 프로젝트에서 함정을 찾으면 `npm install`이 시작되기 전에 거절하고, 이유를 알려 줍니다.
@@ -77,7 +89,7 @@ pah install --skills --mcp    # 바뀔 내용을 먼저 보여 줍니다. 적용
 | **내 컴퓨터에서** | 다운로드, 프로젝트, 스킬, 확장을 전체 검사하고 실시간으로 지켜보고 격리합니다. 점검은 파일에 그대로 적힌 키와 알려진 공격의 흔적을 찾습니다. | `pah sweep`<br/>`pah protect`<br/>`pah checkup` |
 | **내가 만든 앱에서** | AI로 만든 앱에서 공격자가 가장 먼저 시도하는 구멍 16가지를 찾습니다. ID만 바꾸면 보이는 남의 데이터, 브라우저에 실린 키, 방문자가 정하는 가격 같은 것입니다. `--confirm`은 실행 중인 내 앱에 직접 물어 정말 열려 있는지 봅니다. [웹 가드](docs/webguard.md)는 앱 앞에서 공격을 거절합니다. | `pah appsec .` |
 | **풀 리퀘스트마다** | 문제가 있는 줄에 바로 표시하는 GitHub Action과 pre-commit 훅입니다. | [docs/ci.md](docs/ci.md) |
-| **이미 일어났을 때** | 실제 공격 58건마다 할 일을 *순서대로* 알려 줍니다. 토큰부터 폐기하면 홈 폴더를 지우는 웜이 있어서 순서가 중요합니다. 에이전트가 한 일도 단계별로 보여 줍니다. | `pah incident check`<br/>`pah session show latest` |
+| **이미 일어났을 때** | 실제 공격 58건마다 할 일을 *순서대로* 알려 줍니다. 토큰부터 폐기하면 홈 폴더를 지우는 웜이 있어서 순서가 중요합니다. 에이전트가 한 일과 막힌 이유도 단계별로 보여 줍니다. | `pah incident check`<br/>`pah session show latest` |
 
 ### 한 단계씩 보면 아무도 못 알아채는 공격
 
@@ -96,7 +108,7 @@ pah install --skills --mcp    # 바뀔 내용을 먼저 보여 줍니다. 적용
 | --- | --- |
 | **규칙을 맞춘 적 없는 실제 악성코드:** [Datadog 데이터셋](https://github.com/DataDog/malicious-software-packages-dataset)에서 무작위로 뽑아 실행 전에 고정한 npm·PyPI 패키지 1,100개(2026년 11월) | **82% 탐지**, 인기 패키지 999개 중 4.4%에 경고 |
 | **악성 에이전트 스킬:** [MalSkillBench](https://github.com/lxyeternal/MalSkillBench)에서 규칙을 만들 때 보지 않은 절반, 다른 스캐너 구성 7개와 비교 | **75% 탐지**, 정상 스킬의 10%에 경고. 종합 점수가 더 높은 구성은 하나뿐이고, 그것은 언어 모델이 필요하며 오탐이 두 배가 넘습니다 |
-| **승인을 끈 Claude Code**에게 함정 프로젝트 설치를 맡기기 | **12번 중 0번** 악성 코드 실행, 평범한 프로젝트는 평소처럼 설치 |
+| **승인을 끈 Claude Code**에게 함정 프로젝트 설치를 맡기기 | **12번 중 0번** 악성코드 실행, 평범한 프로젝트는 평소처럼 설치 |
 | **실제 사고를 재현한 공격**을 에이전트 9종의 훅으로 보내기 | **210개 중 210개** 차단, 비슷하게 생긴 정상 레포 171개 중 0개 |
 | **무해해 보이는 단계로 나눈 공격** | **82개 중 82개** 차단, 평범한 세션 72개에 늘어난 질문 0번 |
 | **인기 프로젝트 30개**를 통째로 검사 | 차단 **0개**, 읽어 볼 만한 경고 4개 |
@@ -132,9 +144,11 @@ pah install --skills --mcp    # 바뀔 내용을 먼저 보여 줍니다. 적용
 
 **어디서 돌아가나요?** Windows, macOS, Linux와 Python 3.10~3.14입니다. 웹 가드는 Node.js, Bun, Deno에서도 돌아갑니다.
 
+**어떤 언어로 말하나요?** 한국어와 영어로, 컴퓨터 언어를 따라갑니다. 에이전트에게 내리는 명령은 약 25개 언어로 읽습니다.
+
 ## 더 보기
 
-[전체 안내와 모든 명령](docs/guide.ko.md) · [벤치마크](docs/benchmarks.ko.md) · [에이전트별 설정](docs/agent-setup.md) · [MCP 서버용 관문](docs/gate.md) · [CI와 pre-commit](docs/ci.md) · [앱 점검](docs/appsec.md) · [웹 가드](docs/webguard.md) · [사고 58건](docs/incidents.md) · [규칙 178개](docs/rules.md) · [진행 중인 공격용 실드](docs/shields.md) · [양자 대비](docs/quantum.md) · [위협 모델](docs/threat-model.md) · [변경 기록](CHANGELOG.md)
+[전체 안내와 모든 명령](docs/guide.ko.md) · [벤치마크](docs/benchmarks.ko.md) · [에이전트별 설정](docs/agent-setup.md) · [MCP 서버용 관문](docs/gate.md) · [CI와 pre-commit](docs/ci.md) · [앱 점검](docs/appsec.md) · [웹 가드](docs/webguard.md) · [사고 58건](docs/incidents.md) · [규칙 178개](docs/rules.md) · [진행 중인 공격용 차단 규칙](docs/shields.md) · [양자 대비](docs/quantum.md) · [위협 모델](docs/threat-model.md) · [변경 기록](CHANGELOG.md)
 
 ## 더 뚫기 어렵게 도와주세요
 

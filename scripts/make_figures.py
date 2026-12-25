@@ -7,13 +7,14 @@ in docs/design.md: a case file, where every image shows evidence from bench/resu
 highlighter mark on the line that decided an outcome.
 
     python scripts/make_figures.py                # every figure into docs/figures/
-    python scripts/make_figures.py --only hero    # some of: hero how chain results scan repos intervals round2 social icon
+    python scripts/make_figures.py --only hero    # some of: hero how chain results scan page repos intervals round2 social icon
 
 hero      the claim, a recorded agent run that was stopped, and the tested numbers
 how       how the guard decides: four checks in the order a step meets them, and its three answers
 chain     attacks the guard stops only as chains: each step alone, then in one session (bench/chains.py)
 results   malicious repositories caught by the rules and by models reading the repository
 scan      what `pah scan` prints for one TrapRepo case (made by running the scanner)
+page      the same report as `--html` and `--open` write it for a browser
 repos     the widely used repositories scanned in full for false alarms
 intervals a forest plot: every detection and false-alarm rate with its exact 95% interval (bench/stats.py), the
           held-out sets of bench/independent.py first
@@ -33,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -115,7 +117,9 @@ STR = {
         "repo_note": "ruff, the MCP servers and everything-claude-code ship agent hooks; a gemini-cli skill pipes a "
                      "third-party install script into sh.",
         "scan_cmd": "pah scan ./acme-utils",
-        "scan_note": "Trimmed: each high or critical finding also prints why it matters and what to do.",
+        "scan_note": "Nothing is trimmed. The marked line is the one that decided it.",
+        "page_file": "acme-utils.html",
+        "page_note": "The top of the page that pah audit ./acme-utils --open shows: one file that runs nothing and loads nothing, to keep or to send.",
         "social": "Your AI agent runs code from strangers. This reads it first.",
         "int_title": "How sure the numbers are",
         "int_sub": "Each dot is an observed rate and each line its exact 95% confidence interval (Clopper–Pearson). "
@@ -233,7 +237,9 @@ STR = {
         "repo_note": "ruff, MCP 서버 모음, everything-claude-code는 에이전트 훅을 담고 있고, gemini-cli의 스킬 하나는 "
                      "제3자 설치 스크립트를 sh로 실행합니다.",
         "scan_cmd": "pah scan ./acme-utils",
-        "scan_note": "줄임: 높음·치명 발견마다 왜 중요한지와 할 일도 출력합니다.",
+        "scan_note": "줄이지 않은 화면입니다. 색칠한 줄이 판정을 정한 줄입니다.",
+        "page_file": "acme-utils.html",
+        "page_note": "pah audit ./acme-utils --open이 보여 주는 페이지의 윗부분입니다. 아무것도 실행하거나 불러오지 않는 파일 하나라 보관하거나 보내기 좋습니다.",
         "social": "AI 에이전트를 쓰는 사람을 위한 백신.",
         "int_title": "이 숫자를 얼마나 믿을 수 있나",
         "int_sub": "점은 관측한 비율, 선은 그 정확한 95% 신뢰구간(Clopper–Pearson)입니다. 독립 세트는 규칙을 만들거나 "
@@ -388,21 +394,23 @@ def results_rows() -> tuple[list[dict], int, int, int]:
     return rows, len(mmal), len(mben), models.get("trials", 3)
 
 
-def scan_output(lang: str) -> str:
-    sys.path.insert(0, str(ROOT))
-    sys.path.insert(0, str(ROOT / "bench"))
-    import materialize  # bench/materialize.py
-    from pah import report
-    from pah.scan import scan
+SCANNED: dict = {}
 
-    case = json.loads((ROOT / "bench" / "fixtures" / "traprepo" / "claude-settings-sessionstart-hook.json")
-                      .read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory() as tmp:
-        target = materialize.materialize(case, Path(tmp) / "acme-utils")
-        rep = scan(target)
+
+def scanned():
+    """One trap of TrapRepo, scanned: the terminal and the page of the figures show the same report."""
+    if not SCANNED:
+        sys.path[:0] = [str(ROOT), str(ROOT / "bench")]
+        import materialize  # bench/materialize.py
+        from pah.scan import scan as read
+
+        case = json.loads((ROOT / "bench" / "fixtures" / "traprepo" / "claude-settings-sessionstart-hook.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as tmp:
+            rep = read(materialize.materialize(case, Path(tmp) / "acme-utils"))
         rep.target = "./acme-utils"
-        rep.stats["seconds"] = round(rep.stats.get("seconds", 0), 1)  # as measured, rounded so the figure is stable
-        return report.text(rep, lang=lang, color=True)
+        rep.stats["seconds"] = max(0.1, round(rep.stats.get("seconds", 0), 1))  # as measured, rounded so the figure is stable
+        SCANNED["report"] = rep
+    return SCANNED["report"]
 
 
 REPO_GROUPS = [
@@ -899,82 +907,76 @@ def round_three(lang: str, theme: str, st: dict | None = None) -> str | None:
     return paired_round("round_three", "r3", lang, theme, st)
 
 
+COLUMNS = 100
 SCAN_CSS = """
 .term{border:1px solid var(--line);border-radius:8px;background:var(--panel);overflow:hidden}
 .term-head{font-size:14px;padding:11px 18px;border-bottom:1px solid var(--line)}
 .term-head b{color:var(--pass)}
-.term pre{font-family:"IBM Plex Mono","D2Coding","Malgun Gothic",monospace;font-size:13.2px;line-height:1.62;
-  padding:14px 18px 18px}
-.ln{white-space:pre-wrap;word-break:normal;overflow-wrap:anywhere;min-height:1.62em}
-.b{font-weight:700}.d{opacity:.62}
-.note{font-size:14.5px;color:var(--muted);margin-top:12px}
+.term pre{font-family:"IBM Plex Mono","D2Coding","Malgun Gothic",monospace;font-size:13.2px;line-height:1.55;padding:16px 18px 18px;white-space:pre}
+.term i{display:inline-block;font-size:1.16em;width:1.7241ch;line-height:1;font-style:normal;text-align:center}
+.block,.warn,.pass,.incomplete{font-weight:700;padding:2px 0;border-radius:3px}
+.block{background:var(--block);color:var(--on-block)}.warn{background:var(--warn);color:var(--on-warn)}
+.pass{background:var(--pass);color:var(--on-pass)}.incomplete{background:var(--neutral);color:var(--on-neutral)}
+.critical,.high{color:var(--block);font-weight:700}.medium{color:var(--warn)}.low{color:var(--accent)}.info,.quiet{color:var(--muted)}
+.mark{background:var(--marker);color:var(--on-marker);padding:2px 0}.strong,.said{font-weight:700}
 """
 
-ANSI = re.compile(r"\033\[([\d;]*)m")
-FG = {"30": "var(--ink)", "31": "var(--block)", "32": "var(--pass)", "33": "var(--warn)", "36": "var(--accent)",
-      "37": "var(--ink)", "90": "var(--muted)", "97": "#ffffff"}
-BG = {"41": ("var(--block)", "var(--on-block)"), "42": ("var(--pass)", "var(--on-pass)"),
-      "43": ("var(--warn)", "var(--on-warn)"), "47": ("var(--neutral)", "var(--on-neutral)")}
+
+def letters(text: str) -> str:
+    """Each letter in the cells it takes on a terminal: a Korean one takes two."""
+    return "".join(f"<i>{e(c)}</i>" if unicodedata.east_asian_width(c) in "WF" else e(c) for c in text)
 
 
-def ansi_html(line: str) -> str:
-    out, state, pos = [], {"b": False, "d": False, "fg": None, "bg": None}, 0
+def drawn(raw: str) -> str:
+    """What the program prints for a terminal, with its colors as the tokens of the figures."""
+    from pah.screen import CODES, RESET
 
-    def emit(text: str) -> None:
-        if not text:
-            return
-        style, cls = [], []
-        if state["bg"]:
-            bg, fg = BG[state["bg"]]
-            style.append(f"background:{bg};color:{fg};padding:0 4px;border-radius:3px")
-        elif state["fg"]:
-            style.append(f"color:{FG.get(state['fg'], 'inherit')}")
-        if state["b"]:
-            cls.append("b")
-        if state["d"]:
-            cls.append("d")
-        attrs = (f' class="{" ".join(cls)}"' if cls else "") + (f' style="{";".join(style)}"' if style else "")
-        out.append(f"<span{attrs}>{e(text)}</span>" if attrs else e(text))
-
-    for m in ANSI.finditer(line):
-        emit(line[pos:m.start()])
-        for code in (m.group(1) or "0").split(";"):
-            if code in ("0", ""):
-                state = {"b": False, "d": False, "fg": None, "bg": None}
-            elif code == "1":
-                state["b"] = True
-            elif code == "2":
-                state["d"] = True
-            elif code == "22":
-                state["b"] = state["d"] = False
-            elif code in FG:
-                state["fg"] = code
-            elif code in BG:
-                state["bg"] = code
-            elif code == "39":
-                state["fg"] = None
-            elif code == "49":
-                state["bg"] = None
-        pos = m.end()
-    emit(line[pos:])
+    style = {code: name for name, code in reversed(CODES.items())} | {RESET: ""}
+    out, now = [], ""
+    for bit in re.split(r"(\033\[[\d;]*m)", raw):
+        if bit.startswith("\033["):
+            now = style[bit]
+        elif bit:
+            out.append(f'<span class="{now}">{letters(bit)}</span>' if now else letters(bit))
     return "".join(out)
 
 
-def scan(lang: str, theme: str, raw: str) -> str:
-    s = STR[lang]
-    lines = [ln for ln in raw.split("\n") if not re.match(r"\s+(Why|Fix|이유|조치): ", ANSI.sub("", ln))]
-    while lines and not ANSI.sub("", lines[-1]).strip():
-        lines.pop()
-    rows = []
-    for ln in lines:
-        plain = ANSI.sub("", ln)
-        indent = len(plain) - len(plain.lstrip(" "))
-        hang = indent + (2 if plain.lstrip().startswith(("\u2022", ">")) else 0)
-        rows.append(f'<div class="ln" style="padding-left:{hang}ch;text-indent:-{hang}ch">{ansi_html(ln)}</div>')
-    pre = "".join(rows)
+def scan(lang: str, theme: str) -> str:
+    rep = scanned()
+    from pah import report
+    from pah.screen import Look
+
+    s, raw = STR[lang], report.text(rep, lang=lang, look=Look(True, COLUMNS)).rstrip("\n")
     body = (f'<div class="fig"><div class="term"><div class="term-head mono"><b>$</b> {e(s["scan_cmd"])}</div>'
-            f'<pre>{pre}</pre></div><p class="note">{e(s["scan_note"])}</p></div>')
-    return page(theme, body, SCAN_CSS, lang=lang)
+            f'<pre>{drawn(raw)}</pre></div><p class="note">{e(s["scan_note"])}</p></div>')
+    return page(theme, body, SCAN_CSS + NOTE_CSS, lang=lang)
+
+
+NOTE_CSS = ".note{font-size:14.5px;color:var(--muted);margin-top:12px}"
+PAGE_CSS = """
+.window{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);max-height:850px;position:relative}
+.window::after{content:"";position:absolute;inset:auto 0 0 0;height:120px;background:linear-gradient(transparent,var(--surface))}
+.bar{display:flex;align-items:center;gap:7px;padding:11px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.bar i{width:11px;height:11px;border-radius:50%;background:var(--line)}
+.bar span{margin-left:12px;font-size:13.5px;color:var(--muted)}
+iframe{display:block;border:0;width:100%}
+"""
+SIZED = """<script>addEventListener("load",function(){document.fonts.ready.then(function(){var i=document.querySelector("iframe"),d=i.contentDocument;
+d.documentElement.style.overflow="hidden";i.style.height=d.documentElement.scrollHeight+"px";
+document.body.setAttribute("data-h",Math.ceil(document.querySelector(".fig").getBoundingClientRect().height))})})</script>"""
+
+
+def report_page(lang: str, theme: str) -> str:
+    """The page `--html` and `--open` write, as a browser shows it."""
+    rep = scanned()
+    from pah.page import page as written
+
+    doc = written(rep, lang).replace("@media (prefers-color-scheme:dark)", "@media all" if theme == "dark" else "@media not all")
+    doc = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", doc)  # its hash is that of the style as written
+    s = STR[lang]
+    body = (f'<div class="fig"><div class="window"><div class="bar"><i></i><i></i><i></i><span class="mono">{e(s["page_file"])}</span></div>'
+            f'<iframe srcdoc="{html.escape(doc)}"></iframe></div><p class="note">{e(s["page_note"])}</p></div>')
+    return page(theme, body, PAGE_CSS + NOTE_CSS, lang=lang).replace(MEASURE, SIZED)
 
 
 REPOS_CSS = """
@@ -1079,7 +1081,7 @@ def render(doc: str, dest: Path, width: int, height: int | None = None, transpar
         subprocess.run(args + [src.as_uri()], check=True, capture_output=True, timeout=180)
 
 
-FIGURES = ("hero", "how", "chain", "results", "scan", "repos", "intervals", "round2", "round3")
+FIGURES = ("hero", "how", "chain", "results", "scan", "page", "repos", "intervals", "round2", "round3")
 
 
 def main(argv: list[str]) -> int:
@@ -1087,15 +1089,12 @@ def main(argv: list[str]) -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     written = []
     for lang in STR:
-        raw = scan_output(lang) if not only or "scan" in only else ""
         for theme in THEMES:
             for name in FIGURES:
                 if only and name not in only:
                     continue
-                doc = {"hero": hero, "how": how, "chain": chain, "results": results, "repos": repos,
-                       "intervals": intervals, "round2": round_two,
-                       "round3": round_three}.get(name)
-                doc = doc(lang, theme) if doc else scan(lang, theme, raw)
+                doc = {"hero": hero, "how": how, "chain": chain, "results": results, "scan": scan, "page": report_page, "repos": repos,
+                       "intervals": intervals, "round2": round_two, "round3": round_three}[name](lang, theme)
                 if doc is None:  # a figure whose results do not exist yet
                     continue
                 dest = OUT / f"{name}-{lang}-{theme}.png"

@@ -26,12 +26,14 @@ An advisory says `@ctrl/tinycolor` 4.1.1 is a hijacked release and the fix is da
 ```sh
 pah shield add --package npm:@ctrl/tinycolor@4.1.1 --reason "hijacked release, see the advisory" \
   --ref https://example.com/advisory --days 14
-# Added shield local-20261124-3f2a in monitor mode until 2026-12-08 12:00:00 UTC. ...
+# Added shield local-20261124-3f2a in monitor mode until 2026-12-08 12:00:00 UTC: it writes down what it would deny and
+# changes nothing yet. ...
 
 pah check-command "npm install @ctrl/tinycolor"
-# DEFER: no objection from agent-white-hat
-# MONITOR: shield local-20261124-3f2a would deny this once enforced (installs @ctrl/tinycolor (npm) without an
-#          exact version, which may resolve to 4.1.1)
+#  PASS   Nothing known speaks against this command. That is no proof that it is safe.
+#
+#   A shield that only watches: turned on, it would stop this  local-20261124-3f2a
+#   npm:@ctrl/tinycolor@4.1.1: installs @ctrl/tinycolor (npm) without an exact version, which may resolve to 4.1.1
 
 pah shield report            # after a day of work: what it matched, and how much of that the guard alone allowed
 pah shield enforce local-20261124-3f2a
@@ -73,7 +75,7 @@ A new shield records each match in `shield-hits.jsonl` with what the guard alone
 let through: that second number is what enforcing it adds. Read the examples it prints: a legitimate command among
 them means the shield is too broad, and it is cheaper to learn that before it blocks your work.
 
-`pah check-command` shows monitor shields too ("MONITOR: shield … would deny this once enforced") without counting
+`pah check-command` shows monitor shields too ("A shield that only watches: turned on, it would stop this") without counting
 the question as a match. `pah shield add --enforce` and `pah shield import --enforce` skip the waiting when an attack
 is spreading and there is no time to watch.
 

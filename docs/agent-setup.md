@@ -16,6 +16,17 @@ steps in one session it refuses them. `PAH_ON_ERROR=deny` always refuses, and `P
 before 0.6.0. After an action, a failed output check is only reported. If the guard cannot start at all (no Python, a
 broken install), most agents let the action through, as they do for any hook that fails.
 
+When the guard wants your decision, the agent shows its question in your language (English or Korean; `PAH_LANG` sets it):
+
+```
+agent-white-hat: look at this before you allow it.
+- Reverse shell: opens this computer to the internet through a tunnel
+- Sends to a request-capture, tunnel or raw-IP endpoint: contacts serveo.net
+Allow it only if you wanted this step.
+```
+
+What is refused is explained to the agent, in English, so that it can go on without it.
+
 ## Hooks
 
 | Agent | Event | File written by `pah install` | What the hook sees | Can it ask you? | Checked by |

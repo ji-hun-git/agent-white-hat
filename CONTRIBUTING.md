@@ -40,6 +40,8 @@ Lint the way CI does: `ruff check --select F,E9,B,UP --ignore UP007,B904 --targe
 - An attack that shows only as a sequence of agent steps goes in `bench/fixtures/drill-chains.json`, with an ordinary
   session that uses the same steps; `python bench/chains.py` must stop every attack and add no prompt to the ordinary
   ones.
+- People read what a rule says in English or Korean. Its title, reason and advice, and each new sentence of a finding, stand in `pah/data/ko.json`; `tests/test_lang.py` names
+  what is missing. If you do not write Korean, leave it out and say so in the pull request.
 - Where code goes: [docs/architecture.md](docs/architecture.md).
 - Regenerate the rule list with `python -I pah_entry.py rules --markdown > docs/rules.md`, and the README figures with
   `python scripts/make_figures.py` when headline numbers change (it renders with Chrome or Edge; the design rules are

@@ -22,14 +22,14 @@ No installation and no third-party packages are needed: Python 3.10 or newer, st
 | "Are these holes really open?" (the user's own app, which they have started on this computer with test data) | `pah appsec <app folder> --confirm http://localhost:3000` | GET requests to localhost only; *not shown* is not *safe* ([docs/appsec.md](docs/appsec.md#ask-the-running-app---confirm)) |
 | "Is this command safe to run?" | `pah check-command "<command>"` | explain the decision |
 | "Was I hacked?" / "I ran something bad" | `pah checkup`, `pah incident check` and `pah watch check` | follow `skills/incident-response/SKILL.md`, and the incident's own order from `pah incident show <name>` |
-| "What did my agent just do?" / "Why was that blocked?" | `pah session show latest` | explain each step and the chain the alert completed |
+| "What did my agent just do?" / "Why was that blocked?" | `pah session show latest` | explain why each step was stopped or asked about; the reason stands under it |
 | "Is this model safe to load?" | `pah scan <model file or folder>` | explain what loading would import or run; suggest safetensors |
 | "Is this update safe?" / "Is this package what its source says?" | `pah diff <old> <new>`, or `pah diff --source <checkout at the tag> <package>` | explain each capability the new version gained |
 | "Protect my agents from now on" | `pah install --skills` (shows the planned changes only) | the user applies them with `--yes` |
 | "Block this hijacked package / host until the fix is out" | show the user `pah shield add --package npm:<name>@<version> --reason "<advisory>" --ref <link>` (or `--host`, `--command`, `--path`) | the user runs it; it starts report-only, `pah shield report` shows what it would stop, `pah shield enforce <id>` turns it on ([docs/shields.md](docs/shields.md)) |
 | "Did something change my protection?" | `pah log verify` and `pah shield list` | explain each problem; if the log does not hold together, treat the shields, trusted projects and baseline as suspect |
 
-`pah scan` is the static scan alone; `pah audit` adds the local antivirus engine and next steps. Add `--format json` when you need to process the result.
+`pah scan` is the static scan alone; `pah audit` adds the local antivirus engine and next steps. Add `--format json` when you need to process the result: it is the same in every language, while the text follows the computer's (`--lang en` or `--lang ko` picks one). `--open` shows the user the report as a page in their browser.
 
 ## Rules while you work here
 

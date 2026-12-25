@@ -57,7 +57,7 @@ tokens, which infostealers now collect on purpose.
 - **The guard's own program is protected like its state.** An agent that edits the copy the hooks run is refused; in a clone of this
   repository you are asked ([setup](agent-setup.md#agent-specific-notes)). How many steps each session took is also counted in a
   second place (`%LOCALAPPDATA%\agent-white-hat\sessions` on Windows, `~/.cache/agent-white-hat/sessions` elsewhere; numbers only), so a
-  session whose record was cut or deleted is treated as one that may have read keys.
+  session whose record was cut or deleted is treated as one that may have read keys, and `pah session list` says so.
 - **The guard's own state is the user's.** The agent may not write the guard's folder, and commands that trust a
   project, accept a baseline, install hooks or add, enforce, remove or import shields are asked about. Every such change
   goes into a hash-chained protection log; `pah log verify` shows an entry edited, removed or cut off, and shields, signing
@@ -67,7 +67,9 @@ tokens, which infostealers now collect on purpose.
   of the scanner or the agent guard depends on it, and it is off unless you add it ([the web guard](webguard.md)).
 
 - **What people decide by is cleaned first.** File names, commands and messages from a target pass through one function that writes control
-  characters, line breaks and invisible characters as visible escapes, so a file name cannot paint a green PASS over the report.
+  characters, line breaks and invisible characters as visible escapes, so a file name cannot paint a green PASS over the report. The report as a page
+  (`--open`, `--html`) holds no script, loads nothing, forbids both by its own policy and makes no path a link. A command that a report proposes
+  holds the name of a checked folder only in a form that no shell runs.
 
 ## Where it stops
 
