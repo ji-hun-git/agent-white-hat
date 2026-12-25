@@ -9,7 +9,9 @@ SHA-256 of the entry before it, and `protection-log.head` holds the newest hash.
 `pah log verify` recomputes the chain. An edited entry, a deleted or reordered one, a cut-off tail and a deleted log
 all show. What a chain alone cannot show is someone with your file permissions rewriting the whole history and its
 head consistently; for that, note the head somewhere else (`pah log` prints it) and check against it later with
-`pah log verify --anchor HASH`: an anchor noted earlier must still be in the chain.
+`pah log verify --anchor HASH`: an anchor noted earlier must still be in the chain. Nor does it show who wrote an entry:
+the same someone can add one in pah's own form, and it verifies. So the check lists every entry after the anchor, for the
+person to say which are theirs.
 
 The agent cannot write here: the guard denies edits to its own folder and asks before commands that touch it.
 """
@@ -209,14 +211,22 @@ def start() -> dict:
 
 
 def entries() -> list[dict]:
-    """The entries that parse, in file order (verify says whether they hold together)."""
+    """The entries that parse, in file order (verify says whether they hold together). Their detail is a dict for every reader,
+    also where another hand wrote something else there: that is kept under "?"."""
     out = []
     for line in _read_lines():
         try:
-            out.append(json.loads(line))
-        except ValueError:
+            entry = json.loads(line)
+        except (ValueError, RecursionError):
             continue
+        if isinstance(entry, dict):
+            out.append(_readable(entry))
     return out
+
+
+def _readable(entry: dict) -> dict:
+    detail = entry.get("detail")
+    return entry if isinstance(detail, dict) else {**entry, "detail": {} if detail is None else {"?": detail}}
 
 
 def _head() -> tuple[int, str] | None:
@@ -243,16 +253,17 @@ def _has_state(file: Path, field: str) -> bool:
 
 def verify(anchor: str | None = None) -> dict:
     """Recompute the chain. ok is False when an entry was edited, removed, reordered or cut off, or when an anchor
-    noted earlier is no longer in it."""
+    noted earlier is no longer in it. With an anchor, "after" holds every entry that follows it: the chain vouches for their
+    order, not for who wrote them. It is None when there is no anchor or the log does not hold it."""
     problems: list[str] = []
-    prev, expected_n, hashes = GENESIS, 1, []
+    prev, expected_n, hashes, kept = GENESIS, 1, [], []
     lines = _read_lines()
     for i, line in enumerate(lines, 1):
         try:
             entry = json.loads(line)
             if not isinstance(entry, dict):
                 raise ValueError
-        except ValueError:
+        except (ValueError, RecursionError):
             problems.append(f"line {i} is not a log entry")
             continue
         n = entry.get("n")
@@ -260,12 +271,13 @@ def verify(anchor: str | None = None) -> dict:
             problems.append(f"entry {expected_n} is missing or out of order (found entry {n} on line {i})")
         if entry.get("prev") != prev:
             problems.append(f"entry {n} does not follow the entry before it: something before it was changed or removed")
-        if set(entry) - {"n", "t", "action", "detail", "prev", "hash"}:
+        if set(entry) - {"n", "t", "action", "detail", "prev", "hash"} or not isinstance(entry.get("detail"), dict):
             problems.append(f"entry {n} has something in it that pah never writes")
         if entry.get("hash") != _digest(entry):
             problems.append(f"entry {n} was edited after it was written")
         prev = entry.get("hash", "")
         hashes.append(prev)
+        kept.append(_readable(entry))
         expected_n = (n if isinstance(n, int) else expected_n) + 1
     head, home = _head(), _home()
     if head is None:
@@ -283,9 +295,15 @@ def verify(anchor: str | None = None) -> dict:
         elif h != prev:
             problems.append(f"the newest entry is not the head ({n} {h[:16]}…): entries after it were removed, or the "
                             "head was changed")
-    if anchor:
+    after = None
+    if anchor is not None:  # an empty one too: a script whose variable was empty must not read "OK"
         anchor = anchor.strip().lower()
-        if len(anchor) < 12 or not any(h.startswith(anchor) for h in hashes):
+        at = next((i for i, h in enumerate(hashes) if str(h).startswith(anchor)), None)
+        if len(anchor) < 12:
+            problems.append(f"the anchor \"{anchor}\" is too short to check anything: give the head as `pah log` printed it, at least its first 12 characters")
+        elif at is None:
             problems.append(f"the anchor {anchor[:16]} is not in the chain: the history before it was rewritten")
-    return {"ok": not problems, "count": len(lines), "head": prev if lines else "", "problems": problems,
+        else:
+            after = kept[at + 1:]
+    return {"ok": not problems, "count": len(lines), "head": prev if lines else "", "problems": problems, "after": after,
             "path": str(path())}

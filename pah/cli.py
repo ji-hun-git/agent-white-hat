@@ -810,6 +810,17 @@ def cmd_shield(args) -> int:
         return 2 if args.action == "verify" else 64
 
 
+def _log_line(e: dict, most: int) -> str:
+    """One entry on one line. Whoever added it may have chosen the words: a line break in them must not look like another entry."""
+    from .model import shown
+
+    # The hashes and keys pah notes for itself say nothing to a reader; anything else under those names was not pah's.
+    detail = shown(", ".join(f"{k}={v}" for k, v in e["detail"].items() if k not in ("sha", "public") or not re.fullmatch(r"[0-9a-f]{0,128}", str(v or ""))))
+    if len(detail) > most:
+        detail = f"{detail[:most]}… ({len(detail) - most:,} more characters)"
+    return f"{shown(str(e.get('n', '?')))[:12]:>5}  {_when(shown(str(e.get('t', '')))[:24])}  {shown(str(e.get('action', '')))[:64]:<20} {detail}"
+
+
 def cmd_log(args) -> int:
     from . import ledger, shields
 
@@ -822,6 +833,9 @@ def cmd_log(args) -> int:
         for name, digest in entry["detail"].items():
             print(f"  {name}: {digest}")
         return 0
+    if args.anchor is not None and len(args.anchor.strip()) < 12:  # a slip of the hand or an empty variable, not a broken log
+        print("pah: --anchor takes the head that `pah log` printed, at least its first 12 characters. Nothing was checked.", file=sys.stderr)
+        return 64
     result = ledger.verify(anchor=args.anchor)
     problems = result["problems"] + shields.drift() + ledger.drift()
     shown = ledger.entries()[-args.limit:] if args.action == "show" else []
@@ -829,16 +843,30 @@ def cmd_log(args) -> int:
         print(json.dumps(dict(result, ok=not problems, problems=problems, entries=shown), indent=1, ensure_ascii=False))
         return 2 if problems else 0
     for e in shown:
-        detail = ", ".join(f"{k}={v}" for k, v in (e.get("detail") or {}).items() if k not in ("sha", "public"))
-        print(f"{e.get('n', '?'):>5}  {_when(e.get('t', ''))}  {str(e.get('action', '')):<20} {detail[:120]}")
+        print(_log_line(e, 120))
     if shown:
         print()
+    after = result["after"]
+    if after:
+        many = f"{len(after)} entries were" if len(after) > 1 else "1 entry was"
+        print(f"{many} added after your anchor. The log shows that and in what order, not by whom: another program running as you can add "
+              "entries too. Check that each of these was you:")
+        for e in after:
+            print(_log_line(e, 1000))
+        print()
     if not problems:
+        if after:
+            print(f"The protection log holds together and your anchor is in it: {result['count']} entries, head {result['head']}")
+            print("If an entry above was not you, look at what it changed (pah shield list, pah trust --list, pah watch check) and run pah checkup. "
+                  "If all were, note the new head somewhere off this computer.")
+            return 0
         if not result["count"]:
             print("The protection log is empty. That is right when no shield, trusted project or configuration baseline was ever added on this computer. "
                   "If you did add one, the guard's folder was emptied: treat the computer as suspect and run pah checkup.")
             return 0
         print(f"Protection log OK: {result['count']} entries, head {result['head']}")
+        if after is not None:
+            print("Nothing was added after your anchor.")
         if args.action == "show" and result["head"]:
             print("Note the head somewhere off this computer; `pah log verify --anchor <head>` later shows whether the "
                   "history before it was rewritten.")
@@ -1055,7 +1083,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("log", help="the protection log: every change to what the guard allows, hash-chained")
     p.add_argument("action", nargs="?", choices=("show", "verify", "start"), default="show",
                    help="start: begin a log on a computer whose shields and trusted projects are older than the log")
-    p.add_argument("--anchor", help="a head noted earlier: it must still be in the chain")
+    p.add_argument("--anchor", help="a head noted earlier: it must still be in the chain, and every entry added after it is listed")
     p.add_argument("--limit", type=int, default=20)
     p.add_argument("--json", action="store_true")
     p.set_defaults(func=cmd_log)

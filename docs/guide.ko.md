@@ -269,7 +269,7 @@ Node.js 18~24, Bun, Deno에서 돌아갑니다.
 | `pah gate install \| uninstall [이름...] [--yes]` | 에이전트 설정에 있는 MCP 서버 앞에 관문을 세우거나 치웁니다. `--yes` 없이는 바뀔 내용만 보여 줍니다. `--ask-model ollama`를 붙이면 규칙이 아무것도 못 찾은 글을 이 컴퓨터의 모델이 한 번 더 읽습니다 ([docs/gate.md](gate.md#a-model-for-a-second-look)) |
 | `pah shield add \| list \| report \| enforce \| monitor \| remove` | 지금 진행 중인 사고를 위한 실드: `--package npm:name@1.2.3`, `--command REGEX`, `--host`, `--path`, `--reason`, `--days`(최대 90), `--action deny\|ask`. `enforce`(또는 `--enforce`) 전까지는 기록만 합니다([docs/shields.md](shields.md)) |
 | `pah shield import \| verify \| sign \| keygen \| keys \| trust-key \| untrust-key` | 서명된 실드 묶음: 신뢰한 키로 서명된 것만 가져오며(직접 만든 것은 `--unsigned`), `--enforce`가 없으면 기록만 합니다 |
-| `pah log [show \| verify \| start] [--anchor HEAD]` | 보호 기록: 가드가 허용하는 범위를 바꾼 모든 변경을 해시 체인으로 남깁니다. 앞뒤가 맞지 않으면 종료 코드 2. `start`는 실드가 기록보다 먼저 있던 컴퓨터에서 기록을 시작합니다 |
+| `pah log [show \| verify \| start] [--anchor HEAD]` | 보호 기록: 가드가 허용하는 범위를 바꾼 모든 변경을 해시 체인으로 남깁니다. 앞뒤가 맞지 않으면 종료 코드 2. `--anchor`는 전에 적어 둔 머리 해시가 그대로 있는지 확인하고 그 뒤에 추가된 항목을 모두 보여 줍니다. `start`는 실드가 기록보다 먼저 있던 컴퓨터에서 기록을 시작합니다 |
 | `pah checkup` | 이 컴퓨터: 파일 속 키, 위험한 설정, 심어진 지시 파일, 흔적, 오래된 에이전트 |
 | `pah trust [폴더] [--remove] [--list]` | 직접 만들었거나 검토한 프로젝트: 명령 판정은 계속하되 설치 전 검사는 하지 않습니다. 그 안에 새로 받은 저장소는 다른 저장소처럼 검사하고, 홈 폴더나 드라이브는 신뢰할 수 없습니다. 사용자만 할 수 있고, 에이전트가 시도하면 가드가 사용자에게 묻습니다 |
 | `pah install [에이전트...] [--all] [--skills] [--mcp] [--yes]` | `claude-code codex gemini antigravity cursor copilot devin kiro cline`의 훅(기본: 찾은 에이전트), 스킬 5개, MCP 서버. `--yes` 없이는 바뀔 내용만 보여 줍니다 |

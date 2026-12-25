@@ -105,6 +105,56 @@ class LedgerTest(TempHome):
         self.assertTrue(ledger.verify()["ok"])
         self.assertFalse(ledger.verify(anchor=noted)["ok"])
 
+    def by_another_hand(self, **fields) -> dict:
+        """An entry in pah's own form, chained and with the head moved: what any program with the user's file permissions can write."""
+        last = json.loads(self.lines()[-1])
+        entry = {"n": last["n"] + 1, "t": "2026-12-24T03:00:00Z", "action": "trust-add", "detail": {"path": "/work/x"}, "prev": last["hash"], **fields}
+        entry["hash"] = ledger._digest(entry)
+        self.write_lines([*self.lines(), json.dumps(entry)])
+        ledger.head_path().write_text(f"{entry['n']} {entry['hash']}\n", encoding="utf-8")
+        return entry
+
+    def test_what_was_added_after_the_anchor_is_listed(self):
+        ledger.record("trust-add", path="/work/a")
+        noted = ledger.record("shield-add", id="S-1")["hash"]
+        self.assertIsNone(ledger.verify()["after"])
+        self.assertEqual(ledger.verify(anchor=noted)["after"], [])
+        ledger.record("trust-add", path="/work/b")
+        self.by_another_hand(detail={"path": "/work/not-mine"})
+        result = ledger.verify(anchor=noted)
+        self.assertTrue(result["ok"], result["problems"])  # the chain is whole: only the list tells
+        self.assertEqual([e["detail"]["path"] for e in result["after"]], ["/work/b", "/work/not-mine"])
+
+    def test_every_entry_after_it_however_many(self):
+        noted = ledger.record("trust-add", path="/work/a")["hash"]
+        for i in range(60):
+            ledger.record("trust-add", path=f"/work/{i}")
+        self.assertEqual([e["n"] for e in ledger.verify(anchor=noted)["after"]], list(range(2, 62)))
+
+    def test_an_anchor_that_is_gone_or_too_short_lists_nothing_and_is_no_ok(self):
+        ledger.record("trust-add", path="/work/a")
+        for anchor in ("", "   ", "abc", "ab" * 32):
+            result = ledger.verify(anchor=anchor)
+            self.assertFalse(result["ok"], repr(anchor))
+            self.assertIsNone(result["after"], repr(anchor))
+
+    def test_a_detail_that_pah_never_writes(self):
+        noted = ledger.record("trust-add", path="/work/a")["hash"]
+        self.by_another_hand(detail=["a", "list"])
+        self.by_another_hand(detail=None)
+        result = ledger.verify(anchor=noted)
+        self.assertFalse(result["ok"])
+        self.assertEqual([e["detail"] for e in result["after"]], [{"?": ["a", "list"]}, {}])
+        self.assertEqual([e["detail"] for e in ledger.entries()], [{"path": "/work/a"}, {"?": ["a", "list"]}, {}])
+        ledger.drift()  # reads every entry's detail
+
+    def test_a_line_that_is_json_but_no_entry(self):
+        ledger.record("trust-add", path="/work/a")
+        self.write_lines([*self.lines(), "5", '"text"', "[1]"])
+        self.assertEqual(len(ledger.entries()), 1)
+        self.assertFalse(ledger.verify()["ok"])
+        ledger.drift()
+
     def test_garbage_lines_are_reported_not_raised(self):
         ledger.record("trust-add", path="/work/a")
         self.write_lines(self.lines() + ["not json"])

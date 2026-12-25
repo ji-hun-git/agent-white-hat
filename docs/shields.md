@@ -179,6 +179,11 @@ its head consistently. Shirudo answers that with a TPM; here, note the head some
 message to yourself) and later run `pah log verify --anchor <head>`: an anchor noted earlier must still be in the
 chain, however many entries came after it.
 
+The chain does not show who wrote an entry either. The same someone can add one in the form `pah` writes, and it
+verifies. So the command lists every entry that came after the anchor, and you say which of them were you; the exit code
+stays 0, since your own changes are in that list too (`--json` has them under `after`). When all of them are yours, note
+the new head.
+
 ## Files
 
 | File | What it holds |

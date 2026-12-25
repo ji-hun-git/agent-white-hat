@@ -89,7 +89,8 @@ tokens, which infostealers now collect on purpose.
 - **The protection log is a file, not a TPM.** It shows that something changed and in what order, not who changed it.
   Someone with the user's file permissions can rewrite the whole history and its head consistently; only a head noted
   somewhere else (`pah log verify --anchor`) shows that. The same someone can add entries in the form `pah` writes them,
-  and an anchor proves only what came before it: after an incident, read every entry that follows it (`pah log show`).
+  and an anchor proves only what came before it: the command lists every entry after it, and only you can say which of
+  them were you.
 - **A time limit is not a kill switch.** Each check has a deadline, and you are asked when it passes. A check that is
   stuck inside one regular expression holds the interpreter and cannot be left behind; then the agent's own time limit
   for hooks ends the hook, and an agent that takes a hook without an answer for no objection lets the step run. That is

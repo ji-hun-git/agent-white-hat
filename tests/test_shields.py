@@ -444,6 +444,71 @@ class CliTest(TempHome):
         code, out = self.run_cli("log", "verify")
         self.assertEqual(code, 2, out)
 
+    def forged(self, **fields) -> None:
+        last = json.loads(ledger.path().read_text(encoding="utf-8").strip().split("\n")[-1])
+        entry = {"n": last["n"] + 1, "t": "2026-12-24T03:00:00Z", "action": "hooks-install", "detail": {}, "prev": last["hash"], **fields}
+        entry["hash"] = ledger._digest(entry)
+        with ledger.path().open("a", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(entry) + "\n")
+        ledger.head_path().write_text(f"{entry['n']} {entry['hash']}\n", encoding="utf-8")
+
+    def test_log_verify_lists_what_came_after_the_anchor(self):
+        self.shield({"host": ["evil.example"]}, id="S-before")
+        noted = ledger.verify()["head"]
+        code, out = self.run_cli("log", "verify", "--anchor", noted)
+        self.assertEqual(code, 0, out)
+        self.assertIn("Protection log OK", out)
+        self.assertIn("Nothing was added after your anchor", out)
+        self.shield({"host": ["other.example"]}, id="S-after")
+        self.forged(detail={"note": "by another hand"})
+        code, out = self.run_cli("log", "verify", "--anchor", noted[:16])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("Protection log OK", out)
+        self.assertIn("2 entries were added after your anchor", out)
+        self.assertIn("S-after", out)
+        self.assertIn("by another hand", out)
+        self.assertNotIn("S-before", out)
+        code, out = self.run_cli("log", "verify", "--anchor", noted, "--json")
+        self.assertEqual([e["n"] for e in json.loads(out)["after"]], [2, 3])
+
+    def test_what_came_after_the_anchor_is_listed_when_the_log_is_broken_too(self):
+        self.shield({"host": ["evil.example"]}, id="S-before")
+        noted = ledger.verify()["head"]
+        self.forged(detail={"note": "by another hand"})
+        self.forged(detail=["no detail of ours"])
+        code, out = self.run_cli("log", "verify", "--anchor", noted)
+        self.assertEqual(code, 2, out)
+        self.assertIn("by another hand", out)
+        self.assertIn("no detail of ours", out)
+
+    def test_an_entry_cannot_draw_other_lines_or_hide_its_length(self):
+        self.shield({"host": ["evil.example"]}, id="S-before")
+        noted = ledger.verify()["head"]
+        self.forged(action="note\n    9  now  fine", detail={"note": "a\nProtection log OK: 1 entries\x1b[2K", "long": "y" * 5000})
+        for argv in (("log", "verify", "--anchor", noted), ("log",)):
+            code, out = self.run_cli(*argv)
+            lines = out.split("\n")
+            self.assertEqual(len([ln for ln in lines if ln.startswith("    2  ")]), 1, out)
+            self.assertFalse([ln for ln in lines if ln.startswith(("    9  ", "Protection log OK: 1 "))], out)
+            self.assertNotIn("\x1b", out)
+            self.assertIn("more characters)", out)
+
+    def test_an_anchor_that_is_too_short_is_a_slip_not_an_alarm(self):
+        self.shield({"host": ["evil.example"]}, id="S-before")
+        for anchor in ("", "abc"):
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                code, out = self.run_cli("log", "verify", "--anchor", anchor)
+            self.assertEqual((code, out), (64, ""), repr(anchor))
+            self.assertIn("Nothing was checked", err.getvalue())
+
+    def test_a_trusted_key_is_shown_without_its_digits(self):
+        ledger.record("key-trust", id="ab" * 8, name="team", public="cd" * 32)
+        out = self.run_cli("log")[1]
+        self.assertIn("name=team", out)
+        self.assertNotIn("cdcdcd", out)
+        self.forged(detail={"sha": "/work/not-mine"})  # no hash: whoever wrote it does not get it left out
+        self.assertIn("/work/not-mine", self.run_cli("log")[1])
+
     def test_trusting_a_project_is_logged(self):
         project = self.home / "proj"
         project.mkdir()

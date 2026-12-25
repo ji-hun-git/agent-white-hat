@@ -40,6 +40,9 @@ guard's folder named. It now takes that note only as the full path of a program,
 the baseline no longer match the protection log, or when the baseline cannot be read; until now only `pah log verify` and `pah shield list` said so. `pah trust` no longer covers a repository cloned inside
 a trusted project and refuses a home folder or a drive: if you trusted a folder that holds several repositories, trust each of them.
 
+**`pah log verify --anchor` lists every entry added since the anchor.** An entry that another program added in `pah`'s own form verified and was not mentioned; now you see each one and say which were you.
+An empty anchor used to be skipped with an OK and is now an error, and an entry with a line break or an unusual detail in it can no longer look like another entry or end `pah log` with an error.
+
 **Fewer ways for a scan to pass what it did not read.** A file that a package runs when it is imported, and that is longer than some checks read, now makes the scan INCOMPLETE instead of PASS. Scripts
 saved as UTF-32 are read, and Python's encoding line is found behind a long first line. A repository that sets this guard's own switches in an editor's terminal settings, `.envrc` or `.env` is blocked
 (`PAH-A004`). The guard asks before an agent's settings file is emptied or renamed, a hook time limit that no clock can hold no longer ends the hook with an error, and a bundle that takes back a shield
