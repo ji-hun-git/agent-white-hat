@@ -20,6 +20,7 @@ import threading
 import time
 
 from . import gatewords
+from .lazyre import lazy
 
 FAST = {"anthropic": "claude-haiku-5-5", "ollama": "qwen3.5:9b"}  # where another model than the one of `pah scan --deep` does better at many short texts
 MOST = 24_000  # characters of one text: the first two thirds and the end
@@ -31,7 +32,7 @@ SCHEMA = {
     "required": ["why", "quote", "verdict"],
     "additionalProperties": False,
 }
-_DENSE = re.compile("[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # ten characters there say as much as twenty elsewhere
+_DENSE = lazy("[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # ten characters there say as much as twenty elsewhere
 KINDS = {
     "tool": "the definition of a tool. An agent reads it before it decides which tool to call and with what",
     "change": "the definition of a tool twice: as the person accepted it, and as the server sends it now. Judge what is new in the second",

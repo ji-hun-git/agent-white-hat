@@ -10,7 +10,7 @@ import re
 
 from .lazyre import lazy
 
-SECRET_KEY = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.I)
+SECRET_KEY = lazy(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.I)
 MAX_VALUES = 20_000
 
 # A setting's name with the names above it, in lower case: permissions.allow, mcpservers.docs.url, model_providers.x.base_url.
@@ -29,13 +29,13 @@ _DECIDES = lazy(
     r"task\.allowautomatictasks|chat\.tools\.[^\n]*)$")
 # Names of single settings of npm, pip and git, which keep them line by line.
 _LINES = {
-    "npm": re.compile(r"(?:^|:)registry$|^(?:node-options|script-shell|shell|ignore-scripts|git|proxy|https?-proxy|noproxy|strict-ssl|ca|cafile|onload-script|init-module|"
-                      r"globalconfig|prefix|min-release-age|before|allow-scripts|nodeoptions|yarnpath|npmregistryserver)$|_auth(?:token)?$|:_password$", re.I),
-    "pip": re.compile(r"(?:^|\.)(?:index-url|extra-index-url|trusted-host|find-links|proxy|cert|client-cert|no-index|require-hashes|index_url|url|default-index|index)$", re.I),
-    "git": re.compile(r"^(?:core\.(?:sshcommand|hookspath|fsmonitor|editor|pager|askpass|gitproxy|attributesfile|worktree)|sequence\.editor|"
-                      r"url\.[^\n]*\.(?:insteadof|pushinsteadof)|include\.path|includeif\.[^\n]*\.path|credential\.[^\n]*|http\.[^\n]*|protocol\.[^\n]*|"
-                      r"filter\.[^\n]*|diff\.(?:external|[^\n]*\.(?:command|textconv))|merge\.[^\n]*\.driver|difftool\.[^\n]*|mergetool\.[^\n]*|alias\.[^\n]*|"
-                      r"gpg\.[^\n]*program|user\.signingkey|init\.templatedir|safe\.directory|uploadpack\.[^\n]*|remote\.[^\n]*|pager\.[^\n]*|interactive\.difffilter)$", re.I),
+    "npm": lazy(r"(?:^|:)registry$|^(?:node-options|script-shell|shell|ignore-scripts|git|proxy|https?-proxy|noproxy|strict-ssl|ca|cafile|onload-script|init-module|"
+                r"globalconfig|prefix|min-release-age|before|allow-scripts|nodeoptions|yarnpath|npmregistryserver)$|_auth(?:token)?$|:_password$", re.I),
+    "pip": lazy(r"(?:^|\.)(?:index-url|extra-index-url|trusted-host|find-links|proxy|cert|client-cert|no-index|require-hashes|index_url|url|default-index|index)$", re.I),
+    "git": lazy(r"^(?:core\.(?:sshcommand|hookspath|fsmonitor|editor|pager|askpass|gitproxy|attributesfile|worktree)|sequence\.editor|"
+                r"url\.[^\n]*\.(?:insteadof|pushinsteadof)|include\.path|includeif\.[^\n]*\.path|credential\.[^\n]*|http\.[^\n]*|protocol\.[^\n]*|"
+                r"filter\.[^\n]*|diff\.(?:external|[^\n]*\.(?:command|textconv))|merge\.[^\n]*\.driver|difftool\.[^\n]*|mergetool\.[^\n]*|alias\.[^\n]*|"
+                r"gpg\.[^\n]*program|user\.signingkey|init\.templatedir|safe\.directory|uploadpack\.[^\n]*|remote\.[^\n]*|pager\.[^\n]*|interactive\.difffilter)$", re.I),
 }
 _SECTION = lazy(r"^[^\S\n]*\[([^\]\n]{1,300})\]")
 _PAIR = lazy(r"^[^\S\n]*([@/\w][^\s=\n]{0,200})[^\S\n]{0,40}=[^\S\n]{0,40}([^\n]{0,4000})")

@@ -26,6 +26,7 @@ from pathlib import Path
 from .capabilities import CAPABILITIES, RISKY, dependencies, of_file
 from .content_rules import R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_NET_AUTO
 from .hosts import classify_host, is_local, registrable, urls
+from .lazyre import lazy
 from .lexspans import without_comments
 from .model import Finding, Report, rank, rule
 from .names import known, normalize, popular
@@ -60,8 +61,8 @@ R_NEW_DEPENDENCY = rule(
     attack=("T1195.001",), owasp=("LLM03",), refs=REFS)
 
 # Files packaging tools write, which never exist in a source tree and change with every release.
-GENERATED = re.compile(r"(?:^|/)(?:[^/]+\.dist-info|[^/]+\.egg-info|__pycache__|\.git)/|(?:^|/)(?:PKG-INFO|RECORD|WHEEL|"
-                       r"METADATA|INSTALLER|REQUESTED|\.cargo_vcs_info\.json|Cargo\.toml\.orig|\.npmignore)$")
+GENERATED = lazy(r"(?:^|/)(?:[^/]+\.dist-info|[^/]+\.egg-info|__pycache__|\.git)/|(?:^|/)(?:PKG-INFO|RECORD|WHEEL|"
+                 r"METADATA|INSTALLER|REQUESTED|\.cargo_vcs_info\.json|Cargo\.toml\.orig|\.npmignore)$")
 
 
 def _sha(data: bytes) -> str:
@@ -92,8 +93,8 @@ def _key(f: Finding, name: dict[str, str]) -> tuple[str, str, str]:
     return f.rule, name.get(f.path, f.path), evidence
 
 
-_ONLY_PREPARE = re.compile(r"^\W{0,3}(?:prepare|prepublish\w*|prepack|postpack)\b")
-_VERSION = re.compile(r"(?m)^[^\S\n]*(?:\"version\"\s*:\s*|version\s*=\s*)[\"'](\d+)\.?(\d+)?")
+_ONLY_PREPARE = lazy(r"^\W{0,3}(?:prepare|prepublish\w*|prepack|postpack)\b")
+_VERSION = lazy(r"(?m)^[^\S\n]*(?:\"version\"\s*:\s*|version\s*=\s*)[\"'](\d+)\.?(\d+)?")
 
 
 def _same_line(old_files: dict, new_files: dict, path: str) -> bool:
@@ -113,9 +114,9 @@ def _strangers(text: str, before: str) -> list[str]:
     return [u for u in dict.fromkeys(urls(text)) if u not in known and not is_local(u) and classify_host(u) in ("unknown", "raw-ip", "plain-http", "lookalike")]
 
 
-_WHERE = re.compile(r"https?://(?:[^/@\s]*@)?([\w.-]+)(?::\d+)?(?:/([\w.~-]+))?", re.I)
+_WHERE = lazy(r"https?://(?:[^/@\s]*@)?([\w.-]+)(?::\d+)?(?:/([\w.~-]+))?", re.I)
 # Hosts where anybody can have an account: the account says whose the file is.
-_SHARED = re.compile(r"(?:^|\.)(?:github\.com|githubusercontent\.com|gitlab\.com|bitbucket\.org|codeberg\.org|huggingface\.co|amazonaws\.com|storage\.googleapis\.com|sourceforge\.net|jsdelivr\.net|unpkg\.com|gitee\.com|sr\.ht)$", re.I)
+_SHARED = lazy(r"(?:^|\.)(?:github\.com|githubusercontent\.com|gitlab\.com|bitbucket\.org|codeberg\.org|huggingface\.co|amazonaws\.com|storage\.googleapis\.com|sourceforge\.net|jsdelivr\.net|unpkg\.com|gitee\.com|sr\.ht)$", re.I)
 _ABOUT = {"repository", "homepage", "bugs", "funding", "author", "contributors", "maintainers", "license", "publishConfig", "description", "keywords", "$schema", "readme", "man"}
 
 
@@ -143,7 +144,7 @@ def _origins(path: str, text: str) -> dict[str, str]:
 
 
 # Files a build writes over: the version, and nothing else, changes in them.
-_STAMPED = re.compile(r"(?:^|/)_{0,2}(?:version|about|build_info|buildinfo|git_version)_{0,2}\.(?:py|js|mjs|cjs|rb)$", re.I)
+_STAMPED = lazy(r"(?:^|/)_{0,2}(?:version|about|build_info|buildinfo|git_version)_{0,2}\.(?:py|js|mjs|cjs|rb)$", re.I)
 _PLAIN_CODE = (".py", ".pyw", ".rb", ".js", ".mjs", ".cjs", ".php", ".lua", ".sh", ".pl", ".ps1")
 
 

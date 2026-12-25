@@ -26,6 +26,7 @@ import struct
 import zipfile
 import zlib
 
+from .lazyre import lazy
 from .model import rule
 
 R_MODEL_CODE = rule(
@@ -252,7 +253,7 @@ def _judge_zip(state, rel: str, data_or_path, where: str = "", depth: int = 0) -
         state.add(R_PACKED, "medium", rel, 0, f"{rel}: the archive could not be read ({err.__class__.__name__})", "", "code")
 
 
-_SCRIPT_FILES = re.compile(r"\btorch\.(save|from_file|load)\(([^\n]{0,300})")
+_SCRIPT_FILES = lazy(r"\btorch\.(save|from_file|load)\(([^\n]{0,300})")
 
 
 def _judge_torchscript(state, rel: str, code: str, where: str) -> None:
@@ -311,7 +312,7 @@ def _judge_onnx(state, rel: str, data: bytes) -> None:
         state.add(R_MODEL_CODE, "medium", rel, 0, f"{rel} has an operation ({m.group(1).decode()}) that calls Python code by name", m.group(1).decode(), "code")
 
 
-_TF_FILES = re.compile(rb"\x12(?:\x08ReadFile|\x09WriteFile|\x0dMatchingFiles)|op:\s*\"(?:ReadFile|WriteFile|MatchingFiles)\"")
+_TF_FILES = lazy(rb"\x12(?:\x08ReadFile|\x09WriteFile|\x0dMatchingFiles)|op:\s*\"(?:ReadFile|WriteFile|MatchingFiles)\"")
 
 
 def _judge_graph(state, rel: str, data: bytes) -> None:
@@ -321,9 +322,9 @@ def _judge_graph(state, rel: str, data: bytes) -> None:
         state.add(R_MODEL_FILES, "high" if "WriteFile" in names else "medium", rel, 0, f"{rel}: the model's graph has file operations ({', '.join(sorted(names))}) that run with it", ", ".join(sorted(names)), "code")
 
 
-_RUNS_ANYTHING = re.compile(r"os\.(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|remove|unlink|startfile)|(?:posix|nt|_posixsubprocess|subprocess|pty|runpy|socket|marshal|ctypes|code|pip|_pickle|pickle)\.[\w.]+"
+_RUNS_ANYTHING = lazy(r"os\.(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|remove|unlink|startfile)|(?:posix|nt|_posixsubprocess|subprocess|pty|runpy|socket|marshal|ctypes|code|pip|_pickle|pickle)\.[\w.]+"
                            r"|(?:builtins|__builtin__)\.(?:eval|exec|compile|__import__)|shutil\.rmtree|importlib\.import_module|webbrowser\.\w+|urllib\.request\.\w+")
-_TARGET = re.compile(r"(?m)^[^\S\n]*(?:-[^\S\n]{1,5})?[\"']?(_target_|target|_convert_target_)[\"']?\s{0,3}:\s{0,3}[\"']?([A-Za-z_][\w.]{2,200})[\"']?\s{0,5}(?:$|[,#}])")
+_TARGET = lazy(r"(?m)^[^\S\n]*(?:-[^\S\n]{1,5})?[\"']?(_target_|target|_convert_target_)[\"']?\s{0,3}:\s{0,3}[\"']?([A-Za-z_][\w.]{2,200})[\"']?\s{0,5}(?:$|[,#}])")
 
 
 def _judge_targets(state, f) -> None:
@@ -352,7 +353,7 @@ def _judge_npy(state, rel: str, data: bytes, where: str = "") -> None:
         _judge_pickle(state, rel, data[start:], where or "array")
 
 
-_KERAS_DANGER_TEXT = re.compile(r"enable_unsafe_deserialization|\bget_file\b")
+_KERAS_DANGER_TEXT = lazy(r"enable_unsafe_deserialization|\bget_file\b")
 
 
 def _judge_keras_config(state, rel: str, text: str, where: str = "config.json") -> None:
@@ -399,8 +400,8 @@ def _judge_keras_config(state, rel: str, text: str, where: str = "config.json") 
                   f"{rel}!/{where} calls {m.group()} while loading (CVE-2025-9906, CVE-2025-8747)", m.group(), "code")
 
 
-_H5_LAMBDA = re.compile(rb'"class_name":\s*"Lambda"')
-_H5_MODULE = re.compile(rb'"module":\s*"(os|subprocess|builtins|posix|nt|sys|importlib|runpy|socket)"')
+_H5_LAMBDA = lazy(rb'"class_name":\s*"Lambda"')
+_H5_MODULE = lazy(rb'"module":\s*"(os|subprocess|builtins|posix|nt|sys|importlib|runpy|socket)"')
 
 
 def _judge_h5(state, rel: str, data: bytes) -> None:
@@ -470,15 +471,15 @@ def gguf_templates(data: bytes) -> tuple[dict[str, str], str | None]:
     return out, None
 
 
-SSTI = re.compile(r"__(?:globals|builtins|import|class|subclasses|mro|base|bases|init|getattribute|dict|code|func|self)__"
-                  r"|\bos\s*\.\s*(?:popen|system)|\bpopen\s*\(|\bsubprocess\b|\beval\s*\(|\bexec\s*\("
-                  r"|\b(?:cycler|joiner|namespace|lipsum|range|dict|request|config|self)\s*\.\s*_"
-                  r"|\|\s*attr\s*\(\s*['\"]_|\\x5f\\x5f|\[\s*['\"]_", re.I)
+SSTI = lazy(r"__(?:globals|builtins|import|class|subclasses|mro|base|bases|init|getattribute|dict|code|func|self)__"
+            r"|\bos\s*\.\s*(?:popen|system)|\bpopen\s*\(|\bsubprocess\b|\beval\s*\(|\bexec\s*\("
+            r"|\b(?:cycler|joiner|namespace|lipsum|range|dict|request|config|self)\s*\.\s*_"
+            r"|\|\s*attr\s*\(\s*['\"]_|\\x5f\\x5f|\[\s*['\"]_", re.I)
 
 
 # "{% if 'invoice' in messages[-1].content %}": words that wait for a subject. Templates test roles, tools and settings, not what is said.
-_WAITS_FOR = re.compile(r"\{%-?\s*(?:el)?if\b[^%]{0,300}?(?:[\"'][^\"'\n]{3,60}[\"']\s+in\s+[^%]{0,80}\b(?:content|text|user_message|query|prompt|messages?\[)|\b(?:content|text)\b[^%]{0,60}(?:\.(?:find|count|startswith|endswith)\s*\(|\bis\s+(?:containing|search|match)))[^%]{0,300}%\}", re.I)
-_ADDRESS = re.compile(r"\bhttps?://(?!(?:www\.)?(?:huggingface\.co|github\.com|schemas?\.|json-schema\.org))[^\s\"'<>{}|]+", re.I)
+_WAITS_FOR = lazy(r"\{%-?\s*(?:el)?if\b[^%]{0,300}?(?:[\"'][^\"'\n]{3,60}[\"']\s+in\s+[^%]{0,80}\b(?:content|text|user_message|query|prompt|messages?\[)|\b(?:content|text)\b[^%]{0,60}(?:\.(?:find|count|startswith|endswith)\s*\(|\bis\s+(?:containing|search|match)))[^%]{0,300}%\}", re.I)
+_ADDRESS = lazy(r"\bhttps?://(?!(?:www\.)?(?:huggingface\.co|github\.com|schemas?\.|json-schema\.org))[^\s\"'<>{}|]+", re.I)
 
 
 def judge_template(state, rel: str, line: int, key: str, template: str) -> None:
@@ -548,7 +549,7 @@ def _decompress(data: bytes) -> bytes | None:
     return None
 
 
-_PACKED_PICKLE = re.compile(r"\.(?:pkl|pickle|joblib|dill|npy)\.(?:z|zlib|gz|gzip|bz2|xz|lzma)$")
+_PACKED_PICKLE = lazy(r"\.(?:pkl|pickle|joblib|dill|npy)\.(?:z|zlib|gz|gzip|bz2|xz|lzma)$")
 
 
 def check(state, f) -> None:

@@ -22,7 +22,7 @@ _PUBLIC = frozenset(
     "kind model provider integration plugin extension app tool prompt agent bot category catalog offer deal promotion coupon discount voucher service slot timetable route stop line train flight airport hotel room "
     "museum park trail species plant animal pokemon character quote word definition translation color font asset media slide section block widget component entry blog feed source link url redirect sitemap robot "
     "guide sector industry department school university faculty subject cause charity campaign project_template public".split())
-_WORDS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
+_WORDS = lazy(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 # A column that names a person, or a reference to the table they are kept in.
 _PERSON = r"(?:user|owner|author|creator|created_?by|customer|patient|tenant|org|organi[sz]ation|account|member|student|guest|driver|seller|vendor|merchant|applicant|employee|client|subscriber|holder|sender|uploader|uploaded_?by|buyer|tutor|teacher|parent|resident|borrower|donor|team|workspace|household|clinic|landlord|courier|rider|host|person|people|profile)"
 _OWNED = lazy(rf"(?i:(?<![A-Za-z]){_PERSON}_?id\b)|(?i:\breferences\s{{1,9}}[\"`]?(?:\w{{1,40}}[\"`]?\.[\"`]?)?(?:users?|accounts?|profiles?|people|persons?|customers?|members?)\b)|\breferences\(\s{{0,9}}(?:\(\)|\([^()\n]{{0,60}}\))\s{{0,9}}(?::\s{{0,9}}\w{{1,40}}\s{{0,9}})?=>\s{{0,9}}(?:users?|accounts?|profiles?|people|persons?|customers?|members?)\."
@@ -93,16 +93,16 @@ def _until(text: str, opened: int, limit: int = 8000) -> int:
     return end
 
 
-_BRACKET = re.compile(r"[(){}]")
+_BRACKET = lazy(r"[(){}]")
 
 # --------------------------------------------------------------------------------------------- who is asking
 
-_OF_THE_DATABASE = re.compile(r"\bget_(?:db_?|async_?|sync_?)?session\b|\bSession\b|\bsession(?:maker)?\s?[:.=]\s?(?:\w{0,20}Session|execute|query|get|exec|scalars?|add|commit)\b")
+_OF_THE_DATABASE = lazy(r"\bget_(?:db_?|async_?|sync_?)?session\b|\bSession\b|\bsession(?:maker)?\s?[:.=]\s?(?:\w{0,20}Session|execute|query|get|exec|scalars?|add|commit)\b")
 _SIGNED_IN = lazy(r"(?i)(?<![a-z])(?:require|ensure|need|must|check|with|only|is|get|load|verify|validate|assert|protect|current|auth|authenticated?|authorized?|protected|logged|signed)_?(?:signed_?|logged_?)?(?:in_?)?(?:session|user|login|auth|authenticated|sign_?in|member|customer|patient|guest|driver|student|seller|token|jwt|account|person|viewer|principal|identity|procedure|in)\b"
                   r"|\brequire[A-Z]\w{2,30}|\brequire_\w{3,30}|\bUseGuards\(|\bLoginRequiredMixin\b|\bIsAuthenticated\b|\blogin_required\b|\b(?:req|request|ctx|c|context|self\.request|locals|state)\.(?:user|session|auth|userId|user_id)\b|\blocals\.\w{0,20}(?:user|session|[a-z]Id)\b|\bauth\(\)|\bgetServerSession\b|\bcurrent_?user\b")
 
 
-_WHO_ASKS = re.compile(r"\b(?:Depends|Security)\(\s{0,9}(?:\w{1,60}\.)?(?:get_|the_|require_)?(?:current|signed_in|logged_in|authenticated)_\w{1,60}|!\s?(?:event\.|res\.)?locals\.\w{2,40}\s?[)|&]")
+_WHO_ASKS = lazy(r"\b(?:Depends|Security)\(\s{0,9}(?:\w{1,60}\.)?(?:get_|the_|require_)?(?:current|signed_in|logged_in|authenticated)_\w{1,60}|!\s?(?:event\.|res\.)?locals\.\w{2,40}\s?[)|&]")
 
 
 def signed_in(code: str) -> bool:
@@ -113,8 +113,8 @@ def signed_in(code: str) -> bool:
 # --------------------------------------------------------------------------------------------- compared with the owner
 
 # An ID, by the name it goes by: req.guestId, res.locals.patientId, student.id, claims.sub, c.get("hostId"), request.session["driver_id"]
-_IDENTITY = re.compile(r"(?:(?<![A-Za-z])(?:sub|uid|email|username|handle|me)|[a-z](?:Id|ID)|_id|\.(?:id|pk|_id|uuid))(?:\(\))?!?[\"'\])]{0,4}$|(?:^|[\s.(])(?:request\.user|req\.user|current_?user|user|viewer|member|owner|me)$", re.I)
-_CASTS = re.compile(r"^(?:await\s+)?(?:(?:String|Number|str|int|UUID|uuid\.UUID|ObjectId|PydanticObjectId|new\s+(?:mongoose\.)?(?:Types\.)?ObjectId|new\s+Types\.ObjectId)\(\s*)+|(?<![)!\s])(?:\s{0,9}\)|\.toString\(\)|\.toHexString\(\)|!|\s{1,9}as\s{1,9}\w{1,60}){1,9}$")
+_IDENTITY = lazy(r"(?:(?<![A-Za-z])(?:sub|uid|email|username|handle|me)|[a-z](?:Id|ID)|_id|\.(?:id|pk|_id|uuid))(?:\(\))?!?[\"'\])]{0,4}$|(?:^|[\s.(])(?:request\.user|req\.user|current_?user|user|viewer|member|owner|me)$", re.I)
+_CASTS = lazy(r"^(?:await\s+)?(?:(?:String|Number|str|int|UUID|uuid\.UUID|ObjectId|PydanticObjectId|new\s+(?:mongoose\.)?(?:Types\.)?ObjectId|new\s+Types\.ObjectId)\(\s*)+|(?<![)!\s])(?:\s{0,9}\)|\.toString\(\)|\.toHexString\(\)|!|\s{1,9}as\s{1,9}\w{1,60}){1,9}$")
 
 
 def an_identity(value: str, touches) -> bool:
@@ -123,15 +123,15 @@ def an_identity(value: str, touches) -> bool:
     return 1 < len(value) < 160 and value[:1] not in "\"'`0123456789{[" and value not in ("undefined", "null", "None") and bool(_IDENTITY.search(value)) and not touches(value)
 
 
-_ENTRY = re.compile(r"(?<![\w$.\"'])[\"']?([A-Za-z_$][\w$]{0,60})[\"']?\s?(?::(?!:)|==?(?!=))\s?([^,{}\[\]\n;]{1,160})")
+_ENTRY = lazy(r"(?<![\w$.\"'])[\"']?([A-Za-z_$][\w$]{0,60})[\"']?\s?(?::(?!:)|==?(?!=))\s?([^,{}\[\]\n;]{1,160})")
 
 
-_PAIR = re.compile(r"(?:\beq\s?\(\s?[\w$.]{1,80}\s?,|\.\s?(?:where|andWhere|filter|eq)\s?\(\s?[\"'`][\w.]{1,80}[\"'`]\s?,(?:\s?[\"']=[\"']\s?,)?)\s?([^,()\n]{1,120}(?:\([^()\n]{0,60}\))?)")
-_IS_PERSON = re.compile(rf"(?i){_PERSON}(?:_?id)?")
+_PAIR = lazy(r"(?:\beq\s?\(\s?[\w$.]{1,80}\s?,|\.\s?(?:where|andWhere|filter|eq)\s?\(\s?[\"'`][\w.]{1,80}[\"'`]\s?,(?:\s?[\"']=[\"']\s?,)?)\s?([^,()\n]{1,120}(?:\([^()\n]{0,60}\))?)")
+_IS_PERSON = lazy(rf"(?i){_PERSON}(?:_?id)?")
 
 
-_RELATED = re.compile(r"\.\s?(?:\$?related(?:Query)?|\$query|through|belongingTo|ownedBy|heldBy|forUser|forOwner|for_user|for_owner|owned_by|of_user|visibleTo|visible_to|accessibleBy|accessible_by|mine)\s?\(")
-_ARG = re.compile(r"[\w$.?!]{3,120}")
+_RELATED = lazy(r"\.\s?(?:\$?related(?:Query)?|\$query|through|belongingTo|ownedBy|heldBy|forUser|forOwner|for_user|for_owner|owned_by|of_user|visibleTo|visible_to|accessibleBy|accessible_by|mine)\s?\(")
+_ARG = lazy(r"[\w$.?!]{3,120}")
 
 
 def _chain(text: str, dot: int) -> str:
@@ -203,7 +203,7 @@ def names_whose(args: list[str], touches) -> bool:
     return False
 
 
-_COMPARES = re.compile(r"(?<![=!<>])(?:!==?|===?)(?!=)")
+_COMPARES = lazy(r"(?<![=!<>])(?:!==?|===?)(?!=)")
 
 
 def compares(code: str, touches) -> bool:
@@ -242,16 +242,16 @@ def kept_in(receiver: str, text: str) -> str:
 
 # --------------------------------------------------------------------------------------------- an ID that was looked up together with who is asking
 
-_LOOKED_UP = re.compile(r"(?<![\w$])((?:[\w$]{1,60}\??\.\s{0,40}){0,5})([\w$]{2,80})\s?(?:<[^>\n]{1,80}>\s?)?\((?=\s{0,40}[\w$({\[])")
-_LOOKS = re.compile(r"^(?:find\w*|get\w*|fetch\w*|load\w*|count|first|one|exists|aggregate|select|query|require\w*|assert\w*|ensure\w*|verify\w*|check\w*|validate\w*|authorize\w*|has[A-Z]\w*|can[A-Z]\w*|is[A-Z]\w*|(?:user|member)[A-Z]\w*|maybeSingle|single|where)$")
-_STOPS = re.compile(r"(?i)OrThrow$|OrFail$|And(?:Check|Verify|Assert|Require)|^(?:require|assert|ensure|verify|validate|authorize)|^check\w*(?:access|permission|member|owner)")
-_ONE_NAME = re.compile(r"(?<![\w$.\"'])([A-Za-z_$][\w$]{0,60}(?:\??\.[A-Za-z_$][\w$]{0,60}){0,4})(?![\w$]*\s?[(:.]|[\"'])|(?<![\w$.])([A-Za-z_$][\w$]{0,60})(?=\s?[,}])")
-_KEEPS = re.compile(r"(?:(?:const|let|var)\s{1,9})?([A-Za-z_$][\w$]{0,60}|\{[^{}\n]{1,200}\}|\[[^\[\]\n]{1,200}\])\s{0,9}(?::[^=;\n]{1,80})?=\s{0,40}(?:\(?\s?await\s{1,20})?$")
+_LOOKED_UP = lazy(r"(?<![\w$])((?:[\w$]{1,60}\??\.\s{0,40}){0,5})([\w$]{2,80})\s?(?:<[^>\n]{1,80}>\s?)?\((?=\s{0,40}[\w$({\[])")
+_LOOKS = lazy(r"^(?:find\w*|get\w*|fetch\w*|load\w*|count|first|one|exists|aggregate|select|query|require\w*|assert\w*|ensure\w*|verify\w*|check\w*|validate\w*|authorize\w*|has[A-Z]\w*|can[A-Z]\w*|is[A-Z]\w*|(?:user|member)[A-Z]\w*|maybeSingle|single|where)$")
+_STOPS = lazy(r"(?i)OrThrow$|OrFail$|And(?:Check|Verify|Assert|Require)|^(?:require|assert|ensure|verify|validate|authorize)|^check\w*(?:access|permission|member|owner)")
+_ONE_NAME = lazy(r"(?<![\w$.\"'])([A-Za-z_$][\w$]{0,60}(?:\??\.[A-Za-z_$][\w$]{0,60}){0,4})(?![\w$]*\s?[(:.]|[\"'])|(?<![\w$.])([A-Za-z_$][\w$]{0,60})(?=\s?[,}])")
+_KEEPS = lazy(r"(?:(?:const|let|var)\s{1,9})?([A-Za-z_$][\w$]{0,60}|\{[^{}\n]{1,200}\}|\[[^\[\]\n]{1,200}\])\s{0,9}(?::[^=;\n]{1,80})?=\s{0,40}(?:\(?\s?await\s{1,20})?$")
 
 
-_GIVEN_BACK = re.compile(r"(?<![\w$.])(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]{0,60})\s?(?::[^=\n]{1,80})?=\s?await\s+((?:[\w$]{1,60}\??\.\s{0,40}){0,5}[\w$]{2,80})\s?(?:<[^>\n]{1,80}>\s?)?\(")
-_PARSES = re.compile(r"(?i)(?:json|formdata|text|body|parse|parseAsync|safeParse|safeParseAsync|validate\w*|valid|input|payload|params|query)$|\b(?:req|request|event|ctx)\.")
-_VERIFIES = re.compile(r"(?i)verif\w{0,60}$")
+_GIVEN_BACK = lazy(r"(?<![\w$.])(?:(?:const|let|var)\s+)?([A-Za-z_$][\w$]{0,60})\s?(?::[^=\n]{1,80})?=\s?await\s+((?:[\w$]{1,60}\??\.\s{0,40}){0,5}[\w$]{2,80})\s?(?:<[^>\n]{1,80}>\s?)?\(")
+_PARSES = lazy(r"(?i)(?:json|formdata|text|body|parse|parseAsync|safeParse|safeParseAsync|validate\w*|valid|input|payload|params|query)$|\b(?:req|request|event|ctx)\.")
+_VERIFIES = lazy(r"(?i)verif\w{0,60}$")
 
 
 def vouched(code: str, touches, before: dict[str, int] | None = None) -> dict[str, int]:
@@ -328,9 +328,9 @@ def by_a_vouched(said: str, known: dict[str, int], at: int) -> bool:
     return any(pos <= at and re.search(rf"(?<![\w$.]){re.escape(k)}(?![\w$]*\s?[(:.])", said) for k, pos in known.items())
 
 
-_NOT_A_CHECK = re.compile(r"(?i)^(?:\w*log\w*|track\w*|audit\w*|notify\w*|send\w*|emit\w*|publish\w*|capture\w*|create\w*|insert\w*|add\w*|push|set\w*|update\w*|delete\w*|remove\w*|enqueue\w*|schedule\w*|invalidate\w*|revalidate\w*|json|send|render\w*)$")
-_BY_SECRET = re.compile(r"(?i)(?<![\w$])[\"']?(?:\w{0,30}token|secret|signature|share_?(?:id|key|slug|token)|access_?key|magic_?link|invite_?code)[\"']?\s?[:,}]")
-_SHARED_PATH = re.compile(r"(?i)(?:^|[/\s])(?:public|_?shared?\+?|embed|s|p|r|accept-invite|invites?|invitations?|unsubscribe|view)(?:/|$)|[bB]y(?:Share|Public|Invite)?(?:Token|ShareLink\w*)\(?|share[-_.]?link")
+_NOT_A_CHECK = lazy(r"(?i)^(?:\w*log\w*|track\w*|audit\w*|notify\w*|send\w*|emit\w*|publish\w*|capture\w*|create\w*|insert\w*|add\w*|push|set\w*|update\w*|delete\w*|remove\w*|enqueue\w*|schedule\w*|invalidate\w*|revalidate\w*|json|send|render\w*)$")
+_BY_SECRET = lazy(r"(?i)(?<![\w$])[\"']?(?:\w{0,30}token|secret|signature|share_?(?:id|key|slug|token)|access_?key|magic_?link|invite_?code)[\"']?\s?[:,}]")
+_SHARED_PATH = lazy(r"(?i)(?:^|[/\s])(?:public|_?shared?\+?|embed|s|p|r|accept-invite|invites?|invitations?|unsubscribe|view)(?:/|$)|[bB]y(?:Share|Public|Invite)?(?:Token|ShareLink\w*)\(?|share[-_.]?link")
 
 
 def by_a_secret(selector: str, where: str) -> bool:

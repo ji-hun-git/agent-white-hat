@@ -42,6 +42,8 @@ from collections import OrderedDict, deque
 from functools import lru_cache
 from pathlib import Path
 
+from .lazyre import lazy
+
 RULES = json.loads((Path(__file__).resolve().parent / "data" / "webguard.json").read_text(encoding="utf-8"))
 
 
@@ -50,7 +52,7 @@ def _any(patterns: list[str]) -> re.Pattern:
 
 
 _SECRET_FILE, _PRODUCT_PAGE = _any(RULES["secret_files"]), _any(RULES["product_pages"])
-_ALL = [(name, re.compile(p, re.A), tuple(needs), where, signs) for name, p, needs, where, signs in RULES["attacks"]]
+_ALL = [(name, lazy(p, re.A), tuple(needs), where, signs) for name, p, needs, where, signs in RULES["attacks"]]
 _ALL = [(name, rx.match if rx.pattern[0] == "^" else rx.search, *rest) for name, rx, *rest in _ALL]  # one that begins with "^" is anchored in all its parts
 _SIGNS = RULES["signs"]
 
@@ -76,41 +78,41 @@ _HEADER_ATTACKS = _rules([a for a in _ALL if a[0] in RULES["header_classes"]])
 _COOKIE_ATTACKS = _rules([a for a in _ALL if a[0] in RULES["cookie_classes"] and not a[3]])
 _XSS = _rules([a for a in _ALL if a[0] == "xss"])
 _HEADER_WORDS = [(sign, tuple(words)) for sign, words in RULES["header_words"].items()]
-_SCANNER, _CRAWLER = re.compile(RULES["scanners"], re.A | re.I), re.compile(RULES["crawlers"], re.A | re.I)
-_LOGIN = re.compile(RULES["login"], re.A)
-_KEY, _UPLOAD_NAME = re.compile(RULES["keys"], re.A), re.compile(RULES["upload_names"], re.A)
-_UPLOAD_PROGRAM = re.compile(RULES["upload_programs"], re.A)
-_SEARCH_FIELD = re.compile(RULES["search_fields"], re.A | re.I)
-_SECRET_FIELD, _ATTACK_WORD = re.compile(RULES["secret_fields"], re.A | re.I), re.compile(RULES["attack_words"], re.A)
+_SCANNER, _CRAWLER = lazy(RULES["scanners"], re.A | re.I), lazy(RULES["crawlers"], re.A | re.I)
+_LOGIN = lazy(RULES["login"], re.A)
+_KEY, _UPLOAD_NAME = lazy(RULES["keys"], re.A), lazy(RULES["upload_names"], re.A)
+_UPLOAD_PROGRAM = lazy(RULES["upload_programs"], re.A)
+_SEARCH_FIELD = lazy(RULES["search_fields"], re.A | re.I)
+_SECRET_FIELD, _ATTACK_WORD = lazy(RULES["secret_fields"], re.A | re.I), lazy(RULES["attack_words"], re.A)
 
 MAX_VALUE, MAX_BODY = 8192, 131_072  # characters judged at a time; bytes of a body that are read
 _OVERLAP, _SUSPECTS = 512, 400       # of two pieces of a long value; values with a hint that are judged one by one
-_ENCODED = re.compile(r"[^\x20-\x7e]|[%\\&*]|  |0x")  # anything normalize() would change besides letter case
-_PLAIN = re.compile(r"[\w\-.,:@]*", re.A)
-_PLAIN_WORD, _PLAIN_NAME = re.compile(RULES["plain_words"], re.A), re.compile(RULES["plain_names"], re.A)
+_ENCODED = lazy(r"[^\x20-\x7e]|[%\\&*]|  |0x")  # anything normalize() would change besides letter case
+_PLAIN = lazy(r"[\w\-.,:@]*", re.A)
+_PLAIN_WORD, _PLAIN_NAME = lazy(RULES["plain_words"], re.A), lazy(RULES["plain_names"], re.A)
 _RARE_HEADERS = frozenset(RULES["path_headers"] + RULES["upload_headers"] + RULES["address_headers"])
-_SIGN = re.compile(r"[^\w\s]", re.A)
-_ENTITY = re.compile(r"&(?:#x0{0,20}([0-9a-f]{1,6})|#0{0,20}(\d{1,7})|(lt|gt|quot|apos|amp|tab|newline|colon|lpar|rpar|sol|bsol|nbsp|excl|num|equals|grave));?", re.I | re.A)
+_SIGN = lazy(r"[^\w\s]", re.A)
+_ENTITY = lazy(r"&(?:#x0{0,20}([0-9a-f]{1,6})|#0{0,20}(\d{1,7})|(lt|gt|quot|apos|amp|tab|newline|colon|lpar|rpar|sol|bsol|nbsp|excl|num|equals|grave));?", re.I | re.A)
 _NAMED = {"lt": "<", "gt": ">", "quot": '"', "apos": "'", "amp": "&", "tab": " ", "newline": " ", "colon": ":", "lpar": "(", "rpar": ")", "sol": "/", "bsol": "\\",
           "nbsp": " ", "excl": "!", "num": "#", "equals": "=", "grave": "`"}
-_UNICODE = re.compile(r"(?:%u|\\u)([0-9a-f]{4})|\\x([0-9a-f]{2})|\\u\{([0-9a-f]{1,6})\}", re.I | re.A)
-_PERCENT = re.compile(r"%([0-9a-f]{2})", re.I | re.A)
+_UNICODE = lazy(r"(?:%u|\\u)([0-9a-f]{4})|\\x([0-9a-f]{2})|\\u\{([0-9a-f]{1,6})\}", re.I | re.A)
+_PERCENT = lazy(r"%([0-9a-f]{2})", re.I | re.A)
 _LIKE = ({c: "/" for c in "\u2044\u2215\u2216\u29f5\u29f8\uff0f\uff3c\uefc8\uf025"} | {chr(0x2460 + i): str(i + 1) for i in range(9)} | {"\u24ea": "0"}
          | {"\uff0e": ".", "\u2024": ".", "\u3002": ".", "\uff61": ".", "\uff1c": "<", "\uff1e": ">", "\uff07": "'", "\uff02": '"'})
 _LIKE |= {c.encode().decode("latin-1"): as_ for c, as_ in _LIKE.items()}  # the same, read from percent escapes
-_LOOKALIKE = re.compile("|".join(sorted(_LIKE, key=len, reverse=True)))
+_LOOKALIKE = lazy("|".join(sorted(_LIKE, key=len, reverse=True)))
 # UTF-8 written longer than allowed, an old way to hide "/", "\" and "."
-_OVERLONG = re.compile(r"%(?:c0|e0%80|f0%80%80|f8%80%80%80|fc%80%80%80%80)%([a-b][0-9a-f]|[2-7][0-9a-f])|%c1%([89a-b][0-9a-f]|[1-7][0-9a-z])", re.I | re.A)
-_HEX = re.compile(r"0x(2e|2f|5c)", re.I)
+_OVERLONG = lazy(r"%(?:c0|e0%80|f0%80%80|f8%80%80%80|fc%80%80%80%80)%([a-b][0-9a-f]|[2-7][0-9a-f])|%c1%([89a-b][0-9a-f]|[1-7][0-9a-z])", re.I | re.A)
+_HEX = lazy(r"0x(2e|2f|5c)", re.I)
 _BLANK = " \t\r\n\f\v"
-_COMMENT = re.compile(r"/\*{1,3}!?\d{0,6}([^*]{0,200})\*{1,3}/")
-_LINES = re.compile(r"[^\S\r\n]+|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\xa0]+", re.A)
-_BREAKS = re.compile(r"[\r\n]{2,}")
-_WHITE = re.compile(r"\s+", re.A)
-_LINE_COMMENT = re.compile(r"(?:--|#)[^\n]*\n")
-_SQL_WORD = re.compile(r"\b(?:select|union|sleep|drop|insert|delete|update|having|benchmark|waitfor)\b", re.A)
-_SPLIT_WORD = re.compile(r"\b(?:or|and|document|window|self|top|parent|alert|eval|exec|system|assert|passthru|gz\w{4,10}|replace)\b", re.A)  # what a comment is put behind
-_NUMBER_HOST = re.compile(r"(?:[/\\@:]|^)((?:0x[0-9a-f]{1,8}|\d{1,11})(?:\.(?:0x[0-9a-f]{1,8}|\d{1,11})){0,3})\.?(?=[:/\\?#]|$)", re.A)
+_COMMENT = lazy(r"/\*{1,3}!?\d{0,6}([^*]{0,200})\*{1,3}/")
+_LINES = lazy(r"[^\S\r\n]+|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\xa0]+", re.A)
+_BREAKS = lazy(r"[\r\n]{2,}")
+_WHITE = lazy(r"\s+", re.A)
+_LINE_COMMENT = lazy(r"(?:--|#)[^\n]*\n")
+_SQL_WORD = lazy(r"\b(?:select|union|sleep|drop|insert|delete|update|having|benchmark|waitfor)\b", re.A)
+_SPLIT_WORD = lazy(r"\b(?:or|and|document|window|self|top|parent|alert|eval|exec|system|assert|passthru|gz\w{4,10}|replace)\b", re.A)  # what a comment is put behind
+_NUMBER_HOST = lazy(r"(?:[/\\@:]|^)((?:0x[0-9a-f]{1,8}|\d{1,11})(?:\.(?:0x[0-9a-f]{1,8}|\d{1,11})){0,3})\.?(?=[:/\\?#]|$)", re.A)
 _METADATA = {int(ipaddress.ip_address(a)) for a in RULES["metadata"]}
 
 
@@ -234,9 +236,9 @@ def _noise(value: str) -> bool:
     return len(value) > 300 and 5 * len(_SIGN.findall(value)) > len(value)
 
 
-_GRAVE_PATH = re.compile(RULES["grave_paths"], re.A)
-_TEXT_AFTER = re.compile(r"[ \t\"'`)>\]},;][^\n]{0,40}[a-z]", re.A)
-_PLAYER = re.compile(RULES["players"], re.A | re.I)
+_GRAVE_PATH = lazy(RULES["grave_paths"], re.A)
+_TEXT_AFTER = lazy(r"[ \t\"'`)>\]},;][^\n]{0,40}[a-z]", re.A)
+_PLAYER = lazy(RULES["players"], re.A | re.I)
 
 
 def _told_about(value: str) -> bool:
@@ -295,8 +297,8 @@ def _cookie_attack(cookie: str) -> str | None:
 
 # -------------------------------------------------------------------------------------------------- what a request holds
 
-_ORDINARY_PATH = re.compile(r"(?:/[\w\-~@+,=$!*]+(?:\.[\w\-~@+,=$!*]+)*)*/?", re.A)
-_ORIGIN = re.compile(r"[a-z][a-z0-9+.-]{0,20}://[^/\\?#]*", re.I | re.A)
+_ORDINARY_PATH = lazy(r"(?:/[\w\-~@+,=$!*]+(?:\.[\w\-~@+,=$!*]+)*)*/?", re.A)
+_ORIGIN = lazy(r"[a-z][a-z0-9+.-]{0,20}://[^/\\?#]*", re.I | re.A)
 
 
 def resolve(path: str) -> tuple[str, bool]:
@@ -318,23 +320,23 @@ def resolve(path: str) -> tuple[str, bool]:
 
 # in place of a field's name: the value is itself a name, the name of an uploaded file, or a whole body of no known form
 KEY, FILE, TEXT = "\x00key", "\x00file", "\x00text"
-_STRING = re.compile(r"""\"((?:[^\"\\]+|\\.)*)(?:\"|\\?\Z)(\s{0,50}:)?|'((?:[^'\\]+|\\.)*)(?:'|\\?\Z)(\s{0,50}:)?""", re.S)
-_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|(.))", re.S | re.A)
+_STRING = lazy(r"""\"((?:[^\"\\]+|\\.)*)(?:\"|\\?\Z)(\s{0,50}:)?|'((?:[^'\\]+|\\.)*)(?:'|\\?\Z)(\s{0,50}:)?""", re.S)
+_ESCAPE = lazy(r"\\(?:u([0-9a-fA-F]{4})|(.))", re.S | re.A)
 _ESCAPED = {"b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
-_JSON_REST = re.compile(r"[\s{}\[\]:,\d.eE+\-truefalsnINity]*", re.A)
-_FETCHES = re.compile(r"<!entity\s{1,50}(?:%\s{1,50})?[^\s<>]{1,80}\s{1,50}(?:system|public)\b[^>]{0,300}|<!doctype\s{1,50}[^\s<>\[]{1,80}\s{1,50}system\b[^>]{0,300}", re.I | re.A)
-_FORM = re.compile(r"[\w.\[\]%+$-]{1,80}=", re.A)
-_HALF_A_NAME = re.compile(r"[\w.\[\]%+$-]{0,80}", re.A)
-_XML = re.compile(r"=[ \t\r\n]{0,5}(?:\"([^\"<]+)\"|'([^'<]+)')|>([^<>]+)(?=<)|<!\[CDATA\[((?:[^\]]|\](?!\]>))+)")
-_BOUNDARY = re.compile(r"boundary=\"?([^\";,\r\n]{1,200})", re.I)
+_JSON_REST = lazy(r"[\s{}\[\]:,\d.eE+\-truefalsnINity]*", re.A)
+_FETCHES = lazy(r"<!entity\s{1,50}(?:%\s{1,50})?[^\s<>]{1,80}\s{1,50}(?:system|public)\b[^>]{0,300}|<!doctype\s{1,50}[^\s<>\[]{1,80}\s{1,50}system\b[^>]{0,300}", re.I | re.A)
+_FORM = lazy(r"[\w.\[\]%+$-]{1,80}=", re.A)
+_HALF_A_NAME = lazy(r"[\w.\[\]%+$-]{0,80}", re.A)
+_XML = lazy(r"=[ \t\r\n]{0,5}(?:\"([^\"<]+)\"|'([^'<]+)')|>([^<>]+)(?=<)|<!\[CDATA\[((?:[^\]]|\](?!\]>))+)")
+_BOUNDARY = lazy(r"boundary=\"?([^\";,\r\n]{1,200})", re.I)
 # A part that every server takes for a file: a name, a file name that is not empty, and nothing that programs read in different ways
 _VALUE = r"=(?:\"(?:[^\"\\\r\n]|\\(?!\")){0,1000}\"|[^;\"\\\s]{1,1000})"
 _OTHERS = r"(?:[ \t]{0,20};[ \t]{0,20}(?!filename=)[\w*-]{1,40}" + _VALUE + "){0,8}"
-_UPLOAD = re.compile(r"content-disposition[ \t]{0,20}:[ \t]{0,20}[\w-]{1,40}" + _OTHERS + r"[ \t]{0,20};[ \t]{0,20}filename(?!=\"\")" + _VALUE + _OTHERS + r"[ \t]{0,20};?\r?$", re.I | re.A)
-_PART_NAME = re.compile(r";[ \t]{0,20}(filename|name)\*?[ \t]{0,20}=[ \t]{0,20}(?:\"((?:[^\"\\\r\n]|\\.)*)\"|([^;\"\r\n]*))", re.I)
-_STREAMS = re.compile(r"(?:image|audio|video|font)/|text/event-stream|application/(?:octet-stream|grpc|(?:x-)?ndjson|jsonl|(?:x-)?protobuf|zip|gzip|pdf|wasm|x-tar|vnd\.(?:apache|ms-|openxml))", re.I)
-_OTHER_CHARSET = re.compile(r"charset=\"?(?:utf-?7|ibm|cp(?:037|424|500|875|1026|1140)|x?-?ebcdic|iso-2022|hz-)", re.I)
-_ACCOUNT = re.compile(rb"(?:^|[&{,\s\"])(?:user(?:_?name|_?id)?|e-?mail|login|account|phone|id|identifier)\"?\s{0,5}[=:]\s{0,5}\"?([^\"&,}\s]{1,100})", re.I)
+_UPLOAD = lazy(r"content-disposition[ \t]{0,20}:[ \t]{0,20}[\w-]{1,40}" + _OTHERS + r"[ \t]{0,20};[ \t]{0,20}filename(?!=\"\")" + _VALUE + _OTHERS + r"[ \t]{0,20};?\r?$", re.I | re.A)
+_PART_NAME = lazy(r";[ \t]{0,20}(filename|name)\*?[ \t]{0,20}=[ \t]{0,20}(?:\"((?:[^\"\\\r\n]|\\.)*)\"|([^;\"\r\n]*))", re.I)
+_STREAMS = lazy(r"(?:image|audio|video|font)/|text/event-stream|application/(?:octet-stream|grpc|(?:x-)?ndjson|jsonl|(?:x-)?protobuf|zip|gzip|pdf|wasm|x-tar|vnd\.(?:apache|ms-|openxml))", re.I)
+_OTHER_CHARSET = lazy(r"charset=\"?(?:utf-?7|ibm|cp(?:037|424|500|875|1026|1140)|x?-?ebcdic|iso-2022|hz-)", re.I)
+_ACCOUNT = lazy(rb"(?:^|[&{,\s\"])(?:user(?:_?name|_?id)?|e-?mail|login|account|phone|id|identifier)\"?\s{0,5}[=:]\s{0,5}\"?([^\"&,}\s]{1,100})", re.I)
 
 
 def _unescaped(text: str) -> str:
@@ -479,9 +481,9 @@ class Decision:
         self.status, self.rule, self.address, self.decoy = status, rule, address, decoy
 
 
-_LEAKS = [(name, re.compile(p.encode(), re.A)) for name, p in RULES["leaks"]]
-_LEAK_HINT = re.compile(rb"sk-|sk_live_|rk_live_|AKIA|ASIA|gh[pousr]_|github_pat_|xox[abprs]-|npm_|hf_|PRIVATE KEY|://[^\s/\"'<>]{1,60}:")
-_TEXT_TYPE = re.compile(r"text/|json|javascript|xml", re.I)
+_LEAKS = [(name, lazy(p.encode(), re.A)) for name, p in RULES["leaks"]]
+_LEAK_HINT = lazy(rb"sk-|sk_live_|rk_live_|AKIA|ASIA|gh[pousr]_|github_pat_|xox[abprs]-|npm_|hf_|PRIVATE KEY|://[^\s/\"'<>]{1,60}:")
+_TEXT_TYPE = lazy(r"text/|json|javascript|xml", re.I)
 
 
 def leaks(chunk: bytes) -> list[tuple[str, int, int]]:

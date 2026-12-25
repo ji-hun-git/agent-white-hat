@@ -11,6 +11,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from .lazyre import lazy
 from .model import Finding, rule
 from .programs import find
 
@@ -22,8 +23,8 @@ R_AV = rule(
     attack=("T1204",), refs=("https://learn.microsoft.com/en-us/defender-endpoint/command-line-arguments-microsoft-defender-antivirus",
                              "https://docs.clamav.net/manual/Usage/Scanning.html"))
 
-TEST_SIGNATURES = re.compile(r"EICAR|Test[-_ ]?File|Clamav\.Test", re.I)
-PUA = re.compile(r"\b(?:PUA|PUP|HackTool|Adware|RiskWare|Tool|Unwanted|Generic\.Tool)\b", re.I)
+TEST_SIGNATURES = lazy(r"EICAR|Test[-_ ]?File|Clamav\.Test", re.I)
+PUA = lazy(r"\b(?:PUA|PUP|HackTool|Adware|RiskWare|Tool|Unwanted|Generic\.Tool)\b", re.I)
 
 
 def defender_path() -> Path | None:

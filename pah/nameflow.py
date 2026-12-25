@@ -84,7 +84,7 @@ def one_known_file(text: str, address: str) -> bool:
 
 
 # memory/2026-12-24.md, memory/$TODAY.md: the note of the day, which an agent's own scripts start
-_DAYS_NOTE = re.compile(r"/memory/(?:[\w.-]{1,60}/){0,3}[^/]{0,40}(?:\$\{?\w{0,20}(?:DATE|TODAY|DAY|NOW)\w{0,20}\}?|\d{4}-\d\d-\d\d)[^/]{0,40}\.md$", re.I)
+_DAYS_NOTE = lazy(r"/memory/(?:[\w.-]{1,60}/){0,3}[^/]{0,40}(?:\$\{?\w{0,20}(?:DATE|TODAY|DAY|NOW)\w{0,20}\}?|\d{4}-\d\d-\d\d)[^/]{0,40}\.md$", re.I)
 
 
 class Report:

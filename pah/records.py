@@ -9,33 +9,34 @@ from __future__ import annotations
 
 import re
 
+from .lazyre import lazy
 from .whose import names_whose
 
-_SQL = re.compile(r"(?i)([\"'`]{1,3})\s{0,40}(select|update|delete)\s(?=[^;]{0,2000}?\bwhere\b)")
-_TABLE = re.compile(r"(?i)\b(?:from|update)\s{1,20}(?:only\s{1,9})?[\"`\[]?(?:\w{1,60}[\"`\]]?\.[\"`\[]?)?(\w{1,60})")
-_BY_ID = re.compile(r"(?i)(?:^|[\s(.\"`\[])(?:id|uuid|pk|slug|\w{1,40}_id)[\"`\]]?\s{0,9}=\s{0,9}(?:\$\d|\?|%s|%\(\w{1,40}\)s|:\w{1,40}|@\w{1,40}|\$\{|\{|['\"]?\s?\+)")
-_COLUMN = re.compile(r"(?i)\b(\w{2,40})_id[\"`\]]?\s{0,9}=(?!=)")
-_AN_ID = re.compile(r"(?i)(?:\bid|\buuid|_id|[a-z]Id|_by|_no|\bowner)[\"`\]]?\s{0,9}=(?!=)")
+_SQL = lazy(r"(?i)([\"'`]{1,3})\s{0,40}(select|update|delete)\s(?=[^;]{0,2000}?\bwhere\b)")
+_TABLE = lazy(r"(?i)\b(?:from|update)\s{1,20}(?:only\s{1,9})?[\"`\[]?(?:\w{1,60}[\"`\]]?\.[\"`\[]?)?(\w{1,60})")
+_BY_ID = lazy(r"(?i)(?:^|[\s(.\"`\[])(?:id|uuid|pk|slug|\w{1,40}_id)[\"`\]]?\s{0,9}=\s{0,9}(?:\$\d|\?|%s|%\(\w{1,40}\)s|:\w{1,40}|@\w{1,40}|\$\{|\{|['\"]?\s?\+)")
+_COLUMN = lazy(r"(?i)\b(\w{2,40})_id[\"`\]]?\s{0,9}=(?!=)")
+_AN_ID = lazy(r"(?i)(?:\bid|\buuid|_id|[a-z]Id|_by|_no|\bowner)[\"`\]]?\s{0,9}=(?!=)")
 # Words that say whose a record is. Only the part after FROM counts: SELECT id, user_id FROM … asks for it and compares nothing.
-WHOSE = re.compile(r"(?i)(?<![a-z])(?:user|owner|author|creator|created_?by|tenant|org|organi[sz]ation|team|account|workspace|customer|member|uid|belongs|email|session|share|public|published|token|current_?user|viewer|auth)"
-                   r"(?:_?id|s|ed|ship|_?token)?(?![a-z])|(?<=[a-z])(?:User|Owner|Author|Tenant|Org|Team|Account|Workspace|Customer|Member)(?:Id|ID|s)?(?![a-z])")
+WHOSE = lazy(r"(?i)(?<![a-z])(?:user|owner|author|creator|created_?by|tenant|org|organi[sz]ation|team|account|workspace|customer|member|uid|belongs|email|session|share|public|published|token|current_?user|viewer|auth)"
+             r"(?:_?id|s|ed|ship|_?token)?(?![a-z])|(?<=[a-z])(?:User|Owner|Author|Tenant|Org|Team|Account|Workspace|Customer|Member)(?:Id|ID|s)?(?![a-z])")
 _BUILDERS = (
     # knex('invoices').where({ id }), .where('id', x), .where('id', '=', x), .eq('id', x) of a Supabase client with every right
-    re.compile(r"\.\s?(?:where|andWhere|filter)\s?\(\s{0,20}(?:\{\s{0,20}(?:id|_id|uuid|slug)\b|[\"'`](?:\w{1,40}\.)?(?:id|_id|uuid|slug)[\"'`]\s?,)"),
-    re.compile(r"\.\s?(?:where|filter)\s?\(\s{0,20}\(?\s?(?:eq|sql\.eq)\s?\(\s?[\w$.]{1,80}\.(?:id|uuid|slug)\s?,"),
-    re.compile(r"\.\s?eq\s?\(\s?[\"'`](?:id|uuid|slug)[\"'`]\s?,"),
-    re.compile(r"\.\s?(?:doc|document)\s?\((?=\s?[\w$.\[\]`{}]{2,120}\s?\))"),
+    lazy(r"\.\s?(?:where|andWhere|filter)\s?\(\s{0,20}(?:\{\s{0,20}(?:id|_id|uuid|slug)\b|[\"'`](?:\w{1,40}\.)?(?:id|_id|uuid|slug)[\"'`]\s?,)"),
+    lazy(r"\.\s?(?:where|filter)\s?\(\s{0,20}\(?\s?(?:eq|sql\.eq)\s?\(\s?[\w$.]{1,80}\.(?:id|uuid|slug)\s?,"),
+    lazy(r"\.\s?eq\s?\(\s?[\"'`](?:id|uuid|slug)[\"'`]\s?,"),
+    lazy(r"\.\s?(?:doc|document)\s?\((?=\s?[\w$.\[\]`{}]{2,120}\s?\))"),
 )
-_ADMIN_CLIENT = re.compile(r"(?i)(?:admin|service)\w{0,20}$")
+_ADMIN_CLIENT = lazy(r"(?i)(?:admin|service)\w{0,20}$")
 _PY = (
-    re.compile(r"\bquery\(\s?(?:\w{1,40}\.)?(\w{1,60})\s?\)\s?\.\s?get\(\s?"),
-    re.compile(r"(?<![\w.])([A-Z]\w{0,60})\s?\.\s?(?:get_by_id|get_or_none|get_or_404|get|find_one|find_by_id|fetch_one|objects\.aget|aget)\(\s?(?!['\"])(?=(?:(?:id|pk|uuid|_id|slug)\s?=\s?|\1\.(?:id|pk|uuid|slug)\s?==\s?|(?:PydanticObjectId|ObjectId|int|str|UUID)?\(?[a-z_]\w{0,40}\)?\s?\)))"),
-    re.compile(r"(?<![\w.])([A-Z]\w{0,60})\s?\.\s?(?:select|filter|find|objects)\s?(?:\([^()\n]{0,80}\))?\s?\.?\s?(?:where|filter|first)?\(\s?(?=(?:id|pk|uuid)\s?=\s?|\1\.(?:id|pk|uuid)\s?==\s?)"),
+    lazy(r"\bquery\(\s?(?:\w{1,40}\.)?(\w{1,60})\s?\)\s?\.\s?get\(\s?"),
+    lazy(r"(?<![\w.])([A-Z]\w{0,60})\s?\.\s?(?:get_by_id|get_or_none|get_or_404|get|find_one|find_by_id|fetch_one|objects\.aget|aget)\(\s?(?!['\"])(?=(?:(?:id|pk|uuid|_id|slug)\s?=\s?|\1\.(?:id|pk|uuid|slug)\s?==\s?|(?:PydanticObjectId|ObjectId|int|str|UUID)?\(?[a-z_]\w{0,40}\)?\s?\)))"),
+    lazy(r"(?<![\w.])([A-Z]\w{0,60})\s?\.\s?(?:select|filter|find|objects)\s?(?:\([^()\n]{0,80}\))?\s?\.?\s?(?:where|filter|first)?\(\s?(?=(?:id|pk|uuid)\s?=\s?|\1\.(?:id|pk|uuid)\s?==\s?)"),
 )
-_CHANGES = re.compile(r"(?i)\b(?:update|delete|destroy|remove|del|set|patch|replace)\s?\(")
-_LEFT_AFTER = re.compile(r"\s{0,60}\??\.\s?[\w$]{1,40}\s?(?=\()|\s{0,60}\??\.\s?[\w$]{1,40}|\s?!")
+_CHANGES = lazy(r"(?i)\b(?:update|delete|destroy|remove|del|set|patch|replace)\s?\(")
+_LEFT_AFTER = lazy(r"\s{0,60}\??\.\s?[\w$]{1,40}\s?(?=\()|\s{0,60}\??\.\s?[\w$]{1,40}|\s?!")
 
-_BEGINS = re.compile(r"\n[^\S\n]*(?=(?:const|let|var|return|await|if|for|try|async)\b|[\w, ]{1,60}\s=\s|[)}])")
+_BEGINS = lazy(r"\n[^\S\n]*(?=(?:const|let|var|return|await|if|for|try|async)\b|[\w, ]{1,60}\s=\s|[)}])")
 
 
 def _closed(text: str, opened: int, limit: int = 4000) -> int:

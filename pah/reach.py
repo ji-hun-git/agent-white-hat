@@ -13,30 +13,31 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from .appsec import _JS_CLASS, NOT_HELPER, PY_DEF, R_REACH, _call_args, _close, _interpolations, _js_taint, _py_def_span, _py_taint, _split_args, _top_level, assigns, js_functions
+from .lazyre import lazy
 
-_RUN_JS = re.compile(r"(?<![\w$.])(?:(?:child_process|childProcess|cp)\.)?(exec|execSync|execAsync|execPromise|spawn|spawnSync|execFile|execFileSync|execa|execaSync|execaCommand|execaCommandSync|eval)\s*\(|\bnew\s+(Function)\s*\(|\b(?:shell|shelljs|sh)\.(exec)\s*\(")
-_RUN_PY = re.compile(r"\bos\.(system|popen)\s*\(|\b(?:subprocess|sp)\.(run|call|check_call|check_output|Popen|getoutput|getstatusoutput)\s*\(|(?<![\w.])(eval|exec)\s*\(|\b(create_subprocess_shell|create_subprocess_exec)\s*\(")
+_RUN_JS = lazy(r"(?<![\w$.])(?:(?:child_process|childProcess|cp)\.)?(exec|execSync|execAsync|execPromise|spawn|spawnSync|execFile|execFileSync|execa|execaSync|execaCommand|execaCommandSync|eval)\s*\(|\bnew\s+(Function)\s*\(|\b(?:shell|shelljs|sh)\.(exec)\s*\(")
+_RUN_PY = lazy(r"\bos\.(system|popen)\s*\(|\b(?:subprocess|sp)\.(run|call|check_call|check_output|Popen|getoutput|getstatusoutput)\s*\(|(?<![\w.])(eval|exec)\s*\(|\b(create_subprocess_shell|create_subprocess_exec)\s*\(")
 _FILE_WORDS = "readFile|readFileSync|createReadStream|createWriteStream|unlink|unlinkSync|rm|rmSync|writeFile|writeFileSync|appendFile|appendFileSync|copyFile|copyFileSync|cp|cpSync|rename|renameSync|readdir|readdirSync|rmdir|rmdirSync|opendir"
-_FILE_JS = re.compile(rf"\b(?:fs|fsp|fse|fsPromises|fs\.promises)\.({_FILE_WORDS})\s*\(|\bres\s*\.\s*(sendFile|download)\s*\(|\bBun\.file\s*\(")
-_FILE_PY = re.compile(r"(?<![\w.])(open|send_file|FileResponse)\s*\(|\bos\.(remove|unlink|rename|replace|rmdir|removedirs|listdir)\s*\(|\b(?:shutil\.(?:rmtree|copy|copy2|copyfile|copytree|move)|aiofiles\.open)\s*\(")
+_FILE_JS = lazy(rf"\b(?:fs|fsp|fse|fsPromises|fs\.promises)\.({_FILE_WORDS})\s*\(|\bres\s*\.\s*(sendFile|download)\s*\(|\bBun\.file\s*\(")
+_FILE_PY = lazy(r"(?<![\w.])(open|send_file|FileResponse)\s*\(|\bos\.(remove|unlink|rename|replace|rmdir|removedirs|listdir)\s*\(|\b(?:shutil\.(?:rmtree|copy|copy2|copyfile|copytree|move)|aiofiles\.open)\s*\(")
 _BY_PATH = re.compile(r"(?<=[\w)])\.(?:read_text|read_bytes|write_text|write_bytes|unlink|iterdir|open)\s*\(")  # (ROOT / name).read_text()
-_CALL_JS = re.compile(r"(?<![\w$.])(fetch|\$fetch|got|needle|request|ofetch|ky|nodeFetch|node_fetch|undiciFetch)\s*\(|\b(?:axios|superagent|got|ky|needle|undici)(?:\.(?:get|post|put|request|head|patch|stream|fetch))?\s*\(|\bhttps?\.(?:get|request)\s*\(|\b\w{0,30}[pP]age\.(?:goto)\s*\(|"
-                      # libraries that fetch the address they are given: feeds, previews of links, pictures, pages, documents
-                      r"\.(?:parseURL|fromURL|fromUrl|loadFromURL)\s*\(|(?<![\w$.])(?:getLinkPreview|getPreviewFromContent|unfurl|ogs|openGraphScraper|openGraph|fetchSiteMetadata|urlMetadata|metascraper|extractFromUrl|oembed|probeImageSize|probe|axiosRetry|"
-                      r"downloadImage|loadImage|gotScraping|fetchWithTimeout|crawl|scrapeUrl|ytdl|parseFeed|feedparser)\s*\(|\b(?:Jimp|Parser|JSDOM|feed\w{0,10}|rss\w{0,10}|parser)\.(?:read|fromURL|parseURL|load)\s*\((?=\s*(?:[\w$.]{0,60}(?:url|link|address|href|feed|src)\b))")
-_CALL_PY = re.compile(r"\b(?:requests|httpx|client|session)\.(?:get|post|put|head|request|stream)\s*\(|\burlopen\s*\(|\burlretrieve\s*\(|\bpage\.goto\s*\(|\b(?:feedparser\.parse|newspaper\.Article|trafilatura\.fetch_url|pd\.read_(?:csv|json|html|excel|xml|parquet)|wget\.download|"
-                      r"opengraph\w*\.(?:OpenGraph|parse_page)|(?:WebBaseLoader|UnstructuredURLLoader|RecursiveUrlLoader|AsyncHtmlLoader|SitemapLoader)|metadata_parser\.MetadataParser|yt_dlp\w*\.\w{0,20}extract_info|cv2\.VideoCapture)\s*\(")
-_CAST = re.compile(r"\b(?:Number|parseInt|parseFloat|BigInt|int|float|UUID)\s*\(")
-_CASTS = re.compile(r"\b(?:Number|parseInt|parseFloat|BigInt|int|float|UUID)\s*\([^()\n]{0,200}\)")
+_CALL_JS = lazy(r"(?<![\w$.])(fetch|\$fetch|got|needle|request|ofetch|ky|nodeFetch|node_fetch|undiciFetch)\s*\(|\b(?:axios|superagent|got|ky|needle|undici)(?:\.(?:get|post|put|request|head|patch|stream|fetch))?\s*\(|\bhttps?\.(?:get|request)\s*\(|\b\w{0,30}[pP]age\.(?:goto)\s*\(|"
+                # libraries that fetch the address they are given: feeds, previews of links, pictures, pages, documents
+                r"\.(?:parseURL|fromURL|fromUrl|loadFromURL)\s*\(|(?<![\w$.])(?:getLinkPreview|getPreviewFromContent|unfurl|ogs|openGraphScraper|openGraph|fetchSiteMetadata|urlMetadata|metascraper|extractFromUrl|oembed|probeImageSize|probe|axiosRetry|"
+                r"downloadImage|loadImage|gotScraping|fetchWithTimeout|crawl|scrapeUrl|ytdl|parseFeed|feedparser)\s*\(|\b(?:Jimp|Parser|JSDOM|feed\w{0,10}|rss\w{0,10}|parser)\.(?:read|fromURL|parseURL|load)\s*\((?=\s*(?:[\w$.]{0,60}(?:url|link|address|href|feed|src)\b))")
+_CALL_PY = lazy(r"\b(?:requests|httpx|client|session)\.(?:get|post|put|head|request|stream)\s*\(|\burlopen\s*\(|\burlretrieve\s*\(|\bpage\.goto\s*\(|\b(?:feedparser\.parse|newspaper\.Article|trafilatura\.fetch_url|pd\.read_(?:csv|json|html|excel|xml|parquet)|wget\.download|"
+                r"opengraph\w*\.(?:OpenGraph|parse_page)|(?:WebBaseLoader|UnstructuredURLLoader|RecursiveUrlLoader|AsyncHtmlLoader|SitemapLoader)|metadata_parser\.MetadataParser|yt_dlp\w*\.\w{0,20}extract_info|cv2\.VideoCapture)\s*\(")
+_CAST = lazy(r"\b(?:Number|parseInt|parseFloat|BigInt|int|float|UUID)\s*\(")
+_CASTS = lazy(r"\b(?:Number|parseInt|parseFloat|BigInt|int|float|UUID)\s*\([^()\n]{0,200}\)")
 
 # Other names for the same things: const run = promisify(exec), import { readFile } from 'fs/promises', async with httpx.AsyncClient() as http.
-_PROMISED = re.compile(r"(?:const|let|var)\s+([\w$]{1,60})\s*=\s*(?:util\.)?promisify\(\s*(?:[\w$]{1,40}\.)?(exec)\s*\)")
-_NAMED_JS = re.compile(r"\{([^{}]{1,600})\}\s*(?:from\s*|=\s*(?:await\s+)?(?:require|import)\s*\(\s*)['\"](?:node:)?(fs|fs/promises|child_process)['\"]")
-_CLIENT_PY = re.compile(r"\b(?:httpx\.(?:Async)?Client|aiohttp\.ClientSession|requests\.Session)\s*\([^\n]{0,200}?\)\s*as\s+(\w{1,40})|\b(\w{1,40})\s*=\s*(?:httpx\.(?:Async)?Client|aiohttp\.ClientSession|requests\.Session)\s*\(")
+_PROMISED = lazy(r"(?:const|let|var)\s+([\w$]{1,60})\s*=\s*(?:util\.)?promisify\(\s*(?:[\w$]{1,40}\.)?(exec)\s*\)")
+_NAMED_JS = lazy(r"\{([^{}]{1,600})\}\s*(?:from\s*|=\s*(?:await\s+)?(?:require|import)\s*\(\s*)['\"](?:node:)?(fs|fs/promises|child_process)['\"]")
+_CLIENT_PY = lazy(r"\b(?:httpx\.(?:Async)?Client|aiohttp\.ClientSession|requests\.Session)\s*\([^\n]{0,200}?\)\s*as\s+(\w{1,40})|\b(\w{1,40})\s*=\s*(?:httpx\.(?:Async)?Client|aiohttp\.ClientSession|requests\.Session)\s*\(")
 _FILE_NAMES = frozenset(_FILE_WORDS.split("|"))
-_FROM_PY = re.compile(r"(?m)^[ \t]*from\s+(subprocess|os|shutil|requests|httpx|urllib\.request)\s+import\s+(\([^)]{0,600}\)|[^\n]{1,300})")
+_FROM_PY = lazy(r"(?m)^[ \t]*from\s+(subprocess|os|shutil|requests|httpx|urllib\.request)\s+import\s+(\([^)]{0,600}\)|[^\n]{1,300})")
 _FROM_KINDS = {"run": "command", "call": "command", "check_call": "command", "check_output": "command", "Popen": "command", "getoutput": "command", "system": "command", "popen": "command", "remove": "file", "unlink": "file", "rmtree": "file"}
-_AXIOS = re.compile(r"\b(\w{1,40})\s{0,9}(?::\s{0,9}\w{1,60}\s{0,9})?=\s{0,9}(?:axios|got|ky|superagent)\.(?:create|extend|agent)\s{0,9}\(")
+_AXIOS = lazy(r"\b(\w{1,40})\s{0,9}(?::\s{0,9}\w{1,60}\s{0,9})?=\s{0,9}(?:axios|got|ky|superagent)\.(?:create|extend|agent)\s{0,9}\(")
 _RUN_NAMES = frozenset(("exec", "execSync"))
 
 SAID = {"code": "request data is run as code", "command": "request data is part of a shell command: `; another command` in it runs too", "file": "a file is named by the request: `../` in the name leaves the folder",
@@ -80,12 +81,12 @@ def _doors(text: str, js: bool) -> dict[str, re.Pattern | None]:
 
 # --------------------------------------------------------------------------------------------- the value and what looks at it
 
-_PART = re.compile(r"[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*(?!\s*\()|\[\s*['\"][\w-]+['\"]\s*\]|\.get\(\s*['\"][\w-]+['\"]\s*\)|\.(?:query|param|header)\(\s*['\"][\w-]+['\"]\s*\))*")
-_STRING = re.compile(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"")
+_PART = lazy(r"[A-Za-z_$][\w$]*(?:\??\.[A-Za-z_$][\w$]*(?!\s*\()|\[\s*['\"][\w-]+['\"]\s*\]|\.get\(\s*['\"][\w-]+['\"]\s*\)|\.(?:query|param|header)\(\s*['\"][\w-]+['\"]\s*\))*")
+_STRING = lazy(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"")
 _WORDS = frozenset(("await", "new", "String", "str", "return", "const", "let", "var", "if", "not", "and", "or", "in", "is", "None", "null", "undefined", "true", "false", "True", "False", "path", "Path", "os", "process", "URL", "encodeURIComponent",
                     "req", "request", "res", "ctx", "c", "event", "console", "Buffer", "JSON", "Number", "pathlib", "urllib", "typeof", "f", "r", "b", "fs", "self", "this"))
-_KEEPS = re.compile(r"(?:await\s{1,9})?\(?\s{0,9}(?:new\s+URL|(?:urllib\.parse\.)?url(?:parse|split)|(?:os\.)?path\.(?:resolve|join|normalize|relative|abspath|realpath|normpath|relpath)|realpath(?:Sync)?|String|str|(?:pathlib\.)?Path|decodeURIComponent|unquote)\s{0,9}\(|(?:await\s{1,9})?\(?\s{0,9}[A-Za-z_][\w.]*\s*/\s*[(\w]"
-                    r"|(?:await\s{1,9})?[\w$.\[\]'\"]{1,100}\.(?:trim|strip|toLowerCase|lower|toString|resolve|decode|normalize)\(")
+_KEEPS = lazy(r"(?:await\s{1,9})?\(?\s{0,9}(?:new\s+URL|(?:urllib\.parse\.)?url(?:parse|split)|(?:os\.)?path\.(?:resolve|join|normalize|relative|abspath|realpath|normpath|relpath)|realpath(?:Sync)?|String|str|(?:pathlib\.)?Path|decodeURIComponent|unquote)\s{0,9}\(|(?:await\s{1,9})?\(?\s{0,9}[A-Za-z_][\w.]*\s*/\s*[(\w]"
+              r"|(?:await\s{1,9})?[\w$.\[\]'\"]{1,100}\.(?:trim|strip|toLowerCase|lower|toString|resolve|decode|normalize)\(")
 
 
 def _parts(expr: str) -> list[str]:
@@ -123,7 +124,7 @@ def _near(first: str, body: str, js: bool, back: bool = True) -> re.Pattern | No
     return re.compile(rf"(?<![\w$.])(?:{alts})(?![\w$])") if alts else None
 
 
-_JOINS = re.compile(r"\bjoin\s*\(|\bresolve\s*\(|\$\{|^\s*[fF]['\"]|['\"]\s*\+|\+\s*['\"]|\w\s*/\s*[\w(]|\+\s*\w|\bconcat\(")
+_JOINS = lazy(r"\bjoin\s*\(|\bresolve\s*\(|\$\{|^\s*[fF]['\"]|['\"]\s*\+|\+\s*['\"]|\w\s*/\s*[\w(]|\+\s*\w|\bconcat\(")
 
 
 def _pieces(first: str, body: str, js: bool, taint) -> tuple[str, list[str]]:
@@ -138,7 +139,7 @@ def _pieces(first: str, body: str, js: bool, taint) -> tuple[str, list[str]]:
     return whole, [p for p in _parts(_CASTS.sub("0", expr)) if taint.touches(p)] if _JOINS.search(expr) else []
 
 
-_LOGGED = re.compile(r"\b(?:console|logger|logging|log|winston|pino)\.\w{1,12}\([^\n]{0,600}")  # written down, not looked at
+_LOGGED = lazy(r"\b(?:console|logger|logging|log|winston|pino)\.\w{1,12}\([^\n]{0,600}")  # written down, not looked at
 _JUDGED = (r"(?:\s*(?:\|\|[^\n=!]{0,20}|\?\?[^\n=!]{0,20}|\??\.(?:toLowerCase|lower|strip|trim|split|replace|rstrip|rsplit)\([^()\n]{0,40}\)(?:\[-?\d\])?|\)))*\s*(?:[!=]==?|(?:not\s+)?in\b|\??\.(?:endsWith|startsWith|endswith|startswith|match|includes)\()")
 _LOOKS = r"\b\w*(?:has|includes|indexOf|test|some|every|lookup|resolve|isIP|getaddrinfo|gethostby|ip_address|match|search|[pP]rivate|[aA]llow|[bB]lock|[vV]alid|[cC]heck|[sS]afe|[pP]ublic|[iI]nternal|[pP]ermit|[tT]rust|[vV]erif|[aA]ssert|[eE]nsure)\w*\([^()\n]{0,80}"
 
@@ -154,8 +155,8 @@ def _host_judged(n: str, body: str) -> bool:
     return bool(re.search(rf"(?:{alts}){_JUDGED}|[!=]==?\s*(?:{alts})|{_LOOKS}(?:{alts})", body))
 
 
-_LOOPS = re.compile(r"\bfor\s{1,20}[\w,()][\w ,()]{0,120}? in\b")
-_ANCHORED = re.compile(r"/\^[^/\n]*|['\"]\^|\\A|fullmatch")
+_LOOPS = lazy(r"\bfor\s{1,20}[\w,()][\w ,()]{0,120}? in\b")
+_ANCHORED = lazy(r"/\^[^/\n]*|['\"]\^|\\A|fullmatch")
 
 
 def _regex_holds(said: str, whole: str, kind: str) -> bool:
@@ -174,8 +175,8 @@ def _regex_holds(said: str, whole: str, kind: str) -> bool:
     return bool(_ANCHORED.search(said)) and not re.search(r"\.[*+]\$?['\"/]", said)
 
 
-_JUDGES = re.compile(r"(?<!in)valid|invalid(?!at)|safe|check(?!out|_output|_call|point)|assert|allow|inside|within|permit|ensure(?!_?dir)|saniti|clean(?!_?up)|public|private|internal|ssrf|verif|guard|block|escape|quote", re.I)
-_CALLS = re.compile(r"(?<![\w$])(\.?(?:[\w$]{1,60}\.){0,3}[\w$]{1,80})\s*\(")
+_JUDGES = lazy(r"(?<!in)valid|invalid(?!at)|safe|check(?!out|_output|_call|point)|assert|allow|inside|within|permit|ensure(?!_?dir)|saniti|clean(?!_?up)|public|private|internal|ssrf|verif|guard|block|escape|quote", re.I)
+_CALLS = lazy(r"(?<![\w$])(\.?(?:[\w$]{1,60}\.){0,3}[\w$]{1,80})\s*\(")
 
 
 def checked(kind: str, first: str, body: str, whole: str, js: bool, helpers: Helpers | None = None, taint=None) -> bool:
@@ -189,7 +190,7 @@ def checked(kind: str, first: str, body: str, whole: str, js: bool, helpers: Hel
 
 
 # { filename: path.basename(file) }, res.download(file, path.basename(file)): what the visitor's copy will be called, not which file is read
-_SHOWN = re.compile(r"\b(?:file_?[nN]ame|name|title|label|download_?[nN]ame|attachment_filename)\s?[:=]\s?(?:os\.)?(?:path\.)?basename\([^()\n]{1,80}\)(?=\s?[,})\n])|\$?\{\s?(?:os\.)?(?:path\.)?basename\([^()\n]{1,80}\)\s?\}|\b(?:download|attachment)\([^()\n]{0,80}(?<![\w$.])(?:os\.)?(?:path\.)?basename\([^()\n]{1,80}\)")
+_SHOWN = lazy(r"\b(?:file_?[nN]ame|name|title|label|download_?[nN]ame|attachment_filename)\s?[:=]\s?(?:os\.)?(?:path\.)?basename\([^()\n]{1,80}\)(?=\s?[,})\n])|\$?\{\s?(?:os\.)?(?:path\.)?basename\([^()\n]{1,80}\)\s?\}|\b(?:download|attachment)\([^()\n]{0,80}(?<![\w$.])(?:os\.)?(?:path\.)?basename\([^()\n]{1,80}\)")
 
 
 def _looked_at(kind: str, first: str, body: str, whole: str, js: bool, helpers: Helpers | None, back: bool = True) -> bool:
@@ -264,7 +265,7 @@ def _owner(whole: str, at: int) -> str:
     return found.group(1) if found else ""
 
 
-_BEGINS_A_SHAPE = re.compile(r"(?m)^(?:export[ \t]+)?((?:(?:const|let|var|class)[ \t]+)?\w{1,80}\b)(?=[ \t]*(?::[^=\n]{1,80})?=[ \t]*\w|[ \t]*\([^\n]{0,200}\)[ \t]*:|[ \t]*:[ \t]*$)")
+_BEGINS_A_SHAPE = lazy(r"(?m)^(?:export[ \t]+)?((?:(?:const|let|var|class)[ \t]+)?\w{1,80}\b)(?=[ \t]*(?::[^=\n]{1,80})?=[ \t]*\w|[ \t]*\([^\n]{0,200}\)[ \t]*:|[ \t]*:[ \t]*$)")
 
 
 @lru_cache(maxsize=2048)
@@ -368,8 +369,8 @@ def ends(text: str, start: int, end: int, js: bool, taint, helpers: Helpers | No
     return out
 
 
-_HOST_FIRST = re.compile(r"[fF]?[`'\"]\s*(?:/(?![/\\])|https?://[\w.-]{3,}[/?`'\"]|['\"`]$)")
-_NAME_FIRST = re.compile(r"[fF]?[`'\"]\$?\{\s*([\w$.?]{2,100})\s*\}|([A-Z][A-Z0-9_]{2,60})\s*\+")
+_HOST_FIRST = lazy(r"[fF]?[`'\"]\s*(?:/(?![/\\])|https?://[\w.-]{3,}[/?`'\"]|['\"`]$)")
+_NAME_FIRST = lazy(r"[fF]?[`'\"]\$?\{\s*([\w$.?]{2,100})\s*\}|([A-Z][A-Z0-9_]{2,60})\s*\+")
 
 
 def _host_is_fixed(expr: str, body: str, js: bool, taint, depth: int = 0) -> bool:
@@ -411,8 +412,8 @@ def _before(body: str, dot: int) -> str:
     return name + body[i:dot] if name else body[i + 1:dot - 1]
 
 
-_SENT_NAME = re.compile(r"\b(?:os\.path|(?:req|request|ctx|c|ctx\.request|c\.req)\.(?:query|body|params|args|form|json|values|GET|POST|data)|(?:body|payload|data|input|query|params|dto|props)(?=\.))(?:\??\.[\w$]+(?!\s*\())?")
-_OWN_UPLOAD = re.compile(r"\.(?:file|stream|buffer|path)\b|\.files?\b")
+_SENT_NAME = lazy(r"\b(?:os\.path|(?:req|request|ctx|c|ctx\.request|c\.req)\.(?:query|body|params|args|form|json|values|GET|POST|data)|(?:body|payload|data|input|query|params|dto|props)(?=\.))(?:\??\.[\w$]+(?!\s*\())?")
+_OWN_UPLOAD = lazy(r"\.(?:file|stream|buffer|path)\b|\.files?\b")
 
 
 def _entries(literal: str, keys) -> list[str]:
@@ -448,8 +449,8 @@ class Summary:
     checks: set[str] = field(default_factory=set)  # it looks at the value as somebody does who opens a file or calls an address
 
 
-_NO_TEXT = re.compile(r":\s*(?:Optional\[\s*)?(?:int|float|bool|UUID|uuid\.UUID|date|datetime)\b")
-_RETURNS = re.compile(r"\breturn\b\s*([^;\n]{1,400})")
+_NO_TEXT = lazy(r":\s*(?:Optional\[\s*)?(?:int|float|bool|UUID|uuid\.UUID|date|datetime)\b")
+_RETURNS = lazy(r"\breturn\b\s*([^;\n]{1,400})")
 
 
 @lru_cache(maxsize=4096)
@@ -458,9 +459,9 @@ def _names_file(stem: str, text: str) -> bool:
     return bool(re.search(rf"['\"./ ]{stem}(?:\.\w{{1,5}})?['\"]|\b(?:from|import)\s[^\n]{{0,200}}\b{stem}\b", text))
 
 
-_GIVES_OUT = re.compile(r"\bexport\s+default\s+(?:async\s+)?(?:function\s+)?(?!async\b|function\b|class\b|new\b)([A-Za-z_$][\w$]{0,80})|\bmodule\.exports\s*=\s*(?:async\s+)?(?:function\s+)?(?!async\b|function\b|class\b|new\b)([A-Za-z_$][\w$]{0,80})\s*(?=[;\n(]|$)")
-_IMPORTS = re.compile(r"\bimport\s{1,9}(?:([\w$]{1,80})\s{0,9},?\s{0,9})?(?:\{([^{}]{0,600})\}\s{0,9})?from\s{0,9}['\"]([^'\"\n]{1,200})['\"]|(?:const|let|var)\s{1,9}(?:([\w$]{1,80})|\{([^{}]{0,600})\})\s{0,9}=\s{0,9}(?:await\s{1,9}import|require)\(\s{0,9}['\"]([^'\"\n]{1,200})['\"]")
-_IMPORTS_PY = re.compile(r"(?m)^[ \t]*from\s{1,9}([\w.]{1,200})\s{1,9}import\s{1,9}(\([^()]{0,1000}\)|[^\n]{1,400})")
+_GIVES_OUT = lazy(r"\bexport\s+default\s+(?:async\s+)?(?:function\s+)?(?!async\b|function\b|class\b|new\b)([A-Za-z_$][\w$]{0,80})|\bmodule\.exports\s*=\s*(?:async\s+)?(?:function\s+)?(?!async\b|function\b|class\b|new\b)([A-Za-z_$][\w$]{0,80})\s*(?=[;\n(]|$)")
+_IMPORTS = lazy(r"\bimport\s{1,9}(?:([\w$]{1,80})\s{0,9},?\s{0,9})?(?:\{([^{}]{0,600})\}\s{0,9})?from\s{0,9}['\"]([^'\"\n]{1,200})['\"]|(?:const|let|var)\s{1,9}(?:([\w$]{1,80})|\{([^{}]{0,600})\})\s{0,9}=\s{0,9}(?:await\s{1,9}import|require)\(\s{0,9}['\"]([^'\"\n]{1,200})['\"]")
+_IMPORTS_PY = lazy(r"(?m)^[ \t]*from\s{1,9}([\w.]{1,200})\s{1,9}import\s{1,9}(\([^()]{0,1000}\)|[^\n]{1,400})")
 
 
 def _stem(rel: str) -> str:
@@ -469,8 +470,8 @@ def _stem(rel: str) -> str:
     return posixpath.basename(head) if name in ("index", "__init__") and head else name
 
 
-_CLASS_JS = re.compile(r"(?m)^[ \t]*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]{0,80})(?:\s*<[^{\n]{0,200}?>)?(?:\s+extends\s+([\w$.]{1,80}))?")
-_CLASS_PY = re.compile(r"(?m)^[ \t]*class[ \t]+([A-Za-z_]\w{0,80})[ \t]*(?:\([ \t]*([\w.]{1,80}))?")
+_CLASS_JS = lazy(r"(?m)^[ \t]*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]{0,80})(?:\s*<[^{\n]{0,200}?>)?(?:\s+extends\s+([\w$.]{1,80}))?")
+_CLASS_PY = lazy(r"(?m)^[ \t]*class[ \t]+([A-Za-z_]\w{0,80})[ \t]*(?:\([ \t]*([\w.]{1,80}))?")
 
 
 def _kind_of(on: str, text: str) -> str:
@@ -509,7 +510,7 @@ def _own_state(text: str) -> str:
     return re.sub(r"\bthis\.#?(?=[A-Za-z_$])", lambda m: " " * len(m.group()), text)
 
 
-_TYPED_NUMBER = re.compile(r"(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s{0,9}\??\s{0,9}:\s{0,9}(?:number|boolean|bigint)\b(?!\s{0,9}(?:\[|\|\s{0,9}(?!undefined|null)))")
+_TYPED_NUMBER = lazy(r"(?<![\w$.])([A-Za-z_$][\w$]{0,60})\s{0,9}\??\s{0,9}:\s{0,9}(?:number|boolean|bigint)\b(?!\s{0,9}(?:\[|\|\s{0,9}(?!undefined|null)))")
 
 
 def _js_params(given: str) -> list[tuple[str, int, str]]:
@@ -688,7 +689,7 @@ def _taken_out(name: str, value: str, body: str) -> frozenset[str]:
     return frozenset(known[r] for r in roots) if roots and roots <= known.keys() else frozenset()
 
 
-_A_HELPER = re.compile(r"\(?\s{0,9}(?:await\s{1,9})?((?:[\w$]{1,60}\.){0,3}[\w$]{1,80})\s*\(")
+_A_HELPER = lazy(r"\(?\s{0,9}(?:await\s{1,9})?((?:[\w$]{1,60}\.){0,3}[\w$]{1,80})\s*\(")
 
 
 def look(h, helpers: Helpers, out) -> None:

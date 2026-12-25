@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .lazyre import lazy
 from .surfaces import load_jsonc, walk_commands
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -115,7 +116,7 @@ def _load_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-_OURS = re.compile(r"""(?:pah_entry\.py|(?<![\w-])pah(?:\.exe)?)["']?(?:\s+|,\s*["'])hook(?:\s+|["'],\s*["'])(?:pre|post|session-start)(?![\w-])""")
+_OURS = lazy(r"""(?:pah_entry\.py|(?<![\w-])pah(?:\.exe)?)["']?(?:\s+|,\s*["'])hook(?:\s+|["'],\s*["'])(?:pre|post|session-start)(?![\w-])""")
 
 
 def _is_ours(obj) -> bool:
@@ -391,7 +392,7 @@ def build(agents: list[str], skills: bool, mcp: bool, hooks: bool = True) -> lis
     return plans
 
 
-_PROGRAMS = re.compile(r"""(?:^|(?<=[\s\[&,]))(?:"([^"\n]{3,400})"|'([^'\n]{3,400})'|([^\s"',\[\]]{3,400}))""")
+_PROGRAMS = lazy(r"""(?:^|(?<=[\s\[&,]))(?:"([^"\n]{3,400})"|'([^'\n]{3,400})'|([^\s"',\[\]]{3,400}))""")
 
 
 def _reach(data) -> set[tuple]:

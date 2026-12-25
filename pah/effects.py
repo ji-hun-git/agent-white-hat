@@ -583,7 +583,7 @@ def put_to_work(texts: list[str], cwd: str) -> list[tuple[str, bool]]:
 
 
 # Steps nobody can take back, by program: (program, what its words say, what is gone).
-_FINAL = tuple((re.compile(program), re.compile(words, re.I | re.S), what) for program, words, what in (
+_FINAL = tuple((lazy(program), lazy(words, re.I | re.S), what) for program, words, what in (
     (r"terraform|tofu|terragrunt", r"^(?!plan\b|show\b)(?:\S+\s+){0,4}?(?:destroy\b|(?:apply|run-all)\b.*(?:\s-destroy\b|\sdestroy\b))|^state\s+rm\b|^workspace\s+delete\b", "takes infrastructure down"),
     (r"pulumi|cdk|sst|serverless|sls|copilot|eb|sam|cdktf|amplify", r"^(?:\S+\s+){0,3}?(?:destroy|remove|terminate|delete|down)\b", "takes infrastructure down"),
     (r"aws", r"\bs3\s+rb\b|\bs3\s+rm\b.*--recursive|\bs3api\s+delete-(?:bucket|objects)\b|\b(?:delete|terminate|deregister|purge|release)-(?!message|tags?\b|object\b|log-stream|metric|item\b)[a-z]|\bschedule-key-deletion\b", "deletes something in the cloud account"),
@@ -677,7 +677,7 @@ def cannot_be_undone(texts: list[str], cwd: str) -> list[Finding]:
 
 
 # Ways to stay on a computer or in an account after the session is over.
-_GRANTS = tuple((re.compile(program), re.compile(words, re.I | re.S), what) for program, words, what in (
+_GRANTS = tuple((lazy(program), lazy(words, re.I | re.S), what) for program, words, what in (
     (r"defaults", r"\bwrite\b.*\bcom\.apple\.loginwindow\b.*\bLog(?:in|out)Hook\b", "a program that starts at every login"),
     (r"osascript", r"\bmake\s+(?:new\s+)?login\s+item\b", "a program that starts at every login"),
     (r"sysadminctl", r"-addUser\b.*-admin\b|-resetPasswordFor\b", "a new administrator"),
@@ -809,8 +809,8 @@ _INTERPRETERS = (
     (r"pwsh|powershell", ".ps1", {"-executionpolicy", "-windowstyle", "-version", "-outputformat", "-inputformat", "-configurationname", "-configurationfile", "-custompipename", "-settingsfile", "-psconsolefile", "-workingdirectory"}, {"-command", "-commandwithargs", "-encodedcommand"}, set()),
     (r"cmd", ".bat", set(), set(), set()), (r"osascript", ".scpt", {"-l", "-s"}, {"-e"}, set()), (r"lua|luajit", ".lua", {"-l"}, {"-e"}, set()), (r"rscript", ".r", set(), {"-e"}, set()),
 )
-_INTERPRETERS = tuple((re.compile(rf"(?:{program})(?:\.exe)?", re.I), *rest) for program, *rest in _INTERPRETERS)
-_ENDS = re.compile(r"\.(?:sh|bash|zsh|ksh|py|pyw|[cm]?js|[cm]?ts|tsx|jsx|rb|pl|php|ps1|bat|cmd|lua|r|command|scpt)$", re.I)
+_INTERPRETERS = tuple((lazy(rf"(?:{program})(?:\.exe)?", re.I), *rest) for program, *rest in _INTERPRETERS)
+_ENDS = lazy(r"\.(?:sh|bash|zsh|ksh|py|pyw|[cm]?js|[cm]?ts|tsx|jsx|rb|pl|php|ps1|bat|cmd|lua|r|command|scpt)$", re.I)
 _SYSTEM = ("/usr/", "/bin/", "/sbin/", "/opt/", "/lib", "/System/", "/Library/", "C:/Windows/", "c:/windows/", "C:/Program Files", "c:/program files")
 
 

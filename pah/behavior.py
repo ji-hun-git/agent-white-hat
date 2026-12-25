@@ -335,11 +335,11 @@ WIPE_CMD = lazy(
 HF_DOWNLOAD = lazy(r"\b(?:huggingface-cli|hf)\s+download\s+([\w.-]+/[\w.-]+)", re.I)
 _ARG = r"[\"']?([^\s\"';&|]+)"
 DOWNLOAD_OUT = {  # where each downloader saves: curl -o (also in -fsSLo), wget -O, PowerShell -OutFile, ...
-    "curl": re.compile(r"(?:^|\s)-[A-Za-z]*o\s*" + _ARG + r"|--output[ =]" + _ARG + r"|(?:^|\s)>\s*" + _ARG),
-    "wget": re.compile(r"(?:^|\s)-[A-Za-z]*O\s*" + _ARG + r"|--output-document[ =]" + _ARG + r"|(?:^|\s)>\s*" + _ARG),
-    "invoke-webrequest": re.compile(r"-OutFile\s+" + _ARG, re.I),
-    "start-bitstransfer": re.compile(r"-Destination\s+" + _ARG, re.I),
-    "aria2c": re.compile(r"(?:^|\s)-o\s*" + _ARG + r"|--out[ =]" + _ARG),
+    "curl": lazy(r"(?:^|\s)-[A-Za-z]*o\s*" + _ARG + r"|--output[ =]" + _ARG + r"|(?:^|\s)>\s*" + _ARG),
+    "wget": lazy(r"(?:^|\s)-[A-Za-z]*O\s*" + _ARG + r"|--output-document[ =]" + _ARG + r"|(?:^|\s)>\s*" + _ARG),
+    "invoke-webrequest": lazy(r"-OutFile\s+" + _ARG, re.I),
+    "start-bitstransfer": lazy(r"-Destination\s+" + _ARG, re.I),
+    "aria2c": lazy(r"(?:^|\s)-o\s*" + _ARG + r"|--out[ =]" + _ARG),
 }
 DOWNLOAD_OUT.update({"iwr": DOWNLOAD_OUT["invoke-webrequest"], "irm": DOWNLOAD_OUT["invoke-webrequest"],
                      "invoke-restmethod": DOWNLOAD_OUT["invoke-webrequest"]})

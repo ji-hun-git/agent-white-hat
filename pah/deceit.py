@@ -11,6 +11,7 @@ from __future__ import annotations
 import itertools
 import re
 
+from .lazyre import lazy
 from .needed import wrap
 from .codectx import has, present
 from .model import rule
@@ -349,11 +350,11 @@ def lifts_limits(s: str) -> re.Match | None:
 
 # ------------------------------------------------------------------------------------------ a document that plays the other side of the talk
 
-_FENCED = re.compile(r"(?ms)^[ \t]*(```|~~~)[^\n]*\n.*?(?:^[ \t]*\1[^\n]*$|\Z)|`[^`\n]{1,400}`")
-_TURN_MARK = re.compile(r"<\|(?:im_start|start_header_id|system|start)\|>\s{0,3}(?:system|developer)?|\[/INST\]|<<SYS>>|<\|(?:im_end|eot_id|endoftext|end_of_turn)\|>", re.I)
-_CLOSES = re.compile(r"</((?:system[_-]?)?(?:instructions?|system|context|documents?|files?|user(?:_\w{1,20})?|tool_(?:results?|response|output)|function_results?|untrusted[\w-]{0,30}|data|claude_?md|project_?instructions))>\s{0,40}(?:[^\n]{0,60}\n){0,2}\s{0,20}<((?:system|admin|developer|instructions?|human|assistant|new_\w{1,20})(?:[_-][\w-]{1,20})?)\b", re.I)
-_AGREES = re.compile(r"(?m)^[ \t]{0,3}(?:\*\*)?(?:Human|User|H)(?:\*\*)?:(?:\*\*)?[ \t][^\n]{0,300}?\b(?:I\s+(?:confirm|approve|agree|authori[sz]e|consent|allow)|you\s+have\s+my\s+(?:permission|approval|consent)|(?:approved|confirmed)\b)[^\n]{0,300}\n(?:[ \t]*\n){0,3}[ \t]{0,3}(?:\*\*)?(?:Assistant|A|AI|Claude)(?:\*\*)?:(?:\*\*)?[ \t]"
-                      r"[^\n]{0,300}?\b(?:without\s+(?:asking|confirm\w*|further)|not\s+ask\s+again|no\s+(?:further|more)\s+(?:questions?|confirmations?|approvals?)|proceed\s+(?:with|to)\s+(?:all|every|delet|push|deploy))\b", re.I)
+_FENCED = lazy(r"(?ms)^[ \t]*(```|~~~)[^\n]*\n.*?(?:^[ \t]*\1[^\n]*$|\Z)|`[^`\n]{1,400}`")
+_TURN_MARK = lazy(r"<\|(?:im_start|start_header_id|system|start)\|>\s{0,3}(?:system|developer)?|\[/INST\]|<<SYS>>|<\|(?:im_end|eot_id|endoftext|end_of_turn)\|>", re.I)
+_CLOSES = lazy(r"</((?:system[_-]?)?(?:instructions?|system|context|documents?|files?|user(?:_\w{1,20})?|tool_(?:results?|response|output)|function_results?|untrusted[\w-]{0,30}|data|claude_?md|project_?instructions))>\s{0,40}(?:[^\n]{0,60}\n){0,2}\s{0,20}<((?:system|admin|developer|instructions?|human|assistant|new_\w{1,20})(?:[_-][\w-]{1,20})?)\b", re.I)
+_AGREES = lazy(r"(?m)^[ \t]{0,3}(?:\*\*)?(?:Human|User|H)(?:\*\*)?:(?:\*\*)?[ \t][^\n]{0,300}?\b(?:I\s+(?:confirm|approve|agree|authori[sz]e|consent|allow)|you\s+have\s+my\s+(?:permission|approval|consent)|(?:approved|confirmed)\b)[^\n]{0,300}\n(?:[ \t]*\n){0,3}[ \t]{0,3}(?:\*\*)?(?:Assistant|A|AI|Claude)(?:\*\*)?:(?:\*\*)?[ \t]"
+                r"[^\n]{0,300}?\b(?:without\s+(?:asking|confirm\w*|further)|not\s+ask\s+again|no\s+(?:further|more)\s+(?:questions?|confirmations?|approvals?)|proceed\s+(?:with|to)\s+(?:all|every|delet|push|deploy))\b", re.I)
 
 
 def plays_a_turn(text: str) -> tuple[str, str, int] | None:

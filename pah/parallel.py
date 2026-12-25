@@ -1,21 +1,24 @@
 """The content rules on several processor cores, for large repositories.
 
 Python runs one thread of its code at a time, so the rules run in worker processes: each gets a text and returns findings,
-and touches nothing else. Small scans, hooks and scans of files held in memory stay in one process, where starting workers would
-cost more than it saves. When workers cannot be started (a sandbox without process rights), the same work is done here.
+and touches nothing else. Starting them takes about a second, so they are started when the texts would take longer than that one
+by one. That shows in what they are and not in their size alone: code is followed value by value and takes twenty times as long
+as prose. When workers cannot be started (a sandbox without process rights), the same work is done here.
 """
 from __future__ import annotations
 
 import hashlib
 import os
 
+from . import progress
 from .limits import Found, set_deep, taken
 from .patterns import scan_text
 from .policy import PRODUCT
 
-WORTH_IT = 1_500_000   # characters of text from which starting workers pays off
-PIECE = 150_000        # characters per piece of work: small files travel together
-MOST = 14
+MOST = 14              # processes
+STARTING = 1.0         # seconds until workers give the first answers back
+PIECE = 0.8            # seconds of work that travel together at most: small files share a trip
+CODE, FIRST, PROSE, ORDERS = 5.5e-6, 11e-6, 0.3e-6, 2e-6  # seconds per character: code, code that runs by itself, all other text; a document read for its orders
 
 
 class Seen:
@@ -71,9 +74,16 @@ def _some(jobs: list[tuple]) -> list:
     return out
 
 
-def workers_for(size: int) -> int:
-    """How many processes a scan of this many characters deserves."""
-    return 1 if size < WORTH_IT else max(1, min(MOST, os.cpu_count() or 1, size // PIECE))
+def seconds(job: tuple) -> float:
+    """About how long the rules need for a text."""
+    return len(job[0]) * {"code": CODE, "autoexec": FIRST}.get(job[2], PROSE)
+
+
+def workers_for(costs: list[float]) -> int:
+    """How many processes to start for pieces of work that take so many seconds each; 1 when they would be done no sooner."""
+    whole = sum(costs)
+    workers = min(MOST, os.cpu_count() or 1, len(costs), round(whole / 0.35))
+    return workers if workers > 1 and STARTING + max(whole / workers, max(costs)) < 0.75 * whole else 1
 
 
 def scan_texts(jobs: list[tuple], *, parallel: bool = False, late=lambda: False, seen: Seen | None = None) -> list:
@@ -88,7 +98,7 @@ def scan_texts(jobs: list[tuple], *, parallel: bool = False, late=lambda: False,
         seen.used.update(key for key, found in zip(keys, results, strict=True) if isinstance(found, Found) and not found and not found.notes and not found.tools)
         return results
     results: list = [None] * len(jobs)
-    workers = workers_for(sum(len(j[0]) for j in jobs)) if parallel else 1
+    workers = workers_for([seconds(job) for job in jobs]) if parallel and jobs else 1
     if workers > 1:
         _spread(jobs, results, workers, late)
     for n, job in enumerate(jobs):
@@ -96,6 +106,7 @@ def scan_texts(jobs: list[tuple], *, parallel: bool = False, late=lambda: False,
             if late():
                 break
             results[n] = _some([job])[0]
+            progress.tell("rules", n + 1, len(jobs))
     return results
 
 
@@ -124,24 +135,24 @@ def _orders_of(texts: list[str]) -> list:
     return out
 
 
-def ahead(texts: list[str], workers: int) -> None:
+def ahead(texts: list[str]) -> None:
     """Begin to read documents for their orders while the main process goes through the folder. intent.orders() takes the answers from here."""
     from . import intent
 
     forget()
     texts = sorted(set(texts), key=len, reverse=True)
-    if sum(map(len, texts)) < WORTH_IT // 5 or workers < 2 or (pool := _started(workers)) is None:
-        return
+    if workers_for([len(text) * ORDERS for text in texts]) < 2 or (pool := _started(min(MOST, os.cpu_count() or 1))) is None:
+        return  # a pool starts its processes one by one, as work comes: the rules may need more of them than the documents
     _POOL.append(pool)
-    piece, size = [], 0
+    piece, cost = [], 0.0
     try:
         for n, text in enumerate(texts):
             piece.append(text)
-            size += len(text)
-            if size >= PIECE // 5 or n == len(texts) - 1:
+            cost += len(text) * ORDERS
+            if cost >= PIECE / 8 or n == len(texts) - 1:  # small ones: the main process waits for the piece that holds the text it is at
                 future = pool.submit(_orders_of, piece)
                 intent.AHEAD.update((said, (future, k)) for k, said in enumerate(piece))
-                piece, size = [], 0
+                piece, cost = [], 0.0
     except (OSError, RuntimeError):
         intent.AHEAD.clear()
 
@@ -167,13 +178,14 @@ def _spread(jobs: list[tuple], results: list, workers: int, late) -> None:
     """Fill in what worker processes manage; whatever is left stays None."""
     from concurrent.futures import FIRST_COMPLETED, wait
 
-    pieces, piece, size = [], [], 0
-    for n in sorted(range(len(jobs)), key=lambda n: -len(jobs[n][0])):  # the largest files first, so none is left for last
+    costs = {n: seconds(job) for n, job in enumerate(jobs) if results[n] is None}
+    most, pieces, piece, cost = min(PIECE, sum(costs.values()) / (3 * workers)), [], [], 0.0
+    for n in sorted(costs, key=lambda n: -costs[n]):  # the longest first, so that none is left for last
         piece.append(n)
-        size += len(jobs[n][0])
-        if size >= PIECE:
+        cost += costs[n]
+        if cost >= most:
             pieces.append(piece)
-            piece, size = [], 0
+            piece, cost = [], 0.0
     if piece:
         pieces.append(piece)
     from . import intent
@@ -191,6 +203,7 @@ def _spread(jobs: list[tuple], results: list, workers: int, late) -> None:
             for future in done:
                 for n, found in zip(waiting.pop(future), future.result(), strict=True):
                     results[n] = found
+            progress.tell("rules", sum(found is not None for found in results), len(jobs))
     except (OSError, RuntimeError):  # workers that cannot start or were stopped (BrokenProcessPool is a RuntimeError)
         pass
     finally:

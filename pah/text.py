@@ -25,7 +25,7 @@ from .lexspans import COMMENT, spans_of
 READ_AS_TEXT = lazy(r"\.(?:[cm]?[jt]sx?|pyw?|sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|rb|pl|php|lua|go|rs|java|kts?|gradle|json[c5]?|ya?ml|toml|ini|cfg|conf|xml|html?|svg|"
                     r"md|mdc|markdown|txt|rst|plist|pth|env|gyp|mk|command)$|(?:^|[/\\])(?:makefile|dockerfile|justfile|rakefile|gemfile|procfile|\.(?:bashrc|zshrc|envrc|npmrc|cursorrules|windsurfrules|clinerules))$",
                     re.I)
-_COOKIE = re.compile(rb"^[ \t\f]*#[^\n]*?coding[:=][ \t]*([-\w.]+)")
+_COOKIE = lazy(rb"^[ \t\f]*#[^\n]*?coding[:=][ \t]*([-\w.]+)")
 _ORDINARY_CODECS = {"utf-8", "utf-8-sig", "ascii", "iso8859-1", "latin-1"}
 
 
@@ -358,11 +358,11 @@ def in_string_literal(text: str, pos: int) -> bool:
 
 
 _COMMENT_START = {
-    "hash": re.compile(r"[ \t]*#(?!!)"),
-    "slash": re.compile(r"[ \t]*(?://|/\*|\*(?!/))"),
-    "dash": re.compile(r"[ \t]*--"),
-    "rem": re.compile(r"[ \t]*(?:@?rem\b|::)", re.I),
-    "semi": re.compile(r"[ \t]*;"),
+    "hash": lazy(r"[ \t]*#(?!!)"),
+    "slash": lazy(r"[ \t]*(?://|/\*|\*(?!/))"),
+    "dash": lazy(r"[ \t]*--"),
+    "rem": lazy(r"[ \t]*(?:@?rem\b|::)", re.I),
+    "semi": lazy(r"[ \t]*;"),
 }
 _HASH_EXT = {".py", ".pyw", ".sh", ".bash", ".zsh", ".fish", ".ksh", ".rb", ".pl", ".pm", ".ps1", ".psm1", ".psd1", ".r",
              ".yaml", ".yml", ".toml", ".cfg", ".conf", ".mk", ".cmake", ".nim", ".ex", ".exs", ".jl", ".tcl", ".gyp",
@@ -393,9 +393,9 @@ def _comment_styles(path: str) -> tuple[str, ...]:
     return ("hash", "slash")
 
 
-_SHOWN_DOC = re.compile(r"\b(?:description|epilog|usage|help|doc|__doc__)\s?=\s?(?:\w+\.)?(?:dedent\()?\s?(?:\w+\.)?__doc__|\b(?:print|docopt|dedent|usage|exit|write|echo)\s?\(\s?(?:\w+\.)?__doc__")
-_TAKES_DOC = re.compile(r"__doc__|\bget_?doc(?:string)?\b")
-_NAMED_BLOCK = re.compile(r"(?:(?:async\s+)?def|class)\s+\w[^\n]*:|\)\s*(?:->[^\n:]*)?:")
+_SHOWN_DOC = lazy(r"\b(?:description|epilog|usage|help|doc|__doc__)\s?=\s?(?:\w+\.)?(?:dedent\()?\s?(?:\w+\.)?__doc__|\b(?:print|docopt|dedent|usage|exit|write|echo)\s?\(\s?(?:\w+\.)?__doc__")
+_TAKES_DOC = lazy(r"__doc__|\bget_?doc(?:string)?\b")
+_NAMED_BLOCK = lazy(r"(?:(?:async\s+)?def|class)\s+\w[^\n]*:|\)\s*(?:->[^\n:]*)?:")
 
 
 def _docstring(text: str, pos: int, spans) -> bool:

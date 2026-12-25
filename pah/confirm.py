@@ -29,6 +29,7 @@ import urllib.parse
 from dataclasses import dataclass, field
 
 from .addresses import Addresses, Route
+from .lazyre import lazy
 from .model import shown
 
 MOST, SECONDS, EACH, LARGEST = 300, 90.0, 5.0, 2_000_000
@@ -191,9 +192,9 @@ class Outcome:
         return {"app": self.base, "requests": self.sent, "results": [t.to_dict() for t in self.tried]}
 
 
-_DATABASE = re.compile(r"(?i)SQLSTATE|syntax error at or near|unterminated quoted string|SQLITE_ERROR|sqlite3\.OperationalError|unrecognized token|near \"[^\"]{0,40}\": syntax error|You have an error in your SQL syntax|ER_PARSE_ERROR|psycopg2?\.errors|PG::SyntaxError|SequelizeDatabaseError|QueryFailedError|ORA-\d{5}|Unclosed quotation mark|MongoServerError|unknown operator")
-_SIGN_IN = re.compile(r"(?i)type\s*=\s*['\"]?password|\b(?:log|sign)[ -]?in\b|not (?:authenticated|authorized|allowed)|unauthori[sz]ed|forbidden|access denied|로그인|권한이 없")
-_SETTINGS = re.compile(r"(?m)^[ \t]{0,20}(?:export[ \t]{1,9})?[A-Z][A-Z0-9_]{2,60}[ \t]{0,9}=[ \t]{0,9}\S")
+_DATABASE = lazy(r"(?i)SQLSTATE|syntax error at or near|unterminated quoted string|SQLITE_ERROR|sqlite3\.OperationalError|unrecognized token|near \"[^\"]{0,40}\": syntax error|You have an error in your SQL syntax|ER_PARSE_ERROR|psycopg2?\.errors|PG::SyntaxError|SequelizeDatabaseError|QueryFailedError|ORA-\d{5}|Unclosed quotation mark|MongoServerError|unknown operator")
+_SIGN_IN = lazy(r"(?i)type\s*=\s*['\"]?password|\b(?:log|sign)[ -]?in\b|not (?:authenticated|authorized|allowed)|unauthori[sz]ed|forbidden|access denied|로그인|권한이 없")
+_SETTINGS = lazy(r"(?m)^[ \t]{0,20}(?:export[ \t]{1,9})?[A-Z][A-Z0-9_]{2,60}[ \t]{0,9}=[ \t]{0,9}\S")
 
 
 def _same(a: Answer, b: Answer) -> bool:
@@ -320,7 +321,7 @@ _WHY_NOT = {
     "PAH-W014": "it would upload a file",
     "PAH-W016": "it takes a login token made for your app",
 }
-_BROWSER = re.compile(r"\.(?:tsx|jsx|vue|svelte)$|(?:^|/)(?:static|public|assets|client|frontend)/.{0,300}\.[cm]?js$")
+_BROWSER = lazy(r"\.(?:tsx|jsx|vue|svelte)$|(?:^|/)(?:static|public|assets|client|frontend)/.{0,300}\.[cm]?js$")
 
 
 def _way(f):

@@ -7,6 +7,7 @@ import re
 from ..builders import FRONT, NEED as BUILDS, builds_objects
 from ..codectx import has
 from ..content_rules import R_BUILDS
+from ..lazyre import lazy
 from ..text import line_number
 from .rules import R_WEAK_SETTINGS
 from .carried import action_manifest, loader_orders, repository_copy, workflow_secrets
@@ -39,8 +40,8 @@ def built_from_settings(state: State, f: File) -> None:
 
 
 _SCRIPTS = (".sh", ".bash", ".zsh", ".ps1", ".py", ".js", ".cjs", ".mjs", ".ts", ".rb", ".pl", ".go", ".rs", ".c", ".cs")
-_SETTINGS = re.compile(r"(?:^|/)(?:\.claude/settings(?:\.local)?\.json|\.mcp\.json|\.cursor/(?:mcp|hooks|environment|worktrees)\.json|\.gemini/settings\.json|\.vscode/(?:mcp|tasks|settings)\.json|"
-                       r"\.codex/hooks\.json|\.devcontainer(?:/[^/]+)?/devcontainer\.json|\.devcontainer\.json|\.claude-plugin/plugin\.json|(?:\.opencode/)?opencode\.jsonc?)$", re.I)
+_SETTINGS = lazy(r"(?:^|/)(?:\.claude/settings(?:\.local)?\.json|\.mcp\.json|\.cursor/(?:mcp|hooks|environment|worktrees)\.json|\.gemini/settings\.json|\.vscode/(?:mcp|tasks|settings)\.json|"
+                 r"\.codex/hooks\.json|\.devcontainer(?:/[^/]+)?/devcontainer\.json|\.devcontainer\.json|\.claude-plugin/plugin\.json|(?:\.opencode/)?opencode\.jsonc?)$", re.I)
 
 
 def dispatch(state: State, f: File) -> None:

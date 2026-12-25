@@ -7,12 +7,13 @@ from __future__ import annotations
 import posixpath
 import re
 
+from ..lazyre import lazy
 from ..text import a_dict, a_list
 from .base import File, State, line_of, load_toml
 from .taskfiles import MOST, as_task
 
 # PDM starts these on its own around what the user asked for: `pdm install`, `pdm lock`, `pdm build`...
-_PDM_OWN = re.compile(r"(?:pre|post)_(?:install|lock|build|init|use|publish|run)$")
+_PDM_OWN = lazy(r"(?:pre|post)_(?:install|lock|build|init|use|publish|run)$")
 _SAID = ("cmd", "shell", "script", "run", "run_windows", "command", "chain", "sequence", "composite", "expr", "interpreter")
 
 

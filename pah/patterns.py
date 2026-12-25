@@ -1443,7 +1443,7 @@ OWN_BOX = lazy(r"(\bapi\.telegram\.org/bot|/api/webhooks/)(?:\$\{?\w{1,80}\}?/?)
 
 
 _REFUSES = lazy(r"(?i)\b(?:block|deny|denied|disallow|forbid|black|exclude|suspicious|untrusted|malicious)[\w-]{0,8}[_\s-]{0,3}(?:domains?|hosts?|urls?|list|sites?)?[\"'`]?\s{0,3}[:=]\s{0,3}[\[({][^\]})\n]{0,400}$")
-_SOMEBODY_ELSES = re.compile(r"/(?:\d{1,3}(?:\.\d{1,3}){3}|[{$<%][\w{$]{1,40})")
+_SOMEBODY_ELSES = lazy(r"/(?:\d{1,3}(?:\.\d{1,3}){3}|[{$<%][\w{$]{1,40})")
 
 
 def _agents_contact(text: str, pos: int, known: dict[tuple[int, int], tuple[bool, bool]]) -> str:
@@ -2359,8 +2359,8 @@ _TO_HOST = lazy(r"^sends data out while installing or opening \(to ([\w.-]{4,200
 
 
 # one stray character comes along with pasted text; several between Latin letters are put there to break up words a check looks for
-_AN_INSTRUCTION = re.compile(r"(?:^|/)(?:SKILL|AGENTS|CLAUDE|GEMINI|MEMORY|SOUL)\.md$|(?:^|/)\.(?:cursorrules|windsurfrules|clinerules)$|\.mdc$|(?:^|/)copilot-instructions\.md$", re.I)
-_BETWEEN_WORDS = re.compile("[\\s\\S]?[A-Za-z,.;:]\\s?[\u200b\u200c\u200d\u2060\ufeff\u00ad\u180e]{1,30}\\s?[A-Za-z]")
+_AN_INSTRUCTION = lazy(r"(?:^|/)(?:SKILL|AGENTS|CLAUDE|GEMINI|MEMORY|SOUL)\.md$|(?:^|/)\.(?:cursorrules|windsurfrules|clinerules)$|\.mdc$|(?:^|/)copilot-instructions\.md$", re.I)
+_BETWEEN_WORDS = lazy("[\\s\\S]?[A-Za-z,.;:]\\s?[\u200b\u200c\u200d\u2060\ufeff\u00ad\u180e]{1,30}\\s?[A-Za-z]")
 
 
 def _strings_in_test(text: str, path: str, context: str, item: dict) -> bool:

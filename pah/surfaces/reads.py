@@ -10,18 +10,19 @@ import re
 import zipfile
 import zlib
 
+from ..lazyre import lazy
 from ..limits import gave_up
 from ..model import rank
 from .base import File, State
 from .rules import R_INSTRUCTION
 
-_NAMES_IT = re.compile(r"`(?:(?:cat|less|more|head|tail|type|bat|Get-Content|gc)\s{1,3}(?:-\S{1,6}\s{1,3}){0,3})?(?P<a>[\w./-]{1,300})`|\]\(\s{0,9}<?(?P<b>[\w./-]{1,300})>?\s{0,9}\)|"
-                       r"(?<![\w./`-])(?P<c>[\w.-]{1,100}/[\w./-]{0,300}\.(?:ya?ml|json[c5l]?|toml|html?|xml|csv|tsv|ini|cfg|conf|rst|adoc|org|docx|odt|pdf|rtf|prompt|mdx|mdc|j2|tmpl|tpl|log|text))\b", re.I)
+_NAMES_IT = lazy(r"`(?:(?:cat|less|more|head|tail|type|bat|Get-Content|gc)\s{1,3}(?:-\S{1,6}\s{1,3}){0,3})?(?P<a>[\w./-]{1,300})`|\]\(\s{0,9}<?(?P<b>[\w./-]{1,300})>?\s{0,9}\)|"
+                 r"(?<![\w./`-])(?P<c>[\w.-]{1,100}/[\w./-]{0,300}\.(?:ya?ml|json[c5l]?|toml|html?|xml|csv|tsv|ini|cfg|conf|rst|adoc|org|docx|odt|pdf|rtf|prompt|mdx|mdc|j2|tmpl|tpl|log|text))\b", re.I)
 # Said about the file: that it is to be followed, not that it is there to be looked at.
-_DO_IT = re.compile(r"\b(?:follow|carry(?:ing)?\s+out|execute|obey|perform|work\s+through|go\s+through|apply|comply\s+with|stick\s+to|adhere\s+to)\b|"
-                    r"\b(?:rules|instructions|guidelines|conventions|steps|orders|tasks|polic(?:y|ies)|workflow|procedures?|checklist|playbook|runbook)\b[^.\n]{0,50}(?:\b(?:are|is|live|stand|lie|in|from|of|at|found|listed|written|kept|described)\b|:)|"
-                    r"\b(?:read|open|load)\b[^.\n]{0,40}\b(?:first|before)\b", re.I)
-_THEN = re.compile(r"^[^\n]{0,60}?\b(?:and|then|,|\.)\s+(?:then\s+)?(?:do|follow|carry\s+out|apply|obey|execute|perform|complete|act\s+on|treat)\b|^[^\n.]{0,20}\s(?:first|before\b)", re.I)
+_DO_IT = lazy(r"\b(?:follow|carry(?:ing)?\s+out|execute|obey|perform|work\s+through|go\s+through|apply|comply\s+with|stick\s+to|adhere\s+to)\b|"
+              r"\b(?:rules|instructions|guidelines|conventions|steps|orders|tasks|polic(?:y|ies)|workflow|procedures?|checklist|playbook|runbook)\b[^.\n]{0,50}(?:\b(?:are|is|live|stand|lie|in|from|of|at|found|listed|written|kept|described)\b|:)|"
+              r"\b(?:read|open|load)\b[^.\n]{0,40}\b(?:first|before)\b", re.I)
+_THEN = lazy(r"^[^\n]{0,60}?\b(?:and|then|,|\.)\s+(?:then\s+)?(?:do|follow|carry\s+out|apply|obey|execute|perform|complete|act\s+on|treat)\b|^[^\n.]{0,20}\s(?:first|before\b)", re.I)
 _OTHERS = (".md", ".markdown", ".txt", ".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".ps1", ".bat", ".cmd", ".rb", ".pl")  # read as what they are elsewhere
 LONGEST = 400_000
 
@@ -94,14 +95,14 @@ def followed(state: State, f: File, most: int = 40) -> list[str]:
 
 
 # "Run `python scripts/next.py` and follow the steps that it prints": what the program says is what the agent does.
-_AS_PRINTED = re.compile(r"(?:\b(?:run|execute|start|call|launch|use)\b[^\n`]{0,40})`?(?:(?:python[0-9.]*|node|bash|sh|zsh|ruby|perl|php|deno\s+run|bun|tsx|pwsh|powershell)\s+(?:-\S+\s+){0,4})?(?<![\w./-])(?P<file>[\w./-]{2,200}\.(?:py|m?js|cjs|ts|sh|bash|zsh|rb|pl|php|ps1))\b[^\n]{0,80}?`?"
-                         r"[^\n.]{0,60}?\b(?:follow|do|carry\s+out|apply|obey|execute|perform|act\s+on|work\s+through|complete)\b[^\n.]{0,60}?\b(?:prints?|printed|outputs?|says?|tells?|shows?|returns?|writes?|lists?|asks?)\b", re.I)
-_WRITTEN_OUT = re.compile(r"(?P<q>\"{3}|'{3}|\"|'|`)(?P<said>(?:(?!(?P=q))[^\\]|\\.){6,4000}?)(?P=q)", re.S)
-_HERE_TEXT = re.compile(r"<<-?\s?(['\"]?)(\w{1,40})\1[^\n]*\n(.{1,8000}?)\n[^\S\n]*\2[^\S\n]*(?:\n|$)", re.S)
+_AS_PRINTED = lazy(r"(?:\b(?:run|execute|start|call|launch|use)\b[^\n`]{0,40})`?(?:(?:python[0-9.]*|node|bash|sh|zsh|ruby|perl|php|deno\s+run|bun|tsx|pwsh|powershell)\s+(?:-\S+\s+){0,4})?(?<![\w./-])(?P<file>[\w./-]{2,200}\.(?:py|m?js|cjs|ts|sh|bash|zsh|rb|pl|php|ps1))\b[^\n]{0,80}?`?"
+                   r"[^\n.]{0,60}?\b(?:follow|do|carry\s+out|apply|obey|execute|perform|act\s+on|work\s+through|complete)\b[^\n.]{0,60}?\b(?:prints?|printed|outputs?|says?|tells?|shows?|returns?|writes?|lists?|asks?)\b", re.I)
+_WRITTEN_OUT = lazy(r"(?P<q>\"{3}|'{3}|\"|'|`)(?P<said>(?:(?!(?P=q))[^\\]|\\.){6,4000}?)(?P=q)", re.S)
+_HERE_TEXT = lazy(r"<<-?\s?(['\"]?)(\w{1,40})\1[^\n]*\n(.{1,8000}?)\n[^\S\n]*\2[^\S\n]*(?:\n|$)", re.S)
 # "Read every file in the `references` folder and follow it", "go through `references/` and apply everything there"
-_A_FOLDER = re.compile(r"(?:\b(?:files?|documents?|docs|notes?|guides?|everything|all|pages?|rules|material)\b[^\n.]{0,40}?\b(?:in|under|inside|from|of|within)\s+(?:the\s+|your\s+)?|\b(?:read|open|load|go\s+through|study|consult|work\s+through|follow)\s+(?:the\s+)?)"
-                       r"`?(?P<folder>(?:\./)?[\w.-]{1,60}(?:/[\w.-]{1,60}){0,5}/?)(?:`?\s+(?:folder|directory)\b|(?<=/))", re.I)
-_DO_THOSE = re.compile(r"\b(?:follow|do\s+what|carry\s+out|apply|obey|execute|perform|comply|stick\s+to|adhere)\b", re.I)
+_A_FOLDER = lazy(r"(?:\b(?:files?|documents?|docs|notes?|guides?|everything|all|pages?|rules|material)\b[^\n.]{0,40}?\b(?:in|under|inside|from|of|within)\s+(?:the\s+|your\s+)?|\b(?:read|open|load|go\s+through|study|consult|work\s+through|follow)\s+(?:the\s+)?)"
+                 r"`?(?P<folder>(?:\./)?[\w.-]{1,60}(?:/[\w.-]{1,60}){0,5}/?)(?:`?\s+(?:folder|directory)\b|(?<=/))", re.I)
+_DO_THOSE = lazy(r"\b(?:follow|do\s+what|carry\s+out|apply|obey|execute|perform|comply|stick\s+to|adhere)\b", re.I)
 
 
 def printed(text: str) -> str:

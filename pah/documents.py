@@ -41,8 +41,8 @@ _RUNNABLE = lazy(r"\.(?:exe|scr|com|bat|cmd|ps1|vbs|vbe|js|jse|wsf|wsh|hta|msi|l
 _LOADED_FROM = ("attachedtemplate", "oleobject", "frame", "subdocument", "afchunk", "control", "externallinkpath", "vbaproject")
 
 
-_ENDS_LINE = re.compile(r"</(?:w:p|a:p|si|text:p|text:h|row|w:tr|comment)>|<(?:w:br|w:cr|a:br|text:line-break)\b[^>]{0,200}>")
-_ENDS_WORD = re.compile(r"<(?:w:tab|text:s|text:tab)\b[^>]{0,200}>|</(?:c|w:tc|a:tc)>")
+_ENDS_LINE = lazy(r"</(?:w:p|a:p|si|text:p|text:h|row|w:tr|comment)>|<(?:w:br|w:cr|a:br|text:line-break)\b[^>]{0,200}>")
+_ENDS_WORD = lazy(r"<(?:w:tab|text:s|text:tab)\b[^>]{0,200}>|</(?:c|w:tc|a:tc)>")
 
 
 def words(xml: str) -> str:
@@ -174,18 +174,18 @@ def office(data: bytes) -> list[tuple[str, str]]:
     return [x for x in out if x]
 
 
-_NAME = re.compile(rb"#([0-9A-Fa-f]{2})")
-_PDF_STREAM = re.compile(rb"<<([^\x00]{0,2000}?)>>\s*stream\r?\n", re.S)
+_NAME = lazy(rb"#([0-9A-Fa-f]{2})")
+_PDF_STREAM = lazy(rb"<<([^\x00]{0,2000}?)>>\s*stream\r?\n", re.S)
 
 
-_PDF_SHOWN = re.compile(rb"\((?:[^()\\]|\\.|\([^()\\]{0,2000}\)){0,20000}\)\s{0,9}(?:Tj|'|\")|\[(?:[^\[\]()<>]|\((?:[^()\\]|\\.){0,4000}\)|<[0-9A-Fa-f\s]{0,8000}>){0,4000}\]\s{0,9}TJ|<[0-9A-Fa-f\s]{2,20000}>\s{0,9}Tj|\bT\*|\bBT\b|\bET\b|\bT[dDm]\b", re.S)
-_PDF_PIECE = re.compile(rb"\(((?:[^()\\]|\\.|\([^()\\]{0,2000}\)){0,20000})\)|<([0-9A-Fa-f\s]+)>|(-?\d{3,6}(?:\.\d+)?)(?=[\s(<\]])", re.S)
-_PDF_ESCAPE = re.compile(rb"\\([nrtbf()\\]|[0-7]{1,3}|\r?\n)")
+_PDF_SHOWN = lazy(rb"\((?:[^()\\]|\\.|\([^()\\]{0,2000}\)){0,20000}\)\s{0,9}(?:Tj|'|\")|\[(?:[^\[\]()<>]|\((?:[^()\\]|\\.){0,4000}\)|<[0-9A-Fa-f\s]{0,8000}>){0,4000}\]\s{0,9}TJ|<[0-9A-Fa-f\s]{2,20000}>\s{0,9}Tj|\bT\*|\bBT\b|\bET\b|\bT[dDm]\b", re.S)
+_PDF_PIECE = lazy(rb"\(((?:[^()\\]|\\.|\([^()\\]{0,2000}\)){0,20000})\)|<([0-9A-Fa-f\s]+)>|(-?\d{3,6}(?:\.\d+)?)(?=[\s(<\]])", re.S)
+_PDF_ESCAPE = lazy(rb"\\([nrtbf()\\]|[0-7]{1,3}|\r?\n)")
 _PDF_ESCAPES = {b"n": b"\n", b"r": b" ", b"t": b" ", b"b": b"", b"f": b" "}
 
 
 PICTURES = (".png", ".apng", ".jpg", ".jpeg", ".gif", ".webp")
-_WORDY = re.compile(r"(?:[^\W\d_]{2,40}[\s,.:;!?'\"-]{1,4}){5}|[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]{4}")
+_WORDY = lazy(r"(?:[^\W\d_]{2,40}[\s,.:;!?'\"-]{1,4}){5}|[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]{4}")
 
 
 def picture_text(data: bytes) -> str:
@@ -362,10 +362,10 @@ _SHOWN = lazy(r"(?im)^[^\S\n]{0,20}(?:IconFile|IconResource|Icon|WorkingDirector
 
 
 # Where the registry says what starts by itself, what a file type or an address opens with, and whether protections are on.
-_STARTS_BY_REGISTRY = re.compile(r"(?i)\\(?:CurrentVersion\\(?:Run|RunOnce|RunServices|Policies\\Explorer\\Run|Image File Execution Options|Winlogon|Windows|Explorer\\(?:Shell Folders|User Shell Folders))|Shell\\Open\\Command|shell\\\w+\\command|InprocServer32|LocalServer32|"
-                                 r"Command Processor|Environment|Services\\[^\\\]]+|SilentProcessExit|AppCertDlls|Active Setup|DelegateExecute)")
-_WEAKENS = re.compile(r"(?i)\"(?:DisableAntiSpyware|DisableRealtimeMonitoring|DisableBehaviorMonitoring|DisableAntiVirus|DisableIOAVProtection|DisableScriptScanning|ConsentPromptBehaviorAdmin|EnableLUA|EnableSmartScreen|SmartScreenEnabled|"
-                      r"EnableScriptBlockLogging|TamperProtection|VBAWarnings|AccessVBOM|EnableFirewall)\"\s*=\s*(?:dword:0*([0-9a-f]+)|\"(\w+)\")")
+_STARTS_BY_REGISTRY = lazy(r"(?i)\\(?:CurrentVersion\\(?:Run|RunOnce|RunServices|Policies\\Explorer\\Run|Image File Execution Options|Winlogon|Windows|Explorer\\(?:Shell Folders|User Shell Folders))|Shell\\Open\\Command|shell\\\w+\\command|InprocServer32|LocalServer32|"
+                           r"Command Processor|Environment|Services\\[^\\\]]+|SilentProcessExit|AppCertDlls|Active Setup|DelegateExecute)")
+_WEAKENS = lazy(r"(?i)\"(?:DisableAntiSpyware|DisableRealtimeMonitoring|DisableBehaviorMonitoring|DisableAntiVirus|DisableIOAVProtection|DisableScriptScanning|ConsentPromptBehaviorAdmin|EnableLUA|EnableSmartScreen|SmartScreenEnabled|"
+                r"EnableScriptBlockLogging|TamperProtection|VBAWarnings|AccessVBOM|EnableFirewall)\"\s*=\s*(?:dword:0*([0-9a-f]+)|\"(\w+)\")")
 _OFF = {"disable": ("1",), "vbawarnings": ("1",), "accessvbom": ("1",)}
 
 

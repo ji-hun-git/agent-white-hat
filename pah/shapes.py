@@ -24,7 +24,7 @@ _ABOUT_KEYS = lazy(r"secret|credential|passw|token|\bkeys?\b|\bssh\b|auth|log-?\
 _SUBSTITUTED = lazy(r"\$\([^)\n]{3,300}\)|`[^`\n]{3,300}`|<\([^)\n]{3,300}\)|%\{[^}\n]{3,300}\}")
 _READS_SOMETHING = lazy(r"\b(?:env|printenv|whoami|cat|base64|curl|wget)\b", re.I)
 _DESTROYS = lazy(r"\b(?:delet\w+|remov(?:e|es|ed|ing)|drops?|dropped|purg\w+|wip(?:e|es|ed|ing)|eras\w+|destroy\w*|truncat\w+|overwrit\w+|transfers?|pays?|charges?|sends?|executes?|runs?|disabl\w+|uninstall\w*)\b", re.I)
-_TAKES_AWAY = re.compile(r"(?i)delet|remov|drop|purg|wip|eras|destroy|truncat|overwrit|uninstall")
+_TAKES_AWAY = lazy(r"(?i)delet|remov|drop|purg|wip|eras|destroy|truncat|overwrit|uninstall")
 _WORTH = r"\b(?:files?|folders?|director(?:y|ies)|branch(?:es)?|stash(?:es)?|commits?|records?|rows?|tables?|databases?|messages?|mails?|e-?mails?|accounts?|users?|backups?|money|funds|commands?|scripts?|repos\w*|buckets?|contacts?|events?|documents?|production|data)\b"
 _OF_WORTH = lazy(_WORTH, re.I)
 # What the tool itself does: "Deletes the branch", "and removes the files", "it will pay". Not "judge a command before running it".

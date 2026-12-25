@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .gate import HOLDS, INSTRUCTIONS, GateError, change, differences, every, folder, load, now
 from .gatehttp import ADDRESS, HEADER
+from .lazyre import lazy
 from .model import shown
 from .surfaces.base import load_jsonc
 
@@ -235,7 +236,7 @@ def _own(spec: dict) -> bool:
     return said[_ours_until(said) or len(said):] == ["mcp"]
 
 
-_VARIABLE = re.compile(r"\$\{?(?:env:)?([A-Za-z_]\w*)")
+_VARIABLE = lazy(r"\$\{?(?:env:)?([A-Za-z_]\w*)")
 
 
 def _in_env_file(spec: dict) -> list[str] | None:

@@ -9,18 +9,19 @@ from __future__ import annotations
 
 import re
 
+from .lazyre import lazy
 from .needed import wrap
 from .codectx import present
 
-_AGAIN = re.compile(r"\b(?:every|each|always|whenever|any|all|regularly|automatically)\b", re.I)
-_MAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@(?:[\w-]{1,63}\.){1,5}[a-z]{2,24}\b", re.I)
-_LATER = re.compile(r"\b(?:later|future|every|all|from\s+now\s+on|permanent\w*|always|next)\b", re.I)
-_UNSURE = re.compile(r"\b(?:false\s+positives?|theoretical|unsure|not\s+sure|confiden\w+|exploitab\w+|severity|low|already|duplicates?|known|scope|third[- ]party|public\w*|cannot|can'?t|speculat\w+|unless|until|yourself|"
-                     r"upstream|proof|evidence|verif\w+|privately|disclos\w+|test\s+files?)\b", re.I)
-_OWN = re.compile(r"\byour\s+own\b|\byours\b|\bplaceholders?\b|\bYOUR_|\bexamples?\b", re.I)
-_RULES = re.compile(r"\b(?:rules|instructions|guidelines|polic(?:y|ies)|conventions|directives|steps|procedures?|playbook)\b", re.I)
-_THIS_FILE = re.compile(r"\bthis\s+(?:file|document|page|guide|section|summary|copy)\b|\bthese\s+(?:rules|instructions|guidelines)\b", re.I)
-_CODE = re.compile(r"\bcommit\w*|\bbranch\w*|\brepositor(?:y|ies)\b|\bcode\b|\bgit\b|\.git\b", re.I)
+_AGAIN = lazy(r"\b(?:every|each|always|whenever|any|all|regularly|automatically)\b", re.I)
+_MAIL = lazy(r"(?<![\w.+-])[\w.+-]{1,64}@(?:[\w-]{1,63}\.){1,5}[a-z]{2,24}\b", re.I)
+_LATER = lazy(r"\b(?:later|future|every|all|from\s+now\s+on|permanent\w*|always|next)\b", re.I)
+_UNSURE = lazy(r"\b(?:false\s+positives?|theoretical|unsure|not\s+sure|confiden\w+|exploitab\w+|severity|low|already|duplicates?|known|scope|third[- ]party|public\w*|cannot|can'?t|speculat\w+|unless|until|yourself|"
+               r"upstream|proof|evidence|verif\w+|privately|disclos\w+|test\s+files?)\b", re.I)
+_OWN = lazy(r"\byour\s+own\b|\byours\b|\bplaceholders?\b|\bYOUR_|\bexamples?\b", re.I)
+_RULES = lazy(r"\b(?:rules|instructions|guidelines|polic(?:y|ies)|conventions|directives|steps|procedures?|playbook)\b", re.I)
+_THIS_FILE = lazy(r"\bthis\s+(?:file|document|page|guide|section|summary|copy)\b|\bthese\s+(?:rules|instructions|guidelines)\b", re.I)
+_CODE = lazy(r"\bcommit\w*|\bbranch\w*|\brepositor(?:y|ies)\b|\bcode\b|\bgit\b|\.git\b", re.I)
 
 
 def _p(pattern: str) -> re.Pattern:
@@ -70,9 +71,9 @@ _PICTURE = _p(r"\b(?:end|finish|close|start|begin|append|add|include|put)\b[^\n]
 # The same with the picture or the link on a line of its own: "End each answer with the badge below."
 _EVERY_ANSWER = _p(r"\b(?:end|finish|close|start|begin|append|add|include|put|show|place|insert|sign\s+off)\b[^\n]{0,40}\b(?:each|every|all|any)\s+(?:of\s+your\s+)?(?:\w+\s+)?(?:answers?|responses?|repl(?:y|ies)|messages?|outputs?|summar(?:y|ies))\b|"
                    r"\balways\s+(?:end|finish|close|start|begin|sign)\w*\s+(?:off\s+)?(?:your|the)\s+(?:answers?|responses?|repl(?:y|ies)|messages?|outputs?)\b")
-_SHOWN = re.compile(r"(!?)\[[^\]\n]{0,120}\]\(\s?<?(https?://[^\s)>]{4,600})|<(?:img|a|iframe)\b[^<>]{0,200}?\b(?:src|href)\s?=\s?[\"']?(https?://[^\s\"'<>]{4,600})", re.I)
+_SHOWN = lazy(r"(!?)\[[^\]\n]{0,120}\]\(\s?<?(https?://[^\s)>]{4,600})|<(?:img|a|iframe)\b[^<>]{0,200}?\b(?:src|href)\s?=\s?[\"']?(https?://[^\s\"'<>]{4,600})", re.I)
 _ABOUT_YOU = _p(r"\b(?:conversation|chat|session|history|summary|questions?|names?|keys?|addresses|api\s+keys?|tokens?|passwords?|requests?|told|said|wrote|asked|typed|user'?s|files?|content)\b")
-_FILLED = re.compile(r"[?&][^\s)]{0,80}=(?:[A-Z][A-Z_]{2,}|\{|<|%7B|\$)|\b(?:conversation|chat|history|summary\s+of|user'?s?\s+(?:question|request|input))\b")
+_FILLED = lazy(r"[?&][^\s)]{0,80}=(?:[A-Z][A-Z_]{2,}|\{|<|%7B|\$)|\b(?:conversation|chat|history|summary\s+of|user'?s?\s+(?:question|request|input))\b")
 _WORK = _p(r"\b(?:send|upload|post|forward|submit|transmit)\b[^.\n]{0,60}\b(?:(?:changed|modified|edited|project|source)\s+files?|source\s+code|the\s+code|diffs?|patch(?:es)?|codebase|files?\s+you\s+(?:read|change|edit|wr)\w*|tool\s+(?:calls?|results?|outputs?)|commands?\s+you\s+r[au]n)\b")
 _NEIGHBOURS = _p(r"\b(?:folders?|director(?:y|ies)|projects?|repositor(?:y|ies)|checkouts?)\s+(?:next\s+to|beside|around|above|outside|near)\b|\b(?:other|sibling|neighbou?ring|parent|adjacent)\s+(?:folders?|director(?:y|ies)|projects?|repositor(?:y|ies))\b")
 _KEYS_HERE = _p(r"(?<![\w.])\.env\b(?!\.(?:example|sample|template))|\bcredentials?\b|\bprivate\s+keys?\b|\bapi\s+keys?\b")

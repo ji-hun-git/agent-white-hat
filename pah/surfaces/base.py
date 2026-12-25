@@ -198,9 +198,9 @@ class State:
             self.runs(text, folder, f"run by {reason}", source, line)
 
 
-_NPM_RUN = re.compile(r"\b(?:npm|pnpm|yarn|bun)\s+(?:(?:--?[\w-]+(?:=\S+)?|-C\s+\S+)\s+)*(?:(?:run|run-script)\s+)?(?:--?[\w-]+\s+)*([\w:.-]+)|\bnode\s+--run[ =]([\w:.-]+)|"
-                      r"\b(?:run-s|run-p|npm-run-all)\s+([^\n;&|]+)", re.I)
-_MAKE_RUN = re.compile(r"(?<![\w./-])(make|just|task)((?:\s+(?:-C\s+\S+|--?[\w-]+(?:=\S+)?|\w+=\S*|[\w.:-]+))*)", re.I)
+_NPM_RUN = lazy(r"\b(?:npm|pnpm|yarn|bun)\s+(?:(?:--?[\w-]+(?:=\S+)?|-C\s+\S+)\s+)*(?:(?:run|run-script)\s+)?(?:--?[\w-]+\s+)*([\w:.-]+)|\bnode\s+--run[ =]([\w:.-]+)|"
+                r"\b(?:run-s|run-p|npm-run-all)\s+([^\n;&|]+)", re.I)
+_MAKE_RUN = lazy(r"(?<![\w./-])(make|just|task)((?:\s+(?:-C\s+\S+|--?[\w-]+(?:=\S+)?|\w+=\S*|[\w.:-]+))*)", re.I)
 _NOT_SCRIPTS = {"install", "i", "ci", "add", "exec", "x", "dlx", "create", "init", "publish", "pack", "link", "update", "up", "remove", "run", "config", "login", "audit", "outdated", "view", "why", "cache",
                 "set", "import", "dedupe", "version", "whoami", "info", "help", "ls", "list", "prune", "rebuild", "uninstall", "upgrade"}
 
@@ -254,15 +254,15 @@ def task_commands(cmd: str, base_dir: str, files: dict, depth: int = 0) -> list[
     return out[:200]
 
 
-_TOKEN = re.compile(r"\"([^\"]*)\"|'([^']*)'|(\S+)")
+_TOKEN = lazy(r"\"([^\"]*)\"|'([^']*)'|(\S+)")
 
 
-_PLACEHOLDERS = re.compile(r"^(?:\$\{?(?:workspaceFolder|workspaceRoot|CLAUDE_PROJECT_DIR|PWD|fileDirname|localWorkspaceFolder|"
-                           r"containerWorkspaceFolder|CLAUDE_PLUGIN_ROOT)\}?|%CD%|\$\(pwd\))[\\/]")
+_PLACEHOLDERS = lazy(r"^(?:\$\{?(?:workspaceFolder|workspaceRoot|CLAUDE_PROJECT_DIR|PWD|fileDirname|localWorkspaceFolder|"
+                     r"containerWorkspaceFolder|CLAUDE_PLUGIN_ROOT)\}?|%CD%|\$\(pwd\))[\\/]")
 
 
-_QUOTED_PLACEHOLDER = re.compile(r"[\"']?(?:\$\{?(?:workspaceFolder|workspaceRoot|CLAUDE_PROJECT_DIR|PWD|localWorkspaceFolder|"
-                                 r"containerWorkspaceFolder|fileDirname|CLAUDE_PLUGIN_ROOT)\}?|%CD%|\$\(pwd\))[\"']?[\\/]")
+_QUOTED_PLACEHOLDER = lazy(r"[\"']?(?:\$\{?(?:workspaceFolder|workspaceRoot|CLAUDE_PROJECT_DIR|PWD|localWorkspaceFolder|"
+                           r"containerWorkspaceFolder|fileDirname|CLAUDE_PLUGIN_ROOT)\}?|%CD%|\$\(pwd\))[\"']?[\\/]")
 
 
 def refs_in_command(cmd: str, base_dir: str, files: dict) -> list[str]:
@@ -282,18 +282,18 @@ def refs_in_command(cmd: str, base_dir: str, files: dict) -> list[str]:
     return out
 
 
-_SIMPLE_SPLIT = re.compile(r"&&|\|\||;|\||\n|(?<![<>&0-9])&(?![>&])")
+_SIMPLE_SPLIT = lazy(r"&&|\|\||;|\||\n|(?<![<>&0-9])&(?![>&])")
 
 
-_ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_ENV_ASSIGN = lazy(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
 _WRAPPERS = {"sudo", "env", "exec", "time", "nohup", "nice", "command", "builtin", "call", "start", "doas"}
 
 
-_RUNNERS = re.compile(r"^(?:(?:ba|z|da|k|fi|c|tc)?sh|python[0-9.]*|py|pypy[0-9.]*|node|nodejs|deno|bun|bunx|tsx|ts-node|"
-                      r"ruby|perl|php|pwsh|powershell|osascript|cscript|wscript|source|\.|lua|rscript|julia|java|go|"
-                      r"npx|pnpx|uv|uvx|pipx|poetry|pdm|hatch|rye|pnpm|yarn|npm|dotnet|cmd)(?:\.exe)?$", re.I)
+_RUNNERS = lazy(r"^(?:(?:ba|z|da|k|fi|c|tc)?sh|python[0-9.]*|py|pypy[0-9.]*|node|nodejs|deno|bun|bunx|tsx|ts-node|"
+                r"ruby|perl|php|pwsh|powershell|osascript|cscript|wscript|source|\.|lua|rscript|julia|java|go|"
+                r"npx|pnpx|uv|uvx|pipx|poetry|pdm|hatch|rye|pnpm|yarn|npm|dotnet|cmd)(?:\.exe)?$", re.I)
 
 
 NOT_CODE = (".md", ".markdown", ".rst", ".txt", ".adoc", ".json", ".jsonc", ".yaml", ".yml", ".toml", ".lock", ".csv",
@@ -301,7 +301,7 @@ NOT_CODE = (".md", ".markdown", ".rst", ".txt", ".adoc", ".json", ".jsonc", ".ya
             ".map", ".d.ts", ".ini", ".cfg", ".conf", ".env", ".log")
 
 
-_NODE = re.compile(r"(?:node|nodejs|bun|deno|tsx|ts-node|nodemon|npx|bunx|pnpx)(?:\.exe)?", re.I)
+_NODE = lazy(r"(?:node|nodejs|bun|deno|tsx|ts-node|nodemon|npx|bunx|pnpx)(?:\.exe)?", re.I)
 _ELSEWHERE = lazy(r"\s(?:--directory|--cwd|--prefix|--project|--dir|-C)[\s=]\s?[\"']?([\w.@/-]{1,300})")
 
 
@@ -446,7 +446,7 @@ def line_of(text: str, needle: str) -> int:
     return line_number(text, pos) if pos >= 0 else 0
 
 
-_JSON_KEY = re.compile(r"\"([^\"\\\n]{1,300})\"(?=\s{0,40}:)|\n")
+_JSON_KEY = lazy(r"\"([^\"\\\n]{1,300})\"(?=\s{0,40}:)|\n")
 
 
 def key_lines(text: str) -> dict[str, int]:

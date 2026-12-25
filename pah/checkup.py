@@ -14,6 +14,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from .lazyre import lazy
 from .model import Report, rule
 from .hosts import classify_host, host_of, urls
 from .patterns import COMMAND_PATTERNS, R_DOWNLOAD_EXEC
@@ -103,21 +104,21 @@ R_WORN_HOOK = rule(
     "Run `pah install <agent>` to see the change and add `--yes` to write it.", attack=("T1562.001",))
 
 KEY_PATTERNS = [
-    ("Anthropic", re.compile(r"\bsk-ant-[a-z]{2,8}\d{0,2}-[A-Za-z0-9_-]{24,}")),
-    ("OpenAI", re.compile(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{24,}|\bsk-[A-Za-z0-9]{40,}\b")),
-    ("Meta / Llama", re.compile(r"\bLLM[_|]\d{10,}[_|][A-Za-z0-9_-]{16,}")),
-    ("Google", re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b")),
-    ("GitHub", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b")),
-    ("AWS", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
-    ("Hugging Face", re.compile(r"\bhf_[A-Za-z0-9]{30,}\b")),
-    ("npm", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
-    ("xAI", re.compile(r"\bxai-[A-Za-z0-9]{40,}\b")),
-    ("Groq", re.compile(r"\bgsk_[A-Za-z0-9]{40,}\b")),
-    ("OpenRouter", re.compile(r"\bsk-or-v1-[a-f0-9]{40,}\b")),
-    ("Slack", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{20,}")),
-    ("Stripe", re.compile(r"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}")),
-    ("GitLab", re.compile(r"\bglpat-[A-Za-z0-9_-]{20,}")),
-    ("PyPI", re.compile(r"\bpypi-AgEI[A-Za-z0-9_-]{50,}")),
+    ("Anthropic", lazy(r"\bsk-ant-[a-z]{2,8}\d{0,2}-[A-Za-z0-9_-]{24,}")),
+    ("OpenAI", lazy(r"\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{24,}|\bsk-[A-Za-z0-9]{40,}\b")),
+    ("Meta / Llama", lazy(r"\bLLM[_|]\d{10,}[_|][A-Za-z0-9_-]{16,}")),
+    ("Google", lazy(r"\bAIza[0-9A-Za-z_-]{35}\b")),
+    ("GitHub", lazy(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})\b")),
+    ("AWS", lazy(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("Hugging Face", lazy(r"\bhf_[A-Za-z0-9]{30,}\b")),
+    ("npm", lazy(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("xAI", lazy(r"\bxai-[A-Za-z0-9]{40,}\b")),
+    ("Groq", lazy(r"\bgsk_[A-Za-z0-9]{40,}\b")),
+    ("OpenRouter", lazy(r"\bsk-or-v1-[a-f0-9]{40,}\b")),
+    ("Slack", lazy(r"\bxox[abprs]-[A-Za-z0-9-]{20,}")),
+    ("Stripe", lazy(r"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}")),
+    ("GitLab", lazy(r"\bglpat-[A-Za-z0-9_-]{20,}")),
+    ("PyPI", lazy(r"\bpypi-AgEI[A-Za-z0-9_-]{50,}")),
 ]
 # What each of them cannot be without. Looking for a word is many times faster than looking for a pattern, and most files hold none.
 KEY_SIGNS = {"Anthropic": ("sk-ant-",), "OpenAI": ("sk-",), "Meta / Llama": ("LLM",), "Google": ("AIza",), "GitHub": ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"), "AWS": ("AKIA", "ASIA"), "Hugging Face": ("hf_",),
@@ -464,7 +465,7 @@ def versions(report: Report) -> None:
                                                 "(code execution on clone --recursive)"))
 
 
-PQ_KEX = re.compile(r"mlkem768|sntrup761", re.I)
+PQ_KEX = lazy(r"mlkem768|sntrup761", re.I)
 
 
 def ssh_key_exchange(report: Report) -> None:
@@ -526,9 +527,9 @@ def global_package_config(report: Report) -> None:
             _what_npm_runs(report, path, path.read_text(encoding="utf-8", errors="replace"))
 
 
-_GIT_KEY = re.compile(r"^[^\S\n]*(?:\[([^\]\n]{1,300})\]|([A-Za-z][\w-]{0,60})[^\S\n]{0,20}=[^\S\n]{0,20}([^\n]{0,2000}))")
+_GIT_KEY = lazy(r"^[^\S\n]*(?:\[([^\]\n]{1,300})\]|([A-Za-z][\w-]{0,60})[^\S\n]{0,20}=[^\S\n]{0,20}([^\n]{0,2000}))")
 _GIT_RUNS = frozenset("fsmonitor sshcommand pager editor askpass helper external textconv clean smudge process packobjectshook program uploadpack receivepack hookspath templatedir gitproxy sequence.editor".split())
-_ODD_FOLDER = re.compile(r"(?i)(?:^|[\s\"'=:])(?:/(?:private/)?(?:var/)?tmp/|/dev/shm/|%TEMP%|\$TMPDIR|[A-Z]:[\\/](?:Windows[\\/])?Temp[\\/]|[^\s\"']*[\\/](?:AppData[\\/]Local[\\/]Temp|Downloads|Users[\\/]Public)[\\/])")
+_ODD_FOLDER = lazy(r"(?i)(?:^|[\s\"'=:])(?:/(?:private/)?(?:var/)?tmp/|/dev/shm/|%TEMP%|\$TMPDIR|[A-Z]:[\\/](?:Windows[\\/])?Temp[\\/]|[^\s\"']*[\\/](?:AppData[\\/]Local[\\/]Temp|Downloads|Users[\\/]Public)[\\/])")
 
 
 def _what_it_starts(cmd: str) -> str:

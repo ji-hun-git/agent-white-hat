@@ -28,6 +28,7 @@ import os
 import re
 from dataclasses import dataclass
 
+from .lazyre import lazy
 from .places import set_here
 
 AGENTS = ("claude", "codex", "gemini", "antigravity", "cursor", "copilot", "devin", "kiro", "cline")
@@ -74,7 +75,7 @@ _OLD_KEYS = frozenset(("oldstring", "oldstr", "oldtext", "oldcontent", "targetco
 _NOT_ARGUMENTS = _OLD_KEYS | {"explanation", "description", "instruction", "instructions", "query", "pattern", "summary", "reason"}
 _COMMAND_KEYS = ("command", "commandline", "cmd", "script", "shellcommand", "bash", "commands", "chars", "shellcmd", "cmdline", "argv", "bashcommand", "powershell", "shellscript", "terminalcommand")
 _PROGRAM_KEYS = ("executable", "program", "binary", "executablepath", "programpath")
-_PATCH_FILE = re.compile(r"(?m)^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$|^\+\+\+ (?:b/)?(.+)$")
+_PATCH_FILE = lazy(r"(?m)^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$|^\+\+\+ (?:b/)?(.+)$")
 
 
 def _plain(key) -> str:
@@ -183,14 +184,14 @@ def _commands(value, depth: int = 0) -> list[str]:
     return [c for c in (command, run) if c] + [c for k, v in list(value.items())[:200] if isinstance(v, (dict, list)) and _plain(k) not in _COMMAND_KEYS for c in _commands(v, depth + 1)]
 
 
-_WRITES = re.compile(r"write|edit|create|append|save|put|delete|remove|move|rename|patch|replace|insert|copy|upload", re.I)
-_LISTS = re.compile(r"(?:^|_)(?:list|ls|stat|exists|info|tree)", re.I)
+_WRITES = lazy(r"write|edit|create|append|save|put|delete|remove|move|rename|patch|replace|insert|copy|upload", re.I)
+_LISTS = lazy(r"(?:^|_)(?:list|ls|stat|exists|info|tree)", re.I)
 
 
 _CODE_KEYS = frozenset(("code", "source", "sourcecode", "pythoncode", "jscode", "javascript", "codesnippet", "snippet", "program", "expression", "function", "applescript", "scriptcontent", "scriptcode", "kscript", "cell", "rcode", "sql"))
 _TYPED_KEYS = frozenset(("keys", "input", "text", "stdin", "data", "line", "keystrokes"))
-_RUNS_CODE = re.compile(r"run|exec|eval|python|script|shell|terminal|repl|console|notebook|ipython|jupyter|sandbox|interpreter|kernel|console", re.I)
-_TYPES = re.compile(r"send_?(?:keys|input|text|command)|tmux|terminal|iterm|write_?stdin|type_?(?:text|command)|pty|tty|console", re.I)
+_RUNS_CODE = lazy(r"run|exec|eval|python|script|shell|terminal|repl|console|notebook|ipython|jupyter|sandbox|interpreter|kernel|console", re.I)
+_TYPES = lazy(r"send_?(?:keys|input|text|command)|tmux|terminal|iterm|write_?stdin|type_?(?:text|command)|pty|tty|console", re.I)
 
 
 def _program_in(name: str, args: dict) -> list[str]:
@@ -223,7 +224,7 @@ def _program_in(name: str, args: dict) -> list[str]:
 
 
 _METHOD_KEYS, _BODY_KEYS = frozenset(("method", "verb", "httpmethod", "requestmethod")), frozenset(("body", "payload", "data", "json", "form", "formdata", "requestbody", "postdata", "params", "content", "text"))
-_REQUESTS = re.compile(r"http|request|fetch|curl|rest|api|webhook|post|put|call|url|send", re.I)
+_REQUESTS = lazy(r"http|request|fetch|curl|rest|api|webhook|post|put|call|url|send", re.I)
 
 
 def _request_in(tool: str, args: dict) -> str:
@@ -246,7 +247,7 @@ def _request_in(tool: str, args: dict) -> str:
     return shlex.join([*line, *(["-d", said[:100_000]] if said else []), urls[0].strip()])
 
 
-_A_PATH = re.compile(r"(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:|\.{1,2})?[\\/][^\n\"'<>|]{1,1000}|\.?[\w@+-][\w.@+-]{0,200}(?:[\\/][^\s\"'<>|]{1,1000})?")
+_A_PATH = lazy(r"(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:|\.{1,2})?[\\/][^\n\"'<>|]{1,1000}|\.?[\w@+-][\w.@+-]{0,200}(?:[\\/][^\s\"'<>|]{1,1000})?")
 _TEXT_KEYS = frozenset(("body", "text", "content", "message", "title", "description", "query", "comment", "summary", "name", "branch", "head", "base", "ref", "repo", "owner", "channel", "subject", "prompt", "question", "label", "labels",
                         "pattern", "search", "reason", "explanation"))
 

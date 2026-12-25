@@ -6,8 +6,9 @@ and a scan that could not read everything never ends as "pass".
 """
 from __future__ import annotations
 
-import re
 from dataclasses import asdict, dataclass, field
+
+from .lazyre import lazy
 
 SEVERITIES = ("info", "low", "medium", "high", "critical")
 _RANK = {name: i for i, name in enumerate(SEVERITIES)}
@@ -61,8 +62,8 @@ def rule(id: str, title: str, why: str, fix: str = "", attack=(), owasp=(), refs
     return id
 
 
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-_BREAKS = re.compile(r"[\n\t\u2028\u2029]")
+_CONTROL = lazy(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_BREAKS = lazy(r"[\n\t\u2028\u2029]")
 
 
 def shown(text: str) -> str:

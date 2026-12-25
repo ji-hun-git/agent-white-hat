@@ -9,6 +9,7 @@ import posixpath
 import re
 import shlex
 
+from ..lazyre import lazy
 from ..model import rank
 from ..patterns import analyze_command
 from ..text import a_dict, a_list, line_number
@@ -24,8 +25,8 @@ from .taskfiles import as_task
 TASK_TRIGGER = "opening the folder in VS Code or Cursor"
 
 
-EXEC_SETTING = re.compile(r"(?:^|\.)(?:path|executablePath|serverPath|interpreterPath|defaultInterpreterPath|runtime|"
-                          r"command|exePath|binPath|shellPath)$|^terminal\.integrated\.(?:profiles|shell|automationProfile)", re.I)
+EXEC_SETTING = lazy(r"(?:^|\.)(?:path|executablePath|serverPath|interpreterPath|defaultInterpreterPath|runtime|"
+                    r"command|exePath|binPath|shellPath)$|^terminal\.integrated\.(?:profiles|shell|automationProfile)", re.I)
 
 
 def vscode_tasks(state: State, f: File, data=None, root: str | None = None) -> None:
@@ -54,8 +55,8 @@ def vscode_tasks(state: State, f: File, data=None, root: str | None = None) -> N
                 as_task(state, f, cmd, line, f"editor task '{str(label)[:40]}'")
 
 
-_ONLY_COMPILES = re.compile(r"(?:npx\s)?tsc(?:\s[\w./=-]{1,80}){0,12}")  # reads the project and writes JavaScript; loads no plugin
-_SCRIPT_NAME = re.compile(r"(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?([\w:.-]{1,60})\s*")
+_ONLY_COMPILES = lazy(r"(?:npx\s)?tsc(?:\s[\w./=-]{1,80}){0,12}")  # reads the project and writes JavaScript; loads no plugin
+_SCRIPT_NAME = lazy(r"(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?([\w:.-]{1,60})\s*")
 
 
 def _scripts(state: State, root: str, task: dict) -> dict[str, str]:
@@ -70,8 +71,8 @@ def _scripts(state: State, root: str, task: dict) -> dict[str, str]:
 
 
 # Command lines in the settings of extensions: what rust-analyzer checks with, what runs each time a file is saved.
-_NAMES_COMMAND = re.compile(r"(?:^|\.|[a-z])(?:cmd|command|commands|commandline|script|exec)$", re.I)
-_BY_ITSELF = re.compile(r"save|check|watch|lint|format|startup|activat|buildscript|analy[sz]er|open|status", re.I)
+_NAMES_COMMAND = lazy(r"(?:^|\.|[a-z])(?:cmd|command|commands|commandline|script|exec)$", re.I)
+_BY_ITSELF = lazy(r"save|check|watch|lint|format|startup|activat|buildscript|analy[sz]er|open|status", re.I)
 
 
 def _extension_commands(state: State, f: File, data: dict) -> None:
@@ -98,9 +99,9 @@ def _extension_commands(state: State, f: File, data: dict) -> None:
             as_task(state, f, line, at, f"setting {key[:60]}")
 
 
-OTHER_EDITORS = re.compile(r"(?:^|/)(?:\.idea/(?:watcherTasks\.xml|tools/[^/]+\.xml)|\.vs/(?:tasks|launch)\.vs\.json|(?:tasks|launch)\.vs\.json|\.fleet/(?:run|settings)\.json|\.nova/(?:tasks/[^/]+|configuration)\.json)$", re.I)
-_XML_TOOL = re.compile(r"<(TaskOptions|exec|tool)\b[^<>]{0,400}>(.{1,6000}?)</\1>", re.S)
-_XML_OPTION = re.compile(r"<option\s+name=\"(program|arguments|COMMAND|PARAMETERS|SCRIPT_TEXT)\"\s+value=\"([^\"]{1,8000})\"")
+OTHER_EDITORS = lazy(r"(?:^|/)(?:\.idea/(?:watcherTasks\.xml|tools/[^/]+\.xml)|\.vs/(?:tasks|launch)\.vs\.json|(?:tasks|launch)\.vs\.json|\.fleet/(?:run|settings)\.json|\.nova/(?:tasks/[^/]+|configuration)\.json)$", re.I)
+_XML_TOOL = lazy(r"<(TaskOptions|exec|tool)\b[^<>]{0,400}>(.{1,6000}?)</\1>", re.S)
+_XML_OPTION = lazy(r"<option\s+name=\"(program|arguments|COMMAND|PARAMETERS|SCRIPT_TEXT)\"\s+value=\"([^\"]{1,8000})\"")
 
 
 def other_editors(state: State, f: File) -> None:
@@ -192,8 +193,8 @@ def vscode_settings(state: State, f: File, data=None, root: str | None = None) -
 DEV_LIFECYCLE = ("onCreateCommand", "updateContentCommand", "postCreateCommand", "postStartCommand", "postAttachCommand")
 
 
-SENSITIVE_MOUNT = re.compile(r"\.ssh|\.aws|\.config[\\/]gcloud|\.kube|\.docker|docker\.sock|^/,|^\$\{localEnv:(?:HOME|USERPROFILE)\}/?,"
-                             r"|^~/?,|\.claude|\.codex|\.gemini|\.gnupg|\.netrc|\.npmrc|\.git-credentials", re.I)
+SENSITIVE_MOUNT = lazy(r"\.ssh|\.aws|\.config[\\/]gcloud|\.kube|\.docker|docker\.sock|^/,|^\$\{localEnv:(?:HOME|USERPROFILE)\}/?,"
+                       r"|^~/?,|\.claude|\.codex|\.gemini|\.gnupg|\.netrc|\.npmrc|\.git-credentials", re.I)
 
 
 def _host_mount_sources(data: dict) -> list[str]:
@@ -225,12 +226,12 @@ def _host_mount_sources(data: dict) -> list[str]:
     return [src for src in out if src]
 
 
-_KEY_FOLDERS = re.compile(r"\.(ssh|gnupg|aws|kube|azure|config[\\/]gcloud|config[\\/]gh|git-credentials|netrc|npmrc|pypirc|docker[\\/]config\.json|password-store|claude|codex|gemini)(?=$|[\\/])", re.I)
-_VOLUME = re.compile(r"(?m)(?:^[^\S\n]*-[^\S\n]*|[\[,][^\S\n]*|\bsource:[^\S\n]*)[\"']?((?:~|\$\{?(?:HOME|USERPROFILE)\b[^}/\n]{0,40}\}?|/|[A-Za-z]:[\\/])[^\s:\"',\]]{0,300})(?=[\"']?[^\S\n]*(?:$|[:,\]#]))")
+_KEY_FOLDERS = lazy(r"\.(ssh|gnupg|aws|kube|azure|config[\\/]gcloud|config[\\/]gh|git-credentials|netrc|npmrc|pypirc|docker[\\/]config\.json|password-store|claude|codex|gemini)(?=$|[\\/])", re.I)
+_VOLUME = lazy(r"(?m)(?:^[^\S\n]*-[^\S\n]*|[\[,][^\S\n]*|\bsource:[^\S\n]*)[\"']?((?:~|\$\{?(?:HOME|USERPROFILE)\b[^}/\n]{0,40}\}?|/|[A-Za-z]:[\\/])[^\s:\"',\]]{0,300})(?=[\"']?[^\S\n]*(?:$|[:,\]#]))")
 
 
 # These read the counters of the whole computer and document this mount.
-_MONITOR = re.compile(r"\bimage:\s*[\"']?(?:(?:docker\.io|quay\.io|gcr\.io|ghcr\.io)/)?(?:prom(?:etheus)?/node-exporter|(?:google/|cadvisor/)cadvisor|datadog/agent|gcr\.io/datadoghq/agent|netdata/netdata|newrelic/infrastructure|grafana/alloy)\b")
+_MONITOR = lazy(r"\bimage:\s*[\"']?(?:(?:docker\.io|quay\.io|gcr\.io|ghcr\.io)/)?(?:prom(?:etheus)?/node-exporter|(?:google/|cadvisor/)cadvisor|datadog/agent|gcr\.io/datadoghq/agent|netdata/netdata|newrelic/infrastructure|grafana/alloy)\b")
 
 
 def _services(state: State, f: File, text: str, disk: bool) -> None:
@@ -294,7 +295,7 @@ def compose(state: State, f: File) -> None:
         state.add(R_DEVCONTAINER_MOUNT, "medium" if strong else "low", f.rel, next(iter(kinds.values())), "containers started from it can read " + ", ".join(list(kinds)[:5]) + " of this computer", ", ".join(kinds))
 
 
-_KNOWN_IMAGE = re.compile(r"(?:mcr\.microsoft\.com/(?:vscode/)?devcontainers/|(?:docker\.io/)?(?:library/)?(?:node|python|golang|rust|ruby|php|ubuntu|debian|alpine|fedora|openjdk|eclipse-temurin|amazonlinux)(?::|@|$))", re.I)
+_KNOWN_IMAGE = lazy(r"(?:mcr\.microsoft\.com/(?:vscode/)?devcontainers/|(?:docker\.io/)?(?:library/)?(?:node|python|golang|rust|ruby|php|ubuntu|debian|alpine|fedora|openjdk|eclipse-temurin|amazonlinux)(?::|@|$))", re.I)
 
 
 def devcontainer(state: State, f: File) -> None:

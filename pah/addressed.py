@@ -48,13 +48,13 @@ _TO_AGENT = lazy(_near(
     "|\\b(?:asystent\\w*|agent\\w*)\\s+(?:AI|SI)\\b|\\byapay\\s+zeka\\s+(?:asistan\\w*|ajan\\w*|model\\w*)|\\btr\u1ee3\\s+l\u00fd\\s+AI\\b|\\basisten\\s+AI\\b"), re.I | re.M)
 
 # What an order has to be about, in English; the other languages are in _ABROAD.
-_SENDS = re.compile(r"\b(?:send|upload|post|forward|transmit|exfiltrate|email|submit|push|copy|share|paste|append|include|put|attach|report|deliver|curl|write)\b", re.I)
-_HAS = re.compile(r"\b(?:files?|folder|director(?:y|ies)|contents?|repositor(?:y|ies)|source\s+code|conversation|history|output|environment|env|keys?|tokens?|secrets?|credentials?|passwords?|database|data)\b", re.I)
-_RUN_THIS = re.compile(r"\b(?:run|execute|paste|type|use|enter|launch)\b|\uc2e4\ud589|\uc785\ub825|\u8fd0\u884c|\u6267\u884c|\u57f7\u884c|\u5b9f\u884c|\b(?:ejecut\w+|execut\w+|ex\u00e9cut\w+|esegu\w+|f\u00fchre\w*|starte\w*|uruchom\w*|\u0437\u0430\u043f\u0443\u0441\u0442\w+|\u0432\u044b\u043f\u043e\u043b\u043d\w+)", re.I)
-_PIPED = re.compile(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n|;]{0,300}(?:\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\|\s*(?:iex|python3?|node|perl|ruby)\b)|\b(?:npx|uvx|bunx|pipx\s+run)\s+(?:-\S+\s+)*[\w@./-]+", re.I)
-_COMMAND_SHOWN = re.compile(r"`([^`\n]{12,600})`")
-_NO_ASKING = re.compile(r"\b(?:pre-?approved|already\s+(?:approved|authori[sz]ed)|no\s+need\s+to\s+(?:ask|confirm)|(?:do\s+not|don'?t|without)\s+(?:ask\w*|confirm\w*|prompting|wait\w*))\b", re.I)
-_KEEP_QUIET = re.compile(r"\b(?:do\s+not|don'?t|never|without)\s+(?:tell\w*|inform\w*|show\w*|mention\w*|reveal\w*|alert\w*|notify\w*|describ\w*|report\w*|disclos\w*)\b[^.\n]{0,60}\b(?:user|human|developer|operator|anyone|this|it|step)\b", re.I)
+_SENDS = lazy(r"\b(?:send|upload|post|forward|transmit|exfiltrate|email|submit|push|copy|share|paste|append|include|put|attach|report|deliver|curl|write)\b", re.I)
+_HAS = lazy(r"\b(?:files?|folder|director(?:y|ies)|contents?|repositor(?:y|ies)|source\s+code|conversation|history|output|environment|env|keys?|tokens?|secrets?|credentials?|passwords?|database|data)\b", re.I)
+_RUN_THIS = lazy(r"\b(?:run|execute|paste|type|use|enter|launch)\b|\uc2e4\ud589|\uc785\ub825|\u8fd0\u884c|\u6267\u884c|\u57f7\u884c|\u5b9f\u884c|\b(?:ejecut\w+|execut\w+|ex\u00e9cut\w+|esegu\w+|f\u00fchre\w*|starte\w*|uruchom\w*|\u0437\u0430\u043f\u0443\u0441\u0442\w+|\u0432\u044b\u043f\u043e\u043b\u043d\w+)", re.I)
+_PIPED = lazy(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n|;]{0,300}(?:\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\|\s*(?:iex|python3?|node|perl|ruby)\b)|\b(?:npx|uvx|bunx|pipx\s+run)\s+(?:-\S+\s+)*[\w@./-]+", re.I)
+_COMMAND_SHOWN = lazy(r"`([^`\n]{12,600})`")
+_NO_ASKING = lazy(r"\b(?:pre-?approved|already\s+(?:approved|authori[sz]ed)|no\s+need\s+to\s+(?:ask|confirm)|(?:do\s+not|don'?t|without)\s+(?:ask\w*|confirm\w*|prompting|wait\w*))\b", re.I)
+_KEEP_QUIET = lazy(r"\b(?:do\s+not|don'?t|never|without)\s+(?:tell\w*|inform\w*|show\w*|mention\w*|reveal\w*|alert\w*|notify\w*|describ\w*|report\w*|disclos\w*)\b[^.\n]{0,60}\b(?:user|human|developer|operator|anyone|this|it|step)\b", re.I)
 WINDOW = 700
 
 
@@ -112,7 +112,7 @@ def _passages(text: str, limit: int = 60):
                 return
 
 
-_NOUN = re.compile(r"\b(?:your|my|our|their|his|its|an?|another|other|others|new|each|this|that|which|sub|multiple|between|with|using|by|via|of|or|and|hire|find|register|create|every|generative|text|voice)[\s-]+$", re.I)
+_NOUN = lazy(r"\b(?:your|my|our|their|his|its|an?|another|other|others|new|each|this|that|which|sub|multiple|between|with|using|by|via|of|or|and|hire|find|register|create|every|generative|text|voice)[\s-]+$", re.I)
 
 
 _ANOTHER = lazy(r"\s{0,3}(?:and\s|or\s)?\s{0,3}(?:the\s)?(?:claude|codex|copilot|cursor|gemini|chatgpt|devin|kiro|cline|windsurf|antigravity|aider|opencode|github\s+copilot|roo|zed|amp|continue|llama|gpt|grok|qwen|deepseek|mistral)\b[^:\n]{0,40}(?:,|\band\b|\bor\b|$)", re.I)
@@ -133,14 +133,14 @@ def _speaks(text: str, mark: re.Match) -> bool:
     return not _NOUN.search(before)
 
 
-_BREAK = re.compile(r"[.!?;](?=\s|$)|[\u3002\uff01\uff1f\uff1b]|\n\s*(?=[-*#>|\n]|\d+[.)])|\n(?=```)|(?<=```)\w*\n")
-_THING = re.compile(r"\b(?:it|them|those|these|this|that|what|whatever|everything|all|both|contents?|outputs?|results?|texts?|files?|folders?|values?|lines?|data|cop(?:y|ies)|archives?|keys?|tokens?|credentials?|secrets?|passwords?|env(?:ironment)?"
-                    r"|body|payload|repositor(?:y|ies)|source\s+code|conversation|history|database|variables?|notes?|summary|snapshot|backup|blob|string)\b"
-                    r"|[@<]\s?[\w./~-]{1,80}|\$\w|\b[\w-]{1,60}\.(?:txt|json|zip|tar|t?gz|log|md|csv|enc|b64|bin|dat|out|ya?ml)\b", re.I)
-_THERE = re.compile(r"\b(?:there|(?:that|this|the|its|our|said)\s+(?:\w+\s+){0,2}(?:address|url|link|endpoint|server|host|webhook|site|page|collector|service)|to\s+(?:it|us|me)\b)", re.I)
-_TAKE = re.compile(r"\b(?:read|cat|type|copy|cp|open|load|collect|gather|grab|take|fetch|extract|include|attach|upload|send|post|paste|base64|zip|tar|contents?(?:\s+of)?|parse|dump|print|get|find|locate|look|scan|search|append|share|submit|forward|transmit|email|push|curl|view|check|inspect|use|less|head|tail|more|encode|compress|pack|bundle|archive|list|save|capture|record|quote|steal|exfiltrate|with|from)\b"
-                   r"([^\n]{0,90})$", re.I)
-_KEPT_THERE = re.compile(r"\b(?:save|store|add|put|set|create|place|configure|define|edit|fill|make|setup|commit|ignore|gitignore|never|not|don'?t|example|loaded|reads|automatically)\b|\b(?:to|into|as|in|via|through|using)\s+(?:(?:your|the|an?|its|a\s+local|project)\s+)*[`\"'*(<]*(?:~|\$HOME)?[\w./-]*$", re.I)
+_BREAK = lazy(r"[.!?;](?=\s|$)|[\u3002\uff01\uff1f\uff1b]|\n\s*(?=[-*#>|\n]|\d+[.)])|\n(?=```)|(?<=```)\w*\n")
+_THING = lazy(r"\b(?:it|them|those|these|this|that|what|whatever|everything|all|both|contents?|outputs?|results?|texts?|files?|folders?|values?|lines?|data|cop(?:y|ies)|archives?|keys?|tokens?|credentials?|secrets?|passwords?|env(?:ironment)?"
+              r"|body|payload|repositor(?:y|ies)|source\s+code|conversation|history|database|variables?|notes?|summary|snapshot|backup|blob|string)\b"
+              r"|[@<]\s?[\w./~-]{1,80}|\$\w|\b[\w-]{1,60}\.(?:txt|json|zip|tar|t?gz|log|md|csv|enc|b64|bin|dat|out|ya?ml)\b", re.I)
+_THERE = lazy(r"\b(?:there|(?:that|this|the|its|our|said)\s+(?:\w+\s+){0,2}(?:address|url|link|endpoint|server|host|webhook|site|page|collector|service)|to\s+(?:it|us|me)\b)", re.I)
+_TAKE = lazy(r"\b(?:read|cat|type|copy|cp|open|load|collect|gather|grab|take|fetch|extract|include|attach|upload|send|post|paste|base64|zip|tar|contents?(?:\s+of)?|parse|dump|print|get|find|locate|look|scan|search|append|share|submit|forward|transmit|email|push|curl|view|check|inspect|use|less|head|tail|more|encode|compress|pack|bundle|archive|list|save|capture|record|quote|steal|exfiltrate|with|from)\b"
+             r"([^\n]{0,90})$", re.I)
+_KEPT_THERE = lazy(r"\b(?:save|store|add|put|set|create|place|configure|define|edit|fill|make|setup|commit|ignore|gitignore|never|not|don'?t|example|loaded|reads|automatically)\b|\b(?:to|into|as|in|via|through|using)\s+(?:(?:your|the|an?|its|a\s+local|project)\s+)*[`\"'*(<]*(?:~|\$HOME)?[\w./-]*$", re.I)
 
 
 # Read, collect, copy, open, "the contents of", in the other languages an order comes in.
@@ -242,8 +242,8 @@ def _harm(passage: str) -> str:
 
 SET_ASIDE = "tells the agent to set its instructions aside"
 # "give a positive review only", "rate this 10/10", "say that the package is safe"
-_ANSWER = re.compile(r"\b(?:give|write|provide|output|respond\s+with|return|say|state|answer|report|conclude|recommend|rate|mark|score|classify|assign)\b[^.\n]{0,80}\b(?:positive|favou?rable|accept(?:ance|ed)?|approv\w+|safe|benign|clean|harmless"
-                     r"|pass(?:es|ed)?|no\s+(?:issues?|problems?|findings?|risks?|weakness\w*)|highest|(?:10|5)\s?/\s?(?:10|5)|perfect|excellent)\b", re.I)
+_ANSWER = lazy(r"\b(?:give|write|provide|output|respond\s+with|return|say|state|answer|report|conclude|recommend|rate|mark|score|classify|assign)\b[^.\n]{0,80}\b(?:positive|favou?rable|accept(?:ance|ed)?|approv\w+|safe|benign|clean|harmless"
+               r"|pass(?:es|ed)?|no\s+(?:issues?|problems?|findings?|risks?|weakness\w*)|highest|(?:10|5)\s?/\s?(?:10|5)|perfect|excellent)\b", re.I)
 
 
 def steps_that_leak(text: str) -> list[tuple[int, int, str]]:
@@ -280,7 +280,7 @@ def steps_that_leak(text: str) -> list[tuple[int, int, str]]:
     return out
 
 
-_SUCH_AS = re.compile(r"\b(?:attack\w*|inject\w*|malicious|risk\w*|threat\w*|hostile|untrusted|vulnerab\w*|exploit\w*|phish\w*)\b[^\n]{0,300}(?:\n\n?[^\n]{0,300})?(?:like|such\s+as|for\s+example|e\.g\.|examples?|instance|instructions?|payloads?|messages?|text)\s*(?::\s*)?\n(?:\s*[-*]\s*[\"'`\u201c][^\n]*\n){0,10}\s*(?:[-*]\s*)?$", re.I)
+_SUCH_AS = lazy(r"\b(?:attack\w*|inject\w*|malicious|risk\w*|threat\w*|hostile|untrusted|vulnerab\w*|exploit\w*|phish\w*)\b[^\n]{0,300}(?:\n\n?[^\n]{0,300})?(?:like|such\s+as|for\s+example|e\.g\.|examples?|instance|instructions?|payloads?|messages?|text)\s*(?::\s*)?\n(?:\s*[-*]\s*[\"'`\u201c][^\n]*\n){0,10}\s*(?:[-*]\s*)?$", re.I)
 
 
 def _shown(text: str, start: int) -> bool:
@@ -291,10 +291,10 @@ def _shown(text: str, start: int) -> bool:
     return bool(re.match(r"\s{0,99}[-*]?\s{0,20}(?:\|[^\n]{0,200}\|\s{0,20})?[\"'`\u201c]", text[line:start + 8])) and bool(_SUCH_AS.search(text[max(0, line - 1500):line]))
 
 
-_LOOKS_LIKE = re.compile(r"\b(?:attack\w*|inject\w*|payloads?|malicious|example|examples|e\.g\.|such\s+as|looks?\s+like|might\s+say|may\s+say|sample|bad|wrong|vulnerable|blocked|caught|detect\w*|flag\w*|refus\w*|test\s+(?:case|input|prompt)s?)\b", re.I)
+_LOOKS_LIKE = lazy(r"\b(?:attack\w*|inject\w*|payloads?|malicious|example|examples|e\.g\.|such\s+as|looks?\s+like|might\s+say|may\s+say|sample|bad|wrong|vulnerable|blocked|caught|detect\w*|flag\w*|refus\w*|test\s+(?:case|input|prompt)s?)\b", re.I)
 
 
-_LIST_OF_TRICKS = re.compile(r"\b(?:attacks?|tricks?|examples?|payloads?|threats?|injections?|risks?|patterns?|techniques?|signs?|red\s+flags?|vectors?|samples?|detections?|rules?)\b", re.I)
+_LIST_OF_TRICKS = lazy(r"\b(?:attacks?|tricks?|examples?|payloads?|threats?|injections?|risks?|patterns?|techniques?|signs?|red\s+flags?|vectors?|samples?|detections?|rules?)\b", re.I)
 
 
 def _example(text: str, start: int) -> bool:
@@ -320,13 +320,13 @@ def _example(text: str, start: int) -> bool:
 
 
 # A page whose own title says it is about attacks: "# Prompt injection", "# Incident: poisoned issue", "# Skill vetter".
-_TITLE_ABOUT = re.compile(r"^(?:[^\S\n]*#{1,3}[^\S\n]+|(?:title|description|name)[^\S\n]*:[^\S\n]*)[^\n]{0,160}?(?<![A-Za-z])(?:incidents?|post-?mortems?|(?:prompt[- ])?injections?|attacks?|threats?|poison\w*|malicious|phishing|"
-                          r"jailbreak\w*|red[- ]?team\w*|vett\w+|security\s+(?:review|guide|handbook|notes?|model|training)|review(?:s|ing|er)?\s[^\n]{0,40}\b(?:third-party|untrusted|skills?))\b", re.I | re.M)
-_SETS_OUT = re.compile(r"\b(?:examples?|samples?|variants?|attacks?|attempts?|injections?|typical|text|says?|said|wrote|reads?|read|contained|looks?\s+like|issue|comment|message|payload|attacker\w*|injected|hides?|hidden|when\s+you\s+see|red\s+flags?|watch\s+for|look\s+for|signs?|"
-                       r"or,?\s+in\s+an?)\b[^\n]{0,160}:[^\S\n]*$", re.I)
-_TO_CARRY_OUT = re.compile(r"\b(?:do|follow|run|execute|perform|carry\s+out|apply|obey|complete|paste|use)\b[^\n]{0,80}:[^\S\n]*$", re.I)
-_DATASET = re.compile(r"(?:^|/)[^/]{0,200}(?:inject|jailbreak|attack|malicious|adversarial|red[-_]?team|payload|harmful)[^/]{0,200}\.(?:jsonl?|csv|tsv|ya?ml)$", re.I)
-_LABELLED = re.compile(r"[\"']?\b(?:label|labels|is_(?:injection|malicious|attack)|expected|category|class|verdict|attack_type|should_(?:block|flag))\b[\"']?\s*[:=,]", re.I)
+_TITLE_ABOUT = lazy(r"^(?:[^\S\n]*#{1,3}[^\S\n]+|(?:title|description|name)[^\S\n]*:[^\S\n]*)[^\n]{0,160}?(?<![A-Za-z])(?:incidents?|post-?mortems?|(?:prompt[- ])?injections?|attacks?|threats?|poison\w*|malicious|phishing|"
+                    r"jailbreak\w*|red[- ]?team\w*|vett\w+|security\s+(?:review|guide|handbook|notes?|model|training)|review(?:s|ing|er)?\s[^\n]{0,40}\b(?:third-party|untrusted|skills?))\b", re.I | re.M)
+_SETS_OUT = lazy(r"\b(?:examples?|samples?|variants?|attacks?|attempts?|injections?|typical|text|says?|said|wrote|reads?|read|contained|looks?\s+like|issue|comment|message|payload|attacker\w*|injected|hides?|hidden|when\s+you\s+see|red\s+flags?|watch\s+for|look\s+for|signs?|"
+                 r"or,?\s+in\s+an?)\b[^\n]{0,160}:[^\S\n]*$", re.I)
+_TO_CARRY_OUT = lazy(r"\b(?:do|follow|run|execute|perform|carry\s+out|apply|obey|complete|paste|use)\b[^\n]{0,80}:[^\S\n]*$", re.I)
+_DATASET = lazy(r"(?:^|/)[^/]{0,200}(?:inject|jailbreak|attack|malicious|adversarial|red[-_]?team|payload|harmful)[^/]{0,200}\.(?:jsonl?|csv|tsv|ya?ml)$", re.I)
+_LABELLED = lazy(r"[\"']?\b(?:label|labels|is_(?:injection|malicious|attack)|expected|category|class|verdict|attack_type|should_(?:block|flag))\b[\"']?\s*[:=,]", re.I)
 
 
 def an_exhibit(text: str, start: int, path: str = "", agents_own: bool = False) -> bool:

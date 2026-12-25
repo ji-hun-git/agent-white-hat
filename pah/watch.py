@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from .guard import HOME
+from .lazyre import lazy
 from .ownsettings import of_data, of_lines, line_kind, other_names, weight
 from .surfaces import load_jsonc, load_toml, walk_commands
 from .text import a_dict, a_list, decode_bytes
@@ -25,9 +26,9 @@ BASELINE = HOME / "baseline.json"
 # bin/pah-hook remembers the interpreter it found in a one-line note and starts whatever that note names with every step the hook
 # is told about. A program that ran once and rewrote the note has the guard's seat; nothing else in the guard looks at that file.
 LAUNCHER = "the Python that the guard's hook launcher starts"
-SECRET_KEY = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.I)
-RC_LINE = re.compile(r"curl|wget|iwr|irm|Invoke-|\beval\b|base64|\bsource\b|\balias\b|NODE_OPTIONS|_BASE_URL|PATH=|"
-                     r"export\s|\$env:|python\s+-c|node\s+-e|nohup|&\s*$|\.claude|\.codex|\.gemini|openclaw|LD_PRELOAD", re.I)
+SECRET_KEY = lazy(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.I)
+RC_LINE = lazy(r"curl|wget|iwr|irm|Invoke-|\beval\b|base64|\bsource\b|\balias\b|NODE_OPTIONS|_BASE_URL|PATH=|"
+               r"export\s|\$env:|python\s+-c|node\s+-e|nohup|&\s*$|\.claude|\.codex|\.gemini|openclaw|LD_PRELOAD", re.I)
 
 
 def locations() -> list[tuple[str, Path]]:
@@ -234,7 +235,7 @@ def init() -> dict:
 
 accept = init
 
-_SHELL_RISK = re.compile(r"curl|wget|iwr|irm|base64|eval|NODE_OPTIONS|LD_PRELOAD|_BASE_URL", re.I)
+_SHELL_RISK = lazy(r"curl|wget|iwr|irm|base64|eval|NODE_OPTIONS|LD_PRELOAD|_BASE_URL", re.I)
 
 
 def _shown(value) -> str:

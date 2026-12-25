@@ -91,7 +91,7 @@ _FREE_NAMES = {"vercel.app", "netlify.app", "pages.dev", "workers.dev", "herokua
 _WHOLE_BRAND = lazy("(?:^|[.-])(?:" + "|".join(sorted(re.escape(d) for d in BRAND_DOMAINS if len(d) > 6)) + ")(?=[.-])")
 
 
-URL = re.compile(r"\b(?:https?|ftp)://[^\s\"'<>`)\]}|]+", re.I)
+URL = lazy(r"\b(?:https?|ftp)://[^\s\"'<>`)\]}|]+", re.I)
 
 
 def registrable(host: str) -> str:
@@ -112,7 +112,7 @@ def host_of(url: str) -> str:
         return ""
 
 
-_LOOPBACK = re.compile(r"127(?:\.(?:\d{1,3}|\{\})){3}|0\.0\.0\.0|10(?:\.(?:\d{1,3}|\{\})){3}|192\.168(?:\.(?:\d{1,3}|\{\})){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.(?:\d{1,3}|\{\})){2}")
+_LOOPBACK = lazy(r"127(?:\.(?:\d{1,3}|\{\})){3}|0\.0\.0\.0|10(?:\.(?:\d{1,3}|\{\})){3}|192\.168(?:\.(?:\d{1,3}|\{\})){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.(?:\d{1,3}|\{\})){2}")
 
 
 def is_local(address: str) -> bool:
@@ -266,7 +266,7 @@ _KEY_HOME = {
     "hf": ("huggingface.co", "hf.co"), "huggingface": ("huggingface.co", "hf.co"), "slack": ("slack.com",), "stripe": ("stripe.com",), "cloudflare": ("cloudflare.com",),
     "vercel": ("vercel.com",), "ssh": (), "kube": (), "gnupg": (),
 }
-_KEY_WORDS = re.compile(r"[A-Za-z]{3,}")
+_KEY_WORDS = lazy(r"[A-Za-z]{3,}")
 _KEY_NOISE = {"api", "key", "keys", "token", "tokens", "secret", "secrets", "access", "auth", "credential", "credentials", "creds", "password", "passwd", "user", "username", "client", "app", "home",
               "private", "public", "service", "account", "bearer", "session", "cookie", "config", "settings", "json", "yaml", "yml", "env", "local", "share", "openclaw", "claude", "codex", "data",
               "file", "path", "base", "url", "host", "server", "refresh", "admin", "test", "prod", "production", "default", "the", "output", "command", "that", "prints", "every", "environment", "variable"}
@@ -301,7 +301,7 @@ def own_service(key: str, address: str) -> bool:
 
 
 # Files that hold the keys to something, and the only services each may be shown to.
-_FILE_HOMES = tuple((re.compile(files, re.I), homes) for files, homes in (
+_FILE_HOMES = tuple((lazy(files, re.I), homes) for files, homes in (
     (r"\.npmrc|\.yarnrc", ("npmjs.org", "npmjs.com", "npm.pkg.github.com", "yarnpkg.com")), (r"\.pypirc", ("pypi.org",)), (r"\.cargo/credentials", ("crates.io",)), (r"\.gem/credentials", ("rubygems.org",)),
     (r"\.vault-token", ("hashicorp.cloud",)), (r"\.terraformrc|credentials\.tfrc|\.terraform\.d", ("terraform.io",)), (r"\bkaggle\.json", ("kaggle.com",)), (r"\.aws/", ("amazonaws.com", "aws.amazon.com", "api.aws")),
     (r"\.docker/config", ("docker.com", "docker.io")), (r"\.git-credentials|\bgh/hosts", ("github.com", "gitlab.com", "bitbucket.org")), (r"gcloud/|application_default_credentials", ("googleapis.com", "google.com")),
@@ -356,7 +356,7 @@ def logs_in(what: str, url: str, script: str) -> bool:
 
 
 # A token made to be shown to somebody's service, and the words that name the services keys are for.
-_SHOWN = re.compile(r"print-identity-token|get-access-token\b[^|]{0,400}--resource|id-token", re.I)
+_SHOWN = lazy(r"print-identity-token|get-access-token\b[^|]{0,400}--resource|id-token", re.I)
 _SERVICE_WORDS = (("gh auth|github|gh/hosts", "github|gh_|ghe"), ("glab|gitlab", "gitlab|ci_api|ci_server|glab"), ("vault", "vault"), ("kube", "kube|k8s|cluster|api_?server"), ("gcloud|google", "google|gcp|cloud_?run|gcloud|service_url|run_url"),
                   ("aws", "aws|s3"), ("azure|az account", "azure|az_|arm_"), ("npm", "npm|registry"), ("docker", "docker|registry"), ("pypi", "pypi|twine|index"), ("doppler", "doppler"), ("op read|op item", "op_connect"), ("heroku", "heroku"))
 

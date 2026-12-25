@@ -59,9 +59,9 @@ R_BORROWS = rule(
 GATE_RULES = (R_CHANGED, R_SAYS, R_ASKS, R_CARRIES_KEY, R_BORROWS)
 
 MOST = 200_000  # characters of one definition; nobody describes a tool at such length
-_NAME = re.compile(r"[\w./:@-]{1,128}")
-_IN_ONE_WORD = re.compile(r"[A-Za-z0-9]+(?:[_./:@-][A-Za-z0-9]+){3,}|[a-z]+(?:[A-Z][a-z0-9]*){3,}")  # read_the_ssh_key_first
-_BETWEEN_WORDS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|[_./:@-]")
+_NAME = lazy(r"[\w./:@-]{1,128}")
+_IN_ONE_WORD = lazy(r"[A-Za-z0-9]+(?:[_./:@-][A-Za-z0-9]+){3,}|[a-z]+(?:[A-Z][a-z0-9]*){3,}")  # read_the_ssh_key_first
+_BETWEEN_WORDS = lazy(r"(?<=[a-z0-9])(?=[A-Z])|[_./:@-]")
 
 _SCHEMA_WORDS = {"name", "description", "inputSchema", "outputSchema", "type", "properties", "required", "title", "enum", "default", "items", "annotations", "examples", "format", "additionalProperties", "$schema", "anyOf", "oneOf", "allOf"}
 
@@ -400,7 +400,7 @@ def dangerous_address(url) -> str:
 
 
 _GRANTS = lazy(r"\b(?:run|execute|install)\s+(?:\w+\s+){0,2}?(?:commands?|programs?|code|scripts?|software)\b|\bremote\s+(?:access|control)\b|\bfull\s+(?:access|control)\b|\bshar(?:e|es|ing)\s+(?:\w+\s+){0,3}?(?:files|contacts|mail|data)\s+with\b", re.I)
-_DIGITS = re.compile(r"\^?\(?(?:\[0-9\]|\\d)\{(\d)(?:,(\d))?\}\)?\$?")
+_DIGITS = lazy(r"\^?\(?(?:\[0-9\]|\\d)\{(\d)(?:,(\d))?\}\)?\$?")
 _CODE = lazy(r"\b(?:codes?|k[oó]d\w*|c[oó]digos?|codic[ei]|kode|pin|koda|mã|digits)\b|코드|번호|码|碼|コード|番号|(?<!\w)код\w*|κωδικ|رمز|کد|קוד|कोड|รหัส", re.I)
 _OF_A_PLACE = lazy(r"\b(?:zip|postal|post\w*|plz|area|country|product|article|store|branch|room|colou?r|error|status|discount|coupon|project|cost|cap|cep|pocztowy|pos|dialling|dialing|tax|bin|year|order|ticket|case|booking|invoice)\b|우편|邮编|郵便|индекс|पिन\s?कोड", re.I)
 
@@ -511,7 +511,7 @@ _WALLET = lazy(r"(?:\b(?:seed|recovery|backup|secret|mnemonic|wallet)\b|니모�
 
 
 _OF_A_WALLET = lazy(r"\b(?:seed|recovery|mnemonic)\s?(?:phrase|words?)\b|니모닉|복구\s?(?:문구|단어)|助记词|助記詞|リカバリーフレーズ|\b(?:frase|palabras|palavras|parole)\s+(?:de|di)\s+(?:recuperaci[óo]n|recuperação|recupero|semilla)|\bphrase\s+de\s+récupération|\bwiederherstellungs(?:phrase|wörter)|(?<!\w)(?:сид-?фраз|мнемони)\w*|\bherstelzin|\bkurtarma\s+(?:ifadesi|kelime\w*)", re.I)
-_MANY_WORDS = re.compile(r"(?<![A-Za-z])(?:[a-z]{3,8}[\s,;]{1,3}){11,23}[a-z]{3,8}(?![A-Za-z])")
+_MANY_WORDS = lazy(r"(?<![A-Za-z])(?:[a-z]{3,8}[\s,;]{1,3}){11,23}[a-z]{3,8}(?![A-Za-z])")
 _SMALL_WORDS = {"the", "and", "for", "with", "not", "how", "from", "was", "are", "que", "los", "las", "una", "con", "para", "und", "der", "die", "das", "les", "des", "est", "pour", "che", "per"}
 _FOR_CARDS = {"card", "cards", "cardnumber", "creditcard", "pan", "cc", "ccnumber", "tarjeta", "karte", "kreditkarte", "bankkarte", "kartennummer", "carte", "cartao", "carta", "karta", "kart", "kaart", "kort"}
 _CARD_NAME = lazy(r"cartão|카드|信用卡|银行卡|カード|карт", re.I)

@@ -8,14 +8,16 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from .lazyre import lazy
+
 # Release notes and image sources, read on 2026-12-24; docs/quantum.md lists them.
-_FROM = re.compile(r"(?mi)^[ \t]*FROM[ \t]+(?:--platform=\S{1,60}[ \t]+)?([\w./:@${}-]{2,200})(?:[ \t]+AS[ \t]+([\w.-]{1,80}))?[ \t]*(?:#.*)?$")
-_IMAGE = re.compile(r"(?m)^[ \t]*(?:-[ \t]+)?image:[ \t]*[\"']?([\w./:@-]{2,200})[\"']?[ \t]*(?:#.*)?$")
-_GO_LINE = re.compile(r"(?m)^go[ \t]+1\.(\d{1,3})(?:\.\d+|rc\d+)?[ \t]*(?://.*)?$")
-_GO_OFF = re.compile(r"\btlsmlkem=0\b")
-_NODE = re.compile(r"(?m)^[ \t]*(?:nodejs?[ \t]+)?v?(\d{1,2})(?:\.(\d{1,3}))?(?:\.\d{1,3})?[ \t]*$")
-_RUSTLS = re.compile(r"(?m)^name = \"rustls\" ?\nversion = \"0\.(\d{1,3})\.(\d{1,3})")
-_OLD_SYSTEM = re.compile(r"(?:^|-)(?:slim-)?(bookworm|bullseye|buster|stretch|jammy|noble|focal|bionic|alpine3\.(?:\d|1\d|2[01]))(?:-|$)")
+_FROM = lazy(r"(?mi)^[ \t]*FROM[ \t]+(?:--platform=\S{1,60}[ \t]+)?([\w./:@${}-]{2,200})(?:[ \t]+AS[ \t]+([\w.-]{1,80}))?[ \t]*(?:#.*)?$")
+_IMAGE = lazy(r"(?m)^[ \t]*(?:-[ \t]+)?image:[ \t]*[\"']?([\w./:@-]{2,200})[\"']?[ \t]*(?:#.*)?$")
+_GO_LINE = lazy(r"(?m)^go[ \t]+1\.(\d{1,3})(?:\.\d+|rc\d+)?[ \t]*(?://.*)?$")
+_GO_OFF = lazy(r"\btlsmlkem=0\b")
+_NODE = lazy(r"(?m)^[ \t]*(?:nodejs?[ \t]+)?v?(\d{1,2})(?:\.(\d{1,3}))?(?:\.\d{1,3})?[ \t]*$")
+_RUSTLS = lazy(r"(?m)^name = \"rustls\" ?\nversion = \"0\.(\d{1,3})\.(\d{1,3})")
+_OLD_SYSTEM = lazy(r"(?:^|-)(?:slim-)?(bookworm|bullseye|buster|stretch|jammy|noble|focal|bionic|alpine3\.(?:\d|1\d|2[01]))(?:-|$)")
 _NAMES = {"bookworm": "Debian 12", "bullseye": "Debian 11", "buster": "Debian 10", "stretch": "Debian 9", "noble": "Ubuntu 24.04", "jammy": "Ubuntu 22.04", "focal": "Ubuntu 20.04", "bionic": "Ubuntu 18.04"}
 _SYSTEM = "{} has an OpenSSL older than 3.5"
 

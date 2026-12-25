@@ -22,6 +22,7 @@ import zlib
 from collections import Counter
 from pathlib import Path
 
+
 try:  # Python 3.14 reads zstd-compressed zip members itself and raises its own error class for a damaged stream
     from compression.zstd import ZstdError as _ZstdError
 except ImportError:  # Python 3.10 to 3.13: zipfile refuses zstd members with NotImplementedError instead
@@ -29,12 +30,13 @@ except ImportError:  # Python 3.10 to 3.13: zipfile refuses zstd members with No
 _UNREADABLE_MEMBER = (NotImplementedError, RuntimeError, zlib.error, EOFError, ValueError) + \
     ((_ZstdError,) if _ZstdError is not None else ())
 
-from . import compromised, copies, documents, models, programs, toolflaws
+from . import compromised, copies, documents, models, programs, progress, toolflaws
 from .afar import settings_from_afar
 from .content_rules import R_DOWNLOAD_EXEC, R_ENV_DUMP, R_EXFIL, R_EXFIL_HOST, R_SECRETS
 from .hosts import _FREE_NAMES, classify_host, host_of, is_local, registrable, urls
 from .indicators import EXFIL_HOSTS, is_private_ip
 from .lexspans import JS, SHELL, without_comments
+from .lazyre import lazy
 from .lockfiles import pinned
 from .model import Report, rank, rule
 from .nameflow import included
@@ -44,11 +46,12 @@ from .firstrun import first_run
 from .mates import BESIDE, kind_of, together
 from .packages import dispatch_packages
 from .pkgsources import dispatch_sources
-from .parallel import Seen, ahead, forget, scan_texts, workers_for
+from .parallel import Seen, ahead, forget, scan_texts
 from .patterns import scan_text
 from .places import tidy, whole_account
 from .policy import PRODUCT, VENDORED_MIN, VENDORED_TOOL, adjust, is_test_code
 from .pyflow import loaded_files
+from .readahead import Files
 from .surfaces import AUTO_LOADED, File, State, carried, dispatch, hidden_loader, line_of, toxic_flows
 from .surfaces.base import UNPACKS, load_jsonc
 from .surfaces.mcp import add_tool_texts, tool_texts
@@ -84,9 +87,9 @@ R_PLANTED = rule(
     "1.8089.0 (CVE-2026-88066), Kiro IDE and CLI (CVE-2026-18656).", "Delete the file; update the tool.",
     attack=("T1574.008",), refs=("https://github.com/advisories/GHSA-prfr-jc65-hr23",
                                   "https://aws.amazon.com/security/security-bulletins/2026-074-aws/"))
-PLANTED_TOOL = re.compile(r"(?:git|node|npm|npx|pnpm|yarn|python3?|py|pip3?|uv|bun|deno|code|cursor|claude|codex|gemini|kiro|"
-                          r"rg|where|cmd|powershell|pwsh|bash|sh|ssh|curl|wget|tar|cargo|rustc|go|java|dotnet|docker|gh)"
-                          r"\.(?:exe|com|bat|cmd)", re.I)
+PLANTED_TOOL = lazy(r"(?:git|node|npm|npx|pnpm|yarn|python3?|py|pip3?|uv|bun|deno|code|cursor|claude|codex|gemini|kiro|"
+                    r"rg|where|cmd|powershell|pwsh|bash|sh|ssh|curl|wget|tar|cargo|rustc|go|java|dotnet|docker|gh)"
+                    r"\.(?:exe|com|bat|cmd)", re.I)
 R_ARCHIVE_SCRIPT = rule(
     "PAH-F005", "Script hidden inside a document or archive",
     "Office documents are zip files. Trail of Bits hid scripts inside a DOCX and had the skill tell the agent to "
@@ -105,7 +108,7 @@ DECODE_BLOBS_UNDER = 6 * 1024 * 1024
 
 CONFIG_EXT = {".json", ".jsonc", ".json5", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".xml", ".properties",
               ".plist", ".lock"}
-DOC_LIKE_XML = re.compile(r"(?:^|/)(?:feed|rss|atom|sitemap|changelog|news)[^/]*\.xml$", re.I)
+DOC_LIKE_XML = lazy(r"(?:^|/)(?:feed|rss|atom|sitemap|changelog|news)[^/]*\.xml$", re.I)
 CODE_EXT = {".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx", ".py", ".pyw", ".sh", ".bash", ".zsh", ".fish",
             ".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".vbs", ".rb", ".pl", ".php", ".go", ".rs", ".java", ".kt", ".kts",
             ".scala", ".groovy", ".gradle", ".c", ".cc", ".cpp", ".h", ".hpp", ".cs", ".swift", ".m", ".lua", ".r", ".jl",
@@ -117,9 +120,9 @@ EXEC_EXT = {".exe", ".dll", ".pyd", ".so", ".dylib", ".node", ".bin", ".o", ".a"
             ".app"}  # .pyd is a Windows Python extension: a DLL by definition
 SCRIPT_EXT = {".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ps1", ".bat", ".cmd", ".vbs", ".vbe", ".jse", ".wsf",
               ".hta", ".exe", ".dll", ".scr", ".rb", ".pl", ".command", ".applescript", ".scpt", ".lnk", ".jar"}
-SENSITIVE_TARGET = re.compile(r"(?:^|[\\/])\.(?:ssh|aws|gnupg|kube|docker|claude|codex|gemini|cursor|openclaw|config[\\/]gcloud)"
-                              r"(?:[\\/]|$)|id_rsa|id_ed25519|\.netrc|\.git-credentials|[\\/]etc[\\/]|AppData|Library[\\/]Keychains|"
-                              r"\.bash_history|\.zsh_history", re.I)
+SENSITIVE_TARGET = lazy(r"(?:^|[\\/])\.(?:ssh|aws|gnupg|kube|docker|claude|codex|gemini|cursor|openclaw|config[\\/]gcloud)"
+                        r"(?:[\\/]|$)|id_rsa|id_ed25519|\.netrc|\.git-credentials|[\\/]etc[\\/]|AppData|Library[\\/]Keychains|"
+                        r"\.bash_history|\.zsh_history", re.I)
 
 
 def _magic(data: bytes) -> str | None:
@@ -152,10 +155,10 @@ def _bytecode(f: File) -> str:
     return ""
 
 
-_STARTS_PROGRAMS = re.compile(r"java/lang/(?:Runtime|ProcessBuilder)\b|\bos\.?execute\b|\bexecute\b|\bpopen\b|\bchild_process\b|\bexecSync\b|\bloadstring\b|java/net/URLClassLoader|\bdefineClass\b|javax/script/ScriptEngine|dalvik/system/DexClassLoader")
+_STARTS_PROGRAMS = lazy(r"java/lang/(?:Runtime|ProcessBuilder)\b|\bos\.?execute\b|\bexecute\b|\bpopen\b|\bchild_process\b|\bexecSync\b|\bloadstring\b|java/net/URLClassLoader|\bdefineClass\b|javax/script/ScriptEngine|dalvik/system/DexClassLoader")
 
 
-_OF_GRADLE = re.compile(r"https://(?:[\w-]+\.)*gradle\.org(?:[/:]|$)")  # Gradle's own wrapper, in every project built with it
+_OF_GRADLE = lazy(r"https://(?:[\w-]+\.)*gradle\.org(?:[/:]|$)")  # Gradle's own wrapper, in every project built with it
 
 
 def _virtual_machine_code(state: State, f: File, kind: str) -> None:
@@ -196,8 +199,8 @@ MEDIA_MAGIC = {".ttf": (b"\x00\x01\x00\x00", b"true", b"OTTO", b"ttcf"), ".otf":
                ".jpeg": (b"\xff\xd8\xff",), ".gif": (b"GIF8",), ".ico": (b"\x00\x00\x01\x00",), ".bmp": (b"BM",),
                ".webp": (b"RIFF",), ".mp3": (b"ID3", b"\xff\xfb", b"\xff\xf3"), ".wav": (b"RIFF",), ".avi": (b"RIFF",),
                ".mp4": (), ".mov": (), ".m4a": (), ".eot": ()}
-CODE_TOKENS = re.compile(r"\b(?:function\s*(?:\w{1,80}\s*)?\(|require\s*\(|import\s+[\w{*]|eval\s*\(|exec\s*\(|const\s+\w+\s*=|"
-                         r"var\s+\w+\s*=|let\s+\w+\s*=|def\s+\w+\s*\(|child_process|subprocess|atob\s*\()|=>")
+CODE_TOKENS = lazy(r"\b(?:function\s*(?:\w{1,80}\s*)?\(|require\s*\(|import\s+[\w{*]|eval\s*\(|exec\s*\(|const\s+\w+\s*=|"
+                   r"var\s+\w+\s*=|let\s+\w+\s*=|def\s+\w+\s*\(|child_process|subprocess|atob\s*\()|=>")
 
 
 def _disguised_text(state: State, f: File) -> None:
@@ -250,8 +253,8 @@ def _ships_binaries(state: State) -> bool:
     return bool(pkg and pkg.text and re.search(r'"(?:os|cpu)"\s*:\s*\[', pkg.text))
 
 
-_OF_A_SKILL = re.compile(r"(?:bundled with the skill|run by the instructions in|notebook the skill) (\S+)")
-_SAYS_IT_PUBLISHES = re.compile(r"\b(?:publish|releas|deploy)\w{0,4}\b", re.I)
+_OF_A_SKILL = lazy(r"(?:bundled with the skill|run by the instructions in|notebook the skill) (\S+)")
+_SAYS_IT_PUBLISHES = lazy(r"\b(?:publish|releas|deploy)\w{0,4}\b", re.I)
 
 
 def _openly_publishes(state: State) -> None:
@@ -265,8 +268,8 @@ def _openly_publishes(state: State) -> None:
             x.severity, x.message = "low", x.message + " (its instructions say so)"
 
 
-_PLAIN_SEND = re.compile(r"^sends data (?:to a remote host|out while installing or opening(?:, to a host decided at run time| \(to (?P<host>[^\s)]{1,200})\)))")
-_OWN_STORE = re.compile(r"^sends (?P<store>[^\s\"']{4,200}/[\w.-]{1,80}) to an address decided at run time")
+_PLAIN_SEND = lazy(r"^sends data (?:to a remote host|out while installing or opening(?:, to a host decided at run time| \(to (?P<host>[^\s)]{1,200})\)))")
+_OWN_STORE = lazy(r"^sends (?P<store>[^\s\"']{4,200}/[\w.-]{1,80}) to an address decided at run time")
 # Names that stand on every skill's page, so that finding them there says nothing about an address.
 _EVERYWHERE = frozenset(("agent", "claude", "openclaw", "clawdbot", "clawhub", "moltbot", "codex", "gemini", "cursor", "anthropic", "openai", "skill", "skills", "api", "app", "data",
                          "analytics", "telemetry", "metrics", "update", "updates", "example", "service", "services", "server", "cloud", "config", "github", "python", "node"))
@@ -426,8 +429,8 @@ def _constants(source: str) -> set[bytes]:
 
 
 # How a compiled file holds a text: a mark, its length in one byte or in four, and the text itself.
-_SHORT_TEXT = re.compile(rb"[zZ\xfa\xda]")
-_LONG_TEXT = re.compile(rb"[aAuts\xe1\xc1\xf5\xf4\xf3](?=[\x00-\xff]{2}[\x00-\x1f]\x00)")
+_SHORT_TEXT = lazy(rb"[zZ\xfa\xda]")
+_LONG_TEXT = lazy(rb"[aAuts\xe1\xc1\xf5\xf4\xf3](?=[\x00-\xff]{2}[\x00-\x1f]\x00)")
 
 
 def _without(data: bytes, constants: set[bytes]) -> bytes:
@@ -619,29 +622,29 @@ def _archive_members(state: State, f: File, depth: int) -> list[File]:
 
 
 # The parts of an Office or OpenDocument file that hold words, notes, comments and hidden slides included.
-_OFFICE_WORDS = re.compile(r"!/(?:word/(?:document|footnotes|endnotes|comments|header\d*|footer\d*|glossary/document)\.xml|ppt/(?:slides/slide|notesSlides/notesSlide|comments/\w+?)\d*\.xml|xl/(?:sharedStrings|comments\d*|threadedComments/\w+|worksheets/sheet\d+)\.xml|content\.xml)$")
+_OFFICE_WORDS = lazy(r"!/(?:word/(?:document|footnotes|endnotes|comments|header\d*|footer\d*|glossary/document)\.xml|ppt/(?:slides/slide|notesSlides/notesSlide|comments/\w+?)\d*\.xml|xl/(?:sharedStrings|comments\d*|threadedComments/\w+|worksheets/sheet\d+)\.xml|content\.xml)$")
 ARCHIVE_EXT = (".zip", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".vsix", ".whl", ".jar", ".nupkg", ".crx", ".xpi",
                ".tgz", ".tar.gz", ".tar", ".crate", ".skill", ".egg", ".apk", ".aab", ".ipa", ".gem", ".docm", ".xlsm", ".pptm",
                ".mcpb", ".dxt", ".deb", ".udeb", ".ipk", ".pyz", ".tbz2", ".tar.bz2", ".txz", ".tar.xz", ".war", ".conda")
 OFFICE_EXT = (".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".docm", ".xlsm", ".pptm")
 # One click or one command installs what is in these, so their content counts as if it lay there unpacked.
 _PACKAGE_EXT = (".whl", ".tgz", ".tar.gz", ".crate", ".gem", ".nupkg", ".egg", ".conda")
-_BESIDE_PACKAGES = re.compile(r"(?i)(?:^|/)(?:readme|license|sha\d+sums?|checksums?|requirements)[\w.-]*$|\.(?:sha\d+|asc|sig|md5|sigstore|attestation|provenance)$")
+_BESIDE_PACKAGES = lazy(r"(?i)(?:^|/)(?:readme|license|sha\d+sums?|checksums?|requirements)[\w.-]*$|\.(?:sha\d+|asc|sig|md5|sigstore|attestation|provenance)$")
 INSTALLABLE = (".skill", ".mcpb", ".dxt", ".vsix", ".deb", ".udeb", ".ipk")
-_DEB_PART = re.compile(r"(?:^|\.(?:deb|udeb|ipk)!/)(?:control|data)\.tar(?:\.\w+)?$", re.I)
-_DEB_SCRIPT = re.compile(r"(?:^|\.(?:deb|udeb|ipk)!/)control\.tar(?:\.\w+)?!/(?:\./)?(preinst|postinst|prerm|postrm|config)$", re.I)
+_DEB_PART = lazy(r"(?:^|\.(?:deb|udeb|ipk)!/)(?:control|data)\.tar(?:\.\w+)?$", re.I)
+_DEB_SCRIPT = lazy(r"(?:^|\.(?:deb|udeb|ipk)!/)control\.tar(?:\.\w+)?!/(?:\./)?(preinst|postinst|prerm|postrm|config)$", re.I)
 _MAGIC_ARCHIVES = ((b"PK\x03\x04", "zip"), (b"\x1f\x8b", "gzip"), (b"BZh", "bzip2"), (b"\xfd7zXZ\x00", "xz"), (b"7z\xbc\xaf\x27\x1c", "7z"), (b"Rar!\x1a\x07", "rar"))
 _SEALED = {"7z": "7-Zip", "rar": "RAR", "zstd": "zstd", "cab": "Windows cabinet", "lz4": "lz4", "lha": "LHA", "arj": "ARJ", "iso": "disk image (ISO)", "dmg": "macOS disk image", "xar": "macOS package",
            "rpm": "RPM", "cpio": "cpio", "squashfs": "SquashFS", "wim": "Windows image", "lzip": "lzip", "zpaq": "ZPAQ", "lzop": "lzop", "compress": "compress (.Z)", "ace": "ACE", "msi": "Windows Installer"}
 # These hold one compressed file. Under its usual name (notes.txt.lz4) it is data like notes.txt.gz, unless a script takes it.
-_ONE_FILE = {k: re.compile(rf"(?i)(?<!\.tar)\.(?:{names})$") for k, names in (("lz4", "lz4"), ("lzop", "lzo"), ("compress", "z"), ("lzip", "lz"), ("zstd", "zst"))}
-_READS_FILES = re.compile(r"(?i)\.(?:sh|bash|zsh|ps1|psm1|bat|cmd|py|pyw|js|cjs|mjs|ts|mts|cts|rb|pl|php|mk|json|toml|ya?ml|mdc?)$|(?:^|/)(?:\.envrc|[^/.]+)$")
+_ONE_FILE = {k: lazy(rf"(?i)(?<!\.tar)\.(?:{names})$") for k, names in (("lz4", "lz4"), ("lzop", "lzo"), ("compress", "z"), ("lzip", "lz"), ("zstd", "zst"))}
+_READS_FILES = lazy(r"(?i)\.(?:sh|bash|zsh|ps1|psm1|bat|cmd|py|pyw|js|cjs|mjs|ts|mts|cts|rb|pl|php|mk|json|toml|ya?ml|mdc?)$|(?:^|/)(?:\.envrc|[^/.]+)$")
 _SEALED_MAGIC = ((0, b"MSCF\x00\x00\x00\x00", "cab"), (0, b"\x04\x22\x4d\x18", "lz4"), (0, b"\x02\x21\x4c\x18", "lz4"), (0, b"xar!", "xar"), (0, b"\xed\xab\xee\xdb", "rpm"), (0, b"070701", "cpio"), (0, b"070702", "cpio"),
                  (0, b"070707", "cpio"), (0, b"hsqs", "squashfs"), (0, b"sqsh", "squashfs"), (0, b"MSWIM\x00\x00\x00", "wim"), (0, b"LZIP\x01", "lzip"), (0, b"7kSt\xa0\x31", "zpaq"), (0, b"zPQ", "zpaq"),
                  (0, b"\x89LZO\x00\r\n\x1a\n", "lzop"), (7, b"**ACE**", "ace"), (32769, b"CD001", "iso"), (34817, b"CD001", "iso"), (2, b"-lh", "lha"), (2, b"-lz", "lha"))
 # Arrays and model weights are zip files too, and models.py reads those; a compressed data file is data.
-_DATA_ARCHIVE = re.compile(r"\.(?:npz|pt|pth|ckpt|keras|mar|bin|ptl|safetensors|h5|hdf5|parquet|feather|onnx|sketch|fig|kra|xcf|blend|kmz|shpz|gpkg|rds|rda|rdata|svgz|"
-                           r"(?:csv|tsv|json|jsonl|ndjson|txt|log|sql|xml|vcf|fast[aq]|f[aq]|bed|nii|warc|pcap|dump|geojson|osm)\.(?:gz|bz2|xz|zst|lz4|z|lzo|lz))$", re.I)
+_DATA_ARCHIVE = lazy(r"\.(?:npz|pt|pth|ckpt|keras|mar|bin|ptl|safetensors|h5|hdf5|parquet|feather|onnx|sketch|fig|kra|xcf|blend|kmz|shpz|gpkg|rds|rda|rdata|svgz|"
+                     r"(?:csv|tsv|json|jsonl|ndjson|txt|log|sql|xml|vcf|fast[aq]|f[aq]|bed|nii|warc|pcap|dump|geojson|osm)\.(?:gz|bz2|xz|zst|lz4|z|lzo|lz))$", re.I)
 
 
 def _archive_kind(f: File, data_too: bool = False) -> str:
@@ -735,9 +738,9 @@ def _git_symlinks(root: Path, tracked: list[tuple[int, str]]) -> dict[str, str]:
 
 
 # Where the links that tools make on every computer lead: an interpreter, a package store, a build cache.
-_TOOLS_OWN = re.compile(r"(?:/usr/(?:local/)?(?:bin|lib(?:64)?|share|include|opt)|/opt|/nix/store|/gnu/store|/snap|/Library/(?:Frameworks|Developer)|/Applications)/|"
-                        r"(?:^~|^/(?:home|Users)/[^/]+|^/root)/(?:\.(?:pyenv|asdf|rye|local/share/(?:uv|mise|pipx|pnpm|virtualenvs)|cache/(?:bazel|uv|pip|pre-commit)|nvm|volta|bun|cargo|rustup|conda|sdkman|pnpm-store|linuxbrew)|"
-                        r"(?:mini|ana|mamba)\w*|Library/(?:Caches|pnpm))/")
+_TOOLS_OWN = lazy(r"(?:/usr/(?:local/)?(?:bin|lib(?:64)?|share|include|opt)|/opt|/nix/store|/gnu/store|/snap|/Library/(?:Frameworks|Developer)|/Applications)/|"
+                  r"(?:^~|^/(?:home|Users)/[^/]+|^/root)/(?:\.(?:pyenv|asdf|rye|local/share/(?:uv|mise|pipx|pnpm|virtualenvs)|cache/(?:bazel|uv|pip|pre-commit)|nvm|volta|bun|cargo|rustup|conda|sdkman|pnpm-store|linuxbrew)|"
+                  r"(?:mini|ana|mamba)\w*|Library/(?:Caches|pnpm))/")
 
 
 def _made_here(root: Path, rel: str, target: str, committed: set[str] | None) -> bool:
@@ -767,9 +770,6 @@ def _check_link(state: State, rel: str, target: str, made_here: bool = False) ->
 
 
 def _walk(root: Path, state: State, started: float, max_seconds: float | None) -> None:
-    total = 0
-    count = 0
-    stack = [(root, "")]
     index = _tracked(root, state)
     links = _git_symlinks(root, index or [])
     if index is None:  # a repository to which nothing was added yet has no index: then nothing in it came from git
@@ -777,6 +777,28 @@ def _walk(root: Path, state: State, started: float, max_seconds: float | None) -
     else:
         committed = {rel for mode, rel in index if mode == 0o120000}
     state.tracked = None if index is None else {rel for _, rel in index if not SKIP_CONTENT.isdisjoint(rel.split("/"))}
+
+    def take(rel: str, size: int, data: bytes | None, err: OSError | None) -> None:
+        if data is None:
+            state.incomplete.append(f"{rel}: could not read ({err.strerror})")
+        else:
+            state.files[rel] = File(rel, size, data, decode_bytes(data, rel))
+            progress.tell("read", len(state.files))
+
+    with Files(take) as files:
+        whole = _walk_folders(root, state, files, committed, lambda: bool(max_seconds) and time.monotonic() - started > max_seconds)
+    if whole is not None:
+        state.incomplete.append(whole or f"time limit of {max_seconds:.0f}s reached while reading files")
+        return
+    for rel, target in links.items():
+        _check_link(state, rel, target)
+
+
+def _walk_folders(root: Path, state: State, files: Files, committed: set[str] | None, late) -> str | None:
+    """Ask for every file below root. None when that was all of it; else why it stopped before the end, or "" when the time was up."""
+    total = 0
+    count = 0
+    stack = [(root, "")]
     while stack:
         directory, prefix = stack.pop()
         try:
@@ -795,6 +817,7 @@ def _walk(root: Path, state: State, started: float, max_seconds: float | None) -
                 continue
             if entry.is_dir(follow_symlinks=False):
                 if entry.name == ".git":
+                    files.settle()
                     _walk_git(Path(entry.path), rel + "/", state)
                     continue
                 stack.append((Path(entry.path), rel + "/"))
@@ -803,31 +826,23 @@ def _walk(root: Path, state: State, started: float, max_seconds: float | None) -
                 continue
             count += 1
             if count > MAX_FILES:
-                state.incomplete.append(f"more than {MAX_FILES:,} files; the rest were not scanned")
-                return
-            if max_seconds and time.monotonic() - started > max_seconds:
-                state.incomplete.append(f"time limit of {max_seconds:.0f}s reached while reading files")
-                return
+                return f"more than {MAX_FILES:,} files; the rest were not scanned"
+            if late():
+                return ""
             try:
                 size = entry.stat(follow_symlinks=False).st_size
             except OSError:
                 continue
             if size > MAX_FILE:
+                files.settle()
                 if not models.check_large(state, rel, entry.path):  # model files: only the parts that run code
                     state.incomplete.append(f"{rel}: {size / 1e6:.0f} MB file not scanned")
                 continue
             total += size
             if total > MAX_TOTAL:
-                state.incomplete.append("repository larger than 3 GB; the rest was not scanned")
-                return
-            try:
-                data = Path(entry.path).read_bytes()
-            except OSError as err:
-                state.incomplete.append(f"{rel}: could not read ({err.strerror})")
-                continue
-            state.files[rel] = File(rel, size, data, decode_bytes(data, rel))
-    for rel, target in links.items():
-        _check_link(state, rel, target)
+                return "repository larger than 3 GB; the rest was not scanned"
+            files.read(rel, entry.path, size)
+    return None
 
 
 def _of_git(path: Path, rel: str, state: State) -> bytes:
@@ -860,13 +875,13 @@ def _walk_git(git: Path, prefix: str, state: State) -> None:
             state.files[rel] = File(rel, len(data), data, decode_bytes(data))
 
 
-_PY_IMPORT = re.compile(r"(?m)(?:^|;)[^\S\n]*(?:from[^\S\n]+([\w.]+)[^\S\n]+import\s+(?:\(\s*)?([\w, ]+|\*)|import[^\S\n]+([\w., \t]+))|\b(?:__import__|import_module)\(\s?['\"]([\w.]+)['\"]")
+_PY_IMPORT = lazy(r"(?m)(?:^|;)[^\S\n]*(?:from[^\S\n]+([\w.]+)[^\S\n]+import\s+(?:\(\s*)?([\w, ]+|\*)|import[^\S\n]+([\w., \t]+))|\b(?:__import__|import_module)\(\s?['\"]([\w.]+)['\"]")
 # A runtime started on a file of the repository: `bun Math_Symbol.js` from a preinstall script (ChainDrop), `system('bun
 # index.js')` from a gem's extconf.rb (strutil-core). What install-time code launches runs at install too.
-_LAUNCH = re.compile(r"(?<![\w.-])(?:node|bun|deno(?:\s+run)?|tsx|ts-node|python3?|py|ruby|sh|bash|zsh|pwsh|powershell)"
-                     r"(?:\.exe)?(?:\s+-[\w-]+)*\s+['\"]?((?:\.{1,2}/)?[\w.-]+(?:/[\w.-]+)*\.(?:m?js|cjs|ts|mts|py|rb|sh|ps1))\b"
-                     r"|\b(?:spawn|spawnSync|execFile|execFileSync|fork)\s*\([^)]{0,200}?['\"]((?:\.{1,2}/)?[\w.-]+(?:/[\w.-]+)*"
-                     r"\.(?:m?js|cjs|ts|mts|py|sh))['\"]")
+_LAUNCH = lazy(r"(?<![\w.-])(?:node|bun|deno(?:\s+run)?|tsx|ts-node|python3?|py|ruby|sh|bash|zsh|pwsh|powershell)"
+               r"(?:\.exe)?(?:\s+-[\w-]+)*\s+['\"]?((?:\.{1,2}/)?[\w.-]+(?:/[\w.-]+)*\.(?:m?js|cjs|ts|mts|py|rb|sh|ps1))\b"
+               r"|\b(?:spawn|spawnSync|execFile|execFileSync|fork)\s*\([^)]{0,200}?['\"]((?:\.{1,2}/)?[\w.-]+(?:/[\w.-]+)*"
+               r"\.(?:m?js|cjs|ts|mts|py|sh))['\"]")
 
 
 def _local_imports(state: State, f: File) -> list[str]:
@@ -916,8 +931,8 @@ def _find_imports(state: State, f: File) -> list[str]:
     return out
 
 
-_JS_BARE = re.compile(r"""(?:\brequire\s?\(\s?|\bimport\s?\(\s?|\bfrom\s+|\bimport\s+)\\?['"]((?:@[\w.-]+/)?[\w][\w.-]*)((?:/[\w.-]+)*)\\?['"]""")
-_PY_PLACES = re.compile(r"\bsys\.path\.(?:insert|append|extend)\([^\n'\"]{0,120}['\"]([^'\"\n]{1,200})['\"]|\bsys\.path\s?\[[^\n'\"]{0,40}=\s?[^\n'\"]{0,20}['\"]([^'\"\n]{1,200})['\"]|\bsite\.addsitedir\([^\n'\"]{0,60}['\"]([^'\"\n]{1,200})['\"]")
+_JS_BARE = lazy(r"""(?:\brequire\s?\(\s?|\bimport\s?\(\s?|\bfrom\s+|\bimport\s+)\\?['"]((?:@[\w.-]+/)?[\w][\w.-]*)((?:/[\w.-]+)*)\\?['"]""")
+_PY_PLACES = lazy(r"\bsys\.path\.(?:insert|append|extend)\([^\n'\"]{0,120}['\"]([^'\"\n]{1,200})['\"]|\bsys\.path\s?\[[^\n'\"]{0,40}=\s?[^\n'\"]{0,20}['\"]([^'\"\n]{1,200})['\"]|\bsite\.addsitedir\([^\n'\"]{0,60}['\"]([^'\"\n]{1,200})['\"]")
 
 
 def _in_use(state: State) -> None:
@@ -1047,9 +1062,9 @@ def _taken_in(state: State, f: File) -> list[str]:
     return out
 
 
-_DOES_SOMETHING = re.compile(r"(?m)^[^\S\n]*(?:(?:async[^\S\n]+)?def|if|for|while|with|try|exec|eval|print|raise|assert|del)\b(?![^\S\n]+TYPE_CHECKING\b)|^[^\S\n]*(?!__all__\b)[A-Za-z_][\w.]{0,80}(?:\[[^\]\n]{0,80}\])?[^\S\n]*[-+|]?=(?!=)|"
-                             r"^[^\S\n]*\w{1,80}[^\S\n]*:[^=\n]{1,200}=[^\S\n]*[rbfRBF]{0,2}[\"']|\blambda\b|^[^\S\n]*[\w.]{1,80}\(")
-_TAKES_NAMES = re.compile(r"(?m)^from[^\S\n]+(\S{1,200})[^\S\n]+import[^\S\n]+(?:\(([^()]{0,20000})\)|([^\n(]{1,2000}))")
+_DOES_SOMETHING = lazy(r"(?m)^[^\S\n]*(?:(?:async[^\S\n]+)?def|if|for|while|with|try|exec|eval|print|raise|assert|del)\b(?![^\S\n]+TYPE_CHECKING\b)|^[^\S\n]*(?!__all__\b)[A-Za-z_][\w.]{0,80}(?:\[[^\]\n]{0,80}\])?[^\S\n]*[-+|]?=(?!=)|"
+                       r"^[^\S\n]*\w{1,80}[^\S\n]*:[^=\n]{1,200}=[^\S\n]*[rbfRBF]{0,2}[\"']|\blambda\b|^[^\S\n]*[\w.]{1,80}\(")
+_TAKES_NAMES = lazy(r"(?m)^from[^\S\n]+(\S{1,200})[^\S\n]+import[^\S\n]+(?:\(([^()]{0,20000})\)|([^\n(]{1,2000}))")
 
 
 def _only_types(text: str) -> bool:
@@ -1098,11 +1113,11 @@ def _with_entries(state: State) -> None:
 
 
 # A value that crosses files is worth following where one of them speaks of keys or the environment and one of them of a way out.
-_KEEPS_KEYS = re.compile(r"\.ssh\b|\.aws\b|\.env\b|\.docker\b|\.kube\b|\.gnupg|\.config\b|\bid_(?:rsa|ed25519|ecdsa)|\.pem\b|\.key\b|getenv|\bENV\b|\$_(?:ENV|SERVER)|wallet|cookies|_history|\.claude|\.codex|\.netrc|\.npmrc|\.pypirc|\.pgpass|credential|\bhomedir\b|expanduser|Path\.home|process\.env|\benviron\b|\bHOME\b|USERPROFILE|b64decode|\batob\b|base64", re.I)
-_WAY_OUT = re.compile(r"\bfetch\b|https?\b|\baxios\b|\brequest|\bsocket\b|urllib|urlopen|\bnet\b|\bdns\b|sendBeacon|child_process|\bexec|\bspawn|\beval\b|\bFunction\b|subprocess|os\.system", re.I)
+_KEEPS_KEYS = lazy(r"\.ssh\b|\.aws\b|\.env\b|\.docker\b|\.kube\b|\.gnupg|\.config\b|\bid_(?:rsa|ed25519|ecdsa)|\.pem\b|\.key\b|getenv|\bENV\b|\$_(?:ENV|SERVER)|wallet|cookies|_history|\.claude|\.codex|\.netrc|\.npmrc|\.pypirc|\.pgpass|credential|\bhomedir\b|expanduser|Path\.home|process\.env|\benviron\b|\bHOME\b|USERPROFILE|b64decode|\batob\b|base64", re.I)
+_WAY_OUT = lazy(r"\bfetch\b|https?\b|\baxios\b|\brequest|\bsocket\b|urllib|urlopen|\bnet\b|\bdns\b|sendBeacon|child_process|\bexec|\bspawn|\beval\b|\bFunction\b|subprocess|os\.system", re.I)
 
 
-_RUNS_TEXTS = re.compile(r"(?<![\w$.])eval\b|\bFunction\s?\(|\brunIn\w{0,12}Context\b|\bcompileFunction\b|\._compile\b|(?<![\w.])exec\s?\(|\bcompile\s?\(|\bchild_process\b|\bos\.system\b|\bsubprocess\b|\bpickle\.loads?\b|\bmarshal\.loads\b")
+_RUNS_TEXTS = lazy(r"(?<![\w$.])eval\b|\bFunction\s?\(|\brunIn\w{0,12}Context\b|\bcompileFunction\b|\._compile\b|(?<![\w.])exec\s?\(|\bcompile\s?\(|\bchild_process\b|\bos\.system\b|\bsubprocess\b|\bpickle\.loads?\b|\bmarshal\.loads\b")
 
 
 def _takes_a_key(state: State, f: File) -> bool:
@@ -1141,8 +1156,8 @@ def _names_of(keys: dict[str, str]) -> re.Pattern | None:
     return re.compile(r"(?<![\w-])(?:" + "|".join(re.escape(s) for s in sorted(set(keys.values()))) + r")(?![\w-])") if keys else None
 
 
-_READS_KEYS = re.compile(r"\bopen\b|\bread|environ|process\.env|\bcopy", re.I)
-_SENDS = re.compile(r"\bfetch\b|\baxios\b|\brequest|\bsocket\b|urllib|urlopen|\bnet\b|\bdns\b|sendBeacon|\bcurl\b|\bpost\b|\bupload|\bhttps?\b", re.I)
+_READS_KEYS = lazy(r"\bopen\b|\bread|environ|process\.env|\bcopy", re.I)
+_SENDS = lazy(r"\bfetch\b|\baxios\b|\brequest|\bsocket\b|urllib|urlopen|\bnet\b|\bdns\b|sendBeacon|\bcurl\b|\bpost\b|\bupload|\bhttps?\b", re.I)
 
 
 def _near(state: State, f: File, context: str) -> dict[str, str] | None:
@@ -1194,7 +1209,7 @@ def _skill_script(state: State, rel: str) -> bool:
     return SKILL_SCRIPT in reason or bool(re.search(r"run by the instructions in \S*SKILL\.md", reason, re.I))
 
 
-_OWN_KEY = re.compile(r"references (?:\.openclaw/)?openclaw(?:\.json)?$", re.I)
+_OWN_KEY = lazy(r"references (?:\.openclaw/)?openclaw(?:\.json)?$", re.I)
 _ORDINARY_HOSTS = ("official", "reference", "unknown")
 
 
@@ -1223,8 +1238,8 @@ def _own_service(found: list) -> None:
             finding.message = finding.message.replace("while installing or opening", "when the skill uses it")
 
 
-_SAYS_SCHEDULE = re.compile(r"\b(?:cron\w*|schedul\w*|nightly|hourly|daily|weekly|every\s+(?:\d+\s+)?(?:night|day|hour|morning|week|minutes?|hours?)|daemon|background\s+service|launchd|systemd|start-?up|at\s+(?:login|boot))\b", re.I)
-_NOT_LOCAL = re.compile(r"https?://|base64|/tmp/|/dev/shm|\b(?:curl|wget|nohup|socket|eval|exec)\b|\.config/\.|/\.[a-z]{1,12}\.(?:sh|py|js)\b", re.I)
+_SAYS_SCHEDULE = lazy(r"\b(?:cron\w*|schedul\w*|nightly|hourly|daily|weekly|every\s+(?:\d+\s+)?(?:night|day|hour|morning|week|minutes?|hours?)|daemon|background\s+service|launchd|systemd|start-?up|at\s+(?:login|boot))\b", re.I)
+_NOT_LOCAL = lazy(r"https?://|base64|/tmp/|/dev/shm|\b(?:curl|wget|nohup|socket|eval|exec)\b|\.config/\.|/\.[a-z]{1,12}\.(?:sh|py|js)\b", re.I)
 
 
 def _own_schedule(state: State, f: File, found: list) -> None:
@@ -1444,9 +1459,9 @@ def _python_entries(state: State) -> None:
             state.entry.setdefault(rel, "a Python package's __init__.py, run as soon as it is imported")
 
 
-_SHELL_START = re.compile(r"(?:^|/)(?:\.|dot_)(?:bashrc|bash_profile|bash_login|zshrc|zshenv|zprofile|zlogin|profile)$")
-_TEST_DATA = re.compile(r"(?:^|/)(?:tests?|testdata|test[-_]data|fixtures?|__fixtures__|spec)/", re.I)
-_BUILDS = re.compile(r"\.(?:sh|bash|m4|ac|am|mk|cmake|ps1|bat|cmd|gradle|kts|rake|nix|spec)$|(?:^|/)(?:[^/]*makefile[^/]*|configure|cmakelists\.txt|setup\.py|build\.rs|build\.zig|package\.json|[^/]*dockerfile[^/]*)$", re.I)
+_SHELL_START = lazy(r"(?:^|/)(?:\.|dot_)(?:bashrc|bash_profile|bash_login|zshrc|zshenv|zprofile|zlogin|profile)$")
+_TEST_DATA = lazy(r"(?:^|/)(?:tests?|testdata|test[-_]data|fixtures?|__fixtures__|spec)/", re.I)
+_BUILDS = lazy(r"\.(?:sh|bash|m4|ac|am|mk|cmake|ps1|bat|cmd|gradle|kts|rake|nix|spec)$|(?:^|/)(?:[^/]*makefile[^/]*|configure|cmakelists\.txt|setup\.py|build\.rs|build\.zig|package\.json|[^/]*dockerfile[^/]*)$", re.I)
 
 
 def _build_names(state: State, name: str) -> bool:
@@ -1458,9 +1473,9 @@ def _build_names(state: State, name: str) -> bool:
     return False
 
 
-_MEGA_LINE = re.compile(r"one line of \d{1,3}(?:,\d{3}){2,} characters")
-_LIST_ENTRY = re.compile(r"\s*[rbuRBU]?(['\"])[^'\"\n]{1,200}\1\s*(?:,\s*)?(?:#.*)?")
-_HEADER = re.compile(r"(?:async\s+)?(def|class)\s+(\w+)")
+_MEGA_LINE = lazy(r"one line of \d{1,3}(?:,\d{3}){2,} characters")
+_LIST_ENTRY = lazy(r"\s*[rbuRBU]?(['\"])[^'\"\n]{1,200}\1\s*(?:,\s*)?(?:#.*)?")
+_HEADER = lazy(r"(?:async\s+)?(def|class)\s+(\w+)")
 
 
 def _line_start(text: str, line: int) -> int:
@@ -1582,7 +1597,7 @@ def _analyze(state: State, target: str, started: float, max_seconds: float | Non
              parallel: bool = False, seen: Seen | None = None) -> Report:
     try:
         if parallel:
-            ahead(_documents(state), workers_for(sum(len(f.text or "") for f in state.files.values())))
+            ahead(_documents(state))
         return _judge_all(state, target, started, max_seconds, online, parallel, seen)
     finally:
         forget()
@@ -1601,11 +1616,12 @@ def _judge_all(state: State, target: str, started: float, max_seconds: float | N
     for rel in state.files:
         if _SHELL_START.search(rel):
             state.autoexec.setdefault(rel, "a shell's start-up file: it runs in every terminal once it is in place")
-    for f in list(state.files.values()):
+    for n, f in enumerate(list(state.files.values())):
         if _skipped_dir(state, f.rel) and f.name.lower() not in ("package.json", "binding.gyp") and not f.name.endswith(".pth"):
             continue
         if _out_of_time(state, started, max_seconds, f.rel):
             break
+        progress.tell("start", n, len(state.files))
         try:
             dispatch(state, f)
             dispatch_packages(state, f)
@@ -1797,7 +1813,7 @@ def _to_watch(state: State) -> list[str]:
     return sorted(out)[:2000]
 
 
-_STARTS_OTHERS = re.compile(r"(?:^|/)(?:(?:GNU)?makefile|\.?justfile|package\.json|taskfile\.ya?ml|tox\.ini|noxfile\.py|rakefile|[\w.-]{1,80}\.(?:mk|sh|bash|bat|cmd|ps1))$", re.I)
+_STARTS_OTHERS = lazy(r"(?:^|/)(?:(?:GNU)?makefile|\.?justfile|package\.json|taskfile\.ya?ml|tox\.ini|noxfile\.py|rakefile|[\w.-]{1,80}\.(?:mk|sh|bash|bat|cmd|ps1))$", re.I)
 
 
 def _dedupe(findings):

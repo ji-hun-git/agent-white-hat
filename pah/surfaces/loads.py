@@ -18,7 +18,7 @@ from .base import State, load_jsonc, load_toml
 from .runs import JS_ENDS, js_file
 
 # Loaded by Node as JavaScript too, whatever they are called; what bundlers and Node itself read as something else is left out.
-_NOT_JS = re.compile(r"\.(?:json|jsonc|json5|node|wasm|d\.[cm]?ts|map|png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|eot|mp[34]|webm|wav|pdf|zip|gz|tgz|py|sh|rb|go|rs|java|c|h|cc|cpp|vue|svelte|astro)$", re.I)
+_NOT_JS = lazy(r"\.(?:json|jsonc|json5|node|wasm|d\.[cm]?ts|map|png|jpe?g|gif|ico|webp|avif|woff2?|ttf|otf|eot|mp[34]|webm|wav|pdf|zip|gz|tgz|py|sh|rb|go|rs|java|c|h|cc|cpp|vue|svelte|astro)$", re.I)
 _SPEAKS_JS = lazy(r"\brequire\s?\(|\bprocess\s?[.\[]|\bmodule\s?\.\s?exports|\bexports\s?\.|\bfetch\s?\(|\beval\s?\(|\bFunction\s?\(|\bimport\s?\(|\bglobalThis\b|(?m:^\s{0,9}import\s[^\n]{0,200}\bfrom\b)|\]\s?\(|=>")
 _NOT_A_PROGRAM = lazy(r"(?m)^[^\S\n]{0,3}(?:#{1,6}\s|[-*]\s+[A-Za-z]|<[a-zA-Z!?/]|\d+\.\s|[A-Z][\w']*(?:[^\S\n]+[a-z][\w']*){3})")
 
@@ -282,7 +282,7 @@ def _sources(state: State, rel: str, f) -> list[str]:
     return []
 
 
-_KNOWS = re.compile(r"(?:^|/)(?:package\.json|pnpm-workspace\.yaml|(?:requirements|constraints)[\w.-]*\.(?:txt|in)|[\w.-]*requirements\.(?:txt|in)|cargo\.toml|pyproject\.toml|pixi\.toml|go\.(?:mod|work)|gemfile|gems\.rb|composer\.json)$", re.I)
+_KNOWS = lazy(r"(?:^|/)(?:package\.json|pnpm-workspace\.yaml|(?:requirements|constraints)[\w.-]*\.(?:txt|in)|[\w.-]*requirements\.(?:txt|in)|cargo\.toml|pyproject\.toml|pixi\.toml|go\.(?:mod|work)|gemfile|gems\.rb|composer\.json)$", re.I)
 
 
 def local_packages(state: State) -> None:

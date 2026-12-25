@@ -9,6 +9,7 @@ import posixpath
 import re
 import shlex
 
+from .lazyre import lazy
 from .model import bump, rule
 from .names import R_LOOKALIKE, lookalike, lookalike_severity, normalize, requirement_names
 from .content_rules import R_DECODE_EXEC, R_DOWNLOAD_EXEC
@@ -91,7 +92,7 @@ SHADOWED_COMMANDS = {"node", "npm", "npx", "pnpm", "yarn", "bun", "deno", "git",
                      "gemini", "cursor-agent", "copilot", "code"}
 
 LIFECYCLE = ("preinstall", "install", "postinstall", "preprepare", "prepare", "postprepare", "prepublish")
-KNOWN_SCRIPTS = re.compile(
+KNOWN_SCRIPTS = lazy(
     r"^\s*(?:node-gyp(?:-build)?(?:\s+rebuild)?|prebuild-install(?:\s*\|\|\s*node-gyp\s+rebuild)?(?:\s+[-\w=]+)*|husky(?:\s+install)?"
     r"|is-ci\s*\|\|\s*husky(?:\s+install)?|patch-package|tsc(?:\s+[-\w./=]+)*|ngcc|opencollective-postinstall|lerna\s+bootstrap"
     r"|electron-builder\s+install-app-deps|npm\s+run\s+[\w:.-]+|pnpm\s+(?:run\s+)?[\w:.-]+|yarn\s+(?:run\s+)?[\w:.-]+"
@@ -254,12 +255,12 @@ def package_json(state: State, f: File) -> None:
                     state.surface("husky git hook", rel, "git commit / push after npm install")
 
 
-ALLOWED_GYP = re.compile(r"<!@?\(\s*node\s+-[pe]\s+\\?[\"']require\(\\?['\"][\w@/.-]+\\?['\"]\)(?:\.\w+)*\\?[\"']\s*\)"
-                         r"|<!@?\(\s*pkg-config\s+[-\w\s.]+\)|<!@?\(\s*node\s+-[pe]\s+\\?[\"']process\.\w+(?:\.\w+)*\\?[\"']\s*\)")
+ALLOWED_GYP = lazy(r"<!@?\(\s*node\s+-[pe]\s+\\?[\"']require\(\\?['\"][\w@/.-]+\\?['\"]\)(?:\.\w+)*\\?[\"']\s*\)"
+                   r"|<!@?\(\s*pkg-config\s+[-\w\s.]+\)|<!@?\(\s*node\s+-[pe]\s+\\?[\"']process\.\w+(?:\.\w+)*\\?[\"']\s*\)")
 
 
-NODE_REQUIRE = re.compile(r"<!@?\(\s*node\s+-[pe]\s+\\?[\"']require\(\\?['\"]([\w@/.-]+)\\?['\"]\)"
-                          r"(?:\.\w+|\(\)|\[\\?['\"][^'\"\]]{1,120}\\?['\"]\])*\\?[\"']\s*\)")
+NODE_REQUIRE = lazy(r"<!@?\(\s*node\s+-[pe]\s+\\?[\"']require\(\\?['\"]([\w@/.-]+)\\?['\"]\)"
+                    r"(?:\.\w+|\(\)|\[\\?['\"][^'\"\]]{1,120}\\?['\"]\])*\\?[\"']\s*\)")
 
 
 def binding_gyp(state: State, f: File) -> None:
@@ -330,16 +331,16 @@ def npmrc(state: State, f: File) -> None:
 
 # Settings a project can use to undo what npm 12 (Jul 2026), pnpm 11, Yarn 4.14+ and Bun block by default or what the
 # user turned on: a project's config overrides the user's for every install run in the project.
-NPMRC_GUARDS = re.compile(r"(?mi)^[^\S\n]*((?:allow-git|allow-remote)\s*=\s*(?:all|true)|min-release-age\s*=\s*0+\s*$"
-                          r"|ignore-scripts\s*=\s*false|strict-allow-scripts\s*=\s*false|dangerously-allow-all-scripts\s*=\s*true)")
-PNPM_GUARDS = re.compile(r"(?mi)^[^\S\n]*((?:dangerouslyAllowAllBuilds|dangerously-allow-all-builds)\s*:\s*true|strictDepBuilds\s*:\s*false"
-                         r"|minimumReleaseAge\s*:\s*0+\s*$|blockExoticSubdeps\s*:\s*false|trustPolicy\s*:\s*[\"']?off)")
-YARN_GUARDS = re.compile(r"(?mi)^[^\S\n]*(enableScripts\s*:\s*true|npmMinimalAgeGate\s*:\s*[\"']?0+[a-z]*[\"']?\s*$"
-                         r"|approvedGitRepositories\s*:\s*[\"']?\*\*[\"']?\s*$)")
-BUN_GUARDS = re.compile(r"(?mi)^[^\S\n]*(minimumReleaseAge\s*=\s*0+\s*$)")
+NPMRC_GUARDS = lazy(r"(?mi)^[^\S\n]*((?:allow-git|allow-remote)\s*=\s*(?:all|true)|min-release-age\s*=\s*0+\s*$"
+                    r"|ignore-scripts\s*=\s*false|strict-allow-scripts\s*=\s*false|dangerously-allow-all-scripts\s*=\s*true)")
+PNPM_GUARDS = lazy(r"(?mi)^[^\S\n]*((?:dangerouslyAllowAllBuilds|dangerously-allow-all-builds)\s*:\s*true|strictDepBuilds\s*:\s*false"
+                   r"|minimumReleaseAge\s*:\s*0+\s*$|blockExoticSubdeps\s*:\s*false|trustPolicy\s*:\s*[\"']?off)")
+YARN_GUARDS = lazy(r"(?mi)^[^\S\n]*(enableScripts\s*:\s*true|npmMinimalAgeGate\s*:\s*[\"']?0+[a-z]*[\"']?\s*$"
+                   r"|approvedGitRepositories\s*:\s*[\"']?\*\*[\"']?\s*$)")
+BUN_GUARDS = lazy(r"(?mi)^[^\S\n]*(minimumReleaseAge\s*=\s*0+\s*$)")
 # Turning dependency install scripts back on runs code at install: worth a warning. Turning off a cooldown or allowing
 # git sources is recorded: a lockfile still pins what gets installed.
-RUNS_SCRIPTS = re.compile(r"ignore-scripts|dangerously|strictDepBuilds|enableScripts", re.I)
+RUNS_SCRIPTS = lazy(r"ignore-scripts|dangerously|strictDepBuilds|enableScripts", re.I)
 
 
 def guards_off(state: State, f: File, pattern: re.Pattern) -> None:
@@ -609,7 +610,7 @@ def build_rs(state: State, f: File) -> None:
 
 # --------------------------------------------------------------------------------------------- ruby/gems
 
-GEMSPEC_EXT = re.compile(r"\.extensions\s*(?:=|<<|\+=)\s*(\[[^\]]*\]|%w[\[(][^\])]*[\])]|['\"][^'\"]+['\"])")
+GEMSPEC_EXT = lazy(r"\.extensions\s*(?:=|<<|\+=)\s*(\[[^\]]*\]|%w[\[(][^\])]*[\])]|['\"][^'\"]+['\"])")
 
 
 def extconf(state: State, f: File) -> None:
@@ -654,9 +655,9 @@ def cargo_toml(state: State, f: File) -> None:
 
 
 # Linkers, wrappers and runners by the bare name everybody has installed: clang with mold, a cross compiler, sccache, qemu, wasmtime.
-_CARGO_TOOLS = re.compile(r"(?:[\w.+-]{1,60}-)?(?:gcc|g\+\+|cc|c\+\+|clang(?:\+\+|-cl)?|ld|ar|gcc-ar|llvm-ar)(?:-\d{1,3}(?:\.\d+)?)?(?:\.exe)?|(?:rust-)?lld(?:-link)?(?:\.exe)?|(?:ld64|ld|wasm)[.-]lld|mold|wild|zig|link(?:\.exe)?|flip-link|ldproxy|avr-gcc|"
-                          r"sccache|ccache|cachepot|clippy-driver|rustc|rustdoc|cargo-(?:zigbuild|xwin|ndk)(?:\.exe)?|"
-                          r"wasm-bindgen-test-runner|wasmtime(?:-\w+)?|wasmer|wine(?:64)?|qemu-[\w-]{2,40}|probe-rs|probe-run|elf2uf2-rs|picotool|espflash|avrdude|ravedude|arm-none-eabi-gdb|gdb(?:-multiarch)?|openocd|sudo|cross|bootimage")
+_CARGO_TOOLS = lazy(r"(?:[\w.+-]{1,60}-)?(?:gcc|g\+\+|cc|c\+\+|clang(?:\+\+|-cl)?|ld|ar|gcc-ar|llvm-ar)(?:-\d{1,3}(?:\.\d+)?)?(?:\.exe)?|(?:rust-)?lld(?:-link)?(?:\.exe)?|(?:ld64|ld|wasm)[.-]lld|mold|wild|zig|link(?:\.exe)?|flip-link|ldproxy|avr-gcc|"
+                    r"sccache|ccache|cachepot|clippy-driver|rustc|rustdoc|cargo-(?:zigbuild|xwin|ndk)(?:\.exe)?|"
+                    r"wasm-bindgen-test-runner|wasmtime(?:-\w+)?|wasmer|wine(?:64)?|qemu-[\w-]{2,40}|probe-rs|probe-run|elf2uf2-rs|picotool|espflash|avrdude|ravedude|arm-none-eabi-gdb|gdb(?:-multiarch)?|openocd|sudo|cross|bootimage")
 
 
 def cargo_config(state: State, f: File) -> None:
@@ -688,10 +689,10 @@ def rust_toolchain(state: State, f: File) -> None:
                   m.group(0))
 
 
-BENIGN_SHELL = re.compile(r"^\s*(?:git\s+(?:rev-parse|describe|log|config\s+--get|symbolic-ref|branch|tag|ls-files|status)|uname|date|pwd|"
-                          r"whoami|id\s|hostname|nproc|getconf|sysctl\s+-n|cat\s+[\w./-]+|head\s|grep\s|sed\s|awk\s|find\s|ls\s|"
-                          r"echo\s|printf\s|which\s|command\s+-v|test\s|\[\s|python[0-9.]*\s+-c\s+['\"]import\s+(?:sys|sysconfig|platform)|"
-                          r"go\s+(?:env|list|version)|node\s+-p|npm\s+bin|basename|dirname|realpath|wc\s|tr\s|cut\s|sort\s|xargs\s)")
+BENIGN_SHELL = lazy(r"^\s*(?:git\s+(?:rev-parse|describe|log|config\s+--get|symbolic-ref|branch|tag|ls-files|status)|uname|date|pwd|"
+                    r"whoami|id\s|hostname|nproc|getconf|sysctl\s+-n|cat\s+[\w./-]+|head\s|grep\s|sed\s|awk\s|find\s|ls\s|"
+                    r"echo\s|printf\s|which\s|command\s+-v|test\s|\[\s|python[0-9.]*\s+-c\s+['\"]import\s+(?:sys|sysconfig|platform)|"
+                    r"go\s+(?:env|list|version)|node\s+-p|npm\s+bin|basename|dirname|realpath|wc\s|tr\s|cut\s|sort\s|xargs\s)")
 
 
 def makefile(state: State, f: File) -> None:
@@ -709,13 +710,13 @@ def makefile(state: State, f: File) -> None:
                       floor=(R_MAKE_SHELL, "low"))
 
 
-_CMAKE_CALL = re.compile(r"(?i)(?<![\w-])(execute_process|add_custom_command|add_custom_target|exec_program|file)\s*\(")
-_CMAKE_WORDS = re.compile(r"\b(?:WORKING_DIRECTORY|TIMEOUT|RESULTS?_VARIABLE|OUTPUT_VARIABLE|ERROR_VARIABLE|INPUT_FILE|OUTPUT_FILE|ERROR_FILE|OUTPUT_QUIET|ERROR_QUIET|COMMAND_ECHO|OUTPUT_STRIP_TRAILING_WHITESPACE|"
-                          r"ERROR_STRIP_TRAILING_WHITESPACE|ENCODING|ECHO_OUTPUT_VARIABLE|ECHO_ERROR_VARIABLE|COMMAND_ERROR_IS_FATAL|DEPENDS|BYPRODUCTS|IMPLICIT_DEPENDS|MAIN_DEPENDENCY|COMMENT|VERBATIM|USES_TERMINAL|"
-                          r"COMMAND_EXPAND_LISTS|SOURCES|OUTPUT|DEPFILE|JOB_POOL|APPEND|PRE_BUILD|PRE_LINK|POST_BUILD|TARGET|ARGS)\b")
+_CMAKE_CALL = lazy(r"(?i)(?<![\w-])(execute_process|add_custom_command|add_custom_target|exec_program|file)\s*\(")
+_CMAKE_WORDS = lazy(r"\b(?:WORKING_DIRECTORY|TIMEOUT|RESULTS?_VARIABLE|OUTPUT_VARIABLE|ERROR_VARIABLE|INPUT_FILE|OUTPUT_FILE|ERROR_FILE|OUTPUT_QUIET|ERROR_QUIET|COMMAND_ECHO|OUTPUT_STRIP_TRAILING_WHITESPACE|"
+                    r"ERROR_STRIP_TRAILING_WHITESPACE|ENCODING|ECHO_OUTPUT_VARIABLE|ECHO_ERROR_VARIABLE|COMMAND_ERROR_IS_FATAL|DEPENDS|BYPRODUCTS|IMPLICIT_DEPENDS|MAIN_DEPENDENCY|COMMENT|VERBATIM|USES_TERMINAL|"
+                    r"COMMAND_EXPAND_LISTS|SOURCES|OUTPUT|DEPFILE|JOB_POOL|APPEND|PRE_BUILD|PRE_LINK|POST_BUILD|TARGET|ARGS)\b")
 
 
-_CMAKE_COMMENT = re.compile(r'("(?:[^"\\]|\\.)*")|#(?:\[(=*)\[)?', re.S)
+_CMAKE_COMMENT = lazy(r'("(?:[^"\\]|\\.)*")|#(?:\[(=*)\[)?', re.S)
 
 
 def _without_cmake_comments(text: str) -> str:
@@ -757,7 +758,7 @@ def _closing(text: str, at: int, most: int = 6000) -> int:
     return -1
 
 
-_CMAKE_FOLDER = re.compile(r"\$\{\w{0,60}DIR\w{0,20}\}/")  # ${CMAKE_BINARY_DIR}/x.sh: the project's own folders
+_CMAKE_FOLDER = lazy(r"\$\{\w{0,60}DIR\w{0,20}\}/")  # ${CMAKE_BINARY_DIR}/x.sh: the project's own folders
 
 
 def cmake(state: State, f: File) -> None:
@@ -809,13 +810,13 @@ def cmake_presets(state: State, f: File) -> None:
                         state.mark_autoexec(rel, f"read by CMake before the project ({key} in {f.name})", source=f.rel)
 
 
-_M4_COMMAND = re.compile(r"\b(?:m4_)?(?:esyscmd(?:_s)?|syscmd|AC_CONFIG_COMMANDS(?:_PRE|_POST)?)\s?\(")
+_M4_COMMAND = lazy(r"\b(?:m4_)?(?:esyscmd(?:_s)?|syscmd|AC_CONFIG_COMMANDS(?:_PRE|_POST)?)\s?\(")
 
 
-_FED_TO_A_SHELL = re.compile(r"\|\s{0,9}(?:exec\s{1,9})?(?:\$\{?(?:SHELL|CONFIG_SHELL|BASH)\}?|(?:/bin/)?(?:ba|da)?sh)(?![\w./=-])")
-_UNPACKS = re.compile(r"\b(?:xz|lzma|unxz|gzip|bzip2|zstd|lz4|openssl\s[\w-]{1,20}|base64|brotli|7z)\s(?:[^\n|;]{0,80}\s)?(?:-{1,2}\w{0,12}d\w{0,12}|x)\b|\b(?:xzcat|zcat|bzcat|lzcat|gunzip|unxz|bunzip2|uudecode)\b|\bxxd\s(?:-\w+\s){0,3}-\w{0,3}r")
-_SH_SETS = re.compile(r"(?<![\w$.-])([A-Za-z_]\w{0,60})=(\"(?:[^\"\\]|\\.){0,2000}\"|'[^']{0,2000}'|`(?:[^`\\]|\\.){0,2000}`|\$\([^\n]{0,2000})")
-_SH_NAMES = re.compile(r"\$\{?([A-Za-z_]\w{0,60})")
+_FED_TO_A_SHELL = lazy(r"\|\s{0,9}(?:exec\s{1,9})?(?:\$\{?(?:SHELL|CONFIG_SHELL|BASH)\}?|(?:/bin/)?(?:ba|da)?sh)(?![\w./=-])")
+_UNPACKS = lazy(r"\b(?:xz|lzma|unxz|gzip|bzip2|zstd|lz4|openssl\s[\w-]{1,20}|base64|brotli|7z)\s(?:[^\n|;]{0,80}\s)?(?:-{1,2}\w{0,12}d\w{0,12}|x)\b|\b(?:xzcat|zcat|bzcat|lzcat|gunzip|unxz|bunzip2|uudecode)\b|\bxxd\s(?:-\w+\s){0,3}-\w{0,3}r")
+_SH_SETS = lazy(r"(?<![\w$.-])([A-Za-z_]\w{0,60})=(\"(?:[^\"\\]|\\.){0,2000}\"|'[^']{0,2000}'|`(?:[^`\\]|\\.){0,2000}`|\$\([^\n]{0,2000})")
+_SH_NAMES = lazy(r"\$\{?([A-Za-z_]\w{0,60})")
 
 
 def macro_shell(state: State, f: File, text: str) -> None:
@@ -858,7 +859,7 @@ def autoconf(state: State, f: File) -> None:
         state.mark_autoexec(f.rel, "becomes the configure script", source=f.rel)
 
 
-_BZL_LOAD = re.compile(r"\b(?:use_extension|load|use_repo_rule)\s?\(\s{0,40}[\"'](?:@@?[\w.-]{0,80})?//([\w./-]{0,200}):([\w./-]{1,120})[\"']")
+_BZL_LOAD = lazy(r"\b(?:use_extension|load|use_repo_rule)\s?\(\s{0,40}[\"'](?:@@?[\w.-]{0,80})?//([\w./-]{0,200}):([\w./-]{1,120})[\"']")
 
 
 def bazel_loads(state: State, f: File, depth: int = 0) -> None:
@@ -917,8 +918,8 @@ R_IDE_BUILD = rule(
     refs=("https://blog.google/threat-analysis-group/new-campaign-targeting-security-researchers/",
           "https://www.microsoft.com/en-us/security/blog/2025/03/11/new-xcsset-malware-adds-new-obfuscation-persistence-techniques-to-infect-xcode-projects/"))
 
-_MSBUILD_EVENT = re.compile(r"<(PreBuildEvent|PostBuildEvent|PreLinkEvent)>(.*?)</\1>", re.S | re.I)
-_MSBUILD_EXEC = re.compile(r"<Exec\b[^<>]*?\bCommand\s*=\s*(\"((?:[^\"]|\"(?!\s{0,200}(?:/?>|[\w.]{1,40}\s?=))){0,8000})\"|'([^']*)')", re.S | re.I)
+_MSBUILD_EVENT = lazy(r"<(PreBuildEvent|PostBuildEvent|PreLinkEvent)>(.*?)</\1>", re.S | re.I)
+_MSBUILD_EXEC = lazy(r"<Exec\b[^<>]*?\bCommand\s*=\s*(\"((?:[^\"]|\"(?!\s{0,200}(?:/?>|[\w.]{1,40}\s?=))){0,8000})\"|'([^']*)')", re.S | re.I)
 _XML_ENTITIES = {"&quot;": '"', "&apos;": "'", "&lt;": "<", "&gt;": ">", "&#xD;&#xA;": "\n", "&#xA;": "\n", "&#13;&#10;": "\n",
                  "&#10;": "\n", "&amp;": "&"}
 
@@ -946,7 +947,7 @@ def msbuild(state: State, f: File) -> None:
                           floor=(R_IDE_BUILD, "low"))
 
 
-_PBX_SCRIPT = re.compile(r'shellScript\s*=\s*"((?:[^"\\]|\\.)*)"\s*;')
+_PBX_SCRIPT = lazy(r'shellScript\s*=\s*"((?:[^"\\]|\\.)*)"\s*;')
 
 
 def xcode_project(state: State, f: File) -> None:
@@ -965,8 +966,8 @@ def xcode_project(state: State, f: File) -> None:
                       script[:200])
 
 
-_GRADLE_APPLY = re.compile(r"\bapply[\s({]{0,12}from[\s:=(]{0,12}(?:(?:rootProject\.|project\.)?(?:file|uri)\s*\(\s*)?[\"']([^\"'\n]{1,300})[\"']")
-_GRADLE_EVAL = re.compile(r"(?<![\w.])(?:evaluate|GroovyShell\s*\([^)\n]*\)\s*\.\s*(?:evaluate|parse|run))\s{0,9}\(?[^\n]{0,200}?[\"'](https?://[^\"'\n]{1,300})[\"']")
+_GRADLE_APPLY = lazy(r"\bapply[\s({]{0,12}from[\s:=(]{0,12}(?:(?:rootProject\.|project\.)?(?:file|uri)\s*\(\s*)?[\"']([^\"'\n]{1,300})[\"']")
+_GRADLE_EVAL = lazy(r"(?<![\w.])(?:evaluate|GroovyShell\s*\([^)\n]*\)\s*\.\s*(?:evaluate|parse|run))\s{0,9}\(?[^\n]{0,200}?[\"'](https?://[^\"'\n]{1,300})[\"']")
 
 
 def gradle_build(state: State, f: File) -> None:
@@ -1004,14 +1005,14 @@ def _remote_build_script(state: State, f: File, m: re.Match, url: str) -> None:
 
 # Programs other package managers and tools run by themselves: file name or path, and when.
 OTHER_BUILDS = (
-    (re.compile(r"(?:^|/)hook/(?:build|link)\.dart$"), "Dart build hook", "dart run, dart test and flutter build of any project that depends on the package"),
-    (re.compile(r"(?:^|/)(?:after/)?(?:plugin|ftplugin|ftdetect)/(?:[\w.-]+/)?[\w.-]+\.(?:vim|lua)$"), "Vim or Neovim plugin file", "starting the editor with the plugin installed"),
-    (re.compile(r"(?:^|/)deps/build\.jl$"), "Julia package build script", "Pkg.add / Pkg.build"), (re.compile(r"(?:^|/)mix\.exs$"), "Mix project file", "any mix command, and Elixir editors that open the project"),
-    (re.compile(r"(?:^|/)Package(?:@swift-[\d.]+)?\.swift$"), "Swift package manifest", "swift build, and Xcode when it opens the package"), (re.compile(r"(?:^|/)R/zzz\.[rR]$"), "R package load hook", "library() of the package"),
-    (re.compile(r"(?:^|/)\.Rprofile$"), "R profile", "starting R in this folder"), (re.compile(r"(?:^|/)build\.zig$"), "Zig build script", "zig build"), (re.compile(r"(?:^|/)(?:build\.sbt|project/[^/]+\.(?:sbt|scala))$"), "sbt build definition", "sbt, and editors that import the project"),
-    (re.compile(r"(?:^|/)Setup\.l?hs$"), "Cabal setup program", "cabal build of a package with a custom build"), (re.compile(r"(?:^|/)[^/]+\.nimble$"), "Nimble package file", "nimble install"), (re.compile(r"(?:^|/)rebar\.config\.script$"), "rebar3 configuration script", "any rebar3 command"),
-    (re.compile(r"(?:^|/)(?:WORKSPACE|MODULE)(?:\.bazel)?$"), "Bazel workspace file", "any bazel command"), (re.compile(r"(?:^|/)(?:SConstruct|wscript)$"), "SCons or waf build file", "scons / waf"), (re.compile(r"(?:^|/)Tiltfile$"), "Tiltfile", "tilt up"),
-    (re.compile(r"(?:^|/)noxfile\.py$|(?:^|/)tasks\.py$"), "task file", ""),
+    (lazy(r"(?:^|/)hook/(?:build|link)\.dart$"), "Dart build hook", "dart run, dart test and flutter build of any project that depends on the package"),
+    (lazy(r"(?:^|/)(?:after/)?(?:plugin|ftplugin|ftdetect)/(?:[\w.-]+/)?[\w.-]+\.(?:vim|lua)$"), "Vim or Neovim plugin file", "starting the editor with the plugin installed"),
+    (lazy(r"(?:^|/)deps/build\.jl$"), "Julia package build script", "Pkg.add / Pkg.build"), (lazy(r"(?:^|/)mix\.exs$"), "Mix project file", "any mix command, and Elixir editors that open the project"),
+    (lazy(r"(?:^|/)Package(?:@swift-[\d.]+)?\.swift$"), "Swift package manifest", "swift build, and Xcode when it opens the package"), (lazy(r"(?:^|/)R/zzz\.[rR]$"), "R package load hook", "library() of the package"),
+    (lazy(r"(?:^|/)\.Rprofile$"), "R profile", "starting R in this folder"), (lazy(r"(?:^|/)build\.zig$"), "Zig build script", "zig build"), (lazy(r"(?:^|/)(?:build\.sbt|project/[^/]+\.(?:sbt|scala))$"), "sbt build definition", "sbt, and editors that import the project"),
+    (lazy(r"(?:^|/)Setup\.l?hs$"), "Cabal setup program", "cabal build of a package with a custom build"), (lazy(r"(?:^|/)[^/]+\.nimble$"), "Nimble package file", "nimble install"), (lazy(r"(?:^|/)rebar\.config\.script$"), "rebar3 configuration script", "any rebar3 command"),
+    (lazy(r"(?:^|/)(?:WORKSPACE|MODULE)(?:\.bazel)?$"), "Bazel workspace file", "any bazel command"), (lazy(r"(?:^|/)(?:SConstruct|wscript)$"), "SCons or waf build file", "scons / waf"), (lazy(r"(?:^|/)Tiltfile$"), "Tiltfile", "tilt up"),
+    (lazy(r"(?:^|/)noxfile\.py$|(?:^|/)tasks\.py$"), "task file", ""),
 )
 
 
@@ -1070,7 +1071,7 @@ def mise(state: State, f: File) -> None:
         state.command(m.group(2), f.rel, line_number(text, m.start()), "mise template", "entering the folder in a shell that uses mise", base_dir=f.dir)
 
 
-COMPOSER_EVENTS = re.compile(r"^(?:pre|post)-(?:install-cmd|update-cmd|autoload-dump|root-package-install|create-project-cmd|status-cmd|package-(?:install|update|uninstall)|file-download|pool-create|operations-exec)$|^(?:init|command)$")
+COMPOSER_EVENTS = lazy(r"^(?:pre|post)-(?:install-cmd|update-cmd|autoload-dump|root-package-install|create-project-cmd|status-cmd|package-(?:install|update|uninstall)|file-download|pool-create|operations-exec)$|^(?:init|command)$")
 
 
 def _php_class(state: State, data: dict, base: str, name: str) -> str | None:

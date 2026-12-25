@@ -20,13 +20,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .lazyre import lazy
+
 GENESIS = "0" * 64
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]")
+_CONTROL = lazy(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff]")
 _DETAIL_LIMIT = 500
 
 

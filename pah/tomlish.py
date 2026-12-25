@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import re
 
-_KEY = re.compile(r"[ \t]*(\"(?:[^\"\\\n]|\\.){0,300}\"|'[^'\n]{0,300}'|[A-Za-z0-9_-]{1,300})[ \t]*")
-_BARE = re.compile(r"[^\s,\]\}#]{1,200}")
-_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|(\r?\n)\s*|(.))", re.S)
+from .lazyre import lazy
+
+_KEY = lazy(r"[ \t]*(\"(?:[^\"\\\n]|\\.){0,300}\"|'[^'\n]{0,300}'|[A-Za-z0-9_-]{1,300})[ \t]*")
+_BARE = lazy(r"[^\s,\]\}#]{1,200}")
+_ESCAPE = lazy(r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|(\r?\n)\s*|(.))", re.S)
 _LETTERS = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "e": "\x1b"}
 DEEP = 60
 

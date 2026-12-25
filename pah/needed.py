@@ -1,12 +1,14 @@
 """The words without which a pattern cannot match, worked out from the pattern itself.
 
 An instruction file is judged sentence by sentence, with some two hundred patterns for each. Nearly all of them ask for words that the sentence
-does not have, and to look for a few words is ten times faster than to try a pattern at every character. `Needed` wraps a compiled pattern: after some
+does not have, and to look for a few words is ten times faster than to try a pattern at every character. `Needed` wraps a pattern: after some
 use it works out a set of words of which every match contains at least one, and from then on looks for these first. What it finds is the same.
 """
 from __future__ import annotations
 
 import re
+
+from .lazyre import Lazy
 
 try:
     from re import _casefix, _constants, _parser
@@ -102,14 +104,21 @@ def words_of(source: str, flags: int = 0) -> tuple[str, ...]:
     return tuple(kept) if kept and len(kept) <= _MOST and len(kept[0]) >= 2 else ()
 
 
-class Needed:
-    """A compiled pattern that looks for its words before it searches."""
+_METHODS = ("pattern", "flags", "match", "fullmatch", "finditer", "findall", "sub", "split")
 
-    def __init__(self, compiled: re.Pattern):
-        self.whole, self.pattern, self.flags = compiled, compiled.pattern, compiled.flags
-        self.match, self.fullmatch, self.finditer, self.findall, self.sub, self.split = (
-            compiled.match, compiled.fullmatch, compiled.finditer, compiled.findall, compiled.sub, compiled.split)
+
+class Needed:
+    """A pattern that looks for its words before it searches."""
+
+    def __init__(self, whole: re.Pattern):
+        self.whole = whole  # compiled, or a Lazy that is compiled on its first use
         self._used, self._words, self._latin = 0, (), ()
+
+    def __getattr__(self, name: str):  # only called while the attribute is missing: before the first use
+        if name not in _METHODS:
+            raise AttributeError(name)
+        self.__dict__.update((m, getattr(self.whole, m)) for m in _METHODS)
+        return self.__dict__[name]
 
     def search(self, text: str, *where: int) -> re.Match | None:
         if self._used < _AFTER:
@@ -128,15 +137,19 @@ class Needed:
         return self.whole.search(text, *where)
 
 
+def _bare(value) -> bool:
+    return isinstance(value, re.Pattern) or isinstance(value, Lazy) and not value._starts
+
+
 def needed(value):
-    """The same with every compiled pattern wrapped, in tuples too."""
-    if isinstance(value, re.Pattern):
+    """The same with every pattern wrapped, in tuples too."""
+    if _bare(value):
         return Needed(value)
-    if isinstance(value, tuple) and any(isinstance(v, (re.Pattern, tuple)) for v in value):
+    if isinstance(value, tuple) and any(isinstance(v, (re.Pattern, Lazy, tuple)) for v in value):
         return tuple(needed(v) for v in value)
     return value
 
 
 def wrap(names: dict) -> None:
     """Every pattern of a module: `wrap(globals())` on its last line."""
-    names.update({k: needed(v) for k, v in names.items() if isinstance(v, (re.Pattern, tuple)) and not k.startswith("__")})
+    names.update({k: needed(v) for k, v in names.items() if isinstance(v, (re.Pattern, Lazy, tuple)) and not k.startswith("__")})

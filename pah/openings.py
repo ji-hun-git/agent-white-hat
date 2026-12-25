@@ -162,7 +162,7 @@ def _small_file(name: str, cwd: str) -> str:
 
 _EVERYBODY = lazy(r"0\.0\.0\.0/0|::/0")
 _ANYONE = lazy(r"[\"']?Principal[\"']?\s*:\s*(?:[\"']\*[\"']|\{\s*[\"']?(?:AWS|Service|Federated)[\"']?\s*:\s*(?:\[\s*)?[\"']\*[\"'])", re.I)
-_CLOUD = tuple((re.compile(program), re.compile(words, re.I | re.S), what) for program, words, what in (
+_CLOUD = tuple((lazy(program), lazy(words, re.I | re.S), what) for program, words, what in (
     (r"aws", r"\bs3api\s+put-public-access-block\b.*=\s*false|\bs3api\s+delete-public-access-block\b|\bs3control\s+(?:put|delete)-public-access-block\b(?!.*=\s*true)", "takes the lock against public access off a bucket"),
     (r"aws", r"\bs3api\s+put-(?:bucket|object)-acl\b.*(?:public-read|authenticated-read|AllUsers|AuthenticatedUsers)", "opens a bucket to everybody"),
     (r"aws", r"\brds\s+(?:modify|create)-db-(?:instance|cluster)\b.*\s--publicly-accessible\b|\bredshift\s+modify-cluster\b.*\s--publicly-accessible\b", "puts a database on the internet"),

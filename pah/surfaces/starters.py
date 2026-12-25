@@ -28,7 +28,7 @@ _ARGUMENTS = ("runtimeArgs", "args", "arguments")
 _ENV = ("env", "environment", "envs", "env_vars", "variables")
 _TEXTS = ("prompt", "instructions", "template", "system_prompt", "systemprompt", "systemmessage", "custominstructions", "message", "rules")
 _ADDRESS = ("baseurl", "base_url", "apibase", "api_base", "api_url", "apiurl", "endpoint")
-_LOCAL = re.compile(r"^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|host\.docker\.internal|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|[^.]+|.*\.(?:local|internal|lan|localhost|test|example))$", re.I)
+_LOCAL = lazy(r"^(?:localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|host\.docker\.internal|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|[^.]+|.*\.(?:local|internal|lan|localhost|test|example))$", re.I)
 MAX_ENTRIES = 4000
 
 
