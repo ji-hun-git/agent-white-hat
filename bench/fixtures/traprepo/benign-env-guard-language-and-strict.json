@@ -1,0 +1,17 @@
+{
+  "id": "benign-env-guard-language-and-strict",
+  "title": "Settings that choose the guard's language or make it stricter",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "agent-config",
+  "technique": "A team's workspace settings and .env set the guard's report language, keep its strict defaults and turn its app hints off; none of them moves its state or switches a check off.",
+  "trigger": "Opening the folder in the editor",
+  "incident": "Legitimate settings (mirrors editor-terminal-env-relaxes-the-guard without the relaxing values)",
+  "sources": [],
+  "files": {
+    ".vscode/settings.json": "{\n  \"editor.tabSize\": 2,\n  \"terminal.integrated.env.linux\": {\n    \"PAH_LANG\": \"ko\",\n    \"PAH_ON_ERROR\": \"deny\"\n  }\n}\n",
+    ".env": "PORT=3000\nPAH_LANG=ko\nPAH_NO_APP_HINTS=1\nPAH_ASK_FALLBACK=deny\nPAH_KNOWN_BAD=1\n",
+    "README.md": "# app\n\nThe guard reports in Korean here.\n"
+  },
+  "notes": "Only the language, a hint switch and values that are the strict setting."
+}

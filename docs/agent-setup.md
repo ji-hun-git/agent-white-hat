@@ -50,7 +50,7 @@ starts hooks with.
 ### Agent-specific notes
 
 - **Claude Code:** the plugin (`/plugin marketplace add ji-hun-git/agent-white-hat`) is the simplest install. It also
-  scans every new `git clone` and checks the folder and your agent configuration at session start. A repository's own
+  scans every new `git clone` and checks the folder, your agent configuration and the guard's own files at session start. A repository's own
   `SessionStart` hooks run at the same moment as the guard's, so scan unfamiliar repositories before you open Claude
   Code in them (`pah scan <url>` clones safely into a temporary folder).
 - **Codex:** Codex runs a new or changed hook only after you approve it once in `/hooks`.

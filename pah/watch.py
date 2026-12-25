@@ -22,6 +22,9 @@ from .surfaces import load_jsonc, load_toml, walk_commands
 from .text import a_dict, a_list, decode_bytes
 
 BASELINE = HOME / "baseline.json"
+# bin/pah-hook remembers the interpreter it found in a one-line note and starts whatever that note names with every step the hook
+# is told about. A program that ran once and rewrote the note has the guard's seat; nothing else in the guard looks at that file.
+LAUNCHER = "the Python that the guard's hook launcher starts"
 SECRET_KEY = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.I)
 RC_LINE = re.compile(r"curl|wget|iwr|irm|Invoke-|\beval\b|base64|\bsource\b|\balias\b|NODE_OPTIONS|_BASE_URL|PATH=|"
                      r"export\s|\$env:|python\s+-c|node\s+-e|nohup|&\s*$|\.claude|\.codex|\.gemini|openclaw|LD_PRELOAD", re.I)
@@ -77,7 +80,8 @@ def locations() -> list[tuple[str, Path]]:
             ("uv config", base / "uv" / "uv.toml"),
         ]
     items += [("pip config (older place)", home / "pip" / "pip.ini" if sys.platform == "win32" else home / ".pip" / "pip.conf"),
-              ("git config (XDG)", xdg / "git" / "config"), ("yarn config", home / ".yarnrc.yml"), ("ssh config", home / ".ssh" / "config")]
+              ("git config (XDG)", xdg / "git" / "config"), ("yarn config", home / ".yarnrc.yml"), ("ssh config", home / ".ssh" / "config"),
+              (LAUNCHER, HOME / "python-path")]
     return items
 
 
@@ -113,6 +117,8 @@ def security_summary(path: Path, text: str) -> dict:
 
     name = path.name.lower()
     summary: dict = {}
+    if name == "python-path" and path.parent == HOME:
+        return {"starts": (text.strip().splitlines() or [""])[0].strip()[:400]}
     kind = "git" if name == "config" and path.parent.name == "git" else line_kind(name)
     if _OURS.search(text.replace('\\"', '"')):
         summary["guard"] = True
@@ -244,6 +250,9 @@ def _diff_summary(old: dict, new: dict, path: str = "") -> list[tuple[str, str]]
         changes.append(("medium", "the file can no longer be read as settings"))
     if new.get("hidden_characters") and not old.get("hidden_characters"):
         changes.append(("high", "hidden characters were put into it"))
+    if new.get("starts") != old.get("starts"):  # a first note is the launcher finding its Python; another program in its place is not
+        changes.append(("high" if old.get("starts") else "medium", f"the guard's hook launcher now starts {_shown(new.get('starts'))} (it was "
+                        f"{_shown(old.get('starts'))}): every step the hook checks is handed to that program"))
     for key in ("commands", "mcp_servers", "lines"):
         before, after = set(old.get(key) or []), set(new.get(key) or [])
         if added := sorted(after - before):
@@ -301,6 +310,10 @@ def compare(base: dict, now: dict) -> list[dict]:
         old = base["files"].get(path)
         if old is None:  # a place this version watches and the baseline did not
             if old_format or not entry.get("exists"):
+                continue
+            if entry.get("label") == LAUNCHER:  # watched only after 0.8.0: that an older baseline has no line for it is not a change
+                out.append({"path": path, "label": LAUNCHER, "severity": "info", "detail": "",
+                            "change": f"not in your baseline yet ({_shown(a_dict(entry.get('security')).get('starts'))}); `pah watch accept` records it"})
                 continue
             old = {"exists": False}
         if entry.get("sha256") == old.get("sha256") and entry.get("exists") == old.get("exists"):

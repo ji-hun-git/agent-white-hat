@@ -32,7 +32,7 @@ _ORDINARY_CODECS = {"utf-8", "utf-8-sig", "ascii", "iso8859-1", "latin-1"}
 def _declared(data: bytes) -> str | None:
     """The text as Python reads it, when one of the first two lines names an encoding (PEP 263): with utf-7 or
     unicode_escape, `o+AHM-.system` is os.system."""
-    for line in data[:1000].split(b"\n", 2)[:2]:
+    for line in data[:200_000].split(b"\n", 2)[:2]:  # the first two lines, however long the first one is: that is where Python looks
         m = _COOKIE.match(line)
         if m:
             try:
@@ -62,6 +62,11 @@ def _wide(data: bytes) -> str | None:
 def decode_bytes(data: bytes, path: str = "") -> str | None:
     """Text content of a file, or None when it is binary. Files that programs read as text whatever their bytes are (by their
     name, or a first line that starts with #!) are never called binary: odd bytes are replaced and the rest is read."""
+    if data.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):  # UTF-32: PowerShell reads such a script like any other
+        try:
+            return data.decode("utf-32")
+        except UnicodeDecodeError:
+            pass
     if data.startswith((b"\xff\xfe", b"\xfe\xff")) and not data.startswith(b"\xff\xfe\x00\x00"):
         try:
             return data.decode("utf-16")
@@ -77,7 +82,7 @@ def decode_bytes(data: bytes, path: str = "") -> str | None:
         return data.replace(b"\x00", b" ").decode("utf-8", "replace")
     if data.startswith(b"\xef\xbb\xbf"):
         data = data[3:]
-    if b"coding" in data[:1000]:
+    if b"coding" in b"\n".join(data[:200_000].split(b"\n", 2)[:2]):
         declared = _declared(data)
         if declared is not None:
             return declared

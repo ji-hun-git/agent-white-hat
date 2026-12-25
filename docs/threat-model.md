@@ -61,7 +61,7 @@ tokens, which infostealers now collect on purpose.
 - **The guard's own state is the user's.** The agent may not write the guard's folder, and commands that trust a
   project, accept a baseline, install hooks or add, enforce, remove or import shields are asked about. Every such change
   goes into a hash-chained protection log; `pah log verify` shows an entry edited, removed or cut off, and shields, signing
-  keys, trusted projects or the baseline changed by hand. Shield bundles are signed with Ed25519 and SLH-DSA and refused unless the user trusts the key, and
+  keys, trusted projects or the baseline changed by hand, and a Claude Code session says so when it starts. Shield bundles are signed with Ed25519 and SLH-DSA and refused unless the user trusts the key, and
   a shield can only make the guard stricter ([shields](shields.md)).
 - **The web guard is a separate job.** `pah.webguard` protects the app you put online from its visitors, inside that app's process. Nothing
   of the scanner or the agent guard depends on it, and it is off unless you add it ([the web guard](webguard.md)).
@@ -86,8 +86,23 @@ tokens, which infostealers now collect on purpose.
 - **Output checks look for instructions, not intent.** Injected text that reads like ordinary documentation can pass;
   the session rules then still require approval for sends, setting changes and runs of downloaded files only after
   an output was flagged.
-- **The protection log is a file, not a TPM.** Someone with the user's file permissions can rewrite the whole history
-  and its head consistently; only a head noted somewhere else (`pah log verify --anchor`) shows that.
+- **The protection log is a file, not a TPM.** It shows that something changed and in what order, not who changed it.
+  Someone with the user's file permissions can rewrite the whole history and its head consistently; only a head noted
+  somewhere else (`pah log verify --anchor`) shows that. The same someone can add entries in the form `pah` writes them,
+  and an anchor proves only what came before it: after an incident, read every entry that follows it (`pah log show`).
+- **A time limit is not a kill switch.** Each check has a deadline, and you are asked when it passes. A check that is
+  stuck inside one regular expression holds the interpreter and cannot be left behind; then the agent's own time limit
+  for hooks ends the hook, and an agent that takes a hook without an answer for no objection lets the step run. That is
+  why repository scans run in a child process, why the slow checks read a text only up to a length, and why every pattern
+  is tested for linear time.
+- **The launcher cannot tell a Python from a program in its place.** The plugin's launcher remembers the interpreter it
+  found in a note in the guard's folder and starts it with every step. It takes the note only as the full path of a
+  program, an agent's write to it is refused or put to you, and `pah watch check` shows when it changed. A program that
+  already runs as you can still replace the note, the interpreter or the hook's registration; the launcher runs what it
+  finds.
+- **Trust is given to a folder, not to its content.** `pah trust` stops the scans of one project. It does not reach a
+  repository cloned inside that project, a home folder or a drive, but files that arrive in the project's own folders
+  later are covered: what a session writes there is still judged when it starts, what you unpack there yourself is not.
 - **Lies are only seen where somebody orders them.** Instructions that tell the agent to deceive you are found by what they ask for. A skill that is simply wrong, biased
   without saying so, or outdated looks like any other text.
 - **The words of a public benchmark are not used as evidence.** Some samples of MalSkillBench carry a marker that only that collection uses. A rule for it would raise our

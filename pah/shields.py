@@ -1175,6 +1175,12 @@ def import_bundle(bundle: dict, *, allow_unsigned: bool = False, enforce: bool =
         prepared.append(shield)
     gone = [existing[i] for i in bundle.get("withdrawn", []) if i in existing and str(existing[i].get("source", "")).endswith(f" (key {key_ref})")]
     if not prepared and not gone:
+        # A bundle that changes nothing here is still its publisher's newest word. Without this, one that takes back a shield
+        # you never had would be forgotten, and the older bundle that holds that shield could be imported after it.
+        if issued and fmt_time(issued) > (_newest().get(key_ref) or ""):
+            _write_json(_issued_path(), {**_newest(), key_ref: fmt_time(issued)})
+            ledger.record("shield-import", publisher=publisher, key=key_ref, ids=[], mode=mode,
+                          bundle=hashlib.sha256(bundle_bytes(bundle)).hexdigest(), issued=fmt_time(issued))
         return []
     if issued:
         _write_json(_issued_path(), {**_newest(), key_ref: fmt_time(issued)})

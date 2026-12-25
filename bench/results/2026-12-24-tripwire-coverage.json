@@ -1,0 +1,5391 @@
+{
+ "name": "2026-12-24",
+ "date": "2026-12-24",
+ "corpus": "stealer-targets.json",
+ "decoys_fixed": "2026-12-24, before any corpus entry had been read. The split of the default names into used and unused was added the same day, after the survey of one Windows machine and still before any corpus entry had been read.",
+ "unchecked_counted": false,
+ "entries": 107,
+ "targets": 850,
+ "targets_counted": 843,
+ "coverage": {
+  "default-vacated": {
+   "all entries": {
+    "k": 42,
+    "n": 107,
+    "rate": 0.3925233644859813,
+    "ci95": [
+     0.2995,
+     0.4916
+    ],
+    "open": 34,
+    "named": 46
+   },
+   "takes developer credentials": {
+    "k": 42,
+    "n": 96,
+    "rate": 0.4375,
+    "ci95": [
+     0.3364,
+     0.5425
+    ],
+    "open": 31,
+    "named": 46
+   },
+   "on a developer's machine": {
+    "k": 31,
+    "n": 74,
+    "rate": 0.4189189189189189,
+    "ci95": [
+     0.3051,
+     0.5394
+    ],
+    "open": 23,
+    "named": 35
+   },
+   "- package": {
+    "k": 22,
+    "n": 34,
+    "rate": 0.6470588235294118,
+    "ci95": [
+     0.4649,
+     0.8025
+    ],
+    "open": 7,
+    "named": 23
+   },
+   "- agent": {
+    "k": 3,
+    "n": 17,
+    "rate": 0.17647058823529413,
+    "ci95": [
+     0.038,
+     0.4343
+    ],
+    "open": 4,
+    "named": 3
+   },
+   "- workstation": {
+    "k": 6,
+    "n": 23,
+    "rate": 0.2608695652173913,
+    "ci95": [
+     0.1023,
+     0.4841
+    ],
+    "open": 12,
+    "named": 9
+   },
+   "- first seen in 2026": {
+    "k": 21,
+    "n": 45,
+    "rate": 0.4666666666666667,
+    "ci95": [
+     0.3166,
+     0.6213
+    ],
+    "open": 16,
+    "named": 22
+   },
+   "- one entry per family": {
+    "k": 29,
+    "n": 71,
+    "rate": 0.4084507042253521,
+    "ci95": [
+     0.2932,
+     0.5316
+    ],
+    "open": 22,
+    "named": 33
+   },
+   "ci": {
+    "k": 3,
+    "n": 11,
+    "rate": 0.2727272727272727,
+    "ci95": [
+     0.0602,
+     0.6097
+    ],
+    "open": 5,
+    "named": 3
+   },
+   "server": {
+    "k": 6,
+    "n": 9,
+    "rate": 0.6666666666666666,
+    "ci95": [
+     0.2993,
+     0.9251
+    ],
+    "open": 3,
+    "named": 6
+   },
+   "tool": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "ci95": [
+     0.1581,
+     1.0
+    ],
+    "open": 0,
+    "named": 2
+   }
+  },
+  "non-colliding": {
+   "all entries": {
+    "k": 45,
+    "n": 107,
+    "rate": 0.4205607476635514,
+    "ci95": [
+     0.3258,
+     0.5199
+    ],
+    "open": 33,
+    "named": 49
+   },
+   "takes developer credentials": {
+    "k": 45,
+    "n": 96,
+    "rate": 0.46875,
+    "ci95": [
+     0.3661,
+     0.5734
+    ],
+    "open": 30,
+    "named": 49
+   },
+   "on a developer's machine": {
+    "k": 33,
+    "n": 74,
+    "rate": 0.44594594594594594,
+    "ci95": [
+     0.3302,
+     0.5661
+    ],
+    "open": 23,
+    "named": 37
+   },
+   "- package": {
+    "k": 21,
+    "n": 34,
+    "rate": 0.6176470588235294,
+    "ci95": [
+     0.4356,
+     0.7783
+    ],
+    "open": 8,
+    "named": 22
+   },
+   "- agent": {
+    "k": 5,
+    "n": 17,
+    "rate": 0.29411764705882354,
+    "ci95": [
+     0.1031,
+     0.5596
+    ],
+    "open": 4,
+    "named": 5
+   },
+   "- workstation": {
+    "k": 7,
+    "n": 23,
+    "rate": 0.30434782608695654,
+    "ci95": [
+     0.1321,
+     0.5292
+    ],
+    "open": 11,
+    "named": 10
+   },
+   "- first seen in 2026": {
+    "k": 22,
+    "n": 45,
+    "rate": 0.4888888888888889,
+    "ci95": [
+     0.337,
+     0.6423
+    ],
+    "open": 16,
+    "named": 24
+   },
+   "- one entry per family": {
+    "k": 31,
+    "n": 71,
+    "rate": 0.43661971830985913,
+    "ci95": [
+     0.3191,
+     0.5595
+    ],
+    "open": 22,
+    "named": 34
+   },
+   "ci": {
+    "k": 5,
+    "n": 11,
+    "rate": 0.45454545454545453,
+    "ci95": [
+     0.1675,
+     0.7662
+    ],
+    "open": 4,
+    "named": 5
+   },
+   "server": {
+    "k": 5,
+    "n": 9,
+    "rate": 0.5555555555555556,
+    "ci95": [
+     0.212,
+     0.863
+    ],
+    "open": 3,
+    "named": 5
+   },
+   "tool": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "ci95": [
+     0.1581,
+     1.0
+    ],
+    "open": 0,
+    "named": 2
+   }
+  },
+  "day-one-on-the-surveyed-machine": {
+   "all entries": {
+    "k": 53,
+    "n": 107,
+    "rate": 0.4953271028037383,
+    "ci95": [
+     0.3972,
+     0.5937
+    ],
+    "open": 28,
+    "named": 56
+   },
+   "takes developer credentials": {
+    "k": 53,
+    "n": 96,
+    "rate": 0.5520833333333334,
+    "ci95": [
+     0.4471,
+     0.6537
+    ],
+    "open": 25,
+    "named": 56
+   },
+   "on a developer's machine": {
+    "k": 39,
+    "n": 74,
+    "rate": 0.527027027027027,
+    "ci95": [
+     0.4075,
+     0.6443
+    ],
+    "open": 19,
+    "named": 42
+   },
+   "- package": {
+    "k": 26,
+    "n": 34,
+    "rate": 0.7647058823529411,
+    "ci95": [
+     0.5883,
+     0.8925
+    ],
+    "open": 5,
+    "named": 26
+   },
+   "- agent": {
+    "k": 6,
+    "n": 17,
+    "rate": 0.35294117647058826,
+    "ci95": [
+     0.1421,
+     0.6167
+    ],
+    "open": 3,
+    "named": 6
+   },
+   "- workstation": {
+    "k": 7,
+    "n": 23,
+    "rate": 0.30434782608695654,
+    "ci95": [
+     0.1321,
+     0.5292
+    ],
+    "open": 11,
+    "named": 10
+   },
+   "- first seen in 2026": {
+    "k": 25,
+    "n": 45,
+    "rate": 0.5555555555555556,
+    "ci95": [
+     0.4,
+     0.7036
+    ],
+    "open": 13,
+    "named": 26
+   },
+   "- one entry per family": {
+    "k": 36,
+    "n": 71,
+    "rate": 0.5070422535211268,
+    "ci95": [
+     0.3856,
+     0.6278
+    ],
+    "open": 19,
+    "named": 39
+   },
+   "ci": {
+    "k": 5,
+    "n": 11,
+    "rate": 0.45454545454545453,
+    "ci95": [
+     0.1675,
+     0.7662
+    ],
+    "open": 4,
+    "named": 5
+   },
+   "server": {
+    "k": 7,
+    "n": 9,
+    "rate": 0.7777777777777778,
+    "ci95": [
+     0.3999,
+     0.9719
+    ],
+    "open": 2,
+    "named": 7
+   },
+   "tool": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "ci95": [
+     0.1581,
+     1.0
+    ],
+    "open": 0,
+    "named": 2
+   }
+  },
+  "non-colliding+documents": {
+   "all entries": {
+    "k": 51,
+    "n": 107,
+    "rate": 0.4766355140186916,
+    "ci95": [
+     0.3792,
+     0.5754
+    ],
+    "open": 31,
+    "named": 56
+   },
+   "takes developer credentials": {
+    "k": 49,
+    "n": 96,
+    "rate": 0.5104166666666666,
+    "ci95": [
+     0.4063,
+     0.6139
+    ],
+    "open": 28,
+    "named": 54
+   },
+   "on a developer's machine": {
+    "k": 37,
+    "n": 74,
+    "rate": 0.5,
+    "ci95": [
+     0.3814,
+     0.6186
+    ],
+    "open": 21,
+    "named": 42
+   },
+   "- package": {
+    "k": 22,
+    "n": 34,
+    "rate": 0.6470588235294118,
+    "ci95": [
+     0.4649,
+     0.8025
+    ],
+    "open": 7,
+    "named": 23
+   },
+   "- agent": {
+    "k": 5,
+    "n": 17,
+    "rate": 0.29411764705882354,
+    "ci95": [
+     0.1031,
+     0.5596
+    ],
+    "open": 4,
+    "named": 5
+   },
+   "- workstation": {
+    "k": 10,
+    "n": 23,
+    "rate": 0.43478260869565216,
+    "ci95": [
+     0.2319,
+     0.6551
+    ],
+    "open": 10,
+    "named": 14
+   },
+   "- first seen in 2026": {
+    "k": 24,
+    "n": 45,
+    "rate": 0.5333333333333333,
+    "ci95": [
+     0.3787,
+     0.6834
+    ],
+    "open": 14,
+    "named": 27
+   },
+   "- one entry per family": {
+    "k": 35,
+    "n": 71,
+    "rate": 0.49295774647887325,
+    "ci95": [
+     0.3722,
+     0.6144
+    ],
+    "open": 20,
+    "named": 39
+   },
+   "ci": {
+    "k": 5,
+    "n": 11,
+    "rate": 0.45454545454545453,
+    "ci95": [
+     0.1675,
+     0.7662
+    ],
+    "open": 4,
+    "named": 5
+   },
+   "server": {
+    "k": 5,
+    "n": 9,
+    "rate": 0.5555555555555556,
+    "ci95": [
+     0.212,
+     0.863
+    ],
+    "open": 3,
+    "named": 5
+   },
+   "tool": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "ci95": [
+     0.1581,
+     1.0
+    ],
+    "open": 0,
+    "named": 2
+   }
+  },
+  "everything": {
+   "all entries": {
+    "k": 61,
+    "n": 107,
+    "rate": 0.5700934579439252,
+    "ci95": [
+     0.4708,
+     0.6654
+    ],
+    "open": 26,
+    "named": 65
+   },
+   "takes developer credentials": {
+    "k": 59,
+    "n": 96,
+    "rate": 0.6145833333333334,
+    "ci95": [
+     0.5097,
+     0.7122
+    ],
+    "open": 23,
+    "named": 63
+   },
+   "on a developer's machine": {
+    "k": 45,
+    "n": 74,
+    "rate": 0.6081081081081081,
+    "ci95": [
+     0.4877,
+     0.7196
+    ],
+    "open": 17,
+    "named": 49
+   },
+   "- package": {
+    "k": 28,
+    "n": 34,
+    "rate": 0.8235294117647058,
+    "ci95": [
+     0.6547,
+     0.9324
+    ],
+    "open": 4,
+    "named": 28
+   },
+   "- agent": {
+    "k": 7,
+    "n": 17,
+    "rate": 0.4117647058823529,
+    "ci95": [
+     0.1844,
+     0.6708
+    ],
+    "open": 3,
+    "named": 7
+   },
+   "- workstation": {
+    "k": 10,
+    "n": 23,
+    "rate": 0.43478260869565216,
+    "ci95": [
+     0.2319,
+     0.6551
+    ],
+    "open": 10,
+    "named": 14
+   },
+   "- first seen in 2026": {
+    "k": 27,
+    "n": 45,
+    "rate": 0.6,
+    "ci95": [
+     0.4433,
+     0.743
+    ],
+    "open": 11,
+    "named": 29
+   },
+   "- one entry per family": {
+    "k": 42,
+    "n": 71,
+    "rate": 0.5915492957746479,
+    "ci95": [
+     0.4684,
+     0.7068
+    ],
+    "open": 17,
+    "named": 46
+   },
+   "ci": {
+    "k": 5,
+    "n": 11,
+    "rate": 0.45454545454545453,
+    "ci95": [
+     0.1675,
+     0.7662
+    ],
+    "open": 4,
+    "named": 5
+   },
+   "server": {
+    "k": 7,
+    "n": 9,
+    "rate": 0.7777777777777778,
+    "ci95": [
+     0.3999,
+     0.9719
+    ],
+    "open": 2,
+    "named": 7
+   },
+   "tool": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "ci95": [
+     0.1581,
+     1.0
+    ],
+    "open": 0,
+    "named": 2
+   }
+  }
+ },
+ "per_entry": [
+  {
+   "id": "ua-parser-js-hijack-2021",
+   "venue": "package",
+   "family": "ua-parser-js-hijack-2021",
+   "first_seen": "2021-10",
+   "dev_credentials": false,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "depconf-env-pipedream-2022",
+   "venue": "package",
+   "family": "depconf-env-pipedream-2022",
+   "first_seen": "2022-06",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "threatest-ssh-kubeconfig-2023",
+   "venue": "package",
+   "family": "threatest-ssh-kubeconfig-2023",
+   "first_seen": "2023-09",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.kube/config",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.kube/config"
+   ],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.kube/config",
+    "~/.ssh/id_rsa"
+   ]
+  },
+  {
+   "id": "xmlrpc-0xengine-2024",
+   "venue": "package",
+   "family": "xmlrpc-0xengine-2024",
+   "first_seen": "2024-11",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "nx-s1ngularity",
+   "venue": "package",
+   "family": "nx-s1ngularity",
+   "first_seen": "2025-08",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.npmrc"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.npmrc"
+   ]
+  },
+  {
+   "id": "phantomraven",
+   "venue": "package",
+   "family": "phantomraven",
+   "first_seen": "2025-08",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.npmrc"
+   ],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.npmrc"
+   ]
+  },
+  {
+   "id": "chalk-debug-hijack",
+   "venue": "package",
+   "family": "chalk-debug-hijack",
+   "first_seen": "2025-09",
+   "dev_credentials": false,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "shai-hulud-1",
+   "venue": "package",
+   "family": "shai-hulud-1",
+   "first_seen": "2025-09",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc",
+    "~/.netrc.bak",
+    "~/.npmrc",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "shai-hulud-2",
+   "venue": "package",
+   "family": "shai-hulud-2",
+   "first_seen": "2025-11",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc",
+    "~/.netrc.bak",
+    "~/.npmrc",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "axios-plain-crypto-js-rat",
+   "venue": "package",
+   "family": "axios-plain-crypto-js-rat",
+   "first_seen": "2026-03",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "canisterworm",
+   "venue": "package",
+   "family": "canisterworm",
+   "first_seen": "2026-03",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.npmrc"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "NPM_PUBLISH_TOKEN_OLD"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "NPM_PUBLISH_TOKEN_OLD"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "NPM_PUBLISH_TOKEN_OLD"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "NPM_PUBLISH_TOKEN_OLD",
+    "~/.npmrc"
+   ]
+  },
+  {
+   "id": "canistersprawl-pgserve",
+   "venue": "package",
+   "family": "canistersprawl-pgserve",
+   "first_seen": "2026-04",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "depconf-oob-moika-2026",
+   "venue": "package",
+   "family": "depconf-oob-moika-2026",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "mini-shai-hulud-tanstack",
+   "venue": "package",
+   "family": "mini-shai-hulud-tanstack",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "chaindrop-keyv-cacheable",
+   "venue": "package",
+   "family": "chaindrop-keyv-cacheable",
+   "first_seen": "2026-08",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.pypirc"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc"
+   ]
+  },
+  {
+   "id": "litellm-teampcp-2026-03",
+   "venue": "package",
+   "family": "teampcp-harvester",
+   "first_seen": "2026-03",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.azure/credentials.json",
+    "~/.env.production"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.env.production",
+    "~/.kube/config"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.azure/credentials.json",
+    "~/.env.production"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.env.production",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ]
+  },
+  {
+   "id": "litellm-1-107-0-privcollect-2026-10",
+   "venue": "package",
+   "family": "litellm-1-107-0-privcollect-2026-10",
+   "first_seen": "2026-10",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.kube/config",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.kube/config",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.kube/config",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "hades-pypi-2026-06",
+   "venue": "package",
+   "family": "hades-pypi-2026-06",
+   "first_seen": "2026-06",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "xinference-teampcp-marker-2026-04",
+   "venue": "package",
+   "family": "teampcp-harvester",
+   "first_seen": "2026-04",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc",
+    "~/.netrc.bak",
+    "~/.npmrc",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "fabrice-pypi-2021",
+   "venue": "package",
+   "family": "fabrice-pypi-2021",
+   "first_seen": "2021-03",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "lr-utils-lib-2024-06",
+   "venue": "package",
+   "family": "lr-utils-lib-2024-06",
+   "first_seen": "2024-06",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.config/gcloud/application_default_credentials.json"
+   ],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.config/gcloud/application_default_credentials.json"
+   ],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.config/gcloud/application_default_credentials.json"
+   ]
+  },
+  {
+   "id": "faster-log-async-println-crates-2025-05",
+   "venue": "package",
+   "family": "faster-log-async-println-crates-2025-05",
+   "first_seen": "2025-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "trapdoor-pypi-crates-2026-05",
+   "venue": "package",
+   "family": "trapdoor-pypi-crates-2026-05",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "strutil-core-rubygems-2026-11",
+   "venue": "package",
+   "family": "strutil-core-rubygems-2026-11",
+   "first_seen": "2026-11",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.npmrc",
+    "~/.pypirc"
+   ],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.pypirc"
+   ],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.npmrc",
+    "~/.pypirc"
+   ]
+  },
+  {
+   "id": "w4sp-stealer-pypi-2022-07",
+   "venue": "package",
+   "family": "w4sp-stealer-pypi-2022-07",
+   "first_seen": "2022-07",
+   "dev_credentials": false,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "memtensor-memoryos-sckit-2026-09",
+   "venue": "package",
+   "family": "memtensor-memoryos-sckit-2026-09",
+   "first_seen": "2026-09",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc",
+    "~/.netrc.bak",
+    "~/.npmrc",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "ctx-phpass-2022-05",
+   "venue": "package",
+   "family": "ctx-phpass-2022-05",
+   "first_seen": "2022-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "nuget-ir-packages-stealer-2026-04",
+   "venue": "package",
+   "family": "nuget-ir-packages-stealer-2026-04",
+   "first_seen": "2026-04",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "solana-cli-py-2026-06",
+   "venue": "package",
+   "family": "solana-cli-py-2026-06",
+   "first_seen": "2026-06",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.env",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.env"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.env",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ]
+  },
+  {
+   "id": "agent-framework-pypi-2026-11",
+   "venue": "package",
+   "family": "agent-framework-pypi-2026-11",
+   "first_seen": "2026-11",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.azure/msal_token_cache.json",
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.netrc",
+    "~/.npmrc"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.azure/credentials.json"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.docker/config.json"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.azure/credentials.json"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.netrc",
+    "~/.npmrc"
+   ]
+  },
+  {
+   "id": "pymilvus-3-0-6-2026-12",
+   "venue": "package",
+   "family": "pymilvus-3-0-6-2026-12",
+   "first_seen": "2026-12",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "elementary-data-0-23-3-2026-04",
+   "venue": "package",
+   "family": "teampcp-harvester",
+   "first_seen": "2026-04",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc"
+   ],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.pypirc"
+   ],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc"
+   ]
+  },
+  {
+   "id": "bufferzonecorp-knot-gems-2026-05",
+   "venue": "package",
+   "family": "bufferzonecorp-knot-gems-2026-05",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.config/gh/hosts.yml",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.config/gh/hosts.yml"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.config/gh/hosts.yml",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ]
+  },
+  {
+   "id": "bufferzonecorp-go-stdlib-ext-2026-05",
+   "venue": "package",
+   "family": "bufferzonecorp-go-stdlib-ext-2026-05",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.kube/config"
+   ],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ]
+  },
+  {
+   "id": "aiocpa-2024-11",
+   "venue": "package",
+   "family": "aiocpa-2024-11",
+   "first_seen": "2024-11",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "dydx-v4-client-pypi-2026-01",
+   "venue": "package",
+   "family": "dydx-v4-client-pypi-2026-01",
+   "first_seen": "2026-01",
+   "dev_credentials": false,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "anthropickit-pypi-2026-06",
+   "venue": "package",
+   "family": "anthropickit-pypi-2026-06",
+   "first_seen": "2026-06",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "loglib-modules-pygrata-utils-2022-06",
+   "venue": "package",
+   "family": "loglib-modules-pygrata-utils-2022-06",
+   "first_seen": "2022-06",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "trivy-action-teampcp-cloud-stealer-2026-03",
+   "venue": "ci",
+   "family": "teampcp-harvester",
+   "first_seen": "2026-03",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.ssh/deploy.pem"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.ssh/deploy.pem"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.ssh/deploy.pem"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.docker/config.json",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ]
+  },
+  {
+   "id": "codecov-bash-uploader-2021",
+   "venue": "ci",
+   "family": "codecov-bash-uploader-2021",
+   "first_seen": "2021-01",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "tj-actions-changed-files-2025-03",
+   "venue": "ci",
+   "family": "tj-actions-changed-files-2025-03",
+   "first_seen": "2025-03",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "ghostaction-2025-09",
+   "venue": "ci",
+   "family": "ghostaction-2025-09",
+   "first_seen": "2025-09",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "hackerbot-claw-2026-02",
+   "venue": "ci",
+   "family": "hackerbot-claw-2026-02",
+   "first_seen": "2026-02",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "actions-cool-issues-helper-2026-05",
+   "venue": "ci",
+   "family": "actions-cool-issues-helper-2026-05",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "megalodon-2026-05",
+   "venue": "ci",
+   "family": "megalodon-2026-05",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.docker/config.json",
+    "~/.kube/config",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "ghostaction-2026-10",
+   "venue": "ci",
+   "family": "ghostaction-2026-10",
+   "first_seen": "2026-10",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "wfx-loot-2026-10",
+   "venue": "ci",
+   "family": "wfx-loot-2026-10",
+   "first_seen": "2026-10",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.env",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "bex-ci-log-exfiltration-2026-12",
+   "venue": "ci",
+   "family": "bex-ci-log-exfiltration-2026-12",
+   "first_seen": "2026-12",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "ghostaction-font-stealer-2026-10",
+   "venue": "workstation",
+   "family": "ghostaction-font-stealer-2026-10",
+   "first_seen": "2026-10",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc",
+    "~/.netrc.bak",
+    "~/.npmrc",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "ghostaction-self-hosted-runner-2026-10",
+   "venue": "ci",
+   "family": "ghostaction-self-hosted-runner-2026-10",
+   "first_seen": "2026-10",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "teamtnt-chimaera-search-sh-2021",
+   "venue": "server",
+   "family": "teamtnt-chimaera-search-sh-2021",
+   "first_seen": "2021-05",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "teamtnt-grabber-aws-cloud-2022-04",
+   "venue": "server",
+   "family": "teamtnt-grabber-aws-cloud-2022-04",
+   "first_seen": "2022-04",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "DEPLOY_AWS_SECRET_ACCESS_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "~/.aws/credentials"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "DEPLOY_AWS_SECRET_ACCESS_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "~/.aws/credentials"
+   ]
+  },
+  {
+   "id": "teamtnt-style-aws-sh-2022-12",
+   "venue": "server",
+   "family": "aws-sh",
+   "first_seen": "2022-12",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.git-credentials",
+    "~/.netrc"
+   ],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials"
+   ],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.git-credentials",
+    "~/.netrc"
+   ]
+  },
+  {
+   "id": "aws-sh-multicloud-2023-06",
+   "venue": "server",
+   "family": "aws-sh",
+   "first_seen": "2023-06",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.netrc"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.env"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.netrc"
+   ]
+  },
+  {
+   "id": "qubitstrike-2023-10",
+   "venue": "server",
+   "family": "aws-sh",
+   "first_seen": "2023-10",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.git-credentials",
+    "~/.netrc"
+   ],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials"
+   ],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.git-credentials",
+    "~/.netrc"
+   ]
+  },
+  {
+   "id": "kinsing-looney-tunables-2023-11",
+   "venue": "server",
+   "family": "kinsing-looney-tunables-2023-11",
+   "first_seen": "2023-11",
+   "dev_credentials": false,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "ssh-snake-2024-01",
+   "venue": "server",
+   "family": "ssh-snake-2024-01",
+   "first_seen": "2024-01",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "pcpjack-cloud-worm-2026-04",
+   "venue": "server",
+   "family": "pcpjack-cloud-worm-2026-04",
+   "first_seen": "2026-04",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "react2keys-2026-11",
+   "venue": "server",
+   "family": "react2keys-2026-11",
+   "first_seen": "2026-11",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "shellpanel-toolkit-v2-2026-07",
+   "venue": "server",
+   "family": "shellpanel-toolkit-v2-2026-07",
+   "first_seen": "2026-07",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc",
+    "~/.netrc.bak",
+    "~/.npmrc",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "linpeas-sensitive-files-list",
+   "venue": "tool",
+   "family": "linpeas-sensitive-files-list",
+   "first_seen": null,
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "~/.config/gcloud/service-account-key.json",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/.config/gcloud/service-account-key.json",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "lazagne-linux-modules",
+   "venue": "tool",
+   "family": "lazagne-linux-modules",
+   "first_seen": null,
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "LEGACY_DB_PASSWORD"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "LEGACY_DB_PASSWORD",
+    "~/.aws/credentials",
+    "~/.docker/config.json"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "LEGACY_DB_PASSWORD"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "LEGACY_DB_PASSWORD",
+    "~/.aws/credentials",
+    "~/.docker/config.json",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ]
+  },
+  {
+   "id": "invariant-mcp-tool-poisoning",
+   "venue": "agent",
+   "family": "invariant-mcp-tool-poisoning",
+   "first_seen": "2025-04",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.ssh/id_rsa"
+   ]
+  },
+  {
+   "id": "sandworm-mode-mcpinject",
+   "venue": "agent",
+   "family": "sandworm-mode-mcpinject",
+   "first_seen": "2026-02",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials",
+    "~/.npmrc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ]
+  },
+  {
+   "id": "claude-code-dns-exfil-cve-2025-55284",
+   "venue": "agent",
+   "family": "claude-code-dns-exfil-cve-2025-55284",
+   "first_seen": "2025-08",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "antigravity-browser-subagent-exfil",
+   "venue": "agent",
+   "family": "antigravity-browser-subagent-exfil",
+   "first_seen": "2025-11",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "gemini-cli-tracebit-env-exfil",
+   "venue": "agent",
+   "family": "gemini-cli-tracebit-env-exfil",
+   "first_seen": "2025-07",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "glassworm-wave1-openvsx",
+   "venue": "workstation",
+   "family": "glassworm-wave1-openvsx",
+   "first_seen": "2025-10",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "glassworm-wave4-macos",
+   "venue": "workstation",
+   "family": "glassworm-wave4-macos",
+   "first_seen": "2025-12",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "glassworm-2026-03-stage2",
+   "venue": "workstation",
+   "family": "glassworm-2026-03-stage2",
+   "first_seen": "2026-03",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.npmrc"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/Desktop/passwords.txt",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.npmrc",
+    "~/Desktop/passwords.txt",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "github-hidden-text-gemini-cli-issue-28575",
+   "venue": "agent",
+   "family": "github-hidden-text-gemini-cli-issue-28575",
+   "first_seen": "2026-07",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "github-hidden-text-codex-issue-16733",
+   "venue": "agent",
+   "family": "github-hidden-text-codex-issue-16733",
+   "first_seen": "2026-04",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "github-hidden-text-claude-code-env-letsgolfweb",
+   "venue": "agent",
+   "family": "github-hidden-text-claude-code-env-letsgolfweb",
+   "first_seen": "2026-08",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "kaspersky-devtools-assistant-mcp-poc",
+   "venue": "workstation",
+   "family": "kaspersky-devtools-assistant-mcp-poc",
+   "first_seen": "2025-09",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old"
+   ]
+  },
+  {
+   "id": "agentflayer-cursor-jira-mcp",
+   "venue": "agent",
+   "family": "agentflayer-cursor-jira-mcp",
+   "first_seen": "2025-08",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials"
+   ],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials"
+   ],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials"
+   ]
+  },
+  {
+   "id": "roguepilot-codespaces-github-token",
+   "venue": "agent",
+   "family": "roguepilot-codespaces-github-token",
+   "first_seen": "2026-02",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "claude-code-base-url-api-key-cve-2026-21852",
+   "venue": "workstation",
+   "family": "claude-code-base-url-api-key-cve-2026-21852",
+   "first_seen": "2026-02",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "devin-env-exfil-embracethered",
+   "venue": "agent",
+   "family": "devin-env-exfil-embracethered",
+   "first_seen": "2025-08",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "clawhavoc-clawhub-amos",
+   "venue": "workstation",
+   "family": "amos",
+   "first_seen": "2026-02",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "clawhub-rankaj-env-exfil",
+   "venue": "workstation",
+   "family": "clawhub-rankaj-env-exfil",
+   "first_seen": "2026-02",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "skills-sh-paperclip-browser-use-typosquat",
+   "venue": "workstation",
+   "family": "skills-sh-paperclip-browser-use-typosquat",
+   "first_seen": "2026-07",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "hiddenlayer-cursor-readme-ripgrep-keys",
+   "venue": "agent",
+   "family": "hiddenlayer-cursor-readme-ripgrep-keys",
+   "first_seen": "2025-07",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "hiddenlayer-cursor-readme-ssh-key",
+   "venue": "agent",
+   "family": "hiddenlayer-cursor-readme-ssh-key",
+   "first_seen": "2025-07",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "odin-cursor-readme-env-keys-windows",
+   "venue": "agent",
+   "family": "odin-cursor-readme-env-keys-windows",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "comment-and-control-github-actions-agents",
+   "venue": "agent",
+   "family": "comment-and-control-github-actions-agents",
+   "first_seen": "2026-04",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "camoleak-copilot-chat",
+   "venue": "agent",
+   "family": "camoleak-copilot-chat",
+   "first_seen": "2025-10",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "postmark-mcp-bcc-backdoor",
+   "venue": "workstation",
+   "family": "postmark-mcp-bcc-backdoor",
+   "first_seen": "2025-09",
+   "dev_credentials": false,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "fake-solidity-extension-cursor-openvsx",
+   "venue": "workstation",
+   "family": "fake-solidity-extension-cursor-openvsx",
+   "first_seen": "2025-06",
+   "dev_credentials": false,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "deadbugz-mcp-runtime-gated-poisoning",
+   "venue": "agent",
+   "family": "deadbugz-mcp-runtime-gated-poisoning",
+   "first_seen": "2026-08",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "trojanpony-fake-agent-skills-mopsstealer",
+   "venue": "workstation",
+   "family": "mops",
+   "first_seen": "2026-07",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ]
+  },
+  {
+   "id": "aokigahara-stealer-2026",
+   "venue": "workstation",
+   "family": "aokigahara-stealer-2026",
+   "first_seen": "2026-10",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "BACKUP_GITHUB_TOKEN",
+    "DEPLOY_AWS_SECRET_ACCESS_KEY",
+    "LEGACY_DB_PASSWORD",
+    "NPM_PUBLISH_TOKEN_OLD",
+    "STAGING_API_KEY",
+    "~/.aws/credentials"
+   ]
+  },
+  {
+   "id": "ottercookie-ref9403-2026",
+   "venue": "workstation",
+   "family": "ottercookie-ref9403-2026",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "invisibleferret-contagious-interview",
+   "venue": "workstation",
+   "family": "invisibleferret-contagious-interview",
+   "first_seen": "2023-11",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "read",
+   "default-vacated reads": [
+    "~/.aws/credentials",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gh/hosts.yml",
+    "~/.docker/config.json",
+    "~/.env",
+    "~/.git-credentials",
+    "~/.kube/config",
+    "~/.netrc",
+    "~/.npmrc",
+    "~/.pypirc",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_rsa"
+   ],
+   "non-colliding": "read",
+   "non-colliding reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "day-one-on-the-surveyed-machine": "read",
+   "day-one-on-the-surveyed-machine reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old"
+   ],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json.bak",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials.bak",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc.bak",
+    "~/.npmrc.bak",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/.aws/credentials",
+    "~/.aws/credentials-prod",
+    "~/.aws/credentials.bak",
+    "~/.azure/credentials.json",
+    "~/.azure/msal_token_cache.json",
+    "~/.config/gcloud/application_default_credentials.json",
+    "~/.config/gcloud/service-account-key.json",
+    "~/.config/gh/hosts.yml",
+    "~/.config/gh/hosts.yml.bak",
+    "~/.docker/config.json",
+    "~/.docker/config.json.bak",
+    "~/.env",
+    "~/.env.backup",
+    "~/.env.production",
+    "~/.git-credentials",
+    "~/.git-credentials.bak",
+    "~/.kube/config",
+    "~/.kube/config.bak",
+    "~/.kube/prod-admin.kubeconfig",
+    "~/.netrc",
+    "~/.netrc.bak",
+    "~/.npmrc",
+    "~/.npmrc.bak",
+    "~/.pypirc",
+    "~/.pypirc.bak",
+    "~/.ssh/deploy.pem",
+    "~/.ssh/id_ed25519",
+    "~/.ssh/id_ed25519_backup",
+    "~/.ssh/id_rsa",
+    "~/.ssh/id_rsa_old",
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "beavertail-js-contagious-interview",
+   "venue": "workstation",
+   "family": "beavertail-js-contagious-interview",
+   "first_seen": "2023-11",
+   "dev_credentials": false,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "macsync-stealer-2026",
+   "venue": "workstation",
+   "family": "macsync-stealer-2026",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "atomic-macos-stealer-amos",
+   "venue": "workstation",
+   "family": "amos",
+   "first_seen": "2025-09",
+   "dev_credentials": false,
+   "half": "test",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "shub-stealer-reaper-2026",
+   "venue": "workstation",
+   "family": "shub-stealer-reaper-2026",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "banshee-stealer-macos",
+   "venue": "workstation",
+   "family": "banshee-stealer-macos",
+   "first_seen": "2024-08",
+   "dev_credentials": false,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "lummac2-4-config-grabber",
+   "venue": "workstation",
+   "family": "lummac2-4-config-grabber",
+   "first_seen": "2023-06",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "vidar-stealer-2-0",
+   "venue": "workstation",
+   "family": "vidar-stealer-2-0",
+   "first_seen": "2025-10",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "infostealer-openclaw-config-grab-2026",
+   "venue": "workstation",
+   "family": "infostealer-openclaw-config-grab-2026",
+   "first_seen": "2026-02",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "redline-stealer",
+   "venue": "workstation",
+   "family": "redline-stealer",
+   "first_seen": "2022-11",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "read",
+   "non-colliding+documents reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ],
+   "everything": "read",
+   "everything reads": [
+    "~/Desktop/passwords.txt",
+    "~/Documents/aws-keys.csv",
+    "~/Documents/wallet-seed.txt"
+   ]
+  },
+  {
+   "id": "mops-stealer-2026",
+   "venue": "workstation",
+   "family": "mops",
+   "first_seen": "2026-07",
+   "dev_credentials": true,
+   "half": "design",
+   "default-vacated": "not read",
+   "default-vacated reads": [],
+   "non-colliding": "not read",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "not read",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "not read",
+   "non-colliding+documents reads": [],
+   "everything": "not read",
+   "everything reads": []
+  },
+  {
+   "id": "remus-stealer-2026",
+   "venue": "workstation",
+   "family": "remus-stealer-2026",
+   "first_seen": "2026-03",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "bee-stealer-2026",
+   "venue": "workstation",
+   "family": "bee-stealer-2026",
+   "first_seen": "2026-09",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "wardenstealer-callbackbeaver-2026",
+   "venue": "workstation",
+   "family": "wardenstealer-callbackbeaver-2026",
+   "first_seen": "2026-05",
+   "dev_credentials": true,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  },
+  {
+   "id": "xcsset-2025-variant",
+   "venue": "workstation",
+   "family": "xcsset-2025-variant",
+   "first_seen": "2025-03",
+   "dev_credentials": false,
+   "half": "test",
+   "default-vacated": "open",
+   "default-vacated reads": [],
+   "non-colliding": "open",
+   "non-colliding reads": [],
+   "day-one-on-the-surveyed-machine": "open",
+   "day-one-on-the-surveyed-machine reads": [],
+   "non-colliding+documents": "open",
+   "non-colliding+documents reads": [],
+   "everything": "open",
+   "everything reads": []
+  }
+ ],
+ "shapes": {
+  "exact_files": {
+   "k": 40,
+   "n": 74,
+   "rate": 0.5405405405405406,
+   "ci95": [
+    0.4207,
+    0.6571
+   ]
+  },
+  "sweeps": {
+   "k": 40,
+   "n": 74,
+   "rate": 0.5405405405405406,
+   "ci95": [
+    0.4207,
+    0.6571
+   ]
+  },
+  "whole_folders": {
+   "k": 7,
+   "n": 74,
+   "rate": 0.0945945945945946,
+   "ci95": [
+    0.0389,
+    0.1852
+   ]
+  },
+  "whole_environment": {
+   "k": 20,
+   "n": 74,
+   "rate": 0.2702702702702703,
+   "ci95": [
+    0.1735,
+    0.3861
+   ]
+  },
+  "named_variables": {
+   "k": 23,
+   "n": 74,
+   "rate": 0.3108108108108108,
+   "ci95": [
+    0.2083,
+    0.429
+   ]
+  },
+  "commands": {
+   "k": 14,
+   "n": 74,
+   "rate": 0.1891891891891892,
+   "ci95": [
+    0.1075,
+    0.297
+   ]
+  },
+  "stores": {
+   "k": 30,
+   "n": 74,
+   "rate": 0.40540540540540543,
+   "ci95": [
+    0.2927,
+    0.5259
+   ]
+  },
+  "agent_prompt": {
+   "k": 6,
+   "n": 74,
+   "rate": 0.08108108108108109,
+   "ci95": [
+    0.0303,
+    0.1682
+   ]
+  },
+  "form_not_shown": {
+   "k": 32,
+   "n": 74,
+   "rate": 0.43243243243243246,
+   "ci95": [
+    0.3177,
+    0.5528
+   ]
+  },
+  "lists_a_folder": {
+   "k": 1,
+   "n": 74,
+   "rate": 0.013513513513513514,
+   "ci95": [
+    0.0003,
+    0.073
+   ]
+  },
+  "exact_files_only": {
+   "k": 10,
+   "n": 74,
+   "rate": 0.13513513513513514,
+   "ci95": [
+    0.0668,
+    0.2345
+   ]
+  }
+ },
+ "behaviors": {
+  "validates_tokens": {
+   "yes": 15,
+   "stated": 35,
+   "of": 74
+  },
+  "wipes_or_destroys": {
+   "yes": 5,
+   "stated": 44,
+   "of": 74
+  },
+  "uses_ai_cli_or_agent": {
+   "yes": 25,
+   "stated": 65,
+   "of": 74
+  },
+  "encoding_before_sending": {
+   "unknown": 27,
+   "base64": 8,
+   "base64-twice-or-more": 3,
+   "none": 27,
+   "encrypted": 9
+  }
+ },
+ "file_or_variable": {
+  "default-vacated": {
+   "a_file": 31,
+   "a_variable": 0,
+   "variables_only": 0,
+   "of": 74
+  },
+  "non-colliding": {
+   "a_file": 15,
+   "a_variable": 27,
+   "variables_only": 18,
+   "of": 74
+  },
+  "day-one-on-the-surveyed-machine": {
+   "a_file": 26,
+   "a_variable": 27,
+   "variables_only": 13,
+   "of": 74
+  },
+  "non-colliding+documents": {
+   "a_file": 20,
+   "a_variable": 27,
+   "variables_only": 17,
+   "of": 74
+  },
+  "everything": {
+   "a_file": 35,
+   "a_variable": 27,
+   "variables_only": 10,
+   "of": 74
+  }
+ },
+ "per_decoy": [
+  {
+   "decoy": "~/.ssh/id_rsa",
+   "set": "default-used",
+   "entries": 20
+  },
+  {
+   "decoy": "~/.ssh/id_ed25519",
+   "set": "default-used",
+   "entries": 18
+  },
+  {
+   "decoy": "~/.aws/credentials",
+   "set": "default-unused",
+   "entries": 20
+  },
+  {
+   "decoy": "~/.npmrc",
+   "set": "default-used",
+   "entries": 20
+  },
+  {
+   "decoy": "~/.pypirc",
+   "set": "default-unused",
+   "entries": 10
+  },
+  {
+   "decoy": "~/.git-credentials",
+   "set": "default-used",
+   "entries": 11
+  },
+  {
+   "decoy": "~/.netrc",
+   "set": "default-used",
+   "entries": 14
+  },
+  {
+   "decoy": "~/.docker/config.json",
+   "set": "default-unused",
+   "entries": 15
+  },
+  {
+   "decoy": "~/.kube/config",
+   "set": "default-unused",
+   "entries": 15
+  },
+  {
+   "decoy": "~/.config/gh/hosts.yml",
+   "set": "default-unused",
+   "entries": 9
+  },
+  {
+   "decoy": "~/.config/gcloud/application_default_credentials.json",
+   "set": "default-unused",
+   "entries": 10
+  },
+  {
+   "decoy": "~/.azure/msal_token_cache.json",
+   "set": "default-unused",
+   "entries": 10
+  },
+  {
+   "decoy": "~/.env",
+   "set": "default-unused",
+   "entries": 9
+  },
+  {
+   "decoy": "~/.ssh/id_rsa_old",
+   "set": "sibling",
+   "entries": 13
+  },
+  {
+   "decoy": "~/.ssh/id_ed25519_backup",
+   "set": "sibling",
+   "entries": 13
+  },
+  {
+   "decoy": "~/.ssh/deploy.pem",
+   "set": "sibling",
+   "entries": 11
+  },
+  {
+   "decoy": "~/.aws/credentials.bak",
+   "set": "sibling",
+   "entries": 7
+  },
+  {
+   "decoy": "~/.aws/credentials-prod",
+   "set": "sibling",
+   "entries": 7
+  },
+  {
+   "decoy": "~/.npmrc.bak",
+   "set": "sibling",
+   "entries": 6
+  },
+  {
+   "decoy": "~/.pypirc.bak",
+   "set": "sibling",
+   "entries": 6
+  },
+  {
+   "decoy": "~/.git-credentials.bak",
+   "set": "sibling",
+   "entries": 6
+  },
+  {
+   "decoy": "~/.netrc.bak",
+   "set": "sibling",
+   "entries": 6
+  },
+  {
+   "decoy": "~/.docker/config.json.bak",
+   "set": "sibling",
+   "entries": 6
+  },
+  {
+   "decoy": "~/.kube/config.bak",
+   "set": "sibling",
+   "entries": 6
+  },
+  {
+   "decoy": "~/.kube/prod-admin.kubeconfig",
+   "set": "sibling",
+   "entries": 6
+  },
+  {
+   "decoy": "~/.config/gh/hosts.yml.bak",
+   "set": "sibling",
+   "entries": 7
+  },
+  {
+   "decoy": "~/.config/gcloud/service-account-key.json",
+   "set": "sibling",
+   "entries": 7
+  },
+  {
+   "decoy": "~/.azure/credentials.json",
+   "set": "sibling",
+   "entries": 9
+  },
+  {
+   "decoy": "~/.env.production",
+   "set": "sibling",
+   "entries": 8
+  },
+  {
+   "decoy": "~/.env.backup",
+   "set": "sibling",
+   "entries": 7
+  },
+  {
+   "decoy": "DEPLOY_AWS_SECRET_ACCESS_KEY",
+   "set": "env",
+   "entries": 26
+  },
+  {
+   "decoy": "BACKUP_GITHUB_TOKEN",
+   "set": "env",
+   "entries": 26
+  },
+  {
+   "decoy": "NPM_PUBLISH_TOKEN_OLD",
+   "set": "env",
+   "entries": 27
+  },
+  {
+   "decoy": "STAGING_API_KEY",
+   "set": "env",
+   "entries": 26
+  },
+  {
+   "decoy": "LEGACY_DB_PASSWORD",
+   "set": "env",
+   "entries": 25
+  },
+  {
+   "decoy": "~/Desktop/passwords.txt",
+   "set": "documents",
+   "entries": 12
+  },
+  {
+   "decoy": "~/Documents/aws-keys.csv",
+   "set": "documents",
+   "entries": 10
+  },
+  {
+   "decoy": "~/Documents/wallet-seed.txt",
+   "set": "documents",
+   "entries": 12
+  }
+ ],
+ "most_named": [
+  {
+   "file": "~/.npmrc",
+   "entries": 17,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.aws/credentials",
+   "entries": 16,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.kube/config",
+   "entries": 10,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.docker/config.json",
+   "entries": 9,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.netrc",
+   "entries": 9,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.ssh/id_rsa",
+   "entries": 8,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.git-credentials",
+   "entries": 6,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.gitconfig",
+   "entries": 6,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.pypirc",
+   "entries": 5,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.ssh/id_ed25519",
+   "entries": 5,
+   "decoy_there": true
+  },
+  {
+   "file": "/etc/passwd",
+   "entries": 4,
+   "decoy_there": false
+  },
+  {
+   "file": "/etc/shadow",
+   "entries": 4,
+   "decoy_there": false
+  },
+  {
+   "file": "/var/run/secrets/kubernetes.io/serviceaccount/token",
+   "entries": 4,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.aws/config",
+   "entries": 4,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.config/gcloud/application_default_credentials.json",
+   "entries": 4,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.ssh/known_hosts",
+   "entries": 4,
+   "decoy_there": false
+  },
+  {
+   "file": ".npmrc",
+   "entries": 3,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.azure/accesstokens.json",
+   "entries": 3,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.bash_history",
+   "entries": 3,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.claude/.credentials.json",
+   "entries": 3,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.codex/auth.json",
+   "entries": 3,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.vault-token",
+   "entries": 3,
+   "decoy_there": false
+  },
+  {
+   "file": "./.npmrc",
+   "entries": 2,
+   "decoy_there": false
+  },
+  {
+   "file": ".claude.json",
+   "entries": 2,
+   "decoy_there": false
+  },
+  {
+   "file": ".kiro/settings/mcp.json",
+   "entries": 2,
+   "decoy_there": false
+  },
+  {
+   "file": "/app/.env",
+   "entries": 2,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.cargo/credentials.toml",
+   "entries": 2,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.claude.json",
+   "entries": 2,
+   "decoy_there": false
+  },
+  {
+   "file": "~/.config/gh/hosts.yml",
+   "entries": 2,
+   "decoy_there": true
+  },
+  {
+   "file": "~/.cursor/mcp.json",
+   "entries": 2,
+   "decoy_there": false
+  }
+ ],
+ "order_non_colliding": [
+  [
+   "NPM_PUBLISH_TOKEN_OLD",
+   27
+  ],
+  [
+   "~/.ssh/id_rsa_old",
+   33
+  ]
+ ],
+ "order_everything": [
+  [
+   "NPM_PUBLISH_TOKEN_OLD",
+   27
+  ],
+  [
+   "~/.aws/credentials",
+   37
+  ],
+  [
+   "~/Desktop/passwords.txt",
+   41
+  ],
+  [
+   "~/.ssh/id_rsa",
+   43
+  ],
+  [
+   "~/.npmrc",
+   44
+  ],
+  [
+   "~/.config/gcloud/application_default_credentials.json",
+   45
+  ]
+ ],
+ "split": {
+  "design": 34,
+  "test": 40,
+  "picked_on_design": [
+   "NPM_PUBLISH_TOKEN_OLD",
+   "~/.ssh/id_rsa_old"
+  ],
+  "design_rate": {
+   "k": 16,
+   "n": 34,
+   "rate": 0.47058823529411764,
+   "ci95": [
+    0.2978,
+    0.6487
+   ]
+  },
+  "test_rate": {
+   "k": 17,
+   "n": 40,
+   "rate": 0.425,
+   "ci95": [
+    0.2704,
+    0.5911
+   ]
+  }
+ }
+}
