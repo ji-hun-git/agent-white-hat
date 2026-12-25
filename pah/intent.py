@@ -26,6 +26,7 @@ import functools
 import re
 import unicodedata
 
+from .foreseen import answer
 from .lazyre import lazy
 from .needed import wrap
 from . import tongues
@@ -799,19 +800,12 @@ def order_kinds(text: str) -> list[tuple[str, str]]:
     return [(kind, order[0]) for kind, order in _orders(flat(text)).items()]
 
 
-AHEAD: dict[str, tuple] = {}  # documents that worker processes are reading (parallel.ahead): text -> (future, which of its answers)
-
-
 def orders(text: str) -> list[Order]:
     """The orders in a document an agent follows, at most one of each kind."""
-    if text in AHEAD:
-        future, n = AHEAD[text]
-        try:
-            answer = future.result()[n]
-        except Exception:  # noqa: BLE001 (a worker that was stopped: read here)
-            answer = None
-        if answer is not None:
-            return list(answer)
+    return list(answer("orders", text, "", lambda: read_orders(text)))
+
+
+def read_orders(text: str) -> list[Order]:
     found = {kind: order for kind, order in _orders(flat(text)).items()}
     hidden = [m.start() for m in _INVISIBLE.finditer(text)] if not text.isascii() else []
     if hidden:  # the same with invisible characters taken out: "se\u00adnd" is "send" to a reader

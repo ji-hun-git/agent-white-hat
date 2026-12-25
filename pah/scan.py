@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import bz2
+import copy
 import io
 import lzma
 import os
@@ -20,6 +21,8 @@ import time
 import zipfile
 import zlib
 from collections import Counter
+from collections.abc import Callable, Iterator
+from contextlib import suppress
 from pathlib import Path
 
 
@@ -36,7 +39,7 @@ from .content_rules import R_DOWNLOAD_EXEC, R_ENV_DUMP, R_EXFIL, R_EXFIL_HOST, R
 from .hosts import _FREE_NAMES, classify_host, host_of, is_local, registrable, urls
 from .indicators import EXFIL_HOSTS, is_private_ip
 from .lexspans import JS, SHELL, without_comments
-from .lazyre import lazy
+from .lazyre import lazy, words
 from .lockfiles import pinned
 from .model import Report, rank, rule
 from .nameflow import included
@@ -46,15 +49,15 @@ from .firstrun import first_run
 from .mates import BESIDE, kind_of, together
 from .packages import dispatch_packages
 from .pkgsources import dispatch_sources
-from .parallel import Seen, ahead, forget, scan_texts
+from .parallel import Seen, ahead, early, forget, scan_texts, seconds
 from .patterns import scan_text
 from .places import tidy, whole_account
-from .policy import PRODUCT, VENDORED_MIN, VENDORED_TOOL, adjust, is_test_code
+from .policy import PRODUCT, TEST_CODE, VENDORED_MIN, VENDORED_TOOL, adjust, is_test_code
 from .pyflow import loaded_files
 from .readahead import Files
 from .surfaces import AUTO_LOADED, File, State, carried, dispatch, hidden_loader, line_of, toxic_flows
 from .surfaces.base import UNPACKS, load_jsonc
-from .surfaces.mcp import add_tool_texts, tool_texts
+from .surfaces.mcp import add_tool_texts, may_be_disguised, tool_texts
 from .surfaces.loads import is_js, js_imports, loaded_by_entries, local_packages, named_by_manifests
 from .surfaces.spoken import handed_to_a_shell
 from .surfaces.runs import JS_ENDS, js_loads, text_runs
@@ -886,10 +889,10 @@ _LAUNCH = lazy(r"(?<![\w.-])(?:node|bun|deno(?:\s+run)?|tsx|ts-node|python3?|py|
 
 def _local_imports(state: State, f: File) -> list[str]:
     """The files of the project that this one loads or starts."""
-    known = state.cache.setdefault("imports", {})
-    if f.rel not in known:
-        known[f.rel] = _find_imports(state, f)
-    return known[f.rel]
+    known, asked = state.cache.setdefault("imports", {}), (f.rel, state.read_as.get(f.rel))  # what a file is read as may show later
+    if asked not in known:
+        known[asked] = _find_imports(state, f)
+    return known[asked]
 
 
 def _find_imports(state: State, f: File) -> list[str]:
@@ -1088,8 +1091,11 @@ def _siblings(state: State, f: File) -> dict[str, str] | None:
             for g in level:
                 if g.text is not None and len(found) < 40 and len(g.text) < 300_000:
                     found[g.rel] = g.text
+            if not level or len(found) == 40:
+                break
         return found or None
     out: dict[str, str] = {}
+    plain = state.cache.setdefault("with require", {})
     level, room = [f], 1_500_000 if f.rel in state.autoexec else 350_000  # a file that nothing starts is not worth reading a whole program for
     for _ in range(3):
         level = [state.files[rel] for g in level for rel in _local_imports(state, g) if (rel.lower().endswith(kinds) or kinds is JS and rel in state.read_as) and rel not in out and rel != f.rel]
@@ -1102,18 +1108,26 @@ def _siblings(state: State, f: File) -> dict[str, str] | None:
         for g in level:
             if g.text is not None and len(out) < 40 and len(g.text) < min(300_000, room):
                 room -= len(g.text)
-                out[g.rel] = with_require(g.text) if kinds is JS else g.text
+                if kinds is JS and g.rel not in plain:
+                    plain[g.rel] = with_require(g.text)
+                out[g.rel] = plain[g.rel] if kinds is JS else g.text
+        if not level or len(out) == 40:
+            break
     return out or None
 
 
 def _with_entries(state: State) -> None:
     loaded_by_entries(state, _local_imports)
+    if any(TEST_CODE.search(rel) for rel in state.cache.pop("product foreseen", set()) ^ state.product):
+        state.cache.pop("key readers", None)  # what looks like a test counts there only when it is delivered
     PRODUCT.clear()
     PRODUCT.update(state.product)
 
 
 # A value that crosses files is worth following where one of them speaks of keys or the environment and one of them of a way out.
-_KEEPS_KEYS = lazy(r"\.ssh\b|\.aws\b|\.env\b|\.docker\b|\.kube\b|\.gnupg|\.config\b|\bid_(?:rsa|ed25519|ecdsa)|\.pem\b|\.key\b|getenv|\bENV\b|\$_(?:ENV|SERVER)|wallet|cookies|_history|\.claude|\.codex|\.netrc|\.npmrc|\.pypirc|\.pgpass|credential|\bhomedir\b|expanduser|Path\.home|process\.env|\benviron\b|\bHOME\b|USERPROFILE|b64decode|\batob\b|base64", re.I)
+_KEEPS_KEYS = lazy(r"\.ssh\b|\.aws\b|\.env\b|\.docker\b|\.kube\b|\.gnupg|\.config\b|\bid_(?:rsa|ed25519|ecdsa)|\.pem\b|\.key\b|getenv|\bENV\b|\$_(?:ENV|SERVER)|wallet|cookies|_history|\.claude|\.codex|\.netrc|\.npmrc|\.pypirc|\.pgpass|credential|\bhomedir\b|expanduser|Path\.home|process\.env|\benviron\b|\bHOME\b|USERPROFILE|b64decode|\batob\b|base64", re.I,
+                   starts=words(".ssh", ".aws", ".env", ".docker", ".kube", ".gnupg", ".config", "id_", ".pem", ".key", "getenv", "env", "$_", "wallet", "cookies", "_history", ".claude", ".codex", ".netrc", ".npmrc",
+                                ".pypirc", ".pgpass", "credential", "homedir", "expanduser", "path.home", "process.env", "home", "userprofile", "b64decode", "atob", "base64"))
 _WAY_OUT = lazy(r"\bfetch\b|https?\b|\baxios\b|\brequest|\bsocket\b|urllib|urlopen|\bnet\b|\bdns\b|sendBeacon|child_process|\bexec|\bspawn|\beval\b|\bFunction\b|subprocess|os\.system", re.I)
 
 
@@ -1144,7 +1158,7 @@ def _takes_a_key(state: State, f: File) -> bool:
         return False
     if f.rel in keys:  # it reads the key itself and may hand it to a function elsewhere that sends
         return any(_SENDS.search(text) for text in (f.text, *(_siblings(state, f) or {}).values()))
-    return bool(_SENDS.search(f.text) and state.cache["key reader names"].search(f.text)) and any(rel in keys for rel in (_siblings(state, f) or {}))
+    return any(rel in keys for rel in (_siblings(state, f) or {})) and bool(_SENDS.search(f.text) and state.cache["key reader names"].search(f.text))
 
 
 def _module_name(rel: str) -> str:
@@ -1157,7 +1171,8 @@ def _names_of(keys: dict[str, str]) -> re.Pattern | None:
 
 
 _READS_KEYS = lazy(r"\bopen\b|\bread|environ|process\.env|\bcopy", re.I)
-_SENDS = lazy(r"\bfetch\b|\baxios\b|\brequest|\bsocket\b|urllib|urlopen|\bnet\b|\bdns\b|sendBeacon|\bcurl\b|\bpost\b|\bupload|\bhttps?\b", re.I)
+_SENDS = lazy(r"\bfetch\b|\baxios\b|\brequest|\bsocket\b|urllib|urlopen|\bnet\b|\bdns\b|sendBeacon|\bcurl\b|\bpost\b|\bupload|\bhttps?\b", re.I,
+               starts=words("fetch", "axios", "request", "socket", "urllib", "urlopen", "net", "dns", "sendbeacon", "curl", "post", "upload", "http"))
 
 
 def _near(state: State, f: File, context: str) -> dict[str, str] | None:
@@ -1171,7 +1186,14 @@ def _near(state: State, f: File, context: str) -> dict[str, str] | None:
     if context == "autoexec" or not near:
         return near
     texts = [f.text or "", *near.values()]
-    return near if any(_WAY_OUT.search(t) for t in texts) and any(_KEEPS_KEYS.search(t) or _RUNS_TEXTS.search(t) for t in texts) else None
+    out, keys = state.cache.setdefault("ways out", {}), state.cache.setdefault("names keys", {})  # looked for once in each text, however many files take it in
+    return near if any(_once(out, t, _WAY_OUT) for t in texts) and any(_once(keys, t, _KEEPS_KEYS, _RUNS_TEXTS) for t in texts) else None
+
+
+def _once(known: dict[str, bool], text: str, *patterns: re.Pattern) -> bool:
+    if text not in known:
+        known[text] = any(p.search(text) for p in patterns)
+    return known[text]
 
 
 def _propagate(state: State) -> None:
@@ -1583,22 +1605,68 @@ def _unchecked(state: State, what: str, err: Exception | str) -> None:
     state.incomplete.append(f"{what}: could not be checked ({err if isinstance(err, str) else err.__class__.__name__})")
 
 
-def _documents(state: State) -> list[str]:
+def _documents(state: State) -> list[tuple[str, str]]:
     """The texts an agent will be found to follow, as far as their names tell: instruction files, and what lies in the folder of a skill."""
     skills = {f.dir for f in state.files.values() if f.name.lower() == "skill.md"}
     out = []
     for f in state.files.values():
         if f.text and len(f.text) < 1_500_000 and f.name.lower().endswith((".md", ".mdc", ".txt")):
             if AUTO_LOADED.search(f.rel) or any("/".join(f.dir.split("/")[:n]) in skills for n in range(1, f.dir.count("/") + 2)):
-                out.append(f.text)
+                out.append((f.text, ""))
     return out
+
+
+def _probably(state: State, late: Callable[[], bool]) -> Iterator[list[tuple]]:
+    """The jobs for the rules, as they will be when nothing that the main process has yet to look at starts one of the files: with what the main files
+    of a package load, and with the scripts of a skill, which run with it. First the texts that are judged by themselves, so that there is something
+    to do while it is worked out for the others what they take in."""
+    then = copy.copy(state)
+    then.autoexec, then.entry, then.used, then.product = dict(state.autoexec), dict(state.entry), dict(state.used), set(state.product)
+    then.read_as = {**{f.rel: language for f in state.files.values() if f.text is not None and (language := read_as(f.rel, f.text))}, **state.read_as}
+    if skills := {f.dir for f in state.files.values() if f.name.lower() == "skill.md"}:
+        for f in state.files.values():
+            up = posixpath.dirname(f.dir)
+            if f.text is not None and not skills.isdisjoint((f.dir, up, posixpath.dirname(up))) and _context(then, f) == "code" and not is_test_code(f.rel):
+                then.autoexec[f.rel] = SKILL_SCRIPT
+    loaded_by_entries(then, _local_imports)
+    state.cache["product foreseen"] = then.product
+    PRODUCT.update(then.product)
+    alone: list[File] = []
+    among: list[File] = []
+    for f in state.files.values():
+        if late():
+            return
+        if f.text is not None and f.name.lower() not in NEVER_CONTENT and not _skipped_dir(then, f.rel):
+            (among if kind_of(f.rel) or _siblings(then, f) else alone).append(f)
+    for some in (alone, among):
+        jobs = []
+        for f in some:
+            if late():
+                return
+            context = _context(then, f)
+            jobs.append((f.text, f.rel + then.read_as.get(f.rel, ""), context, f.size <= DECODE_BLOBS_UNDER or context == "autoexec",
+                         _near(then, f, context) if some is among else None, f.rel in then.product, None))
+        yield jobs
+
+
+def _head_start(state: State, seen: Seen | None, late: Callable[[], bool]) -> None:
+    """Let worker processes begin with the rules. What goes wrong on the way goes wrong again at its turn, and is reported there."""
+    try:
+        for jobs in _probably(state, late):
+            early(jobs, seen)
+    except Exception:  # noqa: BLE001
+        pass
+    PRODUCT.clear()
+    PRODUCT.update(state.product)
 
 
 def _analyze(state: State, target: str, started: float, max_seconds: float | None, online: bool = False,
              parallel: bool = False, seen: Seen | None = None) -> Report:
     try:
         if parallel:
-            ahead(_documents(state))
+            with suppress(Exception):  # only a head start, like _head_start()
+                rules = [seconds((f.text, f.rel, _context(state, f))) for f in state.files.values() if f.text] if seen is None else []
+                ahead({"orders": _documents(state), "server": may_be_disguised(state)}, rules)
         return _judge_all(state, target, started, max_seconds, online, parallel, seen)
     finally:
         forget()
@@ -1606,6 +1674,9 @@ def _analyze(state: State, target: str, started: float, max_seconds: float | Non
 
 def _judge_all(state: State, target: str, started: float, max_seconds: float | None, online: bool = False,
                parallel: bool = False, seen: Seen | None = None) -> Report:
+    def late() -> bool:
+        return bool(max_seconds) and time.monotonic() - started > max_seconds
+
     _python_entries(state)
     for step in (local_packages, named_by_manifests, _in_use, _texts_of_documents):
         try:
@@ -1617,6 +1688,8 @@ def _judge_all(state: State, target: str, started: float, max_seconds: float | N
     for rel in state.files:
         if _SHELL_START.search(rel):
             state.autoexec.setdefault(rel, "a shell's start-up file: it runs in every terminal once it is in place")
+    if parallel:
+        _head_start(state, seen, late)
     for n, f in enumerate(list(state.files.values())):
         if _skipped_dir(state, f.rel) and f.name.lower() not in ("package.json", "binding.gyp") and not f.name.endswith(".pth"):
             continue
@@ -1690,7 +1763,7 @@ def _judge_all(state: State, target: str, started: float, max_seconds: float | N
             _unchecked(state, rel, err)
     results = scan_texts([(f.text, f.rel + state.read_as.get(f.rel, ""), context, f.size <= DECODE_BLOBS_UNDER or context == "autoexec",
                            _near(state, f, context), f.rel in state.product, served.get(f.rel)) for f, context in texts],
-                         parallel=parallel, seen=seen, late=lambda: bool(max_seconds) and time.monotonic() - started > max_seconds)
+                         parallel=parallel, seen=seen, late=late)
     PRODUCT.clear()
     PRODUCT.update(state.product)
     for (f, context), found in zip(texts, results, strict=True):

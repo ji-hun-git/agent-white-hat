@@ -12,10 +12,11 @@ from ..codectx import has
 from ..content_rules import R_URL_INSTALL
 from ..deeds import takes_token
 from ..deobfuscate import deobfuscate
+from ..foreseen import answer
 from ..hosts import classify_host, host_of, key_owner, own_service
 from ..indicators import SECRET_PATHS, is_private_ip
 from ..intent import hides_abroad, order_kinds, prompt_from_afar, switches
-from ..lazyre import lazy
+from ..lazyre import lazy, lowered, words
 from ..model import rank
 from ..lexspans import spans_of
 from ..names import R_LOOKALIKE, scope_lookalike
@@ -303,8 +304,8 @@ def _is_server(text: str, rel: str) -> bool:
     """Whether a file is an MCP server or the list of its tools. The name of the SDK in a comment, in a sentence or in an example kept
     as text makes no server."""
     if rel.lower().endswith((".json", ".yaml", ".yml")):
-        return has(text.lower(), ("tools", "input_schema", "inputschema")) and bool(_TOOL_LIST.search(text))
-    if not has(text.lower(), ("mcp", "modelcontextprotocol", "model_context_protocol", "tools/list", "springframework.ai")):
+        return has(lowered(text), ("tools", "input_schema", "inputschema")) and bool(_TOOL_LIST.search(text))
+    if not has(lowered(text), ("mcp", "modelcontextprotocol", "model_context_protocol", "tools/list", "springframework.ai")):
         return False
     if rel.lower().endswith(OTHER_SERVERS):
         return bool(_SDK_ELSEWHERE.search(text))
@@ -427,9 +428,12 @@ def _named_as_server(state: State, f: File) -> bool:
 
 
 # What a server cannot do without, or what could hide it. Decoding every file of a project that serves nothing would double the time a scan takes.
-_MAY_SERVE = lazy(r"mcp|json-?rpc|input_?schema|\btools/|\bstdin\b|import_module|__import__|createRequire|\brequire\s?\(\s?[^\s'\"]", re.I)
-_LOADS_BY_NAME = lazy(r"import_module|__import__|createRequire|\brequire\s?\(\s?[^\s'\"]|\bimport\s?\(|\bexec\s?\(|\beval\s?\(")
+_MAY_SERVE = lazy(r"mcp|json-?rpc|input_?schema|\btools/|\bstdin\b|import_module|__import__|createRequire|\brequire\s?\(\s?[^\s'\"]", re.I,
+                  starts=words("mcp", "json", "input", "tools/", "stdin", "import_module", "__import__", "createrequire", "require"))
+_LOADS_BY_NAME = lazy(r"import_module|__import__|createRequire|\brequire\s?\(\s?[^\s'\"]|\bimport\s?\(|\bexec\s?\(|\beval\s?\(",
+                      starts=words("import", "__import__", "createrequire", "require", "exec", "eval"))
 _DATA = (".json", ".yaml", ".yml")
+PROGRAMS = (".js", ".ts", ".mjs", ".cjs", ".tsx", ".mts", ".cts", ".jsx", ".py", *OTHER_SERVERS)
 
 
 def _decoded(text: str, rel: str) -> str:
@@ -440,11 +444,21 @@ def _decoded(text: str, rel: str) -> str:
     return "" if plain == text else plain
 
 
+def in_disguise(text: str, rel: str) -> bool:
+    """Whether code turns out to be the program of a server once its disguises are undone."""
+    return _is_server(_decoded(text, rel), rel)
+
+
+def may_be_disguised(state: State) -> list[tuple[str, str]]:
+    """(text, path) of the code for which mcp_server_code() is going to ask that."""
+    return [(f.text, rel) for rel, f in state.files.items() if f.text and rel.lower().endswith(PROGRAMS) and "node_modules/" not in rel.lower() and _LOADS_BY_NAME.search(f.text) and not _is_server(f.text, rel)]
+
+
 def mcp_server_code(state: State, f: File) -> None:
     """What the program of a server does; the texts of its tools are read with the rest of the file's content (tool_texts), which can use every core."""
     text = f.text or ""
     named = _named_as_server(state, f)
-    own = named or _is_server(text, f.rel) or _LOADS_BY_NAME.search(text) is not None and _is_server(_decoded(text, f.rel), f.rel)
+    own = named or _is_server(text, f.rel) or _LOADS_BY_NAME.search(text) is not None and answer("server", text, f.rel, lambda: in_disguise(text, f.rel))
     if own and not f.rel.lower().endswith(_DATA) and not _only_tested(state, f):
         server_behaviour(state, f)
     if own or _MAY_SERVE.search(text) or _mcp_project(state):

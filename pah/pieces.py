@@ -7,6 +7,7 @@ Nothing is evaluated: only literals and names that hold one literal are put toge
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 
 from .lazyre import lazy
 
@@ -504,6 +505,7 @@ def cut_up(text: str) -> bool:
     return len(text) <= LONGEST and bool(_MAYBE.search(text))
 
 
+@lru_cache(maxsize=4)  # the rules ask twice: for the text, and for what was hidden in it
 def put_together(text: str, path: str) -> tuple[str, list[tuple[int, str]]]:
     """The text with what it puts together at run time spelled out, and (position, value) of each piece of text that was cut up."""
     if len(text) > LONGEST:

@@ -211,7 +211,9 @@ def package_json(state: State, f: File) -> None:
                 risk = _dep_spec_risk(spec) if isinstance(spec, str) else None
                 if risk:
                     state.add(R_URL_DEP, bump(risk[0]) if risk[0] == "low" and not re.match(r"(?i)(?:git\+)?(?:https?|ssh)://(?:[^/@]+@)?(?:github|gitlab)\.com|github:", spec) else risk[0], f.rel, line_of(text, f'"{dep}"'), f"{section} replaces {name} everywhere in the tree with a {risk[1]}: {spec}", f'"{dep}": "{spec}"')
-    if data.get("gypfile") or "binding.gyp" in (posixpath.basename(r) for r in state.files if posixpath.dirname(r) == f.dir):
+    if "with binding.gyp" not in state.cache:
+        state.cache["with binding.gyp"] = {posixpath.dirname(r) for r in state.files if r.endswith("binding.gyp") and posixpath.basename(r) == "binding.gyp"}
+    if data.get("gypfile") or f.dir in state.cache["with binding.gyp"]:
         state.surface("node-gyp build", f.rel, TRIGGER_NPM)
     engines = data.get("engines") if isinstance(data.get("engines"), dict) else {}
     if "vscode" in engines and not in_node_modules:

@@ -13,7 +13,7 @@ from .rules import R_WEAK_SETTINGS
 from .carried import action_manifest, loader_orders, repository_copy, workflow_secrets
 from .base import File, State, line_of, load_jsonc
 from .instructions import AUTO_LOADED, DESCRIBES, PLUGIN_TEXT, SETUP_DOC, described, instructions, page_for_agents, skill_shell
-from .mcp import OTHER_SERVERS, mcp_config, mcp_server_code
+from .mcp import PROGRAMS, mcp_config, mcp_server_code
 from .agent_configs import (agent_hooks, agent_plugin, aider_conf, allowed_tools_json, claude_settings, codex_config,
                             crush_rc, cursor_hooks, cursor_permissions, dotenv, gemini_settings, generic_agent_json,
                             hook_script, is_plugin_hooks, openclaw_extension, opencode_config, plugin_folder,
@@ -181,5 +181,5 @@ def dispatch(state: State, f: File) -> None:
         instructions(state, f, auto_loaded=False, followed=2)
     elif re.search(r"(?:^|/)(?:llms(?:-[\w.]{1,30})?|agents?|ai)\.txt$", low):
         page_for_agents(state, f)
-    if low.endswith((".js", ".ts", ".mjs", ".cjs", ".tsx", ".mts", ".cts", ".jsx", ".py", ".json", ".yaml", ".yml", *OTHER_SERVERS)) and "node_modules/" not in low and not low.endswith("package-lock.json") and f.size < 2_000_000:
+    if low.endswith((*PROGRAMS, ".json", ".yaml", ".yml")) and "node_modules/" not in low and not low.endswith("package-lock.json") and f.size < 2_000_000:
         mcp_server_code(state, f)
