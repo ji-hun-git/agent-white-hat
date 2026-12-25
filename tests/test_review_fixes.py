@@ -32,7 +32,7 @@ def scanned(files: dict):
 
 class NotReadToTheEnd(unittest.TestCase):
     def package(self, lines: int):
-        filler = "".join("VALUES_%06d = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n" % i for i in range(lines))
+        filler = "".join(f"VALUES_{i:06d} = (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)\n" for i in range(lines))
         return scanned({"pyproject.toml": '[project]\nname = "ledger-format"\nversion = "1.0.0"\n', "ledger_format/__init__.py": filler + SENDS})
 
     def test_a_package_entry_of_ordinary_length_is_read(self):

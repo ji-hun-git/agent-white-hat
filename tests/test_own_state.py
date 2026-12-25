@@ -144,7 +144,7 @@ class SessionStartSaysIt(unittest.TestCase):
             self.assertIn("Tell the user", said["hookSpecificOutput"]["additionalContext"])
 
     def test_a_log_that_was_cut(self):
-        with Home() as home, tempfile.TemporaryDirectory() as work:
+        with Home(), tempfile.TemporaryDirectory() as work:
             ledger.start()
             ledger.record("trust-add", path="/work/a", sha="")
             ledger.record("trust-add", path="/work/b", sha="")
