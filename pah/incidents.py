@@ -81,6 +81,21 @@ def catalog() -> tuple[Incident, ...]:
     return tuple(sorted(out, key=lambda i: (i.when, i.id), reverse=True))
 
 
+@lru_cache(maxsize=4)
+def _words(lang: str) -> dict:
+    """The texts of the catalogue in another language than it is written in."""
+    return {"steps": {}, "incidents": {}} if lang == "en" else json.loads(DATA.with_name(f"incidents.{lang}.json").read_text(encoding="utf-8"))
+
+
+def in_words(incident: Incident, lang: str = "en") -> Incident:
+    """The same incident, told in the reader's language."""
+    there = _words(lang)["incidents"].get(incident.id)
+    if not there:
+        return incident
+    return replace(incident, name=there["name"], summary=there["summary"], entry=tuple(there["entry"]), respond=tuple(there["respond"]),
+                   traces=tuple(replace(t, what=what) for t, what in zip(incident.traces, there["traces"], strict=True)))
+
+
 def get(incident_id: str) -> Incident | None:
     return next((i for i in catalog() if i.id == incident_id.strip().lower()), None)
 
@@ -90,7 +105,8 @@ def search(text: str) -> list[Incident]:
     words = text.lower().split()
     found = []
     for i in catalog():
-        hay = " ".join((i.id, i.name, i.kind, i.summary, *i.entry, *i.rules, *i.cases)).lower()
+        ko = in_words(i, "ko")
+        hay = " ".join((i.id, i.name, i.kind, i.summary, *i.entry, *i.rules, *i.cases, ko.name, ko.summary, *ko.entry)).lower()
         if all(w in hay for w in words):
             found.append(i)
     return found
@@ -100,10 +116,10 @@ def for_rule(rule_id: str) -> list[Incident]:
     return [i for i in catalog() if rule_id in i.rules]
 
 
-def playbook(incident: Incident) -> list[str]:
-    """The response in order, with shared steps written out."""
-    shared = steps()
-    return [shared[s[1:]] if s.startswith("@") else s for s in incident.respond]
+def playbook(incident: Incident, lang: str = "en") -> list[str]:
+    """The response in order, with shared steps written out, also behind words of its own ("If it already ran: @contain")."""
+    shared = {**steps(), **_words(lang)["steps"]}
+    return [re.sub(r"@([a-z-]+)$", lambda m: shared.get(m.group(1), m.group()), s) for s in in_words(incident, lang).respond]
 
 
 # --------------------------------------------------------------------------------------------- traces on this machine
@@ -170,34 +186,48 @@ def found(incidents: list[Incident] | tuple[Incident, ...] | None = None) -> lis
 # --------------------------------------------------------------------------------------------- rendering
 
 
-def text(incident: Incident, located: list[tuple[Trace, Path]] | None = None) -> str:
+_HEADS = {
+    "en": {"entry": "How it got in", "checks": "What agent-white-hat checks", "traces": "Traces it leaves on a computer", "found": "Found on this computer", "todo": "What to do, in order", "refs": "Sources"},
+    "ko": {"entry": "어떻게 들어왔나", "checks": "agent-white-hat이 확인하는 것", "traces": "컴퓨터에 남기는 흔적", "found": "이 컴퓨터에서 찾은 것", "todo": "할 일, 순서대로", "refs": "출처"},
+}
+_KINDS = {
+    "repository": ("repository", "레포지토리"), "package": ("package", "패키지"), "extension": ("editor extension", "편집기 확장"), "skill": ("skill", "스킬"),
+    "mcp": ("MCP server", "MCP 서버"), "ci": ("CI pipeline", "CI 파이프라인"), "install-page": ("install page", "설치 페이지"), "instruction-file": ("instruction file", "지시 파일"),
+    "agent-flaw": ("flaw in an agent", "에이전트의 결함"), "stealer": ("infostealer", "인포스틸러"), "malware": ("malware", "악성코드"), "model": ("AI model", "AI 모델"),
+}
+
+
+def text(incident: Incident, located: list[tuple[Trace, Path]] | None = None, lang: str = "en", look=None) -> str:
     """One incident for people: what happened, how it got in, what is checked, traces, what to do, sources."""
+    from .lang import of_rule
     from .model import RULES
+    from .screen import Look, at_home
 
-    out = [f"{incident.name}  ({incident.when}, {incident.kind})", "", incident.summary]
-    if incident.entry:
-        out += ["", "How it got in"] + [f"  - {e}" for e in incident.entry]
-    if incident.rules or incident.cases:
-        out += ["", "What agent-white-hat checks"]
-        out += [f"  {r}  {RULES[r].title if r in RULES else ''}".rstrip() for r in incident.rules]
-        if incident.cases:
-            out.append("  trap repositories: " + ", ".join(incident.cases))
-    if incident.traces:
-        out += ["", f"Traces on a computer (pah incident check {incident.id})"]
-        width = max(len(t.path) for t in incident.traces)
-        out += [f"  {t.path.ljust(width)}  {t.what}" for t in incident.traces]
-    if located:
-        out += ["", "FOUND ON THIS COMPUTER"] + [f"  {p}  ({t.what})" for t, p in located]
-    out += ["", "What to do, in order"] + [f"  {n}. {s}" for n, s in enumerate(playbook(incident), 1)]
-    out += ["", "Sources"] + [f"  {r}" for r in incident.refs]
-    return "\n".join(out)
+    i, head, look = in_words(incident, lang), _HEADS[lang], look or Look()
+    out = [*look.flow([("strong", i.name)]), look.ink("quiet", f"{i.when}, {_KINDS.get(i.kind, (i.kind,) * 2)[lang == 'ko']}"), "", *look.flow(i.summary, "  ")]
+
+    def section(name: str, lines: list[list[str]], style: str = "strong") -> None:
+        if lines:
+            out.extend(["", *look.flow([(style, head[name])]), "", *(x for some in lines for x in some)])
+
+    section("entry", [look.flow(e, "  - ", "    ") for e in i.entry])
+    section("checks", [look.between([("", of_rule(r, lang)[0])], r, "  ") for r in i.rules if r in RULES])
+    section("traces", [look.flow([("strong", t.path), ("", t.what)], "  ", "    ") for t in i.traces if not located])
+    what = dict(zip(incident.traces, i.traces, strict=True))
+    section("found", [look.flow([("strong", at_home(p)), ("", what.get(t, t).what)], "  ", "    ") for t, p in located or ()], "critical")
+    section("todo", [look.flow(s, f"  {n}. ", "     ") for n, s in enumerate(playbook(incident, lang), 1)])
+    section("refs", [[f"  {r}"] for r in i.refs])
+    return "\n".join(line.rstrip() for line in out)
 
 
-def table() -> str:
+def table(lang: str = "en", look=None) -> str:
     """Every incident on one line each."""
-    rows = [(i.when, i.id, i.name) for i in catalog()]
-    w = max(len(r[1]) for r in rows)
-    return "\n".join(f"{when:<7}  {iid.ljust(w)}  {name}" for when, iid, name in rows)
+    from .screen import Look
+
+    look = look or Look()
+    rows = [in_words(i, lang) for i in catalog()]
+    w = max(len(i.id) for i in rows)
+    return "\n".join(line for i in rows for line in look.flow([("", i.name)], f"{look.ink('quiet', i.when)}  {i.id.ljust(w)}  "))
 
 
 def markdown() -> str:

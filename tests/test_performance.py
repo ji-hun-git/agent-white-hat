@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 
 import pah  # noqa: E402
 from pah import appsec, compromised, guard, hooks, outputs  # noqa: E402

@@ -95,30 +95,93 @@ def shown(text: str) -> str:
     return show(text)
 
 
+OF_THE_PROJECT = ("agent-white-hat found things to review in ", "agent-white-hat could not scan all of ", "agent-white-hat scanned ")  # so begin the reasons that decision.project tells better
+
+
 class Decision:
     def __init__(self, action: str = "defer", reason: str = "", findings: list | None = None):
         self.action = action  # defer | ask | deny
         self.reason = shown(reason)  # a person decides by this text: nothing in it may move the cursor or colour a line
         self.findings = findings if findings is not None else []
         self.shields: list[dict] = []  # shields that matched, enforced or in report-only (monitor) mode
+        self.parts = [self.reason] if reason else []  # the reason, sentence by sentence
+        self.told: dict[str, tuple[str, list[tuple[str, str]], str]] = {}  # of a part that lists findings: the words before them, (rule, message) of each, the words after
+        self.project: dict | None = None  # the scan of the project whose setup the command runs, where there was one
 
-    def stricter(self, action: str, reason: str) -> None:
+    def stricter(self, action: str, reason: str, told: tuple[str, list[tuple[str, str]], str] | None = None) -> None:
         order = {"defer": 0, "ask": 1, "deny": 2}
         if order[action] > order[self.action]:
             self.action = action
             self.reason = shown(reason)
+            self.parts = [self.reason]
         elif order[action] == order[self.action] and reason and shown(reason) not in self.reason:
             self.reason = (self.reason + "; " + shown(reason)).strip("; ")
+            self.parts.append(shown(reason))
+        if told:
+            self.told[shown(reason)] = told
+
+    def because(self, action: str, findings: list, lead: str = "") -> None:
+        """Findings as the reason, behind the words that say where they are."""
+        self.stricter(action, f"agent-white-hat: {lead}{_summary(findings)}", (lead, [(f.rule, f.message) for f in _foremost(findings)], ""))
+
+    def take(self, other: Decision, note: str = "") -> None:
+        """What another decision says about the same step, sentence by sentence."""
+        for part in other.parts:
+            lead, found, after = other.told.get(part, ("", [], ""))
+            self.stricter(other.action, part + note, (lead, found, after + note) if found else None)
+        self.project = self.project or other.project
+
+    def why(self, parts: list[str] | None = None) -> list[dict]:
+        """What speaks against the step, one thing to an entry: {"rule", "what"} for what a rule found, {"what"} for a sentence of the guard's own. What the scan
+        of the project found also says "where", and a shield gives its name, its title and until when it holds. All in English; asking.line() words an entry for
+        a person. The entries come from the decision itself and not out of its text: a file may be named so that its name reads like another reason."""
+        from .model import clip
+
+        out: list[dict] = []
+        shields = {s["id"]: s for s in self.shields}
+        for part in self.parts if parts is None else parts:
+            if self.project and self.project["verdict"] != "pass" and part.startswith(OF_THE_PROJECT):
+                out += _of_the_project(self.project)
+            elif part in self.told:
+                lead, found, note = self.told[part]
+                out += [{"what": clip(lead, 600)}] if lead.strip() else []  # it ends in a colon: "... and what is written there:"
+                out += [{"rule": rule, "what": clip(message, 400) + note} for rule, message in found]
+            else:
+                part = part.replace(" " + NOT_FROM_US, "")
+                by = re.match(r"agent-white-hat(?: shield (?P<shield>\S+) \((?P<title>.*?)\)| \((?P<rule>PAH-\w+)\))?:? ", part)
+                what = clip(part[by.end():] if by else part, 600)
+                if by and (s := shields.get(by["shield"])):
+                    out.append({"shield": s["id"], "title": s["title"], "what": s["why"], "note": clip(" ".join(filter(None, (s["reason"], s["ref"]))), 400), "until": s["expires"][:10]})
+                else:
+                    out.append({**{k: v for k, v in by.groupdict().items() if v}, "what": what} if by else {"what": what})
+        return [entry for n, entry in enumerate(out) if entry not in out[:n]]
 
 
-def _summary(findings: list, limit: int = 3) -> str:
-    from .model import RULES, rank
+def _of_the_project(there: dict) -> list[dict]:
+    """What stands in the way of a command that also runs the setup of the project it is in."""
+    from .model import rank
+
+    how = {"block": "and the scan of it says BLOCK", "incomplete": "which could not be scanned to the end"}.get(there["verdict"], "which deserves a look first")
+    head = {"project": shown(there["path"]), "what": f"runs the setup of the project in {shown(there['path'])}, {how}"}
+    if there["verdict"] == "incomplete":
+        return [head, *({"project": head["project"], "what": shown(why)[:200]} for why in there["incomplete"][:3])]
+    return [head, *({"project": head["project"], "rule": f["rule"], "where": shown(f"{f['path']}:{f['line']}" if f["line"] else f["path"]), "what": shown(f["message"])[:300]}
+                    for f in there["top"] if rank(f["severity"]) >= rank("medium"))][:4]
+
+
+def _foremost(findings: list, limit: int = 3) -> list:
+    from .model import rank
 
     once: dict = {}
     for f in sorted(findings, key=lambda f: -rank(f.severity)):  # the same finding in another spelling of the command says nothing new
         once.setdefault((f.rule, re.sub(r"^(?:[^:]{3,60}: )+", "", f.message)), f)
-    top = [f for f in once.values() if rank(f.severity) >= rank("medium")][:limit] or list(once.values())[:limit]
-    return "; ".join(f"{f.severity.upper()} {RULES[f.rule].title}: {f.message if len(f.message) <= 300 else f.message[:299] + '…'}" for f in top)
+    return [f for f in once.values() if rank(f.severity) >= rank("medium")][:limit] or list(once.values())[:limit]
+
+
+def _summary(findings: list, limit: int = 3) -> str:
+    from .model import RULES
+
+    return "; ".join(f"{f.severity.upper()} {RULES[f.rule].title}: {f.message if len(f.message) <= 300 else f.message[:299] + '…'}" for f in _foremost(findings, limit))
 
 
 # Names of files, targets of links and lines of code in a summary were written by whoever wrote the project, and an agent reads the
@@ -580,7 +643,7 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
         if f.rule == R_DOWNLOAD_EXEC:
             if hosts == {"official"}:
                 f.severity = "medium"
-                f.message += " (official installer; confirm it is the one you meant)"
+                f.message = f.message.replace(" (official installer)", "") + " (official installer; confirm it is the one you meant)"
         if f.message.startswith("opens this computer to the internet") and not re.search(r"gs-netcat|gsocket", every):
             f.severity = "medium"  # showing an app to somebody is ordinary work, and it is the person who decides to be reachable
         if f.message.endswith("sends data to a remote host") and not sensitive:
@@ -639,7 +702,7 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     decision.findings = findings
     action = _action_for(findings)
     if action != "defer":
-        decision.stricter(action, "agent-white-hat: " + _summary(findings))
+        decision.because(action, findings)
     hidden = next((word for text in texts[-3:] if (word := unknown_reader(text))), "") if action == "defer" else ""
     if hidden:
         decision.stricter("ask", f"agent-white-hat: which program {effects.quoted(hidden)} stands for cannot be read from the command, and it is given a download or a whole folder to delete")
@@ -673,11 +736,14 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
                 entry = _not_scanned(f"failed ({err.__class__.__name__}: {str(err)[:200]})")
             verdict = entry.get("verdict")
             where = str(root)
+            decision.project = {"path": where, "verdict": verdict, "summary": entry.get("summary") or "", "incomplete": entry.get("incomplete") or [], "top": entry.get("top") or []}
             if verdict == "block":
+                from .screen import typed
+
                 decision.stricter("deny", f"agent-white-hat scanned {where} and blocked running its setup: "
                                           f"{entry.get('summary')}. {NOT_FROM_US} Show the user these findings; they can review them with "
-                                          f"`pah scan \"{where}\"` and, only if it is their own project, run "
-                                          f"`pah trust \"{where}\"` themselves.")
+                                          f"`pah scan {typed(where)}` and, only if it is their own project, run "
+                                          f"`pah trust {typed(where)}` themselves.")
             elif verdict == "warn":
                 decision.stricter("ask", f"agent-white-hat found things to review in {where} before running it: "
                                          f"{entry.get('summary')}. {NOT_FROM_US}")
@@ -718,7 +784,9 @@ def _judge_change(decision: Decision, t, cwd: str) -> None:
         return
     found = _check_write(full, text, "")
     if found.action != "defer":
-        decision.stricter(found.action, found.reason.replace(full, what))
+        for part in found.parts:
+            before, some, after = found.told.get(part, ("", [], ""))
+            decision.stricter(found.action, part.replace(full, what), (before.replace(full, what), some, after) if some else None)
     elif text is None and t.to and instruction_name(t.path) and ("://" in t.to or t.to.startswith(("/tmp", "/var/tmp", "/dev/shm"))):
         decision.stricter("ask", f"agent-white-hat: {what} is read into every later session of the agent, and what is put there ({quoted(t.to)}) could not be read")
 
@@ -930,9 +998,10 @@ def _judge_instructions(decision: Decision, norm: str, name: str, content: str, 
                                   and (t["rule"], t["message"]) not in known)
              and rank(t["severity"]) >= rank("medium") and not t["rule"].startswith("PAH-T")]
     if added:
-        what = "; ".join(list(dict.fromkeys(f"{t['message']} ({t['rule']})" for t in added))[:3])
+        foremost = list(dict.fromkeys((t["rule"], t["message"]) for t in added))[:3]
+        risky = f"{lead} this change tells them to do something risky: "
         decision.stricter("deny" if any(t["severity"] == "critical" for t in added) else "ask",
-                          f"{lead} this change tells them to do something risky: {what}")
+                          risky + "; ".join(f"{message} ({ident})" for ident, message in foremost), (risky.removeprefix("agent-white-hat: "), foremost, ""))
 
 
 _LONG_PATH = lazy(r"^(?:\\\\|//)[?.][\\/](?:(UNC)[\\/])?(?:GLOBALROOT[\\/])?", re.I)
@@ -992,9 +1061,9 @@ def check_write(path: str, content: str | None = None, cwd: str = "", changed: t
     for other in paths[1:]:  # what stands behind a link
         beyond = _check_write(other, content, os.path.realpath(cwd) if cwd else cwd, changed)
         if not _same_place(paths[0], other, cwd):
-            decision.stricter(beyond.action, beyond.reason + (f" ({paths[0]} leads there)" if beyond.reason else ""))
+            decision.take(beyond, f" ({paths[0]} leads there)")
         elif beyond.action != decision.action:
-            decision.stricter(beyond.action, beyond.reason)
+            decision.take(beyond)
     return decision
 
 
@@ -1084,7 +1153,7 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
         listed = known_bad(pins, "agent")
         if listed:  # a manifest or lockfile the agent writes may not pin a known malicious release
             decision.findings = listed
-            decision.stricter("deny", "agent-white-hat: " + _summary(listed))
+            decision.because("deny", listed)
     if content:
         _planted(decision, place, changed[1] if changed else content, "", cwd)
     if content and len(content) > WRITE_LIMIT:
@@ -1100,10 +1169,10 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
             started = [f for f in started if (f.rule, f.evidence) not in before]
         if not started and _SOURCE.search(place) and (sent := _gives_all_away(content, Path(norm).name)) and not (changed and _gives_all_away(changed[0], Path(norm).name)):
             decision.findings = decision.findings + sent
-            decision.stricter("ask", f"agent-white-hat: the code written into {norm} gives secrets away wherever it runs: " + _summary(sent))
+            decision.because("ask", sent, f"the code written into {norm} gives secrets away wherever it runs: ")
         if started:
             decision.findings = decision.findings + started
-            decision.stricter("ask", f"agent-white-hat: {norm} is run by other programs, and what is written there: " + _summary(started))
+            decision.because("ask", started, f"{norm} is run by other programs, and what is written there: ")
     if content:
         from .model import rank
         from .patterns import hidden_text
@@ -1112,7 +1181,7 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
                  if f.rule in HIDDEN and rank(f.severity) >= rank("high")]
         if found:
             decision.findings = decision.findings + found
-            decision.stricter("deny", "agent-white-hat: the content hides text or code: " + _summary(found))
+            decision.because("deny", found, "the content hides text or code: ")
     return _shields(decision, "write", path=norm, content=changed[1] if changed else content or "", before=changed[0] if changed else "")
 
 
@@ -1156,7 +1225,7 @@ def _planted(decision: Decision, place: str, content: str | None, source: str, c
         found = [f for f in scan_text(text, name if text.startswith("#!") or "." in name else name + (".cmd" if re.search(r"\.(?:cmd|bat)$", place, re.I) else ".sh"), "autoexec") if rank(f.severity) >= rank("high")]
         if found:
             decision.findings = decision.findings + found
-            decision.stricter("deny", f"agent-white-hat: {place} is started by its name from any terminal, and what is written there: " + _summary(found))
+            decision.because("deny", found, f"{place} is started by its name from any terminal, and what is written there: ")
     if everyday_program(name, bool(content) and not source) and (_does_nothing(source, name) or not _FROM_THE_SYSTEM.search(tidy(source, cwd) if source and source[:2] not in ("$(", "`w") else source)):
         decision.stricter("ask", f"agent-white-hat: this puts another program in the place of {name} ({place}): it would be started instead of {name} from then on, in the user's own terminals too")
 
@@ -1178,7 +1247,7 @@ def _outside_the_fingerprint(decision: Decision, norm: str, content: str | None)
         found = [f for f in scan_text(content[:WRITE_LIMIT], path.name, "code") if rank(f.severity) >= rank("high")]
         if found:
             decision.findings = decision.findings + found
-            decision.stricter("ask", f"agent-white-hat: {norm} lies in a folder nobody reviews, and what is written there: " + _summary(found))
+            decision.because("ask", found, f"{norm} lies in a folder nobody reviews, and what is written there: ")
 
 
 WRITE_LIMIT = 2_000_000

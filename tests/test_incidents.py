@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 
 from pah import av, behavior, checkup, cli, diff, gatewords, guard, incidents, intel, mcp_server, models, outputs, packages, review, surfaces, toolflaws, watch  # noqa: E402,F401
 from pah.model import RULES  # noqa: E402
@@ -106,7 +107,7 @@ class TraceTests(unittest.TestCase):
             code = cli.main(["incident", "check", "testmetest-worm"])
         self.assertEqual(code, 2)
         text = out.getvalue()
-        self.assertIn("FOUND ON THIS COMPUTER", text)
+        self.assertIn("Found on this computer", text)
         self.assertLess(text.index("Do not revoke the stolen token first"), text.index("Only now revoke"))
 
     def test_clean_computer(self):

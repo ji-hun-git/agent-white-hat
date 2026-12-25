@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pah import addresses, cli, confirm  # noqa: E402
 from pah.appsec import check_files  # noqa: E402
@@ -166,10 +167,11 @@ class Running(unittest.TestCase):
     def test_the_text_says_what_was_done_in_both_languages(self):
         url = self.serve(True)
         _, out, _ = self.run_it("--confirm", url)
-        self.assertIn("[CONFIRMED] PAH-W012 server.js:7", out)
+        self.assertIn("CONFIRMED  server.js:7", out)
         self.assertIn("Not shown is not safe", out)
         _, out, _ = self.run_it("--confirm", url, "--lang", "ko")
-        self.assertIn("[확인됨] PAH-W012 server.js:7", out)
+        self.assertIn("확인됨  server.js:7", out)
+        self.assertIn("값이 쿼리의 일부가 됨", out)
 
     def test_without_the_option_nothing_is_asked(self):
         self.serve(True)

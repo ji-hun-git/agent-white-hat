@@ -477,7 +477,7 @@ def pyproject(state: State, f: File) -> None:
         # above, so having one is not a warning by itself (Pillow, cvxpy and PyMuPDF build this way).
         fixture = bool(re.search(r"(?:^|/)(?:tests?|testing|fixtures?|examples?)/", f.rel))
         state.add(R_PY_BUILD, "low", f.rel, line_of(text, "backend-path"),
-                  f"in-tree backend {backend}" + (" (in a test fixture)" if fixture else " (its code is judged as code "
+                  f"in-tree backend {backend}".rstrip() + (" (in a test fixture)" if fixture else " (its code is judged as code "
                                                   "that runs on install)"), "backend-path")
     for target, tool in _build_hooks(text):
         rel = posixpath.normpath(posixpath.join(f.dir, target))

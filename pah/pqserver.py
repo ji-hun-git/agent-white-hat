@@ -228,18 +228,20 @@ TEXT = {
            "offered_ssh": "partly: it offers {exchange}, but not first", "missing": "not post-quantum: {exchange} ({version}). What is recorded today can be read once such a machine exists",
            "missing_old": "not post-quantum: {version} has no post-quantum key exchange", "unknown": "not known: {why}",
            "tail": "This is the server's side. Your own client must offer the same exchange: current browsers do, OpenSSH since 9.0, Go since 1.24, OpenSSL since 3.5."},
-    "ko": {"preferred": "양자내성: {exchange}을(를) 골라요", "offered": "일부만: {offers}을(를) 쓸 수 있지만, 둘 다 제안하면 {exchange}을(를) 골라요",
-           "preferred_ssh": "양자내성: {exchange}을(를) 먼저 제안해요",
-           "offered_ssh": "일부만: {exchange}을(를) 제안하지만 첫 순서가 아니에요", "missing": "양자내성 아님: {exchange} ({version}). 오늘 녹음한 통신을 나중에 양자컴퓨터로 풀 수 있어요",
-           "missing_old": "양자내성 아님: {version}에는 양자내성 키 교환이 없어요", "unknown": "알 수 없음: {why}",
-           "tail": "서버 쪽 결과예요. 내 프로그램도 같은 방식을 제안해야 해요. 요즘 브라우저, OpenSSH 9.0 이상, Go 1.24 이상, OpenSSL 3.5 이상은 제안해요."},
+    "ko": {"preferred": "양자내성: {exchange} 방식을 고릅니다", "offered": "일부만: {offers} 방식도 할 수 있지만, 둘 다 제안하면 {exchange} 방식을 고릅니다",
+           "preferred_ssh": "양자내성: {exchange} 방식을 먼저 제안합니다",
+           "offered_ssh": "일부만: {exchange} 방식을 제안하지만 첫 순서가 아닙니다", "missing": "양자내성 아님: {exchange} ({version}). 오늘 녹음한 통신을 나중에 양자컴퓨터로 풀 수 있습니다",
+           "missing_old": "양자내성 아님: {version}에는 양자내성 키 교환이 없습니다", "unknown": "알 수 없음: {why}",
+           "tail": "서버 쪽 결과입니다. 내 프로그램도 같은 방식을 제안해야 합니다. 요즘 브라우저, OpenSSH 9.0 이상, Go 1.24 이상, OpenSSL 3.5 이상은 제안합니다."},
 }
 
 
-def render(rows: list[dict], lang: str = "en") -> str:
+def render(rows: list[dict], lang: str = "en", look=None) -> str:
+    from .lang import of_message
     from .model import shown
+    from .screen import Look
 
-    t, lines = TEXT.get(lang, TEXT["en"]), []
+    look, t, lines = look or Look(), TEXT.get(lang, TEXT["en"]), []
     for row in rows:
         key = row["state"]
         if key in ("preferred", "offered") and row.get("protocol") == "ssh":
@@ -247,5 +249,5 @@ def render(rows: list[dict], lang: str = "en") -> str:
         elif key == "missing" and not row["exchange"]:
             key = "missing_old"
         name = f"{row['protocol']}://{row['host']}:{row['port']}" if row.get("host") else row["target"]
-        lines.append(f"{shown(name)}  " + shown(t[key].format(exchange=row["exchange"], offers=row.get("offers"), version=row["version"], why=row.get("why", ""))))
-    return "\n".join([*lines, "", t["tail"]])
+        lines += look.flow([("strong", shown(name)), ("", shown(t[key].format(exchange=row["exchange"], offers=row.get("offers"), version=row["version"], why=of_message(row.get("why", ""), lang))))], "", "    ")
+    return "\n".join([*lines, "", *look.flow(t["tail"])])

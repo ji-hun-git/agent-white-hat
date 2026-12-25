@@ -291,41 +291,48 @@ TEXT = {
            "none": "No public-key cryptography found in {files} files. This list knows the calls of common libraries and server settings (OpenSSL, Web Crypto, Node, Python "
                    "cryptography, Go, Java, .NET, PHP, Ruby, Swift, Rust, libsodium, JWT, SSH, nginx, Terraform); a wrapper of your own or a rarer library is not on it. "
                    "TLS, SSH and libraries do their own; check their versions.",
-           "head": "{target}: {files} files read, {n} uses a large quantum computer would break, {ready} already post-quantum.",
+           "head": "{target}: {files} files read. A large quantum computer would break {n} uses of cryptography; {ready} are post-quantum already.",
            "tail": "This is an inventory, not a list of holes: no machine that breaks these exists today. NIST deprecates them after 2030 and "
                    "disallows them after 2035 ({source}). For key exchange, prefer X25519MLKEM768 (TLS 1.3) and mlkem768x25519-sha256 (SSH).",
-           "more": "  ... and {n} more (--json lists them all)", "unread": "Not read: {what}"},
-    "ko": {"exchange": "먼저 바꿀 것: 키 교환과 암호화 (오늘 녹음해 두면 나중에 풀 수 있어요)",
+           "more": "  and {n} more (--json lists them all)", "unread": "Not read: {what}"},
+    "ko": {"exchange": "먼저 바꿀 것: 키 교환과 암호화 (오늘 녹음해 두면 나중에 풀 수 있습니다)",
            "signature": "다음에 바꿀 것: 서명, 키, 인증서", "ready": "이미 양자내성",
-           "updates": "업데이트할 것: 너무 오래돼서 양자내성 키 교환을 스스로 하지 못해요",
-           "none": "파일 {files}개에서 공개키 암호를 찾지 못했어요. 이 목록은 널리 쓰는 라이브러리와 서버 설정(OpenSSL, Web Crypto, Node, Python cryptography, Go, "
-                   "Java, .NET, PHP, Ruby, Swift, Rust, libsodium, JWT, SSH, nginx, Terraform)의 호출만 알아요. 직접 만든 래퍼나 드문 라이브러리는 못 찾아요. "
+           "updates": "업데이트할 것: 너무 오래되어 양자내성 키 교환을 스스로 하지 못합니다",
+           "none": "파일 {files}개에서 공개키 암호를 찾지 못했습니다. 이 목록은 널리 쓰는 라이브러리와 서버 설정(OpenSSL, Web Crypto, Node, Python cryptography, Go, "
+                   "Java, .NET, PHP, Ruby, Swift, Rust, libsodium, JWT, SSH, nginx, Terraform)의 호출만 압니다. 직접 만든 래퍼나 드문 라이브러리는 찾지 못합니다. "
                    "TLS, SSH, 라이브러리가 쓰는 암호는 각 버전을 확인하세요.",
-           "head": "{target}: 파일 {files}개를 읽었어요. 큰 양자컴퓨터가 깰 수 있는 곳 {n}곳, 이미 양자내성인 곳 {ready}곳이에요.",
-           "tail": "지금 뚫린 구멍이 아니라 준비 목록이에요. 이 암호를 깨는 기계는 아직 없어요. NIST는 2030년 이후 사용 자제, 2035년 이후 사용 금지로 "
-                   "정했어요 ({source}). 키 교환은 X25519MLKEM768(TLS 1.3)과 mlkem768x25519-sha256(SSH)을 권해요.",
-           "more": "  ... 외 {n}곳 (--json이 모두 보여줘요)", "unread": "읽지 못함: {what}"},
+           "head": "{target}: 파일 {files}개를 읽었습니다. 큰 양자컴퓨터가 깰 수 있는 곳 {n}곳, 이미 양자내성인 곳 {ready}곳입니다.",
+           "tail": "지금 뚫린 구멍이 아니라 준비 목록입니다. 이 암호를 깨는 기계는 아직 없습니다. NIST는 2030년 이후 사용 자제, 2035년 이후 사용 금지로 "
+                   "정했습니다({source}). 키 교환은 X25519MLKEM768(TLS 1.3)과 mlkem768x25519-sha256(SSH)을 권합니다.",
+           "more": "  그리고 {n}곳 더 (--json이 모두 보여 줍니다)", "unread": "읽지 못함: {what}"},
 }
 
 
-def render(result: dict, lang: str = "en", limit: int = 12) -> str:
-    t = TEXT.get(lang, TEXT["en"])
-    counts = result["counts"]
-    old = result["updates"]
-    updates = ["", t["updates"]] + [f"  {shown(u['path'])}:{u['line']}  {shown(u['why'])}" for u in old[:limit]] + ([t["more"].format(n=len(old) - limit)] if len(old) > limit else []) if old else []
-    if not result["uses"]:
-        lines = [t["none"].format(files=result["files"]), *updates]
+def render(result: dict, lang: str = "en", limit: int = 12, look=None) -> str:
+    from .screen import Look, at_home
+
+    look, t = look or Look(), TEXT.get(lang, TEXT["en"])
+    counts, uses = result["counts"], result["uses"]
+
+    def listed(head: str, rows: list[dict], said) -> list[str]:
+        if not rows:
+            return []
+        lines = ["", *look.flow([("strong", head)]), ""]
+        for u in rows[:limit]:
+            lines += look.flow([("strong", f"{shown(u['path'])}:{u['line']}"), ("", said(u))], "  ", "      ")
+            if u.get("evidence"):
+                lines += look.code(shown(u["evidence"][:200]), "      " + look.ink("quiet", "│") + " ", "quiet", most=2)
+        return lines + ([look.ink("quiet", t["more"].format(n=len(rows) - limit))] if len(rows) > limit else [])
+
+    updates = listed(t["updates"], [dict(u, evidence="") for u in result["updates"]], lambda u: shown(u["why"]))
+    if not uses:
+        lines = look.flow(t["none"].format(files=result["files"])) + updates
     else:
-        lines = [t["head"].format(target=shown(result["target"]), files=result["files"], n=counts["exchange"] + counts["signature"], ready=counts["ready"])]
+        lines = look.flow(t["head"].format(target=shown(at_home(result["target"])), files=result["files"], n=counts["exchange"] + counts["signature"], ready=counts["ready"]))
         for kind in ("exchange", "signature", "ready"):
-            rows = [u for u in result["uses"] if u["kind"] == kind]
-            if rows:
-                lines += ["", t[kind]] + [f"  {shown(u['path'])}:{u['line']}  {u['algorithm']}  {shown(u['evidence'][:100])}" for u in rows[:limit]]
-                if len(rows) > limit:
-                    lines.append(t["more"].format(n=len(rows) - limit))
-            if kind == "exchange":
-                lines += updates
-        lines += ["", t["tail"].format(source=result["deadlines"]["source"])]
+            lines += listed(t[kind], [u for u in uses if u["kind"] == kind], lambda u: u["algorithm"])
+            lines += updates if kind == "exchange" else []
+        lines += ["", *look.flow(t["tail"].format(source=result["deadlines"]["source"]))]
     if result["unread"]:
-        lines.append(t["unread"].format(what=", ".join(shown(u) for u in result["unread"][:5]) + (" ..." if len(result["unread"]) > 5 else "")))
+        lines += look.flow(t["unread"].format(what=", ".join(shown(u) for u in result["unread"][:5]) + (" ..." if len(result["unread"]) > 5 else "")))
     return "\n".join(lines)

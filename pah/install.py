@@ -30,6 +30,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .lang import say
 from .lazyre import lazy
 from .surfaces import load_jsonc, walk_commands
 
@@ -134,13 +135,13 @@ def _own_file(plan: Plan, path: Path, content: str, summary: str) -> None:
     if now == content:
         plan.skipped.append(f"{path}: already installed")
     else:
-        plan.changes.append(Change(path, content, summary + (" (replaces a file that is not this version's hook)" if now is not None else ""), now is None))
+        plan.changes.append(Change(path, content, summary + (say(" (in place of a file that is not this version's hook)", " (이 버전의 훅이 아닌 파일을 대신함)") if now is not None else ""), now is None))
 
 
 def _merge_json(plan: Plan, path: Path, mutate, summary: str) -> None:
     data = _load_json(path)
     if data is None:
-        plan.skipped.append(f"{path} is not valid JSON; fix it, then run the install again")
+        plan.skipped.append(say(f"{path} is not valid JSON; fix it, then run the install again", f"{path}은(는) 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요"))
         return
     before = json.dumps(data, sort_keys=True)
     mutate(data)
@@ -181,9 +182,9 @@ def plan_claude(plan: Plan, home: Path) -> None:
                                              "hooks": [{"type": "command", "command": cmd["post"], "timeout": 120}]})
         _append_event(hooks, "SessionStart", {"hooks": [{"type": "command", "command": cmd["session-start"], "timeout": 60}]})
 
-    _merge_json(plan, path, mutate, "PreToolUse, PostToolUse and SessionStart hooks")
-    plan.notes.append("Or install the plugin instead: /plugin marketplace add ji-hun-git/agent-white-hat, then "
-                      "/plugin install personal-anti-hack.")
+    _merge_json(plan, path, mutate, say("PreToolUse, PostToolUse and SessionStart hooks", "PreToolUse, PostToolUse, SessionStart 훅"))
+    plan.notes.append(say("Or install the plugin instead: /plugin marketplace add ji-hun-git/agent-white-hat, then /plugin install personal-anti-hack.",
+                          "대신 플러그인으로 설치할 수도 있습니다: /plugin marketplace add ji-hun-git/agent-white-hat, 그다음 /plugin install personal-anti-hack."))
 
 
 def plan_codex(plan: Plan, home: Path) -> None:
@@ -200,9 +201,10 @@ def plan_codex(plan: Plan, home: Path) -> None:
         _append_event(d["hooks"], "PostToolUse", post)
 
     _merge_json(plan, base / "hooks.json", mutate,
-                "PreToolUse hook for shell commands, patches and MCP tools; PostToolUse hook that checks what tools return")
-    plan.notes.append("Codex runs a new hook only after you approve it: start Codex and open /hooks once. Codex hooks "
-                      "cannot ask, so anything agent-white-hat would ask about is blocked with the reason.")
+                say("PreToolUse hook for shell commands, patches and MCP tools; PostToolUse hook that checks what tools return",
+                    "셸 명령, 패치, MCP 도구 앞의 PreToolUse 훅, 도구가 돌려준 것을 확인하는 PostToolUse 훅"))
+    plan.notes.append(say("Codex runs a new hook only after you approve it: start Codex and open /hooks once. Codex hooks cannot ask, so anything agent-white-hat would ask about is blocked with the reason.",
+                          "Codex는 새 훅을 승인한 뒤에만 실행합니다. Codex를 켜고 /hooks를 한 번 여세요. Codex 훅은 물어볼 수 없어서, 물어볼 일은 이유와 함께 막습니다."))
 
 
 def plan_gemini(plan: Plan, home: Path) -> None:
@@ -215,8 +217,8 @@ def plan_gemini(plan: Plan, home: Path) -> None:
         _append_event(d.setdefault("hooks", {}), "BeforeTool", entry)
         _append_event(d["hooks"], "AfterTool", after)
 
-    _merge_json(plan, home / ".gemini" / "settings.json", mutate, "BeforeTool hook; AfterTool hook that checks what tools return")
-    plan.notes.append("Gemini CLI hooks cannot ask; anything agent-white-hat would ask about is blocked with the reason.")
+    _merge_json(plan, home / ".gemini" / "settings.json", mutate, say("BeforeTool hook; AfterTool hook that checks what tools return", "BeforeTool 훅, 도구가 돌려준 것을 확인하는 AfterTool 훅"))
+    plan.notes.append(say("Gemini CLI hooks cannot ask; anything agent-white-hat would ask about is blocked with the reason.", "Gemini CLI 훅은 물어볼 수 없어서, 물어볼 일은 이유와 함께 막습니다."))
 
 
 def plan_antigravity(plan: Plan, home: Path) -> None:
@@ -227,7 +229,7 @@ def plan_antigravity(plan: Plan, home: Path) -> None:
     def mutate(data: dict) -> None:
         data[MARK] = {"PreToolUse": [entry]}
 
-    _merge_json(plan, home / ".gemini" / "config" / "hooks.json", mutate, "PreToolUse hook")
+    _merge_json(plan, home / ".gemini" / "config" / "hooks.json", mutate, say("PreToolUse hook", "PreToolUse 훅"))
 
 
 def plan_cursor(plan: Plan, home: Path) -> None:
@@ -242,11 +244,11 @@ def plan_cursor(plan: Plan, home: Path) -> None:
         _append_event(hooks, "preToolUse", {"command": cmd, "matcher": "Write|Delete|Read|Grep", "timeout": 60, "failClosed": True})
         _append_event(hooks, "postToolUse", {"command": hook_command("cursor", "post"), "timeout": 60})
 
-    _merge_json(plan, home / ".cursor" / "hooks.json", mutate, "beforeShellExecution, beforeMCPExecution, preToolUse and postToolUse hooks")
-    plan.notes.append("Cursor cannot ask from its preToolUse hook, so for file edits and reads the guard's questions become blocks; "
-                      "for shell commands and MCP tools it asks.")
-    plan.notes.append("Cursor also runs Claude Code hooks from ~/.claude/settings.json; if both are installed, each "
-                      "command is checked twice (same result).")
+    _merge_json(plan, home / ".cursor" / "hooks.json", mutate, say("beforeShellExecution, beforeMCPExecution, preToolUse and postToolUse hooks", "beforeShellExecution, beforeMCPExecution, preToolUse, postToolUse 훅"))
+    plan.notes.append(say("Cursor cannot ask from its preToolUse hook, so for file edits and reads the guard's questions become blocks; for shell commands and MCP tools it asks.",
+                          "Cursor의 preToolUse 훅은 물어볼 수 없어서, 파일을 고치거나 읽을 때 물어볼 일은 막습니다. 셸 명령과 MCP 도구에서는 물어봅니다."))
+    plan.notes.append(say("Cursor also runs Claude Code hooks from ~/.claude/settings.json; if both are installed, each command is checked twice (same result).",
+                          "Cursor는 ~/.claude/settings.json의 Claude Code 훅도 실행합니다. 둘 다 설치하면 명령을 두 번 확인합니다(결과는 같습니다)."))
 
 
 def plan_copilot(plan: Plan, home: Path) -> None:
@@ -258,7 +260,7 @@ def plan_copilot(plan: Plan, home: Path) -> None:
                                     "PostToolUse": [{"type": "command", "bash": hook_command("copilot", "post", "posix"),
                                                      "powershell": hook_command("copilot", "post", "windows"),
                                                      "timeoutSec": 60}]}}
-    _own_file(plan, path, json.dumps(data, indent=2) + "\n", "PreToolUse and PostToolUse hooks (CLI and VS Code)")
+    _own_file(plan, path, json.dumps(data, indent=2) + "\n", say("PreToolUse and PostToolUse hooks (CLI and VS Code)", "PreToolUse, PostToolUse 훅 (CLI와 VS Code)"))
 
 
 def plan_devin(plan: Plan, home: Path) -> None:
@@ -268,15 +270,15 @@ def plan_devin(plan: Plan, home: Path) -> None:
         path = home / ".config" / "devin" / "config.json"
     entry = {"matcher": "^(exec|write_to_process|write|edit|apply_patch|notebook_edit|read|notebook_read|grep|webfetch|mcp__.*)$",
              "hooks": [{"type": "command", "command": hook_command("devin"), "timeout": 60}]}
-    _merge_json(plan, path, lambda d: _append_event(d.setdefault("hooks", {}), "PreToolUse", entry), "PreToolUse hook")
-    plan.notes.append("Devin hooks cannot ask; anything agent-white-hat would ask about is blocked with the reason.")
+    _merge_json(plan, path, lambda d: _append_event(d.setdefault("hooks", {}), "PreToolUse", entry), say("PreToolUse hook", "PreToolUse 훅"))
+    plan.notes.append(say("Devin hooks cannot ask; anything agent-white-hat would ask about is blocked with the reason.", "Devin 훅은 물어볼 수 없어서, 물어볼 일은 이유와 함께 막습니다."))
 
 
 def plan_kiro(plan: Plan, home: Path) -> None:
     path = home / ".kiro" / "hooks" / f"{MARK}.json"
     data = {"version": "v1", "hooks": [{"name": MARK, "trigger": "PreToolUse",
                                         "action": {"type": "command", "command": hook_command("kiro")}, "timeout": 60}]}
-    _own_file(plan, path, json.dumps(data, indent=2) + "\n", "PreToolUse hook (Kiro CLI; the IDE reads project .kiro/hooks)")
+    _own_file(plan, path, json.dumps(data, indent=2) + "\n", say("PreToolUse hook (Kiro CLI; the IDE reads project .kiro/hooks)", "PreToolUse 훅 (Kiro CLI, IDE는 프로젝트의 .kiro/hooks를 읽습니다)"))
 
 
 def plan_cline(plan: Plan, home: Path) -> None:
@@ -287,13 +289,16 @@ def plan_cline(plan: Plan, home: Path) -> None:
               "import subprocess\nimport sys\n\n"
               f"sys.exit(subprocess.run({args!r}, input=sys.stdin.buffer.read()).returncode)\n")
     if path.exists() and MARK not in path.read_text(encoding="utf-8", errors="replace"):
-        plan.skipped.append(f"{path}: a hook of your own is there; Cline runs one file per event, so move it first")
+        plan.skipped.append(f"{path}: " + say("a hook of your own is there; Cline runs one file per event, so move it first",
+                                               "직접 만든 훅이 있습니다. Cline은 이벤트마다 파일 하나만 실행하므로 먼저 옮기세요"))
     else:
-        _own_file(plan, path, script, "PreToolUse hook script (Cline CLI)")
-    plan.notes.append("The Cline VS Code extension reads hooks from ~/Documents/Cline/Hooks after you enable Hooks in its "
-                      "settings; copy the script there if you use the extension. A Cline hook can only cancel the whole "
-                      "task, so only clear blocks cancel; questions are blocked with the reason. Cline's current documentation "
-                      "describes hooks as plugins inside Cline and no longer this file: check that a new version still runs it.")
+        _own_file(plan, path, script, say("PreToolUse hook script (Cline CLI)", "PreToolUse 훅 스크립트 (Cline CLI)"))
+    plan.notes.append(say("The Cline VS Code extension reads hooks from ~/Documents/Cline/Hooks after you enable Hooks in its settings; copy the script there if you use the extension. "
+                          "A Cline hook can only cancel the whole task, so only clear blocks cancel; questions are blocked with the reason. Cline's current documentation "
+                          "describes hooks as plugins inside Cline and no longer this file: check that a new version still runs it.",
+                          "Cline의 VS Code 확장은 설정에서 Hooks를 켠 뒤에 ~/Documents/Cline/Hooks에서 훅을 읽습니다. 확장을 쓴다면 스크립트를 거기에 복사하세요. "
+                          "Cline 훅은 작업 전체를 취소할 수만 있어서, 분명히 막아야 할 때만 취소하고 물어볼 일은 이유와 함께 막습니다. 지금의 Cline 문서는 훅을 이 파일이 아니라 "
+                          "Cline 안의 플러그인으로 설명하므로, 새 버전에서도 실행되는지 확인하세요."))
 
 
 PLANNERS = {"claude-code": plan_claude, "codex": plan_codex, "gemini": plan_gemini, "antigravity": plan_antigravity,
@@ -307,9 +312,10 @@ DETECT = {"claude-code": ".claude", "codex": ".codex", "gemini": ".gemini", "ant
 
 def plan_skills(plan: Plan, home: Path, targets: tuple[str, ...] = (".agents/skills", ".claude/skills")) -> None:
     if not SKILLS.is_dir():
-        plan.notes.append("The skills ship with the repository, not with the Python package: clone "
-                          "https://github.com/ji-hun-git/agent-white-hat and run `python -I pah_entry.py install "
-                          "--skills` from the clone.")
+        plan.notes.append(say("The skills ship with the repository, not with the Python package: clone https://github.com/ji-hun-git/agent-white-hat and run "
+                              "`python -I pah_entry.py install --skills` from the clone.",
+                              "스킬은 Python 패키지가 아니라 레포지토리에 들어 있습니다. https://github.com/ji-hun-git/agent-white-hat 을 클론하고 거기서 "
+                              "`python -I pah_entry.py install --skills`를 실행하세요."))
         return
     note = (f"\n\n---\nInstalled by agent-white-hat from {ROOT}. If `pah` is not on PATH, run "
             f"`{posix_command()}` (macOS, Linux, Git Bash) or `{windows_command()}` (PowerShell) in its place.\n")
@@ -317,7 +323,7 @@ def plan_skills(plan: Plan, home: Path, targets: tuple[str, ...] = (".agents/ski
         for skill in sorted(p for p in SKILLS.iterdir() if (p / "SKILL.md").is_file()):
             dest = home / target / skill.name
             if dest.exists() and not (dest / f".{MARK}").exists():
-                plan.skipped.append(f"{dest}: a different skill with this name exists; left alone")
+                plan.skipped.append(f"{dest}: " + say("a different skill with this name exists; left alone", "같은 이름의 다른 스킬이 있어서 그대로 두었습니다"))
                 continue
             for src in sorted(skill.rglob("*")):
                 if src.is_file():
@@ -365,10 +371,10 @@ def plan_mcp(plan: Plan, agent: str, home: Path) -> None:
             plan.changes.append(Change(path, text.rstrip("\n") + "\n" + block, "MCP server", not path.exists()))
     elif agent == "claude-code":
         cmd = " ".join(f'"{a}"' if " " in a else a for a in [server["command"], *server["args"]])
-        plan.notes.append(f"Add the MCP server with Claude Code's own command: claude mcp add --scope user {MARK} -- {cmd}")
+        plan.notes.append(say("Add the MCP server with Claude Code's own command:", "MCP 서버는 Claude Code의 명령으로 추가하세요:") + f" claude mcp add --scope user {MARK} -- {cmd}")
     else:
-        plan.notes.append(f"Add the MCP server in {agent}'s MCP settings: command {server['command']}, "
-                          f"arguments {' '.join(server['args'])}")
+        plan.notes.append(say(f"Add the MCP server in {agent}'s MCP settings: command {server['command']}, arguments {' '.join(server['args'])}",
+                              f"{agent}의 MCP 설정에 서버를 추가하세요: 명령 {server['command']}, 인자 {' '.join(server['args'])}"))
 
 
 # ---------------------------------------------------------------------------------------------- apply
@@ -455,10 +461,30 @@ def worn_hooks() -> list[tuple[str, str, Path, str]]:
     return out
 
 
+def own_commands() -> set[str]:
+    """Every hook command this copy writes, word for word. One word more or another folder, and it is not the guard's own."""
+    return {hook_command(agent, event, shell) for agent in AGENT_NAMES for event in ("pre", "post", "session-start") for shell in ("auto", "posix", "cmd")}
+
+
 def _strings(obj) -> list[str]:
     if isinstance(obj, str):
         return [obj]
     return [s for v in (obj.values() if isinstance(obj, dict) else obj if isinstance(obj, list) else ()) for s in _strings(v)]
+
+
+def guarded() -> dict[str, str]:
+    """For each agent found on this computer: is the guard "on", "old" (the hook of another version), "broken" (it cannot start) or "off"?"""
+    home, out = _home(), {}
+    broken = {agent for severity, agent, _, _ in worn_hooks() if severity == "high"}
+    for plan in build(detected(), skills=False, mcp=False):
+        there = [c.path.read_text(encoding="utf-8", errors="replace") for c in plan.changes if c.path.is_file()]
+        on = "on" if not plan.changes else "old" if any(_OURS.search(text) for text in there) else "off"
+        out[plan.agent] = "broken" if plan.agent in broken else on
+    if out.get("claude-code") == "off":  # the plugin brings its own hooks; the settings only say that it is on
+        plugins = (_load_json(home / ".claude" / "settings.json") or {}).get("enabledPlugins")
+        if isinstance(plugins, dict) and any(str(name).startswith(MARK + "@") and on for name, on in plugins.items()):
+            out["claude-code"] = "on"
+    return out
 
 
 def detected() -> list[str]:
@@ -466,25 +492,55 @@ def detected() -> list[str]:
     return [a for a, rel in DETECT.items() if (home / rel).exists()]
 
 
-def apply(plans: list[Plan], write: bool) -> int:
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    any_change = False
-    for plan in plans:
-        print(f"\n== {plan.agent}")
-        for change in plan.changes:
-            any_change = True
-            print(f"  {'create' if change.created else 'update'} {change.path}  ({change.summary})")
-        for item in plan.skipped:
-            print(f"  skip   {item}")
-        for note in plan.notes:
-            print(f"  note   {note}")
-    if not any_change:
-        print("\nNothing to change.")
+def _told(plan: Plan, look, verbose: bool) -> list[str]:
+    """What a plan would do, for a person: the files of a skill are one thing, a settings file is one line."""
+    from .screen import at_home
+    from .start import NAMES
+
+    out = look.flow([("strong", NAMES.get(plan.agent, say("Skills", "스킬") if plan.agent == "skills" else at_home(plan.agent)))])
+    named = str(plan.agent)  # the gate's plans are named after the file they change
+    folders: dict[Path, list[Change]] = {}
+    for c in plan.changes:
+        folders.setdefault(next((p.parent for p in c.path.parents if p.parent.name == "skills"), c.path), []).append(c)
+    for place, some in folders.items():
+        if verbose or len(some) == 1:
+            for c in some:
+                word = say("new", "새 파일") if c.created else say("changed", "바뀜")
+                out += look.flow([("", "" if str(c.path) == named else at_home(c.path)), ("quiet", f"{word}: {c.summary}" if c.summary else word)], "  ", "      ")
+        else:
+            names = list(dict.fromkeys(c.summary.removeprefix("skill ") for c in some))
+            out += look.flow([("", at_home(place)), ("quiet", say(f"{len(names)} skills: ", f"스킬 {len(names)}개: ") + ", ".join(names))], "  ", "      ")
+    there = [s for s in plan.skipped if s.endswith(("already installed", "already configured"))]
+    if there and not plan.changes:
+        out += look.flow([("quiet", say("already there", "이미 되어 있습니다"))], "  ")
+    for item in plan.skipped:
+        if verbose or item not in there:
+            out += look.flow(at_home(item).replace("MCP server already configured", say("MCP server already configured", "MCP 서버가 이미 설정되어 있습니다"))
+                             .replace("already installed", say("already installed", "이미 설치되어 있습니다")), "  - ", "    ")
+    for note in plan.notes:
+        out += look.flow([("quiet", note)], "  ", "  ")
+    return out
+
+
+def apply(plans: list[Plan], write: bool, again: str = "", look=None, verbose: bool = False) -> int:
+    """Show the changes and, with `write`, make them. `again` is the command that makes them."""
+    from .screen import Look
+
+    look = look or Look()
+    for n, plan in enumerate(plans):
+        print("\n".join([*([""] if n else []), *_told(plan, look, verbose)]))
+    print()
+
+    def tell(*parts: tuple[str, str]) -> None:
+        print("\n".join(look.flow(list(parts))))
+
+    if not any(plan.changes for plan in plans):
+        tell(("", say("Nothing to change.", "바꿀 것이 없습니다.")))
         return 0
     if not write:
-        print("\nNothing written. Run the same command with --yes to make these changes (changed files are backed up "
-              "first).")
+        tell(("", say("Nothing is written yet. To do it (a copy of each changed file is kept):", "아직 아무것도 쓰지 않았습니다. 적용하려면 (바뀌는 파일은 사본을 남깁니다):")), ("strong", again or say("the same command with --yes", "같은 명령에 --yes")))
         return 0
+    stamp = time.strftime("%Y%m%d-%H%M%S")
     for plan in plans:
         for change in plan.changes:
             change.path.parent.mkdir(parents=True, exist_ok=True)
@@ -494,8 +550,8 @@ def apply(plans: list[Plan], write: bool) -> int:
             change.path.write_text(change.content, encoding="utf-8")
             if change.path.name == "PreToolUse.py" and os.name != "nt":
                 change.path.chmod(0o755)
-    print("\nWritten. Restart the agents you changed. Then run `pah watch accept` so these changes become part of your "
-          "baseline.")
+    tell(("", say("Done. Restart the agents that are running.", "적용했습니다. 실행 중인 에이전트는 다시 시작하세요.")))
+    tell(("", say("Then remember these settings, so that you hear of later changes:", "그런 다음 이 설정을 기억해 두면 나중에 바뀔 때 알려 드립니다:")), ("strong", "pah watch accept"))
     return 0
 
 

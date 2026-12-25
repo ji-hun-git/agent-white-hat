@@ -296,7 +296,7 @@ def judge(event, act, wrote: set[str], decision) -> str:
     from .agents import ToolEvent
     from .cmdread import without_documents
     from .effects import runs_project, started_files, touches
-    from .guard import _script_findings, _summary, _unread, check_command, is_trusted, project_root, SETUP, target_dir
+    from .guard import _script_findings, _unread, check_command, is_trusted, project_root, SETUP, target_dir
     from .joined import taken
     from .model import rank
     from .shellfold import unfold
@@ -328,7 +328,7 @@ def judge(event, act, wrote: set[str], decision) -> str:
             if s.kind == "code":
                 found = _script_findings(s.path, s.language, cwd, fresh=True)
                 if found:
-                    decision.stricter("deny" if any(rank(f.severity) >= rank("high") for f in found) else "ask", "agent-white-hat: " + _summary(found))
+                    decision.because("deny" if any(rank(f.severity) >= rank("high") for f in found) else "ask", found)
                 keys, weak, into = taken(s.text)
                 for path in keys:
                     act.add("cred", f"{store_of(path)}|{path[:60]}")
@@ -352,7 +352,7 @@ def judge(event, act, wrote: set[str], decision) -> str:
                     found = check_command(piece, cwd, scan_repos=False)
                     if found.action != "defer":
                         decision.findings = decision.findings + found.findings
-                        decision.stricter(found.action, f"{found.reason} ({s.name}, which this session wrote, does this)")
+                        decision.take(found, f" ({s.name}, which this session wrote, does this)")
                     inner = act_of(ToolEvent("shell", command=piece, cwd=cwd))
                     for tag, values in inner.tags.items():
                         for value in values:
@@ -375,7 +375,6 @@ def judge(event, act, wrote: set[str], decision) -> str:
 def _scan_these(root: Path, wrote: set[str], decision) -> None:
     """The scan of the files this session wrote in a project the user trusts."""
     from .behavior import _norm_path
-    from .guard import _summary
     from .model import rank
     from .scan import scan_files
 
@@ -392,4 +391,4 @@ def _scan_these(root: Path, wrote: set[str], decision) -> None:
     found = [f for f in scan_files(files, target=str(root)).findings if rank(f.severity) >= rank("high")]
     if found:
         decision.findings = decision.findings + found
-        decision.stricter("deny", f"agent-white-hat: {root} is trusted, but this session wrote there what would block any other project: {_summary(found)}")
+        decision.because("deny", found, f"{root} is trusted, but this session wrote there what would block any other project: ")

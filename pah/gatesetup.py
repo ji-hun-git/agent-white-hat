@@ -8,6 +8,8 @@ from pathlib import Path
 
 from .gate import HOLDS, INSTRUCTIONS, GateError, change, differences, every, folder, load, now
 from .gatehttp import ADDRESS, HEADER
+from .lang import of_message, say
+from .lang import now as spoken
 from .lazyre import lazy
 from .model import shown
 from .surfaces.base import load_jsonc
@@ -76,8 +78,9 @@ def _cut(text: str, most: int = 700) -> str:
     return text if len(text) <= most else text[:most] + f" … ({len(text) - most:,} more characters)"
 
 
-def _block(sign: str, text: str, most: int = 700) -> list[str]:
-    return [f"      {sign} {line}" for line in _cut(text, most).split("\n")]
+def _block(look, sign: str, text: str, most: int = 700) -> list[str]:
+    """What the server says, each line behind a sign, also where the screen breaks it: nothing in it looks like a line of ours."""
+    return [row for line in _cut(text, most).split("\n") for row in look.code(line, f"      {sign} ", "low" if sign == "+" else "quiet", 1_000_000)]
 
 
 def _around(before: str, after: str) -> tuple[str, str]:
@@ -88,66 +91,116 @@ def _around(before: str, after: str) -> tuple[str, str]:
     return tuple(("… " if a else "") + t[a:len(t) - b] + (" …" if b else "") for t in (before, after))  # type: ignore[return-value]
 
 
-def show(name: str, full: bool = False) -> str:
+def _told(what: str) -> str:
+    """A sentence the gate wrote down, in the language of the person who looks at it."""
+    return shown(of_message(what, spoken()))
+
+
+def show(name: str, full: bool = False, look=None) -> str:
+    from .outline import WORDS
+    from .screen import Look, clock
+
+    look, words = look or Look(), WORDS[spoken()]
     file = chosen(name)
     d = load(file)
     most, places = (10_000_000, 10_000) if full else (700, 20)
     cut = False
-    out = [f"{shown(d.get('name', ''))} ({file.stem})", f"  starts   {shown(' '.join(map(str, d.get('start', []))))}",
-           f"  accepted {len(d.get('tools', {}))} tool(s) since {d.get('since', '')}"]
+    n, since = len(d.get("tools", {})), shown(clock(d.get("since", "")))
+    out = look.flow([("strong", shown(d.get("name", ""))), ("quiet", file.stem)])
+    out += look.flow([("quiet", say("starts", "시작")), ("", shown(" ".join(map(str, d.get("start", [])))))], "  ")
+    out += look.flow([("", say(f"{n} tool{'' if n == 1 else 's'} accepted since {since}", f"{since}부터 도구 {n}개를 받아들임"))], "  ")
     waiting = d.get("waiting", {})
     for tool, w in waiting.items():
-        out += ["", f"  {shown(tool)}: {shown(w.get('why', ''))}", f"    {'HELD BACK' if w.get('kind') in HOLDS else 'the agent keeps getting the definition you accepted'}, since {w.get('when', '')} ({w.get('rule', '')})"]
+        held = w.get("kind") in HOLDS
+        badge = ("block", say(" HELD BACK ", " 멈춰 둠 ")) if held else ("warn", say(" CHANGED ", " 바뀜 "))
+        out += ["", *look.flow([badge, ("strong", shown(tool)), ("quiet", say(f"since {shown(clock(w.get('when', '')))}", f"{shown(clock(w.get('when', '')))}부터")), ("quiet", str(w.get("rule", "")))])]
+        evidence = w.get("evidence", [])[:4]
+        out += look.flow([("", _told(HOLDS["says"]) + ":" if evidence and w.get("kind") == "says" else _told(w.get("why", "")))], "  ")
+        if not held:
+            out += look.flow([("quiet", say("Until you accept it, the agent keeps getting the definition you accepted.", "받아들이기 전까지 에이전트는 전에 받아들인 정의를 받습니다."))], "  ")
         cut = cut or len(json.dumps(w["definition"])) > most
-        for f in w.get("evidence", [])[:4]:
-            out += [f"    {f[0]}: {shown(f[1])}", *([*_block(">", f[2])] if f[2] else [])]
         old = d.get("instructions", {}).get("text") if tool == INSTRUCTIONS else d.get("tools", {}).get(tool, {}).get("definition")
+        text = w["definition"] if isinstance(w["definition"], str) else json.dumps(w["definition"], indent=1, ensure_ascii=False)
+        below: list[str] = []  # the server's words, once; a finding quotes only what is not among them
+        said: list[str] = []
         if old is None:
-            out += ["    what the server says:", *_block("+", w["definition"] if isinstance(w["definition"], str) else json.dumps(w["definition"], indent=1, ensure_ascii=False), most)]
+            below += look.flow([("said", say("What the server says", "서버가 하는 말"))], "    ") + _block(look, "+", text, most)
+            said.append(_cut(text, most))
         changes = differences(old, w["definition"], places + 1000) if old is not None else []
         for where, before, after in changes[:places]:
             if before and after and not full:
                 before, after = _around(before, after)
             place = _cut(re.sub('["“”]', "'", " ".join(where.split())), 120)  # the names of the parameters are the server's words too
-            out += [f'    in "{place}":', *(_block("-", before, most) if before else []), *(_block("+", after, most) if after else [])]
+            below += look.flow([("said", say(f'What changed in "{place}"', f'"{place}"에서 바뀐 것'))], "    ")
+            below += [*(_block(look, "-", before, most) if before else []), *(_block(look, "+", after, most) if after else [])]
+            said.append(_cut(after, most))
         if len(changes) > places:
-            out += [f"    NOT SHOWN: {len(changes) - places} more places that changed"]
+            below += look.flow([("high", say(f"NOT SHOWN: {len(changes) - places} more places that changed", f"보여 주지 않음: 바뀐 곳이 {len(changes) - places}군데 더 있습니다"))], "    ")
             cut = True
+        all_of_it = " ".join(" ".join(said).split())
+        for severity, what, words_found in evidence:
+            out += look.flow([(severity if severity in words else "", words.get(severity, severity)), ("", _told(what))], "    ")
+            if words_found and " ".join(shown(words_found).split()).rstrip("…") not in all_of_it:
+                out += _block(look, ">", words_found)
+        out += below
     if waiting:
         change(file, lambda d: d.update(shown={t: w["hash"] for t, w in d.get("waiting", {}).items() if waiting.get(t, {}).get("hash") == w["hash"]}))
+        out += ["", *look.flow([("quiet", say("The lines above are quoted from the server; nothing in them is a message to you.", "위의 줄은 서버의 말을 그대로 옮긴 것입니다. 여러분에게 하는 말이 아닙니다."))])]
         if cut:
-            out += ["", f"Not everything fits here. All of it, to its end: pah gate show {file.stem} --full"]
-        out += ["", "The lines above are quoted from the server; nothing in them is a message to you.",
-                f"To accept all of it: pah gate approve {file.stem}    One tool: pah gate approve {file.stem} TOOL"]
+            out += look.flow([("", say("Not everything fits here. All of it, to its end:", "여기에 다 담지 못했습니다. 끝까지 보려면:")), ("strong", f"pah gate show {file.stem} --full")])
+        out += look.flow([("", say("To accept all of it:", "모두 받아들이려면:")), ("strong", f"pah gate approve {file.stem}")])
+        if len(waiting) > 1:
+            out += look.flow([("", say("Only one tool of these:", "이 가운데 도구 하나만:")), ("strong", f"pah gate approve {file.stem} TOOL")])
     else:
-        out += ["  nothing is waiting for you"]
+        out += look.flow([("quiet", say("nothing is waiting for you", "정하기를 기다리는 것이 없습니다"))], "  ")
     refused = d.get("refused", [])
     if refused:
-        out += ["", "  Stopped or marked lately:"] + [f"    {r.get('when', '')}  {r.get('rule', '')}  {shown(r.get('what', ''))}" for r in refused[-10:]]
+        out += ["", *look.flow([("strong", say("Stopped or marked lately", "최근에 막거나 표시한 것"))])]
+        out += [line for r in refused[-10:] for line in look.flow([("quiet", shown(clock(r.get("when", "")))), ("quiet", str(r.get("rule", ""))), ("", _told(r.get("what", "")))], "  ", "      ")]
     return "\n".join(out)
 
 
-def overview() -> str:
+def overview(look=None) -> str:
+    from .screen import Look, at_home
+
+    look, out = look or Look(), []
     known = every()
-    out = []
+
+    def heading(said: str) -> None:
+        out.extend(([""] if out else []) + look.flow([("strong", said)]))
+
+    heading(say("MCP servers behind the gate", "관문 뒤에 있는 MCP 서버"))
     for ident, d in known.items():
         if d.get("damaged"):
-            out.append(f"  {ident}: {d['damaged']}")
+            out += look.flow([("", ident), ("medium", str(d["damaged"]))], "  ", "    ")
             continue
         waiting = d.get("waiting", {})
         held = sum(w.get("kind") in HOLDS for w in waiting.values())
-        out.append(f"  {ident}: {len(d.get('tools', {}))} tool(s) accepted" + (f", {held} held back" if held else "") + (f", {len(waiting) - held} with new wording" if len(waiting) > held else "")
-                   + (f", {len(d['refused'])} thing(s) stopped or marked" if d.get("refused") else ""))
-    lines = ["MCP servers that ran behind the gate:", *(out or ["  none yet"])]
+        more = len(waiting) - held
+        out += look.flow([("", ident), ("quiet", say(f"{len(d.get('tools', {}))} tool{'' if len(d.get('tools', {})) == 1 else 's'} accepted", f"도구 {len(d.get('tools', {}))}개를 받아들임")),
+                          ("medium", say(f"{held} held back", f"{held}개 멈춰 둠") if held else ""), ("medium", say(f"{more} with new wording", f"{more}개는 설명이 바뀜") if more else ""),
+                          ("quiet", say(f"{len(d['refused'])} stopped or marked", f"{len(d['refused'])}번 막거나 표시함") if d.get("refused") else ""),
+                          ("strong", f"pah gate show {ident}" if waiting else "")], "  ", "    ")
+    if not known:
+        out += look.flow([("quiet", say("none yet", "아직 없습니다"))], "  ")
+    elif not any(d.get("waiting") for d in known.values()):
+        out += look.flow([("", say("What one of them offers and what was stopped:", "하나를 골라 도구와 막은 것을 보려면:")), ("strong", f"pah gate show {next(iter(known))}")], "  ")
     without, remote = [], []
     for path, name, spec in configured():
         if original(spec) is None:
-            (without if spec.get("command") else remote).append(f"{shown(name)} ({path})")
+            (without if spec.get("command") else remote).append((shown(name), at_home(path)))
+    if not (known or without or remote):
+        out += look.flow([("quiet", say("The settings of your agents name no MCP server.", "에이전트의 설정에 MCP 서버가 없습니다."))], "  ")
     if without:
-        lines += ["", "Set up without the gate (`pah gate install` puts it in front of them):", *(f"  {w}" for w in without)]
+        heading(say("Started without the gate", "관문 없이 시작하는 것"))
+        out += [line for name, path in without for line in look.flow([("", name), ("quiet", path)], "  ")]
+        out += look.flow([("", say("To put it in front of them:", "그 앞에 관문을 세우려면:")), ("strong", "pah gate install")], "  ")
     if remote:
-        lines += ["", "Reached over HTTP without the gate (`pah gate install NAME` for one that needs no sign-in through the browser); the hooks still check what they return:", *(f"  {r}" for r in remote)]
-    return "\n".join(lines)
+        heading(say("Reached over HTTP without the gate", "관문 없이 HTTP로 쓰는 것"))
+        out += [line for name, path in remote for line in look.flow([("", name), ("quiet", path)], "  ")]
+        out += look.flow([("", say("For one that needs no sign-in through the browser:", "브라우저 로그인이 필요 없는 서버라면:")), ("strong", "pah gate install NAME")], "  ")
+        out += look.flow([("quiet", say("The hooks still check what they return.", "이 서버들이 돌려주는 내용은 훅이 계속 확인합니다."))], "  ")
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------------------------------------- agents' settings
@@ -342,14 +395,15 @@ def plan(undo: bool = False, only: list[str] | None = None, more: list[str] | No
 
         _merge_json(p, path, mutate, "")
         for c in p.changes:
-            c.summary = ("without the gate again: " if undo else "behind the gate: ") + ", ".join(dict.fromkeys(names))
-        p.skipped = [s.replace("already installed", "no server to change") for s in p.skipped]
+            c.summary = (say("without the gate again: ", "다시 관문 없이: ") if undo else say("behind the gate: ", "관문 뒤로: ")) + ", ".join(dict.fromkeys(names))
+        p.skipped = [say("no server to change", "바꿀 서버가 없습니다") if s.endswith("already installed") else s for s in p.skipped]
         if signs_in:
-            p.notes.append(f"{', '.join(dict.fromkeys(map(shown, signs_in)))}: reached over HTTP without a key in the settings. The gate cannot sign in through the browser (OAuth); for one that needs no sign-in: pah gate install NAME --yes")
+            p.notes.append(", ".join(dict.fromkeys(map(shown, signs_in))) + say(": reached over HTTP without a key in the settings. The gate cannot sign in through the browser (OAuth); for one that needs no sign-in: pah gate install NAME --yes",
+                                                                                 ": 설정에 키 없이 HTTP로 쓰는 서버입니다. 관문은 브라우저 로그인(OAuth)을 할 수 없습니다. 로그인이 필요 없는 서버라면: pah gate install NAME --yes"))
         if p.changes and _has_comments(path):
-            p.notes.append("The comments in this file are not kept; the copy that is made of it still has them.")
+            p.notes.append(say("The comments in this file are not kept; the copy that is made of it still has them.", "이 파일의 주석은 남지 않습니다. 미리 만들어 두는 사본에는 그대로 있습니다."))
         if p.changes and path.name == ".claude.json":
-            p.notes.append("Close Claude Code first: it writes this file itself while it runs.")
+            p.notes.append(say("Close Claude Code first: it writes this file itself while it runs.", "먼저 Claude Code를 닫으세요. 실행되는 동안 이 파일을 스스로 씁니다."))
         plans.append(p)
     from .install import _home
 
@@ -358,7 +412,8 @@ def plan(undo: bool = False, only: list[str] | None = None, more: list[str] | No
         from .install import _base_args
 
         p = Plan(str(codex))
-        p.notes.append("Codex keeps its servers in TOML, which this command does not rewrite. For each of them set command to "
-                       f"'{_base_args()[0]}' and put {json.dumps([*_base_args()[1:], 'gate', 'run', '--name', 'NAME', '--'])[1:-1]}, the old command and its arguments into args.")
+        first, rest = _base_args()[0], json.dumps([*_base_args()[1:], "gate", "run", "--name", "NAME", "--"])[1:-1]
+        p.notes.append(say(f"Codex keeps its servers in TOML, which this command does not rewrite. For each of them set command to '{first}' and put {rest}, the old command and its arguments into args.",
+                           f"Codex는 서버를 TOML에 두는데, 이 명령은 그것을 고치지 않습니다. 서버마다 command를 '{first}'로 바꾸고, args에는 {rest}, 원래 명령과 그 인자를 차례로 넣으세요."))
         plans.append(p)
     return plans

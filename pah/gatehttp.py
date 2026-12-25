@@ -281,8 +281,10 @@ class Remote:
             kind = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             if response.status in (401, 403):
                 if not self.worked:  # for the user, and not for the model, which would be asked to take its own guard away
+                    from .screen import typed
+
                     self.say("the gate cannot sign in for you (OAuth). If the server needs that, take the gate away from it: "
-                             f"pah gate uninstall {self.name} --yes" if not any(h.lower() == "authorization" for h in self.headers) else "the key in the server's headers may be wrong or too old")
+                             f"pah gate uninstall {typed(self.name, 'NAME')} --yes" if not any(h.lower() == "authorization" for h in self.headers) else "the key in the server's headers may be wrong or too old")
                 return f"the server refuses the call ({response.status}). The user has to look at how it is set up"
             if response.status == 404 and before and again and m["method"] != "initialize":
                 conn.close()

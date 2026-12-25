@@ -61,8 +61,7 @@ def within(fn, seconds: float) -> tuple[bool, object, BaseException | None]:
     return True, box.get("out"), box.get("err")
 
 
-UNCHECKED_HELP = ("Approve it only if you expected it. If this keeps happening, please report the error; "
-                  "PAH_ON_ERROR=allow lets unchecked steps run in the meantime.")
+UNCHECKED_HELP = ("If this keeps happening, please report the error; PAH_ON_ERROR=allow lets unchecked steps run in the meantime.")
 
 
 # How many steps it could not check one session may ask about. Prompts that keep coming wear down the person answering
@@ -105,16 +104,18 @@ def over_budget(agent: str, data: dict) -> bool:
 
 
 def _unchecked(event: str, why: str, data: dict | None = None) -> dict:
+    from .asking import failed, unchecked
+
     text = f"agent-white-hat could not check this step: {why}"
     mode = on_error()
     if event == "pre" and mode != "allow":
         help_text = UNCHECKED_HELP
         if mode == "ask" and over_budget("claude", data or {}):
             mode, help_text = "deny", OVER_BUDGET
-        return {"systemMessage": text,
+        return {"systemMessage": unchecked(why, question=False),
                 "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": mode,
-                                       "permissionDecisionReason": f"{text}. {help_text}"[:2000]}}
-    return {"systemMessage": f"agent-white-hat hook error ({event}): {why}"}
+                                       "permissionDecisionReason": (unchecked(why) if mode == "ask" else f"{text}. {help_text}")[:2000]}}
+    return {"systemMessage": failed(event, why)}
 
 
 def _pre(data: dict) -> dict | None:
@@ -142,8 +143,13 @@ def _pre(data: dict) -> dict | None:
     decision = observe("claude", data, normalize("claude", data), decision, tool)  # the step judged by its session
     if decision.action == "defer":
         return None
+    reason = decision.reason
+    if decision.action == "ask":  # a person reads this one; what is denied is explained to the agent
+        from .asking import question
+
+        reason = question(decision)
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision.action,
-                                   "permissionDecisionReason": decision.reason[:2000]}}
+                                   "permissionDecisionReason": reason[:2000]}}
 
 
 def _app_note(data: dict) -> dict | None:
@@ -289,8 +295,10 @@ def _session_start(data: dict) -> dict | None:
     if not notes:
         return None
     out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(notes)}}
-    if told:  # to the person as well: an agent that was talked out of passing it on must not be the only one who knows
-        out["systemMessage"] = told
+    if told:
+        from .asking import own_files
+
+        out["systemMessage"] = own_files([shown(w) for w in wrong])
     return out
 
 
@@ -328,6 +336,8 @@ def _other_agent(event: str, agent: str, raw: str) -> tuple[str, int, str]:
     finished, result, exc = within(lambda: run_pre(agent, raw) if event == "pre" else run_post(agent, raw), limit)
     if finished and exc is None:
         return result  # type: ignore[return-value]
+    from .asking import unchecked
+
     why = f"it did not finish within {limit:.0f} seconds" if not finished else f"{exc.__class__.__name__}: {exc}"
     mode, help_text = on_error(), UNCHECKED_HELP
     try:
@@ -337,7 +347,7 @@ def _other_agent(event: str, agent: str, raw: str) -> tuple[str, int, str]:
     if event == "pre" and mode == "ask" and over_budget(agent, data if isinstance(data, dict) else {}):
         mode, help_text = "deny", OVER_BUDGET
     if event == "pre" and mode != "allow":
-        out, code, err = respond(agent, mode, f"agent-white-hat could not check this step: {why}. {help_text}", asks_nobody(agent, data))
+        out, code, err = respond(agent, mode, f"agent-white-hat could not check this step: {why}. {help_text}", asks_nobody(agent, data), lambda: unchecked(why))
     else:
         out, code, err = respond(agent, "defer", "") if event == "pre" else ("", 0, "")
     return out, code, "\n".join(x for x in (err, f"agent-white-hat hook error: {why}") if x)

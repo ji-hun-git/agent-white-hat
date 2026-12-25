@@ -15,6 +15,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ["PAH_LANG"] = "en"  # what is said to the person here is compared
 
 from pah import guard, hooks, scan as scan_module  # noqa: E402
 from pah.scan import scan  # noqa: E402

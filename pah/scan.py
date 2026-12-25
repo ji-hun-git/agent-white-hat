@@ -1348,6 +1348,7 @@ def scan(target: str | os.PathLike, *, max_seconds: float | None = None, online:
     if av:
         from . import av as antivirus
 
+        progress.tell("engine")
         found, used, problems = antivirus.scan(Path(target_str).expanduser().resolve())
         report.findings.extend(found)
         report.stats["antivirus"] = {"engines": used, "problems": problems, "detections": len(found)}
@@ -1752,6 +1753,7 @@ def _judge_all(state: State, target: str, started: float, max_seconds: float | N
     if online and state.packages:
         from .intel import check_packages
 
+        progress.tell("online")
         try:
             state.findings.extend(check_packages(state.packages))
         except Exception as err:  # noqa: BLE001
@@ -1759,6 +1761,7 @@ def _judge_all(state: State, target: str, started: float, max_seconds: float | N
     if online:
         from .intel import known_vulnerabilities
 
+        progress.tell("online")
         try:
             pins = pins or pinned(state.files)
             vulns, problem = known_vulnerabilities(pins)
@@ -1839,6 +1842,7 @@ def _scan_url(url: str, *, max_seconds: float | None, online: bool = False, av: 
         cmd = [git, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=" + os.devnull, "-c", "protocol.ext.allow=never",
                "-c", "protocol.file.allow=never", "clone", "--depth", "1", "--no-recurse-submodules", "--template=",
                "--quiet", "--", url, str(tmp / "repo")]
+        progress.tell("clone")
         done = subprocess.run(cmd, capture_output=True, text=True, timeout=600, env=env, check=False)
         if done.returncode != 0:
             raise RuntimeError(f"git clone failed: {done.stderr.strip()[:300]}")

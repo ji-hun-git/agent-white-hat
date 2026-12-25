@@ -1,6 +1,7 @@
 """What a person waits for: files read side by side, and what they are told in the meantime."""
 from __future__ import annotations
 
+import io
 import os
 import sys
 import tempfile
@@ -14,7 +15,7 @@ os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-waiting-"))
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pah import progress, readahead  # noqa: E402
+from pah import lang, progress, readahead, screen  # noqa: E402
 from pah.readahead import Files  # noqa: E402
 from pah.scan import scan  # noqa: E402
 
@@ -113,6 +114,77 @@ class Told(unittest.TestCase):
         stages = [stage for stage, _, _ in heard]
         self.assertEqual(sorted(set(stages), key=stages.index), ["read", "start", "rules"])
         self.assertEqual([h for h in heard if h[0] == "rules"][-1], ("rules", 12, 12))
+
+
+class Screen(io.StringIO):
+    """A terminal that remembers what was written to it."""
+
+    def __init__(self, terminal: bool = True):
+        super().__init__()
+        self.terminal, self.written = terminal, threading.Event()
+
+    def isatty(self) -> bool:
+        return self.terminal
+
+    def write(self, text: str) -> int:
+        self.written.set()
+        return super().write(text)
+
+
+class TheLine(unittest.TestCase):
+    """The one line at the bottom of the screen while a check runs."""
+
+    def line(self, stream, **env):
+        clean = {k: v for k, v in os.environ.items() if k not in ("CI", "TERM")}
+        with mock.patch.dict(os.environ, {**clean, **env}, clear=True):
+            waiting = screen.Waiting(lambda stage, done, total: stage and f"{stage} {done} of {total}", stream)
+        waiting.AFTER = waiting.EVERY = 0.01
+        return waiting
+
+    def test_it_writes_over_itself_and_is_gone_at_the_end(self):
+        stream = Screen()
+        with self.line(stream) as line:
+            line.tell("파일 읽는 중", 3, 12)
+            self.assertTrue(stream.written.wait(20), "nothing was shown")
+            line.above("found something")
+        said = stream.getvalue()
+        self.assertIn("\r파일 읽는 중 3 of 12", said)
+        self.assertEqual(said.count("\n"), 1, "only the sentence that stays ends its line")
+        self.assertRegex(said, "found something\n")
+        self.assertRegex(said, "\r *\r$|found something\n$")  # nothing is left standing
+
+    def test_the_seconds_are_in_the_readers_language(self):
+        for name, want in (("en", r"reading 1 of 2  0 s"), ("ko", r"reading 1 of 2  0초")):
+            stream = Screen()
+            self.addCleanup(lang.speak, lang.now())
+            lang.speak(name)
+            with self.line(stream) as line:
+                line.tell("reading", 1, 2)
+                self.assertTrue(stream.written.wait(20))
+            self.assertIn(want, stream.getvalue())
+
+    def test_nobody_is_there_to_read_it(self):
+        for stream, env in ((Screen(False), {}), (Screen(), {"CI": "true"}), (Screen(), {"TERM": "dumb"})):
+            with self.line(stream, **env) as line:
+                line.tell("reading", 1, 2)
+                self.assertIsNone(line.painter)
+            self.assertEqual(stream.getvalue(), "")
+
+    def test_a_quick_check_shows_nothing(self):
+        stream = Screen()
+        waiting = self.line(stream)
+        waiting.AFTER = 60
+        with waiting as line:
+            line.tell("reading", 1, 2)
+        self.assertEqual(stream.getvalue(), "")
+
+    def test_it_never_takes_two_lines(self):
+        stream = Screen()
+        with self.line(stream) as line:
+            line.tell("가" * 300, 1, 2)
+            self.assertTrue(stream.written.wait(20))
+        for piece in stream.getvalue().split("\r"):
+            self.assertLessEqual(screen.cells(piece), 80)
 
 
 if __name__ == "__main__":

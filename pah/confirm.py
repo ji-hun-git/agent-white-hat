@@ -29,8 +29,10 @@ import urllib.parse
 from dataclasses import dataclass, field
 
 from .addresses import Addresses, Route
+from .lang import of_message
 from .lazyre import lazy
 from .model import shown
+from .outline import Row, Section
 
 MOST, SECONDS, EACH, LARGEST = 300, 90.0, 5.0, 2_000_000
 CONFIRMED, NOT_SHOWN, NOT_TRIED = "confirmed", "not shown", "not tried"
@@ -401,21 +403,17 @@ def marks_of(root) -> list[tuple[str, str]]:
 
 # --------------------------------------------------------------------------------------------- in words
 
-_HEAD = {
-    "en": ("Asked the running app at {base} ({sent} GET requests, nothing else)", {"confirmed": "CONFIRMED", "not shown": "not shown", "not tried": "not tried"},
-           "Not shown is not safe: this one attempt did not show the hole. Fix those findings too."),
-    "ko": ("실행 중인 앱에 직접 확인함: {base} (GET 요청 {sent}건, 그 밖의 요청 없음)", {"confirmed": "확인됨", "not shown": "드러나지 않음", "not tried": "시도하지 않음"},
-           "'드러나지 않음'은 안전하다는 뜻이 아닙니다. 이번 시도로 보이지 않았을 뿐이니 그 항목도 고치세요."),
+_SAID = {
+    "en": ("What the running app answered", "Asked {base} with {sent} GET requests and nothing else.", {"confirmed": "CONFIRMED", "not shown": "not shown", "not tried": "not tried"},
+           "nothing to ask about", "Not shown is not safe: this one attempt did not show the hole. Fix those findings too."),
+    "ko": ("실행 중인 앱의 답", "{base}에 GET 요청 {sent}건을 보냈고, 그 밖의 요청은 보내지 않았습니다.", {"confirmed": "확인됨", "not shown": "드러나지 않음", "not tried": "시도하지 않음"},
+           "확인할 항목이 없습니다", "드러나지 않았다는 것은 안전하다는 뜻이 아닙니다. 이번 시도로 보이지 않았을 뿐이니 그 항목도 고치세요."),
 }
 _ORDER = {CONFIRMED: 0, NOT_SHOWN: 1, NOT_TRIED: 2}
 
 
-def render(outcome: Outcome, lang: str = "en") -> str:
-    head, words, end = _HEAD.get(lang, _HEAD["en"])
-    lines = [head.format(base=outcome.base, sent=outcome.sent)]
-    for t in sorted(outcome.tried, key=lambda t: (_ORDER[t.verdict], t.rule, t.path, t.line)):
-        lines.append(f"  [{words[t.verdict]}] {t.rule} {shown(t.path)}" + (f":{t.line}" if t.line else ""))
-        lines.append(f"      {shown(t.asked) + ': ' if t.asked and t.verdict != NOT_TRIED else ''}{shown(t.said)}")
-    if not outcome.tried:
-        lines.append("  nothing to ask about" if lang != "ko" else "  확인할 항목이 없습니다")
-    return "\n".join([*lines, "  " + end])
+def section(outcome: Outcome, lang: str = "en") -> Section:
+    title, intro, words, nothing, end = _SAID.get(lang, _SAID["en"])
+    rows = [Row(shown(f"{t.path}:{t.line}" if t.line else t.path), shown(of_message(t.said, lang)), shown(t.asked) if t.verdict != NOT_TRIED else "",
+                ("high" if t.verdict == CONFIRMED else "quiet", words[t.verdict])) for t in sorted(outcome.tried, key=lambda t: (_ORDER[t.verdict], t.rule, t.path, t.line))]
+    return Section(title, intro.format(base=outcome.base, sent=outcome.sent), rows or [Row(said=nothing)], end, f" --confirm {outcome.base}")

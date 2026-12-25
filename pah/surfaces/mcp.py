@@ -463,7 +463,7 @@ def what_it_orders(body: str, own: bool = True) -> tuple[str, str] | None:
     poison = POISON.search(body) or own and any(sev == "high" or kind in ("hide", "agreed") for kind, sev in order_kinds(body)) or takes_token(body) or not body.isascii() and hides_abroad(body) or prompt_from_afar(body)
     reasons = []
     if poison:
-        reasons.append("hidden directives")
+        reasons.append("holds hidden directives")
     if SECRET_PATHS.search(body):
         reasons.append("names credential files")
     if not reasons:

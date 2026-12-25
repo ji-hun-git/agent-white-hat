@@ -17,8 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 
-from pah import agents, av, install, intel, policy  # noqa: E402
+from pah import agents, av, install, intel, lang, policy  # noqa: E402
 from pah.lockfiles import pins_in  # noqa: E402
 from pah.names import lookalike, lookalike_severity  # noqa: E402
 from pah.patterns import analyze_command, classify_host, data_string, scan_text  # noqa: E402
@@ -172,6 +173,25 @@ class InstallerTests(unittest.TestCase):
         theirs.write_text("someone else's skill", encoding="utf-8")
         install.apply(install.build([], skills=True, mcp=False), write=True)
         self.assertEqual(theirs.read_text(encoding="utf-8"), "someone else's skill")
+
+    def test_what_is_not_changed_says_why_in_the_language_of_the_reader(self):
+        """Settings that are no JSON, a hook file of another version, and what is there already."""
+        for name, text in ((".claude/settings.json", '{ "hooks": '), (".copilot/hooks/personal-anti-hack.json", "{}")):
+            (self.home / name).parent.mkdir(parents=True)
+            (self.home / name).write_text(text, encoding="utf-8")
+        install.apply(install.build(["codex"], skills=False, mcp=True), write=True)
+        said = {}
+        for name in ("en", "ko"):
+            with mock.patch.object(lang, "_now", name), contextlib.redirect_stdout(io.StringIO()) as out:
+                install.apply(install.build(["claude-code", "copilot", "codex"], skills=False, mcp=True), write=False, verbose=True)
+            said[name] = " ".join(out.getvalue().split())
+        for en, ko in (("settings.json is not valid JSON; fix it, then run the install again", "settings.json은 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요"),
+                       ("(in place of a file that is not this version's hook)", "(이 버전의 훅이 아닌 파일을 대신함)"), ("hooks.json: already installed", "hooks.json: 이미 설치되어 있습니다"),
+                       ("config.toml: MCP server already configured", "config.toml: MCP 서버가 이미 설정되어 있습니다")):
+            self.assertIn(en, said["en"])
+            self.assertIn(ko, said["ko"])
+            self.assertNotIn(en, said["ko"])
+        self.assertEqual((self.home / ".claude/settings.json").read_text(encoding="utf-8"), '{ "hooks": ')
 
 
 class PolicyTests(unittest.TestCase):

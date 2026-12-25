@@ -389,13 +389,13 @@ def decide(event: ToolEvent):
         worst = Decision()
         for path in event.paths or ("",):
             found = check_write(path, event.content, event.cwd, event.changed)
-            worst.stricter(found.action, found.reason)
+            worst.take(found)
         return worst
     if event.kind == "read" and event.paths:
         worst = Decision()
         for path in event.paths[:200]:
             found = check_read(path, event.cwd)
-            worst.stricter(found.action, found.reason)
+            worst.take(found)
         return worst
     if event.kind == "fetch" and event.url:
         return check_fetch(event.url)
@@ -409,7 +409,7 @@ def decide(event: ToolEvent):
             _shields(worst, "fetch", url=url)  # a browser or a fetch server opens an address as the agent's own tool does
     for part in event.parts:
         found = decide(part)
-        worst.stricter(found.action, found.reason)
+        worst.take(found)
     return worst
 
 
@@ -423,8 +423,8 @@ def asks_nobody(agent: str, data) -> bool:
     return not asks
 
 
-def respond(agent: str, action: str, reason: str, cannot_ask: bool = False) -> tuple[str, int, str]:
-    """(stdout, exit code, stderr) for a decision: deny, ask or defer (no objection)."""
+def respond(agent: str, action: str, reason: str, cannot_ask: bool = False, asked=None) -> tuple[str, int, str]:
+    """(stdout, exit code, stderr) for a decision: deny, ask or defer (no objection). asked() words the reason for the person who is asked."""
     if action == "ask" and (agent in NO_ASK or cannot_ask):
         if os.environ.get("PAH_ASK_FALLBACK", "deny").lower() == "allow":
             action, reason = "defer", reason
@@ -432,6 +432,7 @@ def respond(agent: str, action: str, reason: str, cannot_ask: bool = False) -> t
             action = "deny"
             reason += (" (agent-white-hat would have asked you; this agent cannot ask from a hook, so it was blocked. "
                        "Review it and run it yourself if you agree.)")
+    question = (asked() if asked and action == "ask" else reason)[:2000]
     reason = reason[:2000]
     if action == "defer":
         return {"antigravity": (json.dumps({"decision": "allow"}), 0, ""),
@@ -439,22 +440,22 @@ def respond(agent: str, action: str, reason: str, cannot_ask: bool = False) -> t
                 "cline": (json.dumps({"cancel": False}), 0, "")}.get(agent, ("", 0, ""))
     if agent in ("claude", "codex"):
         return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": action,
-                                                  "permissionDecisionReason": reason}}), 0, ""
+                                                  "permissionDecisionReason": question}}), 0, ""
     if agent == "copilot":
-        return json.dumps({"permissionDecision": action, "permissionDecisionReason": reason}), 0, ""
+        return json.dumps({"permissionDecision": action, "permissionDecisionReason": question}), 0, ""
     if agent == "gemini":
         return json.dumps({"decision": "deny", "reason": reason}), 0, ""
     if agent == "antigravity":
-        return json.dumps({"decision": action, "reason": reason}), 0, ""
+        return json.dumps({"decision": action, "reason": question}), 0, ""
     if agent == "cursor":
-        return json.dumps({"permission": action, "user_message": reason, "agent_message": reason}), 0, ""
+        return json.dumps({"permission": action, "user_message": question, "agent_message": reason}), 0, ""
     if agent == "devin":
         return json.dumps({"decision": "block", "reason": reason}), 0, ""
     if agent == "kiro":
         return "", 2, reason
     if agent == "cline":
         return json.dumps({"cancel": True, "errorMessage": reason}), 0, ""
-    return json.dumps({"decision": action, "reason": reason}), 0, ""
+    return json.dumps({"decision": action, "reason": question}), 0, ""
 
 
 POST_AGENTS = {"codex", "gemini", "cursor", "copilot"}  # agents whose post-tool hooks can answer
@@ -511,4 +512,10 @@ def run_pre(agent: str, raw: str) -> tuple[str, int, str]:
 
     event = normalize(agent, data)
     decision = observe(agent, data, event, decide(event))  # the step judged by what the session did before it
-    return respond(agent, decision.action, decision.reason, asks_nobody(agent, data))
+
+    def asked() -> str:
+        from .asking import question  # only a step that is asked about needs it, and most are not
+
+        return question(decision)
+
+    return respond(agent, decision.action, decision.reason, asks_nobody(agent, data), asked)

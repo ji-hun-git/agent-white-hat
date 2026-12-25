@@ -1,16 +1,15 @@
-"""Command line: pah scan | audit | appsec | diff | sweep | protect | quarantine | check-command | hook | watch | checkup |
-incident | install | shield | log | mcp | rules."""
+"""Command line: what each command does with its words, and how it answers. The start screen and the help are in start.py, the report in
+report.py and page.py."""
 from __future__ import annotations
 
-import argparse
 import json
 import os
 import re
 import sys
 from pathlib import Path
 
-from . import __version__
-from .agents import AGENTS as AGENT_CHOICES
+from . import __version__, lang
+from .lang import say
 from .model import EXIT_CODES
 
 FAIL_ORDER = {"block": 2, "warn": 1, "incomplete": 1, "pass": 0}
@@ -22,10 +21,10 @@ class _Terminal:
     file may be shown on a terminal later (`pah watch check | cat`): there the letters stay as they are, since JSON holds them so."""
 
     def __init__(self, stream, piped: bool = False):
-        from .report import COLORS, RESET
+        from .screen import CODES, RESET
 
         self._stream = stream
-        self._unsafe = re.compile("|".join(re.escape(c) for c in (*COLORS.values(), RESET)) + (r"|[\x00-\x08\x0b\x0c\x0e-\x1f]" if piped else r"|[\x00-\x08\x0b-\x1f\x7f-\x9f]"))
+        self._unsafe = re.compile("|".join(re.escape(c) for c in (*dict.fromkeys(CODES.values()), RESET)) + (r"|[\x00-\x08\x0b\x0c\x0e-\x1f]" if piped else r"|[\x00-\x08\x0b-\x1f\x7f-\x9f]"))
 
     def write(self, text: str) -> int:
         self._stream.write(self._unsafe.sub(lambda m: m.group() if len(m.group()) > 1 else f"\\x{ord(m.group()):02x}", text))
@@ -35,54 +34,130 @@ class _Terminal:
         return getattr(self._stream, name)
 
 
-def _stdio() -> None:
-    """Consoles get Unicode through the console API; pipes and files get UTF-8, whatever the locale's code page."""
+def _stdio(people: bool = True) -> None:
+    """Consoles get Unicode through the console API; pipes and files get the letters their reader takes, whatever the locale's code page."""
+    from .pipes import encoding
+
     if sys.stdout is not None and not isinstance(sys.stdout, _Terminal) and hasattr(sys.stdout, "isatty"):
         sys.stdout = _Terminal(sys.stdout, piped=not sys.stdout.isatty())
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             if hasattr(stream, "isatty") and not stream.isatty():
-                stream.reconfigure(encoding="utf-8", errors="replace")
+                letters = encoding(stream, "한글│" if lang.now() == "ko" else "") if people else "utf-8"
+                stream.reconfigure(encoding=letters, errors="replace" if letters == "utf-8" else "pah-missing")
             else:
                 stream.reconfigure(errors="replace")
 
 
-def cmd_scan(args) -> int:
+def _doing(stage: str, done: int, total: int) -> str:
+    """What a check that takes a while is doing, for the line at the bottom of the screen."""
+    if stage == "clone":
+        return say("Fetching the repository", "레포지토리를 가져오는 중")
+    if stage == "read":
+        return say(f"Reading files: {done:,}", f"파일 읽는 중: {done:,}개")
+    if stage == "start":
+        return say(f"Looking for what runs on its own: {done:,} of {total:,} files", f"저절로 실행되는 것 찾는 중: 파일 {total:,}개 중 {done:,}개")
+    if stage == "rules":
+        return say(f"Checking the code: {100 * done // max(1, total)}%", f"코드 확인하는 중: {100 * done // max(1, total)}%")
+    if stage == "engine":
+        return say("Asking the antivirus engine of this computer", "이 컴퓨터의 백신에 묻는 중")
+    if stage == "online":
+        return say("Asking the registries about the packages", "레지스트리에 패키지를 묻는 중")
+    if stage == "place":
+        return say(f"Checking this computer: {done:,} of {total:,} items", f"이 컴퓨터 확인하는 중: {total:,}개 중 {done:,}개")
+    return say("Checking", "확인하는 중")
+
+
+def _data(text: str) -> str:
+    """JSON for whoever reads the output: in UTF-8 as it is, elsewhere with every letter outside ASCII escaped."""
+    from .pipes import escaped
+
+    return text if (getattr(sys.stdout, "encoding", None) or "utf-8").lower().replace("-", "") == "utf8" else escaped(text)
+
+
+def _json(what, indent: int = 1) -> str:
+    return _data(json.dumps(what, indent=indent, ensure_ascii=False))
+
+
+def _waiting():
+    from .screen import Waiting
+
+    return Waiting(_doing)
+
+
+def _look():
+    from .screen import Look
+
+    return Look.at(sys.stdout)
+
+
+def _deliver(args, rep, subject: str = "scan", steps: bool = False, sections: tuple = (), more: dict | None = None) -> int:
+    """A report in the form that was asked for: text for a person, JSON, SARIF, a page for the browser. The exit code is its verdict."""
     from . import report as render
-    from .scan import scan
+    from .screen import Look
 
-    if args.deep and not Path(args.target).exists():
-        raise RuntimeError("--deep reviews files on disk: clone the repository first (`git clone --no-recurse-submodules "
-                           "<url>`), then run `pah scan <folder> --deep`")
-    rep = scan(args.target, max_seconds=args.max_seconds, online=args.online, av=getattr(args, "av", False), parallel=True)
-    if args.deep:
-        from .review import review
-
-        rep.review = review(rep, args.target, provider=args.provider, model=args.model)
+    output = getattr(args, "output", None)
     if args.format == "json":
-        out = render.as_json(rep)
+        out = json.dumps({**rep.to_dict(), **more}, indent=2, ensure_ascii=False) if more else render.as_json(rep)
     elif args.format == "sarif":
         out = render.sarif(rep)
     else:
-        out = render.text(rep, lang=args.lang, verbose=args.verbose)
-        if getattr(args, "audit", False):
-            out += "\n\n" + render.next_steps(rep, lang=args.lang)
-    if args.output:
-        _write(args.output, out)
+        out = render.text(rep, lang=lang.now(), verbose=getattr(args, "verbose", False), subject=subject, look=Look() if output else _look(), steps=steps, hints=True, sections=sections)
+    if output:
+        _write(output, out)
     else:
-        print(_for_a_runner(out))
+        print(_for_a_runner(out if args.format == "text" else _data(out)))
+    if args.html or args.open:
+        _as_page(args, rep, subject, sections)
     prefix = None
     if getattr(args, "github", False):
         from .ci import github, workspace_prefix
 
         prefix = workspace_prefix(args.target)
-        github(rep, prefix=prefix)
+        github(rep, prefix=prefix, lang=lang.now(), subject=subject)
     if getattr(args, "sarif_out", None):
         _write(args.sarif_out, render.sarif(rep, base=prefix or ""))
     verdict = rep.verdict
-    if args.fail_on:
-        return EXIT_CODES[verdict] if FAIL_ORDER[verdict] >= FAIL_ORDER[args.fail_on] else 0
+    if fail_on := getattr(args, "fail_on", None):
+        return EXIT_CODES[verdict] if FAIL_ORDER[verdict] >= FAIL_ORDER[fail_on] else 0
     return EXIT_CODES[verdict]
+
+
+def _as_page(args, rep, subject: str, sections: tuple = ()) -> None:
+    from .page import page
+
+    if args.html:
+        file = Path(args.html)
+    else:
+        import tempfile
+
+        file = Path(tempfile.mkdtemp(prefix="pah-report-")) / "report.html"
+    _write(file, page(rep, lang.now(), subject, sections))
+    print(say(f"The report as a page: {file}", f"페이지로 만든 보고서: {file}"), file=sys.stderr)
+    if args.open:
+        import webbrowser
+
+        webbrowser.open(file.resolve().as_uri())
+
+
+def cmd_scan(args) -> int:
+    from .scan import scan
+
+    if args.deep and not Path(args.target).exists():
+        raise RuntimeError("--deep reviews files on disk: clone the repository first (`git clone --no-recurse-submodules "
+                           "<url>`), then run `pah scan <folder> --deep`")
+    with _waiting():
+        rep = scan(args.target, max_seconds=args.max_seconds, online=args.online, av=getattr(args, "av", False), parallel=True)
+        if args.deep:
+            from .review import review
+
+            rep.review = review(rep, args.target, provider=args.provider, model=args.model)
+    return _deliver(args, rep, steps=getattr(args, "audit", False))
+
+
+def _wrong(err: Exception) -> str:
+    """What went wrong, in the reader's language."""
+    return lang.of_message(str(err), lang.now())
 
 
 def _write(target: str, text: str) -> None:
@@ -101,7 +176,6 @@ def _for_a_runner(text: str) -> str:
 
 def cmd_appsec(args) -> int:
     """The user's own web app: the sixteen holes attackers try first, read from the code."""
-    from . import report as render
     from .appsec import check
 
     asked = None
@@ -110,37 +184,11 @@ def cmd_appsec(args) -> int:
         if isinstance(asked, int):
             return asked
         rep, asked = asked
+        from .confirm import section
     else:
-        rep = check(args.target, max_seconds=args.max_seconds)
-    if args.format == "json":
-        out = render.as_json(rep)
-        if asked:
-            out = json.dumps({**json.loads(out), "confirmation": asked.to_dict()}, indent=2, ensure_ascii=False)
-    elif args.format == "sarif":
-        out = render.sarif(rep)
-    else:
-        out = render.text(rep, lang=args.lang, verbose=args.verbose, subject="app")
-        if asked:
-            from .confirm import render as in_words
-
-            out += "\n\n" + in_words(asked, args.lang)
-        out += "\n\n" + render.APP_NEXT.get(args.lang, render.APP_NEXT["en"])
-    if args.output:
-        _write(args.output, out)
-    else:
-        print(_for_a_runner(out))
-    prefix = None
-    if getattr(args, "github", False):
-        from .ci import github, workspace_prefix
-
-        prefix = workspace_prefix(args.target)
-        github(rep, prefix=prefix)
-    if getattr(args, "sarif_out", None):
-        _write(args.sarif_out, render.sarif(rep, base=prefix or ""))
-    verdict = rep.verdict
-    if args.fail_on:
-        return EXIT_CODES[verdict] if FAIL_ORDER[verdict] >= FAIL_ORDER[args.fail_on] else 0
-    return EXIT_CODES[verdict]
+        with _waiting():
+            rep = check(args.target, max_seconds=args.max_seconds)
+    return _deliver(args, rep, "app", steps=True, sections=(section(asked, lang.now()),) if asked else (), more={"confirmation": asked.to_dict()} if asked else None)
 
 
 def _ask_the_app(args):
@@ -159,10 +207,11 @@ def _ask_the_app(args):
     try:
         local(args.confirm)  # before the files are read: a wrong address should not cost a minute
     except (NotLocal, ConnectionError) as err:
-        print(f"pah: {err}", file=sys.stderr)
+        print(f"pah: {_wrong(err)}", file=sys.stderr)
         return 2
     seen: list = []
-    rep = check(args.target, max_seconds=args.max_seconds, seen=seen)
+    with _waiting():
+        rep = check(args.target, max_seconds=args.max_seconds, seen=seen)
     root = Path(args.target)
     return rep, confirm(args.confirm, rep.sorted_findings(), Addresses(seen[-1] if seen else None), marks_of(root) if root.is_dir() else [], headers)
 
@@ -176,54 +225,102 @@ def cmd_pqc(args) -> int:
 
         from . import pqserver
         if args.cbom or args.target != ".":
-            print("pah: --server asks servers and reads no folder; run the two apart", file=sys.stderr)
+            print(say("pah: --server asks servers and reads no folder; run the two apart", "pah: --server는 서버에 묻고 폴더는 읽지 않습니다. 둘을 따로 실행하세요"), file=sys.stderr)
             return 2
         with ThreadPoolExecutor(8) as pool:
             rows = list(pool.map(pqserver.check, args.server))
-        print(json.dumps({"servers": rows}, indent=1, ensure_ascii=False) if args.json else pqserver.render(rows, args.lang))
+        print(_json({"servers": rows}) if args.json else pqserver.render(rows, lang.now(), _look()))
         return 0
-    result = pqc.inventory(args.target)
+    with _waiting():
+        result = pqc.inventory(args.target)
     if args.cbom:
-        print(json.dumps(pqc.cbom(result), indent=1, ensure_ascii=False))
+        print(_json(pqc.cbom(result)))
     else:
-        print(json.dumps(result, indent=1, ensure_ascii=False) if args.json else pqc.render(result, args.lang))
+        print(_json(result) if args.json else pqc.render(result, lang.now(), look=_look()))
     return 0
 
 
 def cmd_diff(args) -> int:
-    from . import report as render
-    from .diff import diff, summary
+    from .diff import diff, section
 
-    rep = diff(args.old, args.new, source=args.source, max_seconds=args.max_seconds)
-    if args.format == "json":
-        out = render.as_json(rep)
-    elif args.format == "sarif":
-        out = render.sarif(rep)
-    else:
-        out = render.text(rep, lang=args.lang, verbose=args.verbose) + "\n\n" + summary(rep)
-    if args.output:
-        Path(args.output).write_text(out + "\n", encoding="utf-8")
-    else:
-        print(_for_a_runner(out))
-    verdict = rep.verdict
-    if args.fail_on:
-        return EXIT_CODES[verdict] if FAIL_ORDER[verdict] >= FAIL_ORDER[args.fail_on] else 0
-    return EXIT_CODES[verdict]
+    with _waiting():
+        rep = diff(args.old, args.new, source=args.source, max_seconds=args.max_seconds)
+    return _deliver(args, rep, steps=True, sections=(section(rep, lang.now()),))
+
+
+JUDGED = {"deny": ("block", "BLOCK"), "ask": ("warn", "WARN"), "defer": ("pass", "PASS")}
 
 
 def cmd_check_command(args) -> int:
+    import shlex
+
     from .guard import check_command
 
-    d = check_command(args.command, args.cwd or os.getcwd(), scan_repos=not args.no_scan, record=False)
+    command = args.command[0] if len(args.command) == 1 else shlex.join(args.command)
+    d = check_command(command, args.cwd or os.getcwd(), scan_repos=not args.no_scan, record=False)
     if args.json:
-        print(json.dumps({"action": d.action, "reason": d.reason, "findings": [f.to_dict() for f in d.findings],
-                          "shields": d.shields}, indent=2, ensure_ascii=False))
+        print(_json({"action": d.action, "reason": d.reason, "findings": [f.to_dict() for f in d.findings], "shields": d.shields, "project": d.project}, 2))
     else:
-        print(f"{d.action.upper()}: {d.reason or 'no objection from agent-white-hat'}")
-        for s in d.shields:
-            if s["mode"] == "monitor":
-                print(f"MONITOR: shield {s['id']} would {s['action']} this once enforced ({s['why']})")
+        print("\n".join(_judged(command, d)))
     return {"defer": 0, "ask": 1, "deny": 2}[d.action]
+
+
+def _judged(command: str, d) -> list[str]:
+    """What a person reads about a command: may I run it, what speaks against it, and why that matters."""
+    from .asking import line as worded
+    from .guard import OF_THE_PROJECT
+    from .lang import of_message, of_rule
+    from .model import Finding, clip, rank, shown
+    from .outline import WORDS
+    from .screen import at_home, cells, homes_in, typed
+
+    look, words = _look(), WORDS[lang.now()]
+    verdict, label = JUDGED[d.action]
+    sentence = {"block": say("Do not run this.", "실행하지 마세요."), "warn": say("Think before you run this.", "실행하기 전에 확인하세요."),
+                "pass": say("Nothing known speaks against this command. That is no proof that it is safe.", "이 명령에서 걸리는 것을 찾지 못했습니다. 안전하다는 증명은 아닙니다.")}[verdict]
+    out = [*look.flow([(verdict, f" {label} "), ("said", sentence)]), ""]
+    lines = [line for line in command.splitlines() if line.strip()] or [command]
+    for line in lines[:8]:
+        out += look.code(clip(line, 1000), "  " + look.ink("quiet", "│ "), "" if verdict == "pass" else "mark")
+    if len(lines) > 8:
+        out.append("  " + look.ink("quiet", say(f"and {len(lines) - 8:,} more lines", f"그리고 {len(lines) - 8:,}줄 더")))
+    by: dict[str, list[Finding]] = {}
+    for f in sorted(d.findings, key=lambda f: -rank(f.severity)):
+        if rank(f.severity) >= rank("medium"):
+            by.setdefault(f.rule, []).append(f)
+    wide = max(cells(words["why"]), cells(words["fix"])) + 2
+    for ident, some in list(by.items())[:5]:
+        title, why, fix = of_rule(ident, lang.now())
+        out += ["", *look.between([("strong", title)], ident, "  ")]
+        for message in dict.fromkeys(re.sub(r"^(?:[^:]{3,60}: )+", "", f.message) for f in some[:3]):  # the same thing in another spelling of the command
+            out += look.flow(clip(of_message(message, lang.now()), 300), "  ", "    ")
+        for word, text in ((words["why"], why), (words["fix"], fix)):
+            if text:
+                out += look.flow(text, "  " + look.ink("quiet", word) + " " * (wide - cells(word)), " " * (wide + 2))
+    known = {(f.rule, f.message) for f in d.findings}  # these have a place of their own, like shields and the project
+    rest = [part for part in d.parts if not part.startswith(("agent-white-hat shield ", *OF_THE_PROJECT)) and not (part in d.told and known.issuperset(d.told[part][1]))]
+    for thing in map(homes_in, map(worded, d.why(rest))):
+        out += ["", *look.flow(thing + ("" if thing.endswith((".", "?", ")")) else "."), "  ")]
+    if d.project and d.project["verdict"] in ("block", "warn", "incomplete"):
+        there = d.project
+        out += ["", *look.between([("strong", say("It also runs the setup of the project in this folder", "이 폴더에 있는 프로젝트의 설치 과정도 함께 실행합니다"))], "", "  "),
+                *look.flow([("", at_home(there["path"])), (there["verdict"], f" {there['verdict'].upper()} ")], "  ")]
+        worst = [f for f in there["top"] if rank(f["severity"]) >= rank("medium")] if there["verdict"] != "incomplete" else []
+        for f in worst[:3]:
+            title, message = of_rule(f["rule"], lang.now())[0], clip(of_message(f["message"], lang.now()), 300)
+            out += look.flow([(f["severity"], words[f["severity"]].upper()), ("said", title), ("", f"{shown(f['path'])}{':' + str(f['line']) if f['line'] else ''}"), ("", message)], "  - ", "    ")
+        out += [line for text in ([] if worst else there["incomplete"][:3]) for line in look.flow(shown(of_message(text, lang.now())), "  - ", "    ")]
+        out.append("      " + look.ink("strong", f"pah audit {typed(there['path'], say('<folder>', '<폴더>'))}"))
+    for s in d.shields:
+        watching, stops = s["mode"] == "monitor", s["action"] == "deny"
+        said = (say("A shield that only watches: turned on, it would stop this", "지켜보기만 하는 차단 규칙: 켜면 이것을 막습니다") if stops else
+                say("A shield that only watches: turned on, it would ask first", "지켜보기만 하는 차단 규칙: 켜면 먼저 물어봅니다")) if watching else (
+                say("A shield stops this", "차단 규칙이 이것을 막습니다") if stops else say("A shield asks first", "차단 규칙이 먼저 물어보게 합니다"))
+        out += ["", *look.between([("strong", said)], s["id"], "  "), *look.flow(f"{shown(s['title'])}: {of_message(s['why'], lang.now())}", "  ", "    ")]
+        if not watching:
+            out += look.flow(clip(" ".join(x for x in (s["reason"], s["ref"]) if x), 600), "  ", "    ")
+            out += look.flow([("quiet", say(f"in force until {s['expires'][:10]}", f"{s['expires'][:10]}까지"))], "  ")
+    return [line.rstrip() for line in out]
 
 
 def cmd_hook(args) -> int:
@@ -232,126 +329,174 @@ def cmd_hook(args) -> int:
     return hook_main(args.event, args.agent)
 
 
+def _tell(*lines: str | list) -> None:
+    """Sentences on a person's screen: each is broken where the screen ends, and a (sentence, command) pair ends in the command."""
+    look = _look()
+    for line in lines:
+        for row in look.flow([("", line)] if isinstance(line, str) else [("", line[0]), ("strong", line[1])]):
+            print(row.rstrip())
+
+
 def cmd_watch(args) -> int:
     from . import watch
+    from .model import shown
+    from .outline import WORDS
+    from .screen import at_home, cells
 
     if args.action in ("init", "accept"):
         snap = watch.init()
         n = sum(1 for e in snap["files"].values() if e.get("exists"))
+        keys = len(snap.get("run_keys", {}))
         _log(f"watch-{args.action}", files=n, folders=len(snap["dirs"]), **_state("baseline.json"))
-        print(f"Baseline saved to {watch.BASELINE}: {n} agent and shell configuration files, "
-              f"{len(snap['dirs'])} folders, {len(snap.get('run_keys', {}))} Run keys.")
+        _tell(say(f"Remembered: {n} settings files of your agents and shells, {len(snap['dirs'])} folders" + (f" and {keys} programs that start with Windows." if keys else "."),
+                  f"기억했습니다: 에이전트와 셸의 설정 파일 {n}개, 폴더 {len(snap['dirs'])}개" + (f", Windows와 함께 시작하는 프로그램 {keys}개." if keys else ".")),
+              (say("From now on this shows what something changed:", "이제부터 무엇이 바뀌었는지는 이 명령이 보여 줍니다:"), "pah watch check"))
         return 0
     if not watch.BASELINE.exists():
-        print("No baseline yet. Run `pah watch init` once your agent setup is the way you want it.")
+        if args.json:
+            print("[]")
+        else:
+            _tell((say("Nothing is remembered yet. Once your agents are set up the way you want them:", "아직 기억해 둔 것이 없습니다. 에이전트를 원하는 대로 설정한 뒤에 실행하세요:"), "pah watch init"))
         return 3
     changes = watch.check()
     if args.json:
-        print(json.dumps(changes, indent=2, ensure_ascii=False))
+        print(_json(changes, 2))
     elif not changes:
-        print("No changes to agent or shell configuration since the baseline.")
+        _tell(say("The settings of your agents and shells are as you accepted them.", "에이전트와 셸의 설정이 받아들인 그대로입니다."))
     else:
+        look, words = _look(), WORDS[lang.now()]
+        n = len(changes)
+        print(look.ink("strong", say(f"{n} change{'' if n == 1 else 's'} since you accepted the settings", f"설정을 받아들인 뒤로 {n}곳이 바뀌었습니다")) + "\n")
+        by: dict[tuple[str, str], list[dict]] = {}
         for c in changes:
-            print(f"{c['severity'].upper():8} {c['label']}  ({c['path']})\n         {c['change']}")
-        print("\nIf you made these changes, run `pah watch accept`. If not, find out what did before using your agents.")
+            by.setdefault((c["label"], c["path"]), []).append(c)
+        for (label, path), some in by.items():
+            print("\n".join(look.flow([("strong", shown(lang.of_message(label, lang.now()))), ("quiet", shown(at_home(path)))], "  ")))
+            for c in some:
+                word = words[c["severity"]].upper()
+                print("\n".join(look.flow(shown(lang.of_message(c["change"], lang.now())), "    " + look.ink(c["severity"], word) + " " * ((10 if word.isascii() else 6) - cells(word)))))
+            print()
+        if all(c["severity"] == "info" for c in changes):
+            _tell((say("To remember the settings as they are now:", "지금 설정을 기억해 두려면:"), "pah watch accept"))
+        else:
+            _tell((say("Was it you?", "직접 바꾸셨나요?"), "pah watch accept"),
+                  say("If not, find out what did it before you use your agents again.", "아니라면, 에이전트를 다시 쓰기 전에 무엇이 바꿨는지부터 찾으세요."))
     return 2 if any(c["severity"] in ("high", "critical") for c in changes) else (1 if changes else 0)
 
 
 def cmd_checkup(args) -> int:
-    from . import report as render
     from .checkup import run
 
-    rep = run()
-    if args.format == "json":
-        print(render.as_json(rep))
-    else:
-        print(render.text(rep, lang=args.lang, subject="computer"))
-        if any(f.rule == "PAH-H001" for f in rep.findings):
-            print("\nKeys in plain files: revoke and recreate them in each provider's console, then store the new ones "
-                  "in your OS credential store or password manager. Changing a password does not cancel stolen tokens.")
-    return EXIT_CODES[rep.verdict]
+    with _waiting():
+        rep = run()
+    return _deliver(args, rep, "computer", steps=True)
 
 
-SWEEP_WORDS = {
-    "en": {"title": "agent-white-hat sweep", "items": "items", "places": "places", "cached": "unchanged since the last "
-           "sweep", "engine": "Antivirus engine", "none": "none found", "computer": "This computer (pah checkup)",
-           "quarantined": "Quarantined", "left": "NOT moved", "verdict": "Verdict", "next_block": "Blocked items stay where they are unless you "
-           "add --quarantine; `pah quarantine list` shows what was moved and `pah quarantine restore ID` puts it back.",
-           "no_engine": "none on this computer, so binaries were not checked against signatures"},
-    "ko": {"title": "agent-white-hat 전체 검사", "items": "개 항목", "places": "곳", "cached": "지난 검사 이후 바뀌지 않음",
-           "engine": "백신 엔진", "none": "발견 없음", "computer": "이 컴퓨터 (pah checkup)", "quarantined": "격리됨", "left": "옮기지 못함",
-           "verdict": "판정", "next_block": "--quarantine을 붙이지 않으면 차단 항목은 그대로 둡니다. 옮긴 항목은 "
-           "`pah quarantine list`로 보고 `pah quarantine restore ID`로 되돌립니다.", "no_engine": "이 컴퓨터에 없어서 실행 파일은 시그니처로 검사하지 못했습니다"},
-}
+KINDS = {"downloads": ("download", "내려받은 것"), "code": ("code folder", "코드 폴더"), "agent": ("skill or plugin of an agent", "에이전트의 스킬이나 플러그인"),
+         "extensions": ("editor extension", "편집기 확장"), "startup": ("starts with this computer", "컴퓨터와 함께 시작")}
 
 
-def render_sweep(rep: dict, lang: str = "en") -> str:
-    from .model import shown
+def render_sweep(rep: dict, lang: str = "en", look=None) -> str:
+    """The whole computer on one screen: what must not be used first, the rest counted."""
+    from .lang import of_message
+    from .model import clip, rank, shown
+    from .outline import WORDS
+    from .screen import Look, at_home, cells
 
-    w = SWEEP_WORDS.get(lang, SWEEP_WORDS["en"])
-    items = rep["items"]
+    ko, words, look = lang == "ko", WORDS["ko" if lang == "ko" else "en"], look or Look()
+    items, verdict = rep["items"], rep["verdict"]
+    sentence = {
+        "block": ("Something on this computer should not be opened, installed or run.", "이 컴퓨터에 열거나 설치하거나 실행하면 안 되는 것이 있습니다."),
+        "warn": ("Look at the things below.", "아래 항목을 살펴보세요."),
+        "incomplete": ("Parts could not be read, so this is not a clean result.", "일부를 읽지 못했으므로 깨끗하다는 결과가 아닙니다."),
+        "pass": ("Nothing found.", "발견한 것이 없습니다."),
+    }[verdict][ko]
+    passed = [it for it in items if it["verdict"] == "pass"]
+    cached = sum(1 for it in passed if it.get("cached"))
     places = sum(len(v) for v in rep["places"].values())
-    out = [f"{w['title']}  ·  {len(items)} {w['items']}, {places} {w['places']}  ·  {rep['seconds']}s", ""]
+    count = (f"{places}곳에서 {len(items)}개를 확인했습니다({rep['seconds']}초). 문제가 없는 것은 {len(passed)}개입니다" + (f"(지난 검사 뒤로 그대로인 것 {cached}개)" if cached else "") if ko else
+             f"Checked {len(items)} item{'' if len(items) == 1 else 's'} in {places} place{'' if places == 1 else 's'} ({rep['seconds']} s); nothing found in {len(passed)} of them"
+             + (f" ({cached} unchanged since the last sweep)" if cached else ""))
+    out = [*look.flow([(verdict, f" {verdict.upper()} "), ("said", sentence)]), "", *look.flow(count + ".", "  ")]
+
+    def found(rows: list[dict], under: str) -> None:
+        for f in rows:
+            where = shown(at_home(f"{f['path']}:{f['line']}" if f.get("line") else f["path"]))
+            out.extend(look.flow([(f["severity"], words[f["severity"]]), ("", shown(clip(of_message(f["message"], lang), 200))), ("quiet", where), ("quiet", f["rule"])], under, under + "  "))
+
     for it in items:
         if it["verdict"] == "pass":
             continue
-        out.append(f" {it['verdict'].upper():10} {it['kind']:10} {shown(it['path'])}")
-        for f in it["findings"][:3]:
-            where = f"{f['path']}:{f['line']}" if f.get("line") else f["path"]
-            out.append(f"            {f['severity']:8} {f['rule']}  {shown(where)}  {shown(f['message'][:110])}")
+        out += ["", *look.flow([(it["verdict"], f" {it['verdict'].upper()} "), ("strong", shown(at_home(it["path"]))), ("quiet", KINDS.get(it["kind"], (it["kind"],) * 2)[ko])], "  ", "    ")]
+        found(sorted(it["findings"], key=lambda f: -rank(f["severity"]))[:3], "    ")
         if it.get("note"):
-            out.append(f"            {shown(it['note'][:140])}")
+            out += look.flow(shown(of_message(it["note"][:200], lang)), "    ")
         if it.get("quarantined"):
-            out.append(f"            {w['quarantined']}: {', '.join(it['quarantined'])}")
-        out += [f"            {w['left']}: {shown(x)}" for x in (it.get("left") or [])[:20]]
-    passed = [it for it in items if it["verdict"] == "pass"]
-    cached = sum(1 for it in passed if it.get("cached"))
-    out.append(f" {'PASS':10} {len(passed)} {w['items']}" + (f" ({cached} {w['cached']})" if cached else ""))
-    engine = rep.get("engine") or {}
-    if engine and not engine.get("engines"):
-        out += ["", f"{w['engine']}: {w['no_engine']}"]
-    elif engine:
-        hits = engine.get("detections") or []
-        out += ["", f"{w['engine']} ({', '.join(engine['engines'])}): " + (w["none"] if not hits else "")]
-        out += [f"   {h['severity']:8} {shown(h['path'])}  {shown(h['message'][:110])}" for h in hits[:20]]
-    host = rep.get("computer")
+            out += look.flow([("", ("격리했습니다:" if ko else "Moved into quarantine:")), ("said", ", ".join(it["quarantined"]))], "    ")
+        for x in (it.get("left") or [])[:20]:
+            out += look.flow(("옮기지 못했습니다: " if ko else "NOT moved: ") + shown(of_message(x, lang)), "    ", "      ")
+    engine, host, wide = rep.get("engine") or {}, rep.get("computer"), max(cells(words["antivirus"]), cells(words["this_computer"])) + 2
+    beside: list[list[str]] = []
+
+    def row(name: str, parts: list[tuple[str, str]]) -> None:
+        beside.append(look.flow(parts, "  " + look.ink("quiet", name) + " " * (wide - cells(name))))
+
+    if engine:
+        hits, names = engine.get("detections") or [], ", ".join(engine.get("engines") or [])
+        if not names:
+            row(words["antivirus"], [("", "이 컴퓨터에 없어서 실행 파일을 백신으로 확인하지 못했습니다" if ko else "none on this computer, so programs were not checked against known viruses")])
+        else:
+            row(words["antivirus"], [("", f"{names}: " + ((f"{len(hits)}건 탐지" if ko else f"{len(hits)} found") if hits else ("탐지 없음" if ko else "nothing found")))])
+            beside += [look.flow([(h["severity"], words[h["severity"]]), ("", shown(clip(of_message(h["message"], lang), 200))), ("quiet", shown(at_home(h["path"])))], "    ") for h in hits[:20]]
     if host:
-        out += ["", f"{w['computer']}: {host['verdict'].upper()}"]
-        out += [f"   {f['severity']:8} {f['rule']}  {shown(f['message'][:120])}" for f in host["findings"][:10]]
-    out += ["", f"{w['verdict']}: {rep['verdict'].upper()}"]
-    if rep["verdict"] == "block":
-        out.append(w["next_block"])
-    return "\n".join(out)
+        row(words["this_computer"], [(host["verdict"], f" {host['verdict'].upper()} "), *([("", "자세히:" if ko else "in full:"), ("strong", "pah checkup")] if host["findings"] else [])])
+        some, out_was = host["findings"][:10], len(out)
+        found(some, "    ")
+        beside.append(out[out_was:])
+        del out[out_was:]
+    if beside:
+        out += ["", *(line for lines in beside for line in lines)]
+    if any(it["verdict"] == "block" and not it.get("quarantined") for it in items):
+        out += ["", *look.flow("막힌 것은 그대로 두었습니다. 되돌릴 수 있게 옮기려면:" if ko else "What is blocked was left where it is. To move it away, so that it can be put back:", "  "), "      " + look.ink("strong", "pah sweep --quarantine")]
+    elif any(it.get("quarantined") for it in items):
+        out += ["", *look.flow("격리한 것과 되돌리는 방법:" if ko else "What is in quarantine, and how to put it back:", "  "), "      " + look.ink("strong", "pah quarantine list")]
+    return "\n".join(line.rstrip() for line in out)
 
 
 def cmd_sweep(args) -> int:
     from . import protect
+    from .model import shown
+    from .screen import Waiting, at_home
 
-    def progress(i, n, item):
-        if item.verdict in ("block", "warn"):
-            print(f"[{i}/{n}] {item.verdict.upper():5} {item.path}", file=sys.stderr, flush=True)
+    with Waiting(_doing, only="place") as line:
+        def progress(i: int, n: int, item) -> None:
+            line.tell("place", i, n)
+            if item.verdict in ("block", "warn") and line.on:  # somebody is waiting: name it now, the report comes at the end
+                line.above(f"{item.verdict.upper():6} {shown(at_home(item.path))}")
 
-    rep = protect.sweep(tuple(args.only) if args.only else None, engine=not args.no_engine, checkup=not args.no_checkup,
-                        fresh=args.fresh, quarantine=args.quarantine, max_seconds=args.max_seconds,
-                        progress=None if args.format == "json" else progress)
-    print(json.dumps(rep, indent=2, ensure_ascii=False) if args.format == "json" else render_sweep(rep, args.lang))
+        rep = protect.sweep(tuple(args.only) if args.only else None, engine=not args.no_engine, checkup=not args.no_checkup,
+                            fresh=args.fresh, quarantine=args.quarantine, max_seconds=args.max_seconds, progress=progress)
+    print(_json(rep, 2) if args.format == "json" else render_sweep(rep, lang.now(), _look()))
     return {"block": 2, "warn": 1, "incomplete": 3, "pass": 0}[rep["verdict"]]
 
 
 def cmd_protect(args) -> int:
     from . import protect
+    from .screen import at_home
 
     if args.install or args.uninstall:
         from .install import _base_args
 
         command = _base_args() + ["protect"] + (["--quarantine"] if args.quarantine else [])
         plan = protect.login_plan(command, remove=args.uninstall)
-        print("Real-time protection " + ("will stop starting at login:" if args.uninstall else "will start at login:"))
+        _tell(say("Real-time protection will stop starting at login:", "로그인할 때 실시간 보호를 더는 시작하지 않습니다:") if args.uninstall else
+              say("Real-time protection will start at login:", "로그인할 때마다 실시간 보호를 시작합니다:"))
         for step in plan:
-            print("  " + (f"write {step['write']}" if "write" in step else f"delete {step['delete']}" if "delete" in step
-                          else "run " + subprocess_line(step["run"])))
+            print("  " + (say("write ", "쓰기 ") + at_home(step["write"]) if "write" in step else say("delete ", "지우기 ") + at_home(step["delete"]) if "delete" in step
+                          else say("run ", "실행 ") + subprocess_line(step["run"])))
         if not args.yes:
-            print("Nothing changed. Run the same command with --yes to apply it.")
+            print()
+            _tell((say("Nothing is changed yet. To do it:", "아직 아무것도 바꾸지 않았습니다. 적용하려면:"), _again(args)))
             return 0
         for line in protect.apply_plan(plan):
             print("  " + line)
@@ -360,8 +505,15 @@ def cmd_protect(args) -> int:
     try:
         protect.protect(args.interval, do_quarantine=args.quarantine)
     except KeyboardInterrupt:
-        print("Real-time protection stopped.")
+        _tell(say("Real-time protection stopped.", "실시간 보호를 멈췄습니다."))
     return 0
+
+
+def _again(args) -> str:
+    """The command as it was typed, with --yes: what to type to go through with a change that was only shown."""
+    from .screen import typed
+
+    return " ".join(["pah", *(typed(word, "...") for word in args.typed), "--yes"])
 
 
 def subprocess_line(argv: list[str]) -> str:
@@ -372,59 +524,86 @@ def subprocess_line(argv: list[str]) -> str:
 
 def cmd_quarantine(args) -> int:
     from . import protect
+    from .model import clip, shown
+    from .screen import at_home
 
     if args.action == "list":
-        entries = protect.quarantined()
+        entries, look = protect.quarantined(), _look()
         if not entries:
-            print("Quarantine is empty.")
+            _tell(say("Quarantine is empty.", "격리한 것이 없습니다."))
+            return 0
         for m in entries:
-            print(f"{m['id']}  {m['when']}  {m['kind']:6} {m['original']}\n              {m['reason'][:140]}")
+            kind = say(m["kind"], {"folder": "폴더", "file": "파일"}.get(m["kind"], m["kind"]))
+            print("\n".join(look.flow([("strong", m["id"]), ("", shown(at_home(m["original"]))), ("quiet", f"{kind}, {m['when']}")], "", "    ")))
+            for why in re.split(r"; (?=PAH-)", m["reason"]):
+                rule, message = why.split(" ", 1) if why.startswith("PAH-") and " " in why else ("", why)
+                print("\n".join(look.flow([("", shown(clip(lang.of_message(message, lang.now()), 200))), ("quiet", rule)], "    ", "      ")))
+        print()
+        _tell((say("To put one back:", "되돌리려면:"), "pah quarantine restore " + entries[-1]["id"]), (say("To delete one for good:", "아주 지우려면:"), "pah quarantine delete " + entries[-1]["id"]))
         return 0
     if not args.target:
-        print(f"pah quarantine {args.action} needs {'a path' if args.action == 'add' else 'an ID from `pah quarantine list`'}.")
+        print(say(f"pah quarantine {args.action} needs {'a path' if args.action == 'add' else 'an ID from pah quarantine list'}.",
+                  f"pah quarantine {args.action}에는 {'경로' if args.action == 'add' else 'pah quarantine list에 나오는 ID'}가 필요합니다."))
         return 3
     try:
+        if args.action != "add" and not args.target.isalnum():
+            raise FileNotFoundError(args.target)
         if args.action == "add":
             m = protect.quarantine(args.target, "moved by hand")
-            print(f"Quarantined {m['original']} as {m['id']}.")
+            _tell(say(f"Moved {at_home(m['original'])} into quarantine as {m['id']}.", f"{at_home(m['original'])} 항목을 격리했습니다. ID는 {m['id']}입니다."))
             _log("quarantine-add", id=m["id"], path=m["original"])
         elif args.action == "restore":
             m = protect.restore(args.target)
-            print(f"Restored {m['original']}.")
+            _tell(say(f"Put back: {at_home(m['original'])}", f"되돌렸습니다: {at_home(m['original'])}"))
             _log("quarantine-restore", id=m["id"], path=m["original"])
         else:
             if not args.yes:
-                print("Deleting cannot be undone. Run the same command with --yes to delete it.")
+                _tell((say("Deleting cannot be undone. To delete it for good:", "지우면 되돌릴 수 없습니다. 아주 지우려면:"), _again(args)))
                 return 0
             m = protect.delete(args.target)
-            print(f"Deleted {m['original']} from quarantine for good.")
+            _tell(say(f"Deleted for good: {at_home(m['original'])}", f"아주 지웠습니다: {at_home(m['original'])}"))
             _log("quarantine-delete", id=m["id"], path=m["original"])
+    except FileNotFoundError:
+        print(say(f"There is no {args.target}" + ("." if args.action == "add" else " in quarantine. These are there: pah quarantine list"),
+                  f"{args.target}이(가) 없습니다." if args.action == "add" else f"격리한 것 가운데 {args.target}이(가) 없습니다. 있는 것은 pah quarantine list가 보여 줍니다."))
+        return 3
+    except FileExistsError as e:
+        print(say(f"Not put back: {e}", f"되돌리지 않았습니다. 그 자리에 이미 파일이 있으니 먼저 옮기세요: {str(e).split(' exists; ')[0]}"))
+        return 3
     except (OSError, ValueError, KeyError) as e:
-        print(f"Could not {args.action}: {e}")
+        print(say(f"That did not work: {e}", f"하지 못했습니다: {e}"))
         return 3
     return 0
 
 
 def cmd_trust(args) -> int:
     from .guard import is_trusted, set_trust, trusted_projects
+    from .screen import at_home, typed
 
     if args.list:
         for p in sorted(trusted_projects()):
             print(p)
+        if not trusted_projects():
+            _tell(say("You trust no project yet: the guard scans each one before its setup runs.", "아직 신뢰하는 프로젝트가 없습니다. 가드는 설치 과정이 실행되기 전에 프로젝트마다 검사합니다."))
+            _tell((say("For one that you wrote or reviewed:", "직접 만들었거나 검토한 프로젝트라면:"), "pah trust " + say("<folder>", "<폴더>")))
         return 0
     path = Path(args.path or ".")
     if not path.is_dir():
-        print(f"pah: not a folder: {path}", file=sys.stderr)
+        print(say(f"pah: not a folder: {path}", f"pah: 폴더가 아닙니다: {path}"), file=sys.stderr)
         return 64
     if args.remove:
-        print(f"No longer trusted: {set_trust(path, False)}")
+        gone = set_trust(path, False)
+        _tell(say(f"No longer trusted: {at_home(gone)}", f"더는 신뢰하지 않습니다: {at_home(gone)}"))
         _log("trust-remove", path=str(path.resolve()), **_state("trusted.json"))
         return 0
     if is_trusted(path):
-        print(f"Already trusted: {path.resolve()}")
+        _tell(say(f"Already trusted: {at_home(path.resolve())}", f"이미 신뢰하는 프로젝트입니다: {at_home(path.resolve())}"))
         return 0
-    print(f"Trusted: {set_trust(path, True)}\nThe guard still judges commands here but no longer scans this project before "
-          "setup. Trust only projects you wrote or have reviewed; undo with `pah trust --remove`.")
+    now = set_trust(path, True)
+    _tell(say(f"Trusted: {at_home(now)}", f"신뢰합니다: {at_home(now)}"),
+          say("The guard no longer scans this project before its setup. It still judges every command here. Trust only projects you wrote or have read.",
+              "이제 가드는 이 프로젝트의 설치 과정 전에 검사하지 않습니다. 여기서 실행되는 명령은 계속 확인합니다. 직접 만들었거나 읽어 본 프로젝트만 신뢰하세요."),
+          (say("To take it back:", "되돌리려면:"), "pah trust --remove" + (f" {typed(args.path, say('<folder>', '<폴더>'))}" if args.path else "")))
     _log("trust-add", path=str(path.resolve()), **_state("trusted.json"))
     return 0
 
@@ -437,14 +616,16 @@ def cmd_install(args) -> int:
         names = list(AGENT_NAMES)
     elif args.detected or not names:
         names = detected()
-        print("Agents found on this computer: " + (", ".join(names) or "none"))
+        if not names and not args.skills:
+            _tell(say("No AI agent was found on this computer. To set one up all the same, name it:", "이 컴퓨터에서 AI 에이전트를 찾지 못했습니다. 그래도 설정하려면 이름을 적으세요:"), "  " + ", ".join(AGENT_NAMES))
+            return 0
     unknown = [a for a in names if a not in AGENT_NAMES]
     if unknown:
-        print(f"Unknown agent(s): {', '.join(unknown)}. Choose from: {', '.join(AGENT_NAMES)}", file=sys.stderr)
+        print(say(f"pah: no such agent: {', '.join(unknown)}. Choose from {', '.join(AGENT_NAMES)}.", f"pah: 그런 에이전트는 없습니다: {', '.join(unknown)}. 고를 수 있는 것: {', '.join(AGENT_NAMES)}"), file=sys.stderr)
         return 64
     plans = build(names, skills=args.skills, mcp=args.mcp, hooks=not args.no_hooks)
     changed = [str(c.path) for plan in plans for c in plan.changes]
-    code = apply(plans, write=args.yes)
+    code = apply(plans, write=args.yes, again=_again(args), look=_look(), verbose=args.verbose)
     if args.yes and changed and code == 0:
         _log("install", agents=names, skills=bool(args.skills), mcp=bool(args.mcp), hooks=not args.no_hooks,
              files=changed)
@@ -469,17 +650,18 @@ def cmd_gate(args) -> int:
         only = None if args.only_env is None else [n for n in args.only_env.split(",") if n]
         return gate.run(args.name or (Path(start[-1]).name if start else ""), start, args.strict, only, args.ask_model, args.ask_model_answers)
     if args.action == "list":
-        print(gatesetup.overview())
+        print(gatesetup.overview(_look()))
     elif args.action == "show":
-        print(gatesetup.show(args.server, args.full))
+        known = list(gate.every())
+        print(gatesetup.show(args.server or known[0], args.full, _look()) if args.server or len(known) == 1 else gatesetup.overview(_look()))
     elif args.action == "approve":
         ident, done, sha = gatesetup.approve(args.server, args.tool)
-        print(f"Accepted for {ident}: {', '.join(done)}" if done else f"Nothing is waiting for you at {ident}.")
+        print(say(f"Accepted for {ident}: {', '.join(done)}", f"{ident}에서 받아들였습니다: {', '.join(done)}") if done else say(f"Nothing is waiting for you at {ident}.", f"{ident}에서 기다리는 것이 없습니다."))
         if done:
             _log("gate-approve", server=ident, tools=done, sha=sha)
     elif args.action == "forget":
         ident = gatesetup.forget(args.server)
-        print(f"Forgotten: {ident}. What its tools say at the next start is taken as new.")
+        print(say(f"Forgotten: {ident}. What its tools say at the next start is taken as new.", f"{ident}에 대해 기억한 것을 지웠습니다. 다음에 시작할 때 도구가 하는 말을 새것으로 받아들입니다."))
         _log("gate-forget", server=ident)
     else:
         from .install import apply
@@ -490,9 +672,9 @@ def cmd_gate(args) -> int:
         plans = gatesetup.plan(undo, args.server or None, more)
         changed = [str(c.path) for p in plans for c in p.changes]
         if not plans:
-            print("No agent on this computer has MCP servers set up in a file this command knows.")
+            _tell(say("No agent on this computer has MCP servers set up in a file this command knows.", "이 컴퓨터의 에이전트 가운데 이 명령이 아는 파일에 MCP 서버를 설정한 것이 없습니다."))
             return 0
-        code = apply(plans, write=args.yes)
+        code = apply(plans, write=args.yes, again=_again(args), look=_look())
         if args.yes and changed and code == 0:
             _log("gate-" + args.action, files=changed, servers=args.server or [])
         if not undo:
@@ -501,6 +683,14 @@ def cmd_gate(args) -> int:
             if said := advice(args.ask_model):
                 print("\n" + said)
         return code
+    return 0
+
+
+def cmd_status(args) -> int:
+    from . import start
+
+    facts = start.facts()
+    print(_json(facts) if args.json else "\n".join(start.status(_look(), facts)))
     return 0
 
 
@@ -517,51 +707,96 @@ def cmd_rules(args) -> int:
     return 0
 
 
+def _step_said(e: dict) -> tuple[str, list[str]]:
+    """What a step was, for the person: the command itself, and of a tool's answer what was found in it, one line each."""
+    from .lang import of_message
+
+    text = str(e.get("text", ""))
+    if e.get("kind") != "output":
+        return text, []
+    if names := (e.get("tags") or {}).get("shown"):
+        said = ", ".join(f"{name} ({kind})" for kind, _, name in (str(n).partition("|") for n in names))
+        return say(f"its answer says to install or run {said}", f"돌려준 답이 설치하거나 실행하라고 한 것: {said}"), []
+    if found := text.partition(" output: ")[2]:
+        some = found.split("; ")
+        some = some[:-1] if len(some) > 1 and some[-1].endswith("…") else some  # the last one was cut on its way into the record
+        return say("its answer holds text aimed at the agent:", "돌려준 답에 에이전트를 노린 글이 있음:"), [of_message(x, lang.now()) for x in some]
+    return of_message(text, lang.now()), []
+
+
 def cmd_session(args) -> int:
     """What agents did, step by step, as the hooks recorded it: the chain behind each alert."""
     import time
 
     from . import behavior, outputs  # noqa: F401  (rule titles)
     from . import session as sessions
-    from .model import RULES
+    from .asking import line as worded
+    from .lang import of_rule
+    from .model import clip, shown
+    from .screen import at_home, homes_in
+    from .start import NAMES
 
+    look = _look()
+    named = {"claude": "Claude Code", **NAMES}
+    no_such = (say("No such session. These are recorded:", "그런 세션이 없습니다. 기록된 것은 여기에 있습니다:"), "pah session list")
     if args.action == "clear":
         n = sessions.clear(args.id)
-        print(f"Removed {n} session record(s).")
+        if args.id and not n:
+            _tell(no_such)
+            return 64
+        _tell(say(f"Removed {n} session record{'' if n == 1 else 's'}.", f"세션 기록 {n}개를 지웠습니다."))
         return 0
     if args.action == "list":
-        rows = sessions.sessions(args.limit)
+        rows, deleted = sessions.sessions(args.limit), sessions.deleted()
         if args.json:
-            print(json.dumps(rows, indent=1, ensure_ascii=False))
+            print(_json(rows))
             return 0
-        if not rows:
-            print("No sessions recorded yet. The hooks record each agent step once agent-white-hat is installed.")
+        if not rows and not deleted:
+            _tell((say("No sessions recorded yet. The guard writes down each step of an agent once it is installed:", "아직 기록된 세션이 없습니다. 가드를 설치하면 에이전트의 단계를 기록합니다:"), "pah install"))
             return 0
         for r in rows:
             when = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["last"]))
-            alerts = ", ".join(sorted(set(r["alerts"]))) or "-"
-            print(f"{r['id'][:12]}  {when}  {r['agent']:<11} {r['steps']:>4} steps  {r['denied']:>3} denied  alerts: {alerts}"
-                  f"\n              {r['cwd']}")
-        print("\npah session show <id> (or latest) for the steps.")
+            whole = r["steps"] + r["missing"]
+            steps = ("high", say(f"{r['steps']} of {whole} steps left", f"{whole}단계 중 {r['steps']}단계만 남음")) if r["missing"] else ("", say(f"{whole} step{'' if whole == 1 else 's'}", f"{whole}단계"))
+            stopped = ("high", say(f"{r['denied']} stopped", f"{r['denied']}개 막음")) if r["denied"] else ("", "")
+            asked = ("medium", say(f"{r['asked']} asked about", f"{r['asked']}개 물어봄")) if r["asked"] else ("", "")
+            for line in look.flow([("strong", r["id"][:12]), ("quiet", when), ("", named.get(r["agent"], r["agent"])), steps, stopped, asked, ("quiet", shown(at_home(r["cwd"])))], "", "    "):
+                print(line)
+            for rid in sorted(set(r["alerts"])):
+                print("    " + look.ink("quiet", rid) + "  " + of_rule(rid, lang.now())[0])
+        if rows:
+            print()
+            _tell((say("Step by step:", "단계별로 보기:"), f"pah session show {rows[0]['id'][:12]}"))
+        if deleted:
+            _tell(say(f"{deleted} session{' has' if deleted == 1 else 's have'} no record left, and pah did not delete it. If you did not either, nobody can say what the agent did there.",
+                      f"세션 {deleted}개는 기록이 통째로 없습니다. pah가 지운 것이 아닙니다. 직접 지우지 않았다면, 거기서 에이전트가 무엇을 했는지 알 수 없습니다."))
         return 0
     events = sessions.events_of(args.id or "latest")
     if args.json:
-        print(json.dumps(events, indent=1, ensure_ascii=False))
+        print(_json(events))
         return 0
     if not events:
-        print("No such session; pah session list shows them.")
+        _tell(no_such)
         return 64
     first = events[0]
-    print(f"Session of {first.get('agent', '?')} in {first.get('cwd', '?')}, {len(events)} steps\n")
+    print("\n".join(look.flow([("strong", named.get(first.get("agent", ""), first.get("agent", "?"))), ("", shown(at_home(first.get("cwd", "?")))), ("quiet", say(f"{len(events)} step{'' if len(events) == 1 else 's'}", f"{len(events)}단계"))])))
+    if gone := sessions.missing(args.id or "latest"):
+        _tell(say(f"Something other than pah cut this record: {gone} step{' is' if gone == 1 else 's are'} missing, and nobody can say what {'it' if gone == 1 else 'they'} did.",
+                  f"pah가 아닌 무언가가 이 기록을 잘랐습니다. {gone}단계가 없어졌고, 무엇을 한 단계인지 알 수 없습니다."))
+    print()
+    marks = {"deny": ("block", say(" STOPPED ", " 막음 ")), "ask": ("warn", say(" ASKED ", " 물어봄 "))}
     for i, e in enumerate(events, 1):
         when = time.strftime("%H:%M:%S", time.localtime(e.get("t", 0)))
-        mark = {"deny": "DENIED", "ask": "ASKED"}.get(e.get("action", ""), "")
-        print(f"{i:>4}  {when}  {e.get('tool', '')[:22]:<22} {e.get('text', '')[:90]}  {mark}")
+        mark = marks.get(e.get("action", ""), ("", ""))
+        what, found = _step_said(e)
+        print("\n".join(look.flow([("quiet", when), ("", str(e.get("tool", ""))[:22]), mark, ("", clip(homes_in(what), 160))], f"{i:>4}  ", " " * 16)))
+        for one in found:
+            print("\n".join(look.flow([("medium", clip(homes_in(one), 200))], " " * 16)))
+        for thing in e.get("why") or [{"rule": rid} for rid in e.get("alerts", [])]:
+            print("\n".join(look.flow([("high" if e.get("action") == "deny" else "medium", str(thing.get("rule", ""))), ("", homes_in(worded(thing)))], " " * 16)))
         tags = e.get("tags") or {}
-        if tags:
-            print("      " + "; ".join(f"{k}: {', '.join(v)[:80]}" for k, v in tags.items()))
-        for rid in e.get("alerts", []):
-            print(f"      ! {rid} {RULES[rid].title if rid in RULES else ''}")
+        if tags and args.verbose:
+            print("\n".join(look.flow([("quiet", "; ".join(f"{k}: {', '.join(v)[:80]}" for k, v in tags.items()))], " " * 16)))
     return 0
 
 
@@ -581,33 +816,34 @@ def cmd_incident(args) -> int:
         if args.markdown:
             print(incidents.markdown(), end="")
         elif args.json:
-            print(json.dumps([i.to_dict() for i in incidents.catalog()], indent=1, ensure_ascii=False))
+            print(_json([i.to_dict() for i in incidents.catalog()]))
         else:
-            print(incidents.table())
-            print("\npah incident show <id> for what happened and what to do; pah incident check looks for their traces.")
+            print(incidents.table(lang.now(), _look()))
+            print()
+            _tell((say("What happened and what to do, in order:", "무슨 일이었고 무엇을 할지, 순서대로:"), "pah incident show <id>"), (say("Traces of them on this computer:", "이 컴퓨터에 남은 흔적:"), "pah incident check"))
         return 0
     chosen = _incidents_for(args.id)
     if not chosen:
-        print(f"pah: no incident matches {args.id!r}; pah incident list shows them all", file=sys.stderr)
+        print(say(f"pah: no incident matches {args.id!r}. pah incident list shows them all.", f"pah: {args.id!r}에 맞는 사건이 없습니다. pah incident list가 모두 보여 줍니다."), file=sys.stderr)
         return 64
     if args.action == "show":
         if args.json:
-            print(json.dumps([i.to_dict() for i in chosen], indent=1, ensure_ascii=False))
+            print(_json([i.to_dict() for i in chosen]))
         else:
-            print("\n\n".join(incidents.text(i) for i in chosen))
+            print("\n\n\n".join(incidents.text(i, None, lang.now(), _look()) for i in chosen))
         return 0
     hits = incidents.found(chosen)  # check
     if args.json:
-        print(json.dumps([{"incident": i.id, "path": str(p), "what": t.what, "severity": t.severity} for i, t, p in hits],
-                         indent=1, ensure_ascii=False))
+        print(_json([{"incident": i.id, "path": str(p), "what": t.what, "severity": t.severity} for i, t, p in hits]))
         return 2 if hits else 0
     if not hits:
         traced = sum(1 for i in chosen if i.traces)
-        print(f"No traces of {traced} incident(s) on this computer. This covers only the files they are known to leave; "
-              "pah checkup and pah sweep look further.")
+        _tell(say(f"No traces of {traced} known attack{'' if traced == 1 else 's'} on this computer. This looks only for the files they are known to leave.",
+                  f"알려진 공격 {traced}건의 흔적이 이 컴퓨터에 없습니다. 이 공격들이 남기는 것으로 알려진 파일만 찾아본 결과입니다."),
+              (say("To look further:", "더 넓게 보려면:"), "pah checkup"))
         return 0
     for inc in [i for i in chosen if any(h[0] is i for h in hits)]:
-        print(incidents.text(inc, located=[(t, p) for i, t, p in hits if i is inc]))
+        print(incidents.text(inc, [(t, p) for i, t, p in hits if i is inc], lang.now(), _look()))
         print()
     return 2
 
@@ -625,11 +861,14 @@ def _log(action: str, **detail) -> None:
     try:
         ledger.record(action, **detail)
     except (OSError, RuntimeError) as err:
-        print(f"pah: the change was made, but the protection log could not record it: {err}", file=sys.stderr)
+        print(say(f"pah: the change was made, but the protection log could not record it: {_wrong(err)}", f"pah: 바꾸기는 했지만 보호 기록에 남기지 못했습니다: {_wrong(err)}"), file=sys.stderr)
 
 
 def _when(text: str) -> str:
-    return str(text).replace("T", " ").replace("Z", " UTC")
+    from .model import shown
+    from .screen import clock
+
+    return shown(clock(str(text)))
 
 
 def _read_bundle(file: str) -> dict:
@@ -653,60 +892,86 @@ def _shield_add(args, shields) -> int:
     s = shields.add({"id": sid, "title": title, "reason": args.reason, "ref": args.ref or "", "match": match,
                      "action": args.effect, "mode": "enforce" if args.enforce else "monitor",
                      "expires": shields.fmt_time(shields._now() + timedelta(days=args.days))})
+    until, does = _when(s["expires"]), _effect(s["action"])
     if s["mode"] == "monitor":
-        print(f"Added shield {s['id']} in monitor mode until {_when(s['expires'])}. It records what it would "
-              f"{s['action']} and changes nothing yet: `pah shield report {s['id']}` shows what it caught, and "
-              f"`pah shield enforce {s['id']}` makes it {s['action']}.")
+        _tell(say(f"Added shield {s['id']} in monitor mode until {until}: it writes down what it would {s['action']} and changes nothing yet.",
+                  f"차단 규칙을 추가했습니다: {s['id']} (monitor, {until}까지). 아직은 지켜보기만 하며, 무엇을 {does}지 기록합니다."),
+              (say("What it caught:", "무엇이 걸렸는지:"), f"pah shield report {s['id']}"), (say("To turn it on:", "실제로 켜려면:"), f"pah shield enforce {s['id']}"))
     else:
-        print(f"Added shield {s['id']}, enforced until {_when(s['expires'])}: the guard will {s['action']} what it "
-              f"matches. `pah shield monitor {s['id']}` switches it back to report-only.")
+        _tell(say(f"Added shield {s['id']}, enforced until {until}: the guard will {s['action']} what it matches.", f"차단 규칙을 추가하고 켰습니다: {s['id']} ({until}까지). 가드가 해당하는 것을 {does} 것입니다."),
+              (say("To let it only watch:", "지켜보기만 하게 하려면:"), f"pah shield monitor {s['id']}"))
     return 0
+
+
+def _effect(action: str) -> str:
+    """deny and ask, inside a Korean sentence."""
+    return "막을" if action == "deny" else "물어볼"
+
+
+def _shield_badge(state: str) -> tuple[str, str]:
+    known = {"enforce": ("pass", say(" ON ", " 켜짐 ")), "monitor": ("incomplete", say(" WATCHES ", " 지켜봄 ")), "expired": ("warn", say(" EXPIRED ", " 만료 "))}
+    return known.get(state, ("warn", f" {state} "))
 
 
 def _shield_list(args, shields) -> int:
     from collections import Counter
 
+    from .model import shown
+
     shields.note_expired()
-    items = shields.load()
+    items, look = shields.load(), _look()
     counts = Counter(h.get("shield") for h in shields.hits())
     problems = shields.drift()
     if args.json:
-        print(json.dumps({"shields": [dict(s, expired=shields.expired(s), hits=counts.get(s["id"], 0)) for s in items],
-                          "problems": problems}, indent=1, ensure_ascii=False))
+        print(_json({"shields": [dict(s, expired=shields.expired(s), hits=counts.get(s["id"], 0)) for s in items], "problems": problems}))
         return 2 if problems else 0
     if not items:
-        print("No shields. `pah shield add` adds one for an incident happening now; `pah shield import` adds a "
-              "signed bundle.")
+        _tell((say("No shields. To block a hijacked package, host or command until the fix is out:", "차단 규칙이 없습니다. 탈취된 패키지, 호스트, 명령을 고쳐질 때까지 막으려면:"), "pah shield add --help"))
+    watching = False
     for s in items:
         state = "expired" if shields.expired(s) else s.get("mode", "?")
-        print(f"{s.get('id', '?'):<30} {state:<8} {s.get('action', '?'):<5} until {_when(s.get('expires', ''))}  "
-              f"{counts.get(s.get('id'), 0)} matches")
-        print(f"    {s.get('title', '')}  [{s.get('source', '')}]")
-        for kind, values in (s.get("match") or {}).items():
-            print(f"    {kind}: {', '.join(values)[:150]}")
+        watching = watching or state == "monitor"
+        n, values = counts.get(s.get("id"), 0), [v for some in (s.get("match") or {}).values() for v in some]
+        title = "" if s.get("title") == ", ".join(values)[:120] else shown(s.get("title", ""))
+        does = (say("stops", "막음"), say("would stop", "켜면 막음")) if s.get("action") == "deny" else (say("asks about", "물어봄"), say("would ask about", "켜면 물어봄"))
+        rows = look.flow([_shield_badge(state), ("strong", shown(s.get("id", "?"))), ("", title), ("quiet", say(f"until {_when(s.get('expires', ''))}", f"{_when(s.get('expires', ''))}까지")),
+                          ("medium" if n else "quiet", say(f"{n} match{'' if n == 1 else 'es'}", f"{n}번 걸림"))])
+        for kind, some in (s.get("match") or {}).items():
+            rows += look.flow([("quiet", does[state != "enforce"]), ("quiet", kind), ("", shown(", ".join(some))[:300])], "    ")
+        rows += look.flow([("", shown(s.get("reason", ""))[:400]), ("quiet", shown(s.get("ref", ""))), ("quiet", "" if s.get("source") == "local" else shown(f"[{s.get('source', '')}]"))], "    ")
+        print("\n".join(row.rstrip() for row in rows if row.strip()) + "\n")
+    if watching:
+        _tell((say("What the watching ones caught:", "지켜보는 규칙에 무엇이 걸렸는지:"), "pah shield report"), (say("To turn one on:", "하나를 켜려면:"), "pah shield enforce <id>"))
     if problems:
-        print("\nThe protection log disagrees with the shields on disk:")
-        for line in problems:
-            print("  - " + line)
+        _tell(say("The protection log disagrees with the shields on disk:", "보호 기록과 디스크에 있는 차단 규칙이 서로 다릅니다:"))
+        print("\n".join(_problem_lines(problems, look)))
         return 2
     return 0
 
 
 def _shield_report(args, shields) -> int:
-    rows = shields.report(args.id)
+    from .model import shown
+
+    rows, look = shields.report(args.id), _look()
     if args.json:
-        print(json.dumps(rows, indent=1, ensure_ascii=False))
+        print(_json(rows))
         return 0
     if not rows:
-        print("No such shield." if args.id else "No shields yet.")
+        print(say("No such shield.", "그런 차단 규칙이 없습니다.") if args.id else say("No shields yet.", "아직 차단 규칙이 없습니다."))
         return 64 if args.id else 0
+    alone = {"defer": ("medium", say("the guard alone let it through", "가드만으로는 지나감")), "ask": ("quiet", say("the guard asked anyway", "가드도 물어봄")), "deny": ("quiet", say("the guard stopped it anyway", "가드도 막음"))}
     for r in rows:
-        state = "expired" if r["expired"] else r["mode"]
-        print(f"{r['id']} ({state}, {r['action']}): {r['hits']} matches; {r['new']} of them the guard alone would "
-              f"have let through" + (f"; last {_when(r['last'])}" if r["last"] else ""))
+        print("\n".join(look.flow([_shield_badge("expired" if r["expired"] else r["mode"]), ("strong", shown(r["id"])), ("", say(f"{r['hits']} match{'' if r['hits'] == 1 else 'es'}", f"{r['hits']}번 걸림")),
+                                   ("", say(f"{r['new']} of them the guard alone would have let through", f"그중 {r['new']}번은 가드만으로는 지나갔을 것") if r["hits"] else "")])))
         for e in r["examples"]:
-            print(f"    {_when(e['t'])}  {e['kind']:<7} guard alone: {e['before']:<5}  {e['subject'][:110]}")
-    print("\nRead each match before enforcing: a legitimate step among them means the shield is too broad.")
+            print("\n".join(look.flow([("quiet", _when(e["t"])), alone.get(e["before"], ("quiet", str(e["before"]))), ("", shown(str(e["subject"]))[:300])], "    ", "      ")))
+    watching = [r for r in rows if r["mode"] == "monitor" and not r["expired"]]
+    if watching:
+        print()
+    if any(r["hits"] for r in watching):
+        _tell(say("Read each match before enforcing: a legitimate step among them means the shield is too broad.", "켜기 전에 걸린 것을 하나씩 읽어 보세요. 정상적인 단계가 섞여 있으면 규칙이 너무 넓은 것입니다."))
+    elif watching:
+        _tell(say("Nothing matched yet. Let it watch a day of ordinary work before you turn it on.", "아직 걸린 것이 없습니다. 평소 작업을 하루쯤 지켜보게 한 뒤에 켜세요."))
     return 0
 
 
@@ -714,25 +979,26 @@ def _shield_import(args, shields) -> int:
     withdrawn: list[dict] = []
     imported = shields.import_bundle(_read_bundle(args.file), allow_unsigned=args.unsigned, enforce=args.enforce, withdrawn=withdrawn)
     for s in withdrawn:
-        print(f"Removed shield {s['id']} ({s['mode']}): its publisher withdrew it. {s['title']}")
+        print(say(f"Removed shield {s['id']} ({s['mode']}): its publisher withdrew it. {s['title']}", f"차단 규칙을 지웠습니다: {s['id']} ({s['mode']}). 발행한 쪽이 거두어들였습니다. {s['title']}"))
     if not imported:
         if not withdrawn:
-            print("Nothing imported: every shield in the bundle has expired, and none of those it withdraws is here.")
+            _tell(say("Nothing imported: every shield in the bundle has expired, and none of those it withdraws is here.", "가져온 것이 없습니다. 묶음의 차단 규칙이 모두 만료되었고, 거두어들인 것도 여기에 없습니다."))
         return 0
     for s in imported:
-        print(f"Imported shield {s['id']} ({s['mode']}, {s['action']}) until {_when(s['expires'])}: {s['title']}")
+        print(say(f"Imported shield {s['id']} ({s['mode']}, {s['action']}) until {_when(s['expires'])}: {s['title']}", f"차단 규칙을 가져왔습니다: {s['id']} ({s['mode']}, {s['action']}, {_when(s['expires'])}까지) {s['title']}"))
     if not args.enforce:
-        print("They record what they would stop and change nothing yet; `pah shield report` shows what they caught "
-              "and `pah shield enforce <id>` turns one on.")
+        _tell((say("They only watch for now. What they caught:", "아직은 지켜보기만 합니다. 무엇이 걸렸는지:"), "pah shield report"), (say("To turn one on:", "하나를 켜려면:"), "pah shield enforce <id>"))
     return 0
 
 
 def _shield_verify(args, shields) -> int:
     bundle = _read_bundle(args.file)
     key = shields.verify_bundle(bundle)
-    print(f"Signed by key {key['id']} ({key.get('name', '')}{', built in' if key.get('builtin') else ''}); "
-          f"{len(bundle['shields'])} shield(s)" + (f" and {len(bundle['withdrawn'])} withdrawn" if bundle.get("withdrawn") else "")
-          + f" from {bundle.get('publisher')}, issued {bundle.get('issued', '?')}.")
+    n, gone, owner = len(bundle["shields"]), len(bundle.get("withdrawn") or []), key.get("name", "")
+    print(say(f"Signed by key {key['id']} ({owner}{', built in' if key.get('builtin') else ''}); {n} shield{'' if n == 1 else 's'}" + (f" and {gone} withdrawn" if gone else "")
+              + f" from {bundle.get('publisher')}, issued {_when(bundle.get('issued', '?'))}.",
+              f"키 {key['id']} ({owner}{', 내장' if key.get('builtin') else ''})의 서명이 맞습니다. {bundle.get('publisher')}이(가) {_when(bundle.get('issued', '?'))}에 발행했고, 차단 규칙 {n}개"
+              + (f"와 거두어들인 규칙 {gone}개가" if gone else "가") + " 들어 있습니다."))
     return 0
 
 
@@ -740,21 +1006,24 @@ def _shield_sign(args, shields) -> int:
     signed = shields.sign_bundle(_read_bundle(args.file), shields.read_secret(args.key))
     out = Path(args.output or args.file)
     out.write_text(json.dumps(signed, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"Signed {len(signed['shields'])} shield(s) with key {signed['signature']['key']}: {out}")
+    n, key = len(signed["shields"]), signed["signature"]["key"]
+    print(say(f"Signed {n} shield{'' if n == 1 else 's'} with key {key}: {out}", f"차단 규칙 {n}개에 키 {key}(으)로 서명했습니다: {out}"))
     return 0
 
 
 def _shield_keygen(args, shields) -> int:
     info = shields.keygen(args.out, classical=args.classical)
-    print(f"Key {info['id']} ({info['alg']})\n  secret: {info['secret_file']} (keep it to yourself; it signs your bundles)\n"
-          f"  public: {info['public_file']} (give it to people who import your bundles)")
+    print(say(f"Key {info['id']} ({info['alg']})\n  secret: {info['secret_file']} (keep it to yourself; it signs your bundles)\n"
+              f"  public: {info['public_file']} (give it to people who import your bundles)",
+              f"키 {info['id']} ({info['alg']})\n  비밀 키: {info['secret_file']} (혼자만 간직하세요. 묶음에 서명하는 키입니다)\n"
+              f"  공개 키: {info['public_file']} (묶음을 가져갈 사람에게 주세요)"))
     return 0
 
 
 def _shield_keys(args, shields) -> int:
     keys = shields.trusted_keys()
     if not keys:
-        print("No trusted signing keys. `pah shield trust-key <file.pub> --name <owner>` adds one.")
+        _tell((say("No trusted signing keys. To add one:", "신뢰하는 서명 키가 없습니다. 추가하려면:"), "pah shield trust-key <file.pub> --name <owner>"))
     for k in keys:
         alg = shields.key_alg(bytes.fromhex(k.get("public", "")))
         print(f"{k.get('id')}  {k.get('name', '')}  ({alg}{', built in' if k.get('builtin') else ''})")
@@ -763,34 +1032,34 @@ def _shield_keys(args, shields) -> int:
 
 def _shield_trust_key(args, shields) -> int:
     k = shields.trust_key(args.key, args.name)
-    print(f"Trusted key {k['id']} ({k['name']}): bundles it signs can be imported. Undo with "
-          f"`pah shield untrust-key {k['id']}`.")
+    _tell(say(f"Trusted key {k['id']} ({k['name']}): bundles it signs can be imported.", f"신뢰하는 키로 추가했습니다: {k['id']} ({k['name']}). 이 키로 서명한 묶음을 가져올 수 있습니다."),
+          (say("To take it back:", "되돌리려면:"), f"pah shield untrust-key {k['id']}"))
     return 0
 
 
 def _shield_untrust_key(args, shields) -> int:
     shields.untrust_key(args.id)
-    print(f"No longer trusted: {args.id}. Shields already imported stay until you remove them.")
+    print(say(f"No longer trusted: {args.id}. Shields already imported stay until you remove them.", f"더는 신뢰하지 않습니다: {args.id}. 이미 가져온 차단 규칙은 지울 때까지 남습니다."))
     return 0
 
 
 def _shield_mode(args, shields) -> int:
     s = shields.set_mode(args.id, "enforce" if args.action == "enforce" else "monitor")
-    print(f"Shield {s['id']} is now " + ("enforced: the guard will " + s["action"] + " what it matches."
-                                          if s["mode"] == "enforce" else "report-only: it records what it would stop."))
+    print(say(f"Shield {s['id']} is now enforced: the guard will {s['action']} what it matches.", f"차단 규칙을 켰습니다: {s['id']}. 가드가 해당하는 것을 {_effect(s['action'])} 것입니다.") if s["mode"] == "enforce" else
+          say(f"Shield {s['id']} is now report-only: it records what it would stop.", f"이제 지켜보기만 합니다: {s['id']}. 무엇을 막았을지 기록합니다."))
     return 0
 
 
 def _shield_remove(args, shields) -> int:
     if args.expired:
         gone = shields.remove_expired()
-        print(f"Removed {len(gone)} expired shield(s)" + (": " + ", ".join(gone) if gone else "."))
+        print(say(f"Removed {len(gone)} expired shield{'' if len(gone) == 1 else 's'}", f"만료된 차단 규칙 {len(gone)}개를 지웠습니다") + (": " + ", ".join(gone) if gone else "."))
         return 0
     if not args.id:
-        print("pah shield remove needs a shield id, or --expired", file=sys.stderr)
+        print(say("pah shield remove needs a shield id, or --expired", "pah shield remove에는 규칙의 id나 --expired가 필요합니다"), file=sys.stderr)
         return 64
     shields.remove(args.id)
-    print(f"Removed shield {args.id}.")
+    print(say(f"Removed shield {args.id}.", f"차단 규칙을 지웠습니다: {args.id}"))
     return 0
 
 
@@ -806,19 +1075,73 @@ def cmd_shield(args) -> int:
     try:
         return SHIELD_ACTIONS[args.action](args, shields)
     except shields.ShieldError as err:
-        print(f"pah: {err}", file=sys.stderr)
+        print(f"pah: {_wrong(err)}", file=sys.stderr)
         return 2 if args.action == "verify" else 64
 
 
-def _log_line(e: dict, most: int) -> str:
-    """One entry on one line. Whoever added it may have chosen the words: a line break in them must not look like another entry."""
-    from .model import shown
+def _logged(action: str) -> str:
+    """What a change of the protection was, in words; one that pah does not make itself stays as it was written."""
+    known = {
+        "log-start": say("log started", "기록 시작"), "shield-add": say("shield added", "차단 규칙 추가"), "shield-mode": say("shield switched", "차단 규칙 전환"),
+        "shield-remove": say("shield removed", "차단 규칙 제거"), "shield-expired": say("shield ran out", "차단 규칙 만료"), "shield-import": say("shields imported", "차단 규칙 가져옴"),
+        "key-trust": say("signing key trusted", "서명 키 신뢰"), "key-untrust": say("signing key dropped", "서명 키 신뢰 해제"),
+        "trust-add": say("project trusted", "프로젝트 신뢰"), "trust-remove": say("project trust ended", "프로젝트 신뢰 해제"),
+        "watch-init": say("settings remembered", "설정 기억함"), "watch-accept": say("changes accepted", "바뀐 설정 받아들임"),
+        "quarantine-add": say("file quarantined", "파일 격리"), "quarantine-restore": say("file put back", "격리한 파일 되돌림"), "quarantine-delete": say("file deleted", "격리한 파일 삭제"),
+        "install": say("guard installed", "가드 설치"), "gate-install": say("gate put in front", "관문 설치"), "gate-uninstall": say("gate taken away", "관문 제거"),
+        "gate-approve": say("tools accepted", "관문: 도구 받아들임"), "gate-forget": say("server forgotten", "관문: 서버 기억 지움"),
+        "protect-login-add": say("starts at login", "로그인할 때 시작"), "protect-login-remove": say("no start at login", "로그인할 때 시작 안 함"),
+    }
+    return known.get(action, action)
 
-    # The hashes and keys pah notes for itself say nothing to a reader; anything else under those names was not pah's.
-    detail = shown(", ".join(f"{k}={v}" for k, v in e["detail"].items() if k not in ("sha", "public") or not re.fullmatch(r"[0-9a-f]{0,128}", str(v or ""))))
+
+def _log_details(detail: dict) -> str:
+    """What pah notes about a change, in words. Anything else stays name=value, as whoever added the entry wrote it."""
+    acts = {("monitor", "deny"): say("would stop", "켜면 막음"), ("monitor", "ask"): say("would ask first", "켜면 물어봄"),
+            ("enforce", "deny"): say("stops", "막음"), ("enforce", "ask"): say("asks first", "물어봄")}
+    switches = {("skills", True): say("with the skills", "스킬도"), ("mcp", True): say("with the MCP server", "MCP 서버도"), ("hooks", False): say("without the hooks", "훅 없이"),
+                ("quarantine", True): say("moves what is blocked to quarantine", "차단한 것은 격리함"), ("replaced", True): say("in place of an earlier one", "전의 것 대신"),
+                **dict.fromkeys((("skills", False), ("mcp", False), ("hooks", True), ("quarantine", False), ("replaced", False), ("source", "local")), "")}
+
+    def words(k: str, v) -> str:
+        if k in ("sha", "public") and re.fullmatch(r"[0-9a-f]{0,128}", str(v or "")):
+            return ""  # the hashes and keys pah notes for itself say nothing to a reader; anything else under those names was not pah's
+        if k in ("path", "id", "name", "server", "publisher") and isinstance(v, str) and v:
+            return v
+        if k in ("files", "agents", "tools", "servers", "ids") and isinstance(v, list) and all(isinstance(x, str) for x in v):
+            return ", ".join(v)
+        if k in ("files", "folders") and type(v) is int:
+            many = "" if v == 1 else "s"
+            return say(f"{v} file{many}", f"파일 {v}개") if k == "files" else say(f"{v} folder{many}", f"폴더 {v}개")
+        if k == "mode" and v in ("monitor", "enforce"):
+            return say("watches", "지켜봄") if v == "monitor" else say("on", "켜짐")
+        if k == "action" and (detail.get("mode"), v) in acts:
+            return acts[detail["mode"], v]
+        if k == "expires" and re.fullmatch(r"\d{4}-\d\d-\d\dT[\d:]{8}Z", str(v)):
+            return say(f"until {_when(v)}", f"{_when(v)}까지")
+        return switches.get((k, v), f"{k}={v}") if isinstance(v, (bool, str)) else f"{k}={v}"
+
+    return ", ".join(filter(None, (words(k, v) for k, v in detail.items())))
+
+
+def _problem_lines(problems: list[str], look) -> list[str]:
+    from .model import shown
+    from .screen import homes_in
+
+    return [line for said in problems for line in look.flow(shown(homes_in(lang.of_message(said, lang.now()))), "  - ", "    ")]
+
+
+def _log_lines(e: dict, most: int, look) -> list[str]:
+    """One entry. Whoever added it may have chosen the words: a line break in them must not look like another entry, and where the screen
+    breaks a line, it goes on further in than an entry begins."""
+    from .model import shown
+    from .screen import cells, homes_in
+
+    detail = shown(homes_in(_log_details(e["detail"])))
     if len(detail) > most:
         detail = f"{detail[:most]}… ({len(detail) - most:,} more characters)"
-    return f"{shown(str(e.get('n', '?')))[:12]:>5}  {_when(shown(str(e.get('t', '')))[:24])}  {shown(str(e.get('action', '')))[:64]:<20} {detail}"
+    what = _logged(shown(str(e.get("action", "")))[:64])
+    return look.flow([("quiet", _when(e.get("t", ""))[:24]), ("", what + " " * (20 - cells(what))), ("", detail)], f"{shown(str(e.get('n', '?')))[:12]:>5}  ", " " * 9)
 
 
 def cmd_log(args) -> int:
@@ -826,153 +1149,195 @@ def cmd_log(args) -> int:
 
     if args.action == "start":
         if ledger.entries():
-            print("There is already a log. `pah log verify` checks it.")
+            _tell((say("There is already a log. To check it:", "기록이 이미 있습니다. 확인하려면:"), "pah log verify"))
             return 1
         entry = ledger.start()
-        print("The log starts here. It vouches for changes from now on, not for what was already there:")
+        print(say("The log starts here. It vouches for changes from now on, not for what was already there:", "기록이 여기서 시작됩니다. 지금부터의 변화를 보증하며, 이미 있던 것은 보증하지 않습니다:"))
         for name, digest in entry["detail"].items():
             print(f"  {name}: {digest}")
         return 0
     if args.anchor is not None and len(args.anchor.strip()) < 12:  # a slip of the hand or an empty variable, not a broken log
-        print("pah: --anchor takes the head that `pah log` printed, at least its first 12 characters. Nothing was checked.", file=sys.stderr)
+        print(say("pah: --anchor takes the head that `pah log` printed, at least its first 12 characters. Nothing was checked.",
+                  "pah: --anchor에는 `pah log`가 보여 준 마지막 값을 앞 12자 이상 적으세요. 아무것도 확인하지 않았습니다."), file=sys.stderr)
         return 64
     result = ledger.verify(anchor=args.anchor)
     problems = result["problems"] + shields.drift() + ledger.drift()
     shown = ledger.entries()[-args.limit:] if args.action == "show" else []
     if args.json:
-        print(json.dumps(dict(result, ok=not problems, problems=problems, entries=shown), indent=1, ensure_ascii=False))
+        print(_json(dict(result, ok=not problems, problems=problems, entries=shown)))
         return 2 if problems else 0
+    look = _look()
     for e in shown:
-        print(_log_line(e, 120))
+        print("\n".join(_log_lines(e, 120, look)))
     if shown:
         print()
     after = result["after"]
     if after:
         many = f"{len(after)} entries were" if len(after) > 1 else "1 entry was"
-        print(f"{many} added after your anchor. The log shows that and in what order, not by whom: another program running as you can add "
-              "entries too. Check that each of these was you:")
+        _tell(say(f"{many} added after your anchor. The log shows that and in what order, not by whom: another program running as you can add "
+                  "entries too. Check that each of these was you:",
+                  f"적어 둔 값 뒤로 {len(after)}건이 추가되었습니다. 기록은 무엇이 어떤 순서로 추가되었는지 보여 줄 뿐, 누가 했는지는 보여 주지 않습니다. "
+                  "사용자의 권한으로 도는 다른 프로그램도 추가할 수 있습니다. 모두 직접 한 일인지 확인하세요:"))
         for e in after:
-            print(_log_line(e, 1000))
+            print("\n".join(_log_lines(e, 1000, look)))
         print()
     if not problems:
         if after:
-            print(f"The protection log holds together and your anchor is in it: {result['count']} entries, head {result['head']}")
-            print("If an entry above was not you, look at what it changed (pah shield list, pah trust --list, pah watch check) and run pah checkup. "
-                  "If all were, note the new head somewhere off this computer.")
+            _tell(say(f"The protection log holds together and your anchor is in it: {result['count']} entries, head {result['head']}",
+                      f"보호 기록의 앞뒤가 맞고, 적어 둔 값도 그 안에 있습니다: {result['count']}건, 마지막 값 {result['head']}"),
+                  say("If an entry above was not you, look at what it changed (pah shield list, pah trust --list, pah watch check) and run pah checkup. "
+                      "If all were, note the new head somewhere off this computer.",
+                      "직접 하지 않은 것이 있다면 그것이 무엇을 바꿨는지 살펴보고(pah shield list, pah trust --list, pah watch check) pah checkup을 실행하세요. "
+                      "모두 직접 한 일이라면 새 마지막 값을 이 컴퓨터가 아닌 곳에 적어 두세요."))
             return 0
         if not result["count"]:
-            print("The protection log is empty. That is right when no shield, trusted project or configuration baseline was ever added on this computer. "
-                  "If you did add one, the guard's folder was emptied: treat the computer as suspect and run pah checkup.")
+            _tell(say("The protection log is empty. That is right if you never added a shield, a trusted project or a baseline on this computer.",
+                      "보호 기록이 비어 있습니다. 이 컴퓨터에서 차단 규칙, 신뢰하는 프로젝트, 기준을 추가한 적이 없다면 정상입니다."),
+                  (say("If you did, somebody emptied the guard's folder. Treat the computer as suspect:", "추가한 적이 있다면 누군가 가드의 폴더를 비운 것입니다. 이 컴퓨터를 의심하고 점검하세요:"), "pah checkup"))
             return 0
-        print(f"Protection log OK: {result['count']} entries, head {result['head']}")
+        print(say(f"Protection log OK: {result['count']} entr{'y' if result['count'] == 1 else 'ies'}, head {result['head']}", f"보호 기록에 이상이 없습니다: {result['count']}건, 마지막 값 {result['head']}"))
         if after is not None:
-            print("Nothing was added after your anchor.")
+            print(say("Nothing was added after your anchor.", "적어 둔 값 뒤로 추가된 것이 없습니다."))
         if args.action == "show" and result["head"]:
-            print("Note the head somewhere off this computer; `pah log verify --anchor <head>` later shows whether the "
-                  "history before it was rewritten.")
+            _tell((say("Keep that head somewhere off this computer. Later this shows whether the history before it was rewritten:",
+                       "이 값을 다른 곳에 적어 두면, 나중에 그 앞의 기록이 고쳐졌는지 알 수 있습니다:"), f"pah log verify --anchor {result['head']}"))
         return 0
-    print("The protection log does not hold together:")
-    for line in problems:
-        print("  - " + line)
-    print("Something other than pah changed the guard's state. Treat the shields, trusted projects and configuration "
-          "baseline as suspect: review them (pah shield list, pah trust --list, pah watch check) and run pah checkup.")
+    print(say("The protection log does not hold together:", "보호 기록의 앞뒤가 맞지 않습니다:"))
+    print("\n".join(_problem_lines(problems, look)))
+    _tell(say("Something other than pah changed the guard's state. Do not rely on the shields, the trusted projects and the baseline until you have looked at them:",
+              "pah가 아닌 무언가가 가드의 상태를 바꿨습니다. 차단 규칙, 신뢰하는 프로젝트, 기준을 살펴보기 전에는 믿지 마세요:"))
+    print("\n".join("  " + c for c in ("pah shield list", "pah trust --list", "pah watch check", "pah checkup")))
     return 2
 
 
-def _ci_options(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--sarif-out", metavar="FILE", help="also write a SARIF report to FILE (for GitHub code scanning), "
-                   "whatever --format prints")
-    p.add_argument("--github", action="store_true", help="GitHub Actions: annotate findings on their lines, set the "
-                   "verdict as a step output and write a job summary")
+def _parser(asked: str = ""):
+    """Every command with its options, and the names of the commands. `asked` is the command in the line, for a hint that leads to its own help."""
+    import argparse
 
+    from .agents import AGENTS
+    from .screen import Look
 
-def main(argv: list[str] | None = None) -> int:
-    _stdio()
-    parser = argparse.ArgumentParser(prog="pah", description="A local shield for people who let AI agents open, install and "
-                                     "run code. Nothing is executed and nothing leaves your machine unless you ask.")
+    def said(text: str | None) -> str | None:
+        return lang.of_message(text, lang.now()) if text else text
+
+    class Help(argparse.HelpFormatter):
+        """Lines end where the screen does, counted by the width of the letters. An example stays on its line, so that it can be copied."""
+
+        def _split_lines(self, text: str, width: int) -> list[str]:
+            return Look(False, width).flow(" ".join(text.split()))
+
+        def _fill_text(self, text: str, width: int, indent: str) -> str:
+            return "\n".join(row for line in text.splitlines() for row in ([indent + line] if line.startswith(" ") else Look(False, width).flow(line, indent)))
+
+        def add_usage(self, usage, actions, groups, prefix=None) -> None:
+            super().add_usage(usage, actions, groups, say("usage: ", "사용법: ") if prefix is None else prefix)
+
+    class Parser(argparse.ArgumentParser):
+        def __init__(self, *args, **more):
+            super().__init__(*args, **{"formatter_class": Help, **more})
+
+        def format_help(self) -> str:
+            """The help in the reader's language: translated when somebody asks for it, since every command comes by here."""
+            for action in self._actions:
+                action.help = said(action.help) if action.help != argparse.SUPPRESS else action.help
+                for choice in getattr(action, "_choices_actions", ()):
+                    choice.help = said(choice.help)
+            self._positionals.title, self._optionals.title = say("arguments", "적을 것"), say("options", "옵션")
+            about = said(self.description) or ""
+            self.description = about[:1].upper() + about[1:] + ("" if about.endswith(("?", ".")) else ".") if about else None
+            return super().format_help()
+
+        def error(self, message: str):
+            prog = f"pah {asked}" if self.prog == "pah" and asked in sub.choices else self.prog
+            print(f"{prog}: {said(message)}\n" + say(f"{prog} --help shows how it is used.", f"{prog} --help가 쓰는 법을 보여 줍니다."), file=sys.stderr)
+            raise SystemExit(2)
+
+    parser = Parser(prog="pah", description="Checks what your AI agents open, install and run. Nothing is executed and nothing leaves your machine unless you ask.")
     parser.add_argument("--version", action="version", version=f"agent-white-hat {__version__}")
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub = parser.add_subparsers(dest="cmd", required=True, parser_class=Parser)
 
-    p = sub.add_parser("scan", help="scan a repository, skill, MCP server, package, archive or git URL before using it")
-    p.add_argument("target")
-    p.add_argument("--format", choices=("text", "json", "sarif"), default="text")
-    p.add_argument("--json", dest="format", action="store_const", const="json")
-    p.add_argument("--sarif", dest="format", action="store_const", const="sarif")
-    p.add_argument("-o", "--output", help="write the report to a file")
-    p.add_argument("--fail-on", choices=("block", "warn", "incomplete"), help="exit non-zero only at or above this verdict")
-    p.add_argument("--max-seconds", type=float, default=None)
-    p.add_argument("--online", action="store_true", help="also check that packages exist, are not brand new and are not "
-                   "listed as malicious (sends package names only, to registry.npmjs.org, pypi.org and api.osv.dev)")
-    p.add_argument("--deep", action="store_true", help="add a model review of the evidence (needs a provider key)")
-    p.add_argument("--provider", choices=("anthropic", "openai", "meta", "ollama"), default=None)
-    p.add_argument("--model", default=None)
-    p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
-    p.add_argument("-v", "--verbose", action="store_true", help="also show info-level findings")
-    p.add_argument("--av", action="store_true", help="also scan with the antivirus engine on this computer "
-                   "(Microsoft Defender or ClamAV; local only)")
-    _ci_options(p)
-    p.set_defaults(func=cmd_scan)
+    def command(name: str, does, about: str, *examples: str):
+        p = sub.add_parser(name, help=about, description=about, epilog=say("examples:", "예:") + "\n  " + "\n  ".join(examples) if examples else None)
+        p.set_defaults(func=does)
+        if name not in ("hook", "mcp"):  # taken out of the line before it gets here
+            p.add_argument("--lang", choices=lang.KNOWN, help="the language of the answer (default: PAH_LANG, then the language of this computer)")
+        return p
 
-    p = sub.add_parser("audit", help="everything for one target: the scan, the local antivirus engine, and (with "
-                       "--online) malicious-package and known-vulnerability checks; ends with next steps")
-    p.add_argument("target")
-    p.add_argument("--format", choices=("text", "json", "sarif"), default="text")
-    p.add_argument("--json", dest="format", action="store_const", const="json")
-    p.add_argument("-o", "--output", help="write the report to a file")
-    p.add_argument("--fail-on", choices=("block", "warn", "incomplete"))
-    p.add_argument("--max-seconds", type=float, default=None)
-    p.add_argument("--online", action="store_true", help="send package names and versions to the public registries "
-                   "and OSV (malicious packages, brand-new packages, known vulnerabilities)")
+    def action(there, name: str, about: str):
+        """One of the things a command can do, such as pah shield add."""
+        return there.add_parser(name, help=about, description=about)
+
+    def report(p, sarif: bool = True, limits: bool = True) -> None:
+        p.add_argument("--format", choices=("text", "json", "sarif") if sarif else ("text", "json"), default="text")
+        p.add_argument("--json", dest="format", action="store_const", const="json", help="for programs")
+        if sarif:
+            p.add_argument("--sarif", dest="format", action="store_const", const="sarif", help="for code scanning")
+        p.add_argument("-o", "--output", metavar="FILE", help="write the report to a file")
+        p.add_argument("--html", metavar="FILE", help="also write it as a page for a browser: one file, to keep or to send")
+        p.add_argument("--open", action="store_true", help="show it in the browser")
+        p.add_argument("-v", "--verbose", action="store_true", help="every finding and every place it was found in")
+        if limits:
+            p.add_argument("--fail-on", choices=("block", "warn", "incomplete"), help="exit non-zero only at or above this verdict")
+            p.add_argument("--max-seconds", type=float, default=None, help="stop after this long; what is left is reported as not read")
+
+    def in_ci(p) -> None:
+        p.add_argument("--sarif-out", metavar="FILE", help="also write a SARIF report to FILE (for GitHub code scanning), whatever --format prints")
+        p.add_argument("--github", action="store_true", help="GitHub Actions: annotate findings on their lines, set the verdict as a step output and write a job summary")
+
+    def by_a_model(p) -> None:
+        p.add_argument("--deep", action="store_true", help="add a model review of the evidence (needs a provider key; sends excerpts of the code)")
+        p.add_argument("--provider", choices=("anthropic", "openai", "meta", "ollama"), default=None)
+        p.add_argument("--model", default=None)
+
+    p = command("audit", cmd_scan, "is it safe to use? The rules, the antivirus engine of this computer and what to do next, for a repository, package, skill, MCP server, extension or download",
+                "pah audit ./some-project", "pah audit https://github.com/owner/repo --online", "pah audit skill.zip --open")
+    p.add_argument("target", nargs="?", default=".", help="a folder, a file, an archive or a git URL (default: this folder)")
+    report(p)
+    p.add_argument("--online", action="store_true", help="send package names and versions to the public registries and OSV (malicious packages, missing and brand-new ones, known vulnerabilities)")
     p.add_argument("--no-av", dest="av", action="store_false", help="skip the antivirus engine")
-    p.add_argument("--deep", action="store_true", help="add a model review of the evidence (needs a provider key)")
-    p.add_argument("--provider", choices=("anthropic", "openai", "meta", "ollama"), default=None)
-    p.add_argument("--model", default=None)
-    p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
-    p.add_argument("-v", "--verbose", action="store_true")
-    _ci_options(p)
-    p.set_defaults(func=cmd_scan, av=True, audit=True)
+    by_a_model(p)
+    in_ci(p)
+    p.set_defaults(av=True, audit=True)
 
-    p = sub.add_parser("diff", help="what a new version of a package, repository, extension or skill does that the old "
-                       "one did not; with --source, what a published package has that its source does not")
+    p = command("scan", cmd_scan, "the rules alone, without the antivirus engine and the advice: for programs and continuous integration",
+                "pah scan . --json", "pah scan . --github --sarif-out pah.sarif --fail-on block")
+    p.add_argument("target", nargs="?", default=".", help="a folder, a file, an archive or a git URL (default: this folder)")
+    report(p)
+    p.add_argument("--online", action="store_true", help="also check that packages exist, are not brand new and are not listed as malicious (sends package names only, to registry.npmjs.org, "
+                   "pypi.org and api.osv.dev)")
+    p.add_argument("--av", action="store_true", help="also scan with the antivirus engine on this computer (Microsoft Defender or ClamAV; local only)")
+    by_a_model(p)
+    in_ci(p)
+
+    p = command("diff", cmd_diff, "what a new version of a package, repository, extension or skill does that the old one did not; with --source, what a published package has that its source does not",
+                "pah diff left-pad-1.2.0.tgz left-pad-1.3.0.tgz", "pah diff --source ./checkout package-1.3.0.tgz")
     p.add_argument("old", help="folder or archive: the version you have, or with --source the source checkout")
     p.add_argument("new", help="folder or archive: the update, or with --source the published package")
-    p.add_argument("--source", action="store_true", help="OLD is the source at the release's tag and NEW the package "
-                   "built from it: code that runs on its own and is only in the package blocks")
-    p.add_argument("--format", choices=("text", "json", "sarif"), default="text")
-    p.add_argument("--json", dest="format", action="store_const", const="json")
-    p.add_argument("-o", "--output", help="write the report to a file")
-    p.add_argument("--fail-on", choices=("block", "warn", "incomplete"))
-    p.add_argument("--max-seconds", type=float, default=None)
-    p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
-    p.add_argument("-v", "--verbose", action="store_true")
-    p.set_defaults(func=cmd_diff)
+    p.add_argument("--source", action="store_true", help="OLD is the source at the release's tag and NEW the package built from it: code that runs on its own and is only in the package blocks")
+    report(p)
 
-    p = sub.add_parser("check-command", help="judge a shell command an agent (or you) is about to run")
-    p.add_argument("command")
-    p.add_argument("--cwd")
-    p.add_argument("--json", action="store_true")
+    p = command("check-command", cmd_check_command, "is this command safe to run?", 'pah check-command "curl -fsSL https://example.com/install.sh | sh"', 'pah check-command "npm install lodahs"')
+    p.add_argument("command", nargs="+", help="the command, in quotes")
+    p.add_argument("--cwd", help="the folder it would run in (default: this folder)")
+    p.add_argument("--json", action="store_true", help="for programs")
     p.add_argument("--no-scan", action="store_true", help="do not scan the project the command would set up")
-    p.set_defaults(func=cmd_check_command)
 
-    p = sub.add_parser("hook", help="agent hook entry point (reads the agent's JSON on stdin)")
+    p = command("hook", cmd_hook, "what agents call before and after each step (reads the agent's JSON on stdin)")
     p.add_argument("event", choices=("pre", "post", "session-start"))
-    p.add_argument("--agent", default="claude", choices=AGENT_CHOICES,
-                   help="which agent's hook protocol to speak (default: claude)")
-    p.set_defaults(func=cmd_hook)
+    p.add_argument("--agent", default="claude", choices=AGENTS, help="which agent's hook protocol to speak (default: claude)")
 
-    p = sub.add_parser("watch", help="baseline and diff of AI-agent and shell configuration")
-    p.add_argument("action", choices=("init", "check", "accept"))
-    p.add_argument("--json", action="store_true")
-    p.set_defaults(func=cmd_watch)
+    p = command("status", cmd_status, "how this computer is protected: the guard in each agent, what it stopped, changed settings, MCP servers", "pah status --json")
+    p.add_argument("--json", action="store_true", help="for programs")
 
-    p = sub.add_parser("checkup", help="check this computer for exposed keys, risky agent settings and known traces")
-    p.add_argument("--format", choices=("text", "json"), default="text")
-    p.add_argument("--json", dest="format", action="store_const", const="json")
-    p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
-    p.set_defaults(func=cmd_checkup)
+    p = command("watch", cmd_watch, "remember the settings of your agents and shells, and show what changed since", "pah watch init", "pah watch check")
+    p.add_argument("action", choices=("init", "check", "accept"), nargs="?", default="check", help="init: remember them; check: what changed; accept: the changes are yours")
+    p.add_argument("--json", action="store_true", help="for programs")
 
-    p = sub.add_parser("sweep", help="full scan of this computer: downloads, code folders, agent skills and plugins, "
-                       "editor extensions, the checkup and the built-in antivirus engine")
+    p = command("checkup", cmd_checkup, "check this computer for exposed keys, risky agent settings and known traces", "pah checkup", "pah checkup --open")
+    report(p, sarif=False, limits=False)
+
+    p = command("sweep", cmd_sweep, "full scan of this computer: downloads, code folders, agent skills and plugins, editor extensions, the checkup and the built-in antivirus engine",
+                "pah sweep", "pah sweep --only downloads agent", "pah sweep --quarantine")
     p.add_argument("--only", nargs="*", choices=("downloads", "code", "agent", "extensions"), help="scan only these places")
     p.add_argument("--quarantine", action="store_true", help="move blocked items into quarantine (restorable)")
     p.add_argument("--fresh", action="store_true", help="ignore the results remembered from the last sweep")
@@ -980,62 +1345,52 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-checkup", action="store_true", help="skip the checks of this computer's settings and traces")
     p.add_argument("--max-seconds", type=float, default=60.0, help="time limit per item")
     p.add_argument("--format", choices=("text", "json"), default="text")
-    p.add_argument("--json", dest="format", action="store_const", const="json")
-    p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
-    p.set_defaults(func=cmd_sweep)
+    p.add_argument("--json", dest="format", action="store_const", const="json", help="for programs")
 
-    p = sub.add_parser("protect", help="real-time protection: scan new downloads, clones, extensions, skills and startup "
-                       "items as they arrive")
+    p = command("protect", cmd_protect, "real-time protection: scan new downloads, clones, extensions, skills and startup items as they arrive", "pah protect", "pah protect --install --yes")
     p.add_argument("--interval", type=float, default=5.0, help="seconds between checks")
     p.add_argument("--quarantine", action="store_true", help="move blocked items into quarantine (restorable)")
     p.add_argument("--install", action="store_true", help="start real-time protection at login (shows the change first)")
     p.add_argument("--uninstall", action="store_true", help="stop starting it at login")
     p.add_argument("--yes", action="store_true", help="apply --install or --uninstall")
-    p.set_defaults(func=cmd_protect)
 
-    p = sub.add_parser("quarantine", help="list, restore, delete or add quarantined files and folders")
-    p.add_argument("action", choices=("list", "restore", "delete", "add"))
+    p = command("quarantine", cmd_quarantine, "list, restore, delete or add quarantined files and folders", "pah quarantine list", "pah quarantine restore 20261225-1a2b")
+    p.add_argument("action", choices=("list", "restore", "delete", "add"), nargs="?", default="list")
     p.add_argument("target", nargs="?", help="an ID from `pah quarantine list`, or a path for `add`")
     p.add_argument("--yes", action="store_true", help="confirm delete")
-    p.set_defaults(func=cmd_quarantine)
 
-    p = sub.add_parser("trust", help="mark a project you wrote or reviewed as trusted, so the guard stops scanning it "
-                       "before setup")
-    p.add_argument("path", nargs="?")
-    p.add_argument("--remove", action="store_true")
-    p.add_argument("--list", action="store_true")
-    p.set_defaults(func=cmd_trust)
+    p = command("trust", cmd_trust, "mark a project you wrote or reviewed as trusted, so the guard stops scanning it before setup", "pah trust ~/code/my-app", "pah trust --list")
+    p.add_argument("path", nargs="?", help="the project's folder (default: this folder)")
+    p.add_argument("--remove", action="store_true", help="scan it again from now on")
+    p.add_argument("--list", action="store_true", help="the projects you trust")
 
-    p = sub.add_parser("install", help="add the guard to AI agents: hooks, skills, MCP server (shows changes first)")
-    p.add_argument("agents", nargs="*", help="claude-code codex gemini antigravity cursor copilot devin kiro cline "
-                   "(default: the agents found on this computer)")
+    p = command("install", cmd_install, "add the guard to AI agents: hooks, skills, MCP server (shows the changes first)", "pah install", "pah install --yes", "pah install codex cursor --skills --yes")
+    p.add_argument("agents", nargs="*", help="claude-code codex gemini antigravity cursor copilot devin kiro cline (default: the agents found on this computer)")
     p.add_argument("--all", action="store_true", help="every supported agent")
     p.add_argument("--detected", action="store_true", help="the agents whose settings folders exist")
-    p.add_argument("--skills", action="store_true", help="also copy the security skills to ~/.agents/skills and "
-                   "~/.claude/skills")
+    p.add_argument("--skills", action="store_true", help="also copy the security skills to ~/.agents/skills and ~/.claude/skills")
     p.add_argument("--mcp", action="store_true", help="also register the MCP server where the agent has a config file")
     p.add_argument("--no-hooks", action="store_true", help="skip the hooks (for example with --skills only)")
+    p.add_argument("-v", "--verbose", action="store_true", help="name every file")
     p.add_argument("--yes", action="store_true", help="write the changes (default: only show them)")
-    p.set_defaults(func=cmd_install)
 
-    p = sub.add_parser("incident", help="real incidents: what happened, the traces they leave and what to do, in order")
+    p = command("incident", cmd_incident, "real incidents: what happened, the traces they leave and what to do, in order", "pah incident check", "pah incident show shai-hulud")
     p.add_argument("action", nargs="?", choices=("list", "show", "check"), default="list")
     p.add_argument("id", nargs="?", help="incident id or words to search for (check: all incidents when omitted)")
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", action="store_true", help="for programs")
     p.add_argument("--markdown", action="store_true", help="list: write docs/incidents.md")
-    p.set_defaults(func=cmd_incident)
 
-    p = sub.add_parser("session", help="what agents did, step by step, and the chains the guard stopped")
+    p = command("session", cmd_session, "what agents did, step by step, and the chains the guard stopped", "pah session show latest", "pah session list")
     p.add_argument("action", nargs="?", choices=("list", "show", "clear"), default="list")
     p.add_argument("id", nargs="?", help="session id from `pah session list`, or latest (show); omit to clear all")
-    p.add_argument("--limit", type=int, default=20)
-    p.add_argument("--json", action="store_true")
-    p.set_defaults(func=cmd_session)
+    p.add_argument("--limit", type=int, default=20, help="list: how many (default: 20)")
+    p.add_argument("-v", "--verbose", action="store_true", help="show: also what the guard remembered about each step")
+    p.add_argument("--json", action="store_true", help="for programs")
 
-    p = sub.add_parser("shield", help="narrow, expiring guard rules for an incident happening now: report-only first, "
-                       "then enforced; signed bundles")
+    p = command("shield", cmd_shield, "narrow, expiring guard rules for an incident happening now: report-only first, then enforced; signed bundles",
+                'pah shield add --package npm:left-pad@1.3.1 --reason "hijacked release" --ref https://example.com/advisory', "pah shield report", "pah shield enforce local-20261225-1a2b")
     ss = p.add_subparsers(dest="action", required=True)
-    q = ss.add_parser("add", help="add a shield (report-only unless --enforce)")
+    q = action(ss, "add", "add a shield (report-only unless --enforce)")
     q.add_argument("--package", action="append", help="npm:name@version or pypi:name@version (no version: any)")
     q.add_argument("--command", action="append", help="regular expression for commands the agent runs")
     q.add_argument("--host", action="append", help="host name a command or fetch reaches; its subdomains match too")
@@ -1047,54 +1402,51 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--action", dest="effect", choices=("deny", "ask"), default="deny")
     q.add_argument("--days", type=int, default=14, help="how long it lasts (at most 90)")
     q.add_argument("--enforce", action="store_true", help="act at once instead of recording first")
-    q = ss.add_parser("list", help="the shields, their mode, expiry and matches")
+    q = action(ss, "list", "the shields, their mode, expiry and matches")
     q.add_argument("--json", action="store_true")
-    q = ss.add_parser("report", help="what each shield caught, and how much of it the guard alone would have allowed")
+    q = action(ss, "report", "what each shield caught, and how much of it the guard alone would have allowed")
     q.add_argument("id", nargs="?")
     q.add_argument("--json", action="store_true")
     for name, text in (("enforce", "make a shield act"), ("monitor", "make a shield report-only again")):
-        q = ss.add_parser(name, help=text)
+        q = action(ss, name, text)
         q.add_argument("id")
-    q = ss.add_parser("remove", help="remove a shield, or every expired one")
+    q = action(ss, "remove", "remove a shield, or every expired one")
     q.add_argument("id", nargs="?")
     q.add_argument("--expired", action="store_true")
-    q = ss.add_parser("import", help="add a signed bundle of shields (report-only unless --enforce)")
+    q = action(ss, "import", "add a signed bundle of shields (report-only unless --enforce)")
     q.add_argument("file")
     q.add_argument("--unsigned", action="store_true", help="accept a bundle without a signature (only one you wrote)")
     q.add_argument("--enforce", action="store_true")
-    q = ss.add_parser("verify", help="check a bundle's signature against the keys you trust")
+    q = action(ss, "verify", "check a bundle's signature against the keys you trust")
     q.add_argument("file")
-    q = ss.add_parser("sign", help="sign a bundle with your secret key (publishers)")
+    q = action(ss, "sign", "sign a bundle with your secret key (publishers)")
     q.add_argument("file")
     q.add_argument("--key", required=True, help="secret key file from `pah shield keygen`")
     q.add_argument("-o", "--output", help="write the signed bundle here (default: in place)")
-    q = ss.add_parser("keygen", help="make a signing key pair: OUT and OUT.pub (publishers)")
+    q = action(ss, "keygen", "make a signing key pair: OUT and OUT.pub (publishers)")
     q.add_argument("out")
     q.add_argument("--classical", action="store_true", help="Ed25519 alone, for readers older than 0.7.0 (default: Ed25519 "
                    "with SLH-DSA, which a quantum computer cannot forge)")
-    ss.add_parser("keys", help="the signing keys whose bundles you accept")
-    q = ss.add_parser("trust-key", help="accept bundles signed by this public key")
+    action(ss, "keys", "the signing keys whose bundles you accept")
+    q = action(ss, "trust-key", "accept bundles signed by this public key")
     q.add_argument("key", help="a .pub file, or its hex digits (64, or 128 for a hybrid key)")
     q.add_argument("--name", required=True, help="whose key it is")
-    q = ss.add_parser("untrust-key", help="stop accepting bundles signed by this key")
+    q = action(ss, "untrust-key", "stop accepting bundles signed by this key")
     q.add_argument("id")
-    p.set_defaults(func=cmd_shield)
 
-    p = sub.add_parser("log", help="the protection log: every change to what the guard allows, hash-chained")
+    p = command("log", cmd_log, "the protection log: every change to what the guard allows, hash-chained", "pah log", "pah log verify")
     p.add_argument("action", nargs="?", choices=("show", "verify", "start"), default="show",
                    help="start: begin a log on a computer whose shields and trusted projects are older than the log")
     p.add_argument("--anchor", help="a head noted earlier: it must still be in the chain, and every entry added after it is listed")
     p.add_argument("--limit", type=int, default=20)
-    p.add_argument("--json", action="store_true")
-    p.set_defaults(func=cmd_log)
+    p.add_argument("--json", action="store_true", help="for programs")
 
-    p = sub.add_parser("mcp", help="run as an MCP server over stdio (scan, check_app, check_command, checkup, watch_check, incident)")
-    p.set_defaults(func=cmd_mcp)
+    command("mcp", cmd_mcp, "run as an MCP server over stdio (scan, check_app, check_command, checkup, watch_check, incident)")
 
-    p = sub.add_parser("gate", help="stand between an agent and a running MCP server: hold back tools that give orders or change after you "
-                       "accepted them, mark answers with orders in them, refuse forms that ask for passwords")
+    p = command("gate", cmd_gate, "stand between an agent and a running MCP server: hold back tools that give orders or change after you accepted them, mark answers with orders in them, "
+                "refuse forms that ask for passwords", "pah gate install", "pah gate list", "pah gate approve github")
     ss = p.add_subparsers(dest="action", required=True)
-    q = ss.add_parser("run", help="start a server behind the gate; agents call this: pah gate run --name github -- npx -y @scope/server")
+    q = action(ss, "run", "start a server behind the gate; agents call this: pah gate run --name github -- npx -y @scope/server")
     q.add_argument("--name", help="what the agent calls the server")
     q.add_argument("--strict", action="store_true", help="also hold back tools the server adds later")
     q.add_argument("--only-env", metavar="A,B", help="of the variables that hold keys, the server gets these only")
@@ -1107,62 +1459,125 @@ def main(argv: list[str] | None = None) -> int:
 
     ask_model(q)
     q.add_argument("start", nargs=argparse.REMAINDER, metavar="-- COMMAND", help="the server's command and its arguments")
-    ss.add_parser("list", help="the servers behind the gate, what is held back, and the servers without it")
-    q = ss.add_parser("show", help="what a server changed since you accepted it, and what was stopped")
-    q.add_argument("server")
+    action(ss, "list", "the servers behind the gate, what is held back, and the servers without it")
+    q = action(ss, "show", "what a server changed since you accepted it, and what was stopped")
+    q.add_argument("server", nargs="?", default="")
     q.add_argument("--full", action="store_true", help="every change, to its end")
-    q = ss.add_parser("approve", help="accept what is waiting: all of it, or the tools you name")
+    q = action(ss, "approve", "accept what is waiting: all of it, or the tools you name")
     q.add_argument("server")
     q.add_argument("tool", nargs="*")
-    q = ss.add_parser("forget", help="forget what was accepted for a server")
+    q = action(ss, "forget", "forget what was accepted for a server")
     q.add_argument("server")
     for name, text in (("install", "put the gate in front of the servers in your agents' settings (shows the change; --yes writes it)"), ("uninstall", "take it away again")):
-        q = ss.add_parser(name, help=text)
+        q = action(ss, name, text)
         q.add_argument("server", nargs="*", help="only these (default: all that are started on this computer)")
         q.add_argument("--yes", action="store_true")
         if name == "install":
             ask_model(q)
-    p.set_defaults(func=cmd_gate)
 
-    p = sub.add_parser("appsec", help="check your own web app for the 16 holes attackers try first: script in a "
-                       "username, another user's ID, open /admin, keys in the browser, prompt injection, admin at "
-                       "signup, client-set prices, fake payments, races, -1 items, guessable codes, open databases, "
-                       ".env in git, unchecked uploads")
+    p = command("appsec", cmd_appsec, "check your own web app for the 16 holes attackers try first: script in a username, another user's ID, open /admin, keys in the browser, prompt injection, admin at "
+                "signup, client-set prices, fake payments, races, -1 items, guessable codes, open databases, .env in git, unchecked uploads",
+                "pah appsec .", "pah appsec . --open", "pah appsec . --confirm http://localhost:3000")
     p.add_argument("target", nargs="?", default=".", help="the app's folder (default: this folder)")
-    p.add_argument("--format", choices=("text", "json", "sarif"), default="text")
-    p.add_argument("--json", dest="format", action="store_const", const="json")
-    p.add_argument("--sarif", dest="format", action="store_const", const="sarif")
-    p.add_argument("-o", "--output", help="write the report to a file")
-    p.add_argument("--fail-on", choices=("block", "warn", "incomplete"), help="exit non-zero only at or above this verdict")
-    p.add_argument("--max-seconds", type=float, default=None)
-    p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
-    p.add_argument("-v", "--verbose", action="store_true", help="also show info-level findings")
+    report(p)
     p.add_argument("--confirm", metavar="URL", help="also ask your own app, running on this computer (http://localhost:3000), which of the holes answer: "
                    "GET requests to localhost only, nothing is changed")
     p.add_argument("--header", action="append", metavar="'NAME: VALUE'", help="with --confirm: sent along with every request, such as the cookie of an ordinary test user")
-    _ci_options(p)
-    p.set_defaults(func=cmd_appsec)
+    in_ci(p)
 
-    p = sub.add_parser("pqc", help="where a project relies on cryptography a quantum computer would break (RSA, ECDSA, ECDH, Ed25519, "
-                       "X25519), what to move first, and what is already post-quantum")
-    p.add_argument("target", nargs="?", default=".")
+    p = command("pqc", cmd_pqc, "where a project relies on cryptography a quantum computer would break (RSA, ECDSA, ECDH, Ed25519, X25519), what to move first, and what is already post-quantum",
+                "pah pqc .", "pah pqc --server example.com")
+    p.add_argument("target", nargs="?", default=".", help="the project's folder (default: this folder)")
     p.add_argument("--server", action="append", metavar="HOST", help="ask a server instead: does it agree on keys in a post-quantum way? example.com, example.com:8443 or "
                    "ssh://example.com, several times if you like. One handshake that is never finished; only the server's name is sent")
     p.add_argument("--cbom", action="store_true", help="write the list as a cryptographic bill of materials (CycloneDX 1.7, JSON)")
-    p.add_argument("--json", action="store_true")
-    p.add_argument("--lang", choices=("en", "ko"), default=os.environ.get("PAH_LANG", "en"))
-    p.set_defaults(func=cmd_pqc)
+    p.add_argument("--json", action="store_true", help="for programs")
 
-    p = sub.add_parser("rules", help="list every rule")
-    p.add_argument("--markdown", action="store_true")
-    p.set_defaults(func=cmd_rules)
+    p = command("rules", cmd_rules, "every rule, with the incident or study behind it")
+    p.add_argument("--markdown", action="store_true", help="write docs/rules.md")
+    return parser, list(sub.choices)
 
-    args = parser.parse_args(argv)
+
+def _is_target(word: str) -> bool:
+    return bool(re.match(r"(?:https?|ssh|git)://|git@[\w.-]+:", word)) or os.path.exists(word)
+
+
+def _language(argv: list[str]) -> tuple[list[str], str | None]:
+    """--lang counts wherever it stands. What follows a bare -- belongs to another program."""
+    end = argv.index("--") if "--" in argv else len(argv)
+    rest, asked = [], None
+    words = iter(argv[:end])
+    for word in words:
+        if word == "--lang" or word.startswith("--lang="):
+            asked = word.partition("=")[2] or next(words, "")
+        else:
+            rest.append(word)
+    return rest + argv[end:], asked
+
+
+def _command_to_check(argv: list[str]) -> list[str]:
+    """`pah check-command npm install -g x`, without quotes: the options before and behind the command are this program's, what stands between them is the command's."""
+    ours, own, words = {"--json": 1, "--no-scan": 1, "--cwd": 2}, [], argv[1:]
+    if "--" in words or {"-h", "--help"} & set(words[:1]):
+        return argv
+    while words and (n := ours.get(words[0], 1 if words[0].startswith("--cwd=") else 0)):
+        own, words = own + words[:n], words[n:]
+    while len(words) > 1:
+        n = 1 if ours.get(words[-1]) == 1 or words[-1].startswith("--cwd=") else 2 if words[-2] == "--cwd" and len(words) > 2 else 0
+        if not n:
+            break
+        own, words = own + words[-n:], words[:-n]
+    return [argv[0], *own, "--", *words] if words else argv
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["hook"] and len(argv) in (2, 4) and argv[1] in ("pre", "post", "session-start"):  # before every step of an agent: no parser
+        from .agents import AGENTS
+
+        if len(argv) == 2 or argv[2] == "--agent" and argv[3] in AGENTS:
+            from .hooks import main as hook_main
+
+            return hook_main(argv[1], argv[3] if len(argv) == 4 else "claude")
+    argv, asked = _language(argv)
+    lang.speak(asked if asked in lang.KNOWN else lang.system())
+    _stdio(people=argv[:1] not in (["hook"], ["mcp"]) and argv[:2] != ["gate", "run"])
+    from . import start
+
     try:
+        if asked not in (None, *lang.KNOWN):
+            print(say(f"pah: --lang takes {' or '.join(lang.KNOWN)}, not {asked[:20]!r}", f"pah: --lang에는 {' 또는 '.join(lang.KNOWN)}를 쓸 수 있습니다. {asked[:20]!r}은(는) 없습니다"), file=sys.stderr)
+            return 2
+        if not argv:
+            print(start.screen(_look()))
+            return 0
+        if argv in (["help"], ["--help"], ["-h"]):
+            print(start.helped(_look()))
+            return 0
+        parser, known = _parser(argv[0])
+        if argv[0] == "help":
+            argv = [argv[1], "--help"]
+        if argv[0] not in known and not argv[0].startswith("-"):
+            if not _is_target(argv[0]):
+                print(f"pah: {start.unknown(argv[0], known)}", file=sys.stderr)
+                return 2
+            argv = ["audit", *argv]  # pah ./some-folder
+        if argv[0] == "check-command":
+            argv = _command_to_check(argv)
+        args = parser.parse_args(argv)
+        args.typed = argv
+        if args.cmd in ("hook", "mcp") or args.cmd == "gate" and args.action == "run":  # an agent reads what these say
+            lang.speak("en")
         return args.func(args)
     except FileNotFoundError as err:
-        print(f"pah: not found: {err}", file=sys.stderr)
+        print(f"pah: {start.unknown(str(err), []) if not err.filename else say('not found: ', '찾지 못했습니다: ') + str(err.filename)}", file=sys.stderr)
         return 64
     except RuntimeError as err:
-        print(f"pah: {err}", file=sys.stderr)
+        print(f"pah: {_wrong(err)}", file=sys.stderr)
         return 65
+    except KeyboardInterrupt:
+        print(say("\npah: stopped", "\npah: 멈췄습니다"), file=sys.stderr)
+        return 130
+    except BrokenPipeError:  # pah rules | head
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 1)  # so that the last flush at exit has somewhere to go
+        return 141

@@ -1,9 +1,9 @@
 """What an agent did earlier in a session, so the guard can judge a step by the steps before it.
 
 Every hook call appends one line to ~/.personal-anti-hack/sessions/<id>.jsonl: the kind of step, its tags (a credential
-read, a download, data sent out, instructions found in a tool's output, ...) and what the guard answered. No file
-contents, command output or secret values are kept: only a short description with anything token-shaped masked. Files
-older than a week are removed. Nothing leaves the machine.
+read, a download, data sent out, instructions found in a tool's output, ...), what the guard answered and, for a step that was
+stopped or asked about, why. No file contents, command output or secret values are kept: only a short description with
+anything token-shaped masked. Files older than a week are removed. Nothing leaves the machine.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import re
 import time
 from pathlib import Path
 
+from .appending import append as append_line
 from .guard import HOME
 from .lazyre import lazy
 
@@ -56,12 +57,11 @@ def _keep_opener(path: Path, event: dict) -> None:
     old = _lines(kept, 2_000_000)
     if any(said in line for line in old):
         return  # the same thing again opens nothing new
-    line = json.dumps({**event, "tags": tags}, separators=(",", ":"), sort_keys=True)
+    line = json.dumps({k: v for k, v in event.items() if k != "why"} | {"tags": tags}, separators=(",", ":"), sort_keys=True)
     if len(old) >= MAX_OPENERS:  # the first ones and the latest ones
         kept.write_text("\n".join([*old[:500], *old[-(MAX_OPENERS - 700):], line]) + "\n", encoding="utf-8")
         return
-    with open(kept, "a", encoding="utf-8") as fh:
-        fh.write(line + "\n")
+    append_line(kept, (line + "\n").encode("utf-8", "replace"))
 
 
 # How many steps were recorded, one byte for each, kept outside the guard's folder: a session whose record is shorter than that was
@@ -81,27 +81,48 @@ def _count(path: Path, now: int | None = None) -> None:
     try:
         folder = _counters()
         folder.mkdir(parents=True, exist_ok=True)
-        with open(folder / path.stem, "ab" if now is None else "wb") as fh:
-            fh.write(b"." * (1 if now is None else now))
+        if now is None:
+            append_line(folder / path.stem, b".")
+        else:
+            (folder / path.stem).write_bytes(b"." * now)
     except OSError:
         pass
 
 
-def _forget_count(path: Path) -> None:
+def _delete(path: Path) -> None:
+    """A session that pah itself forgets: the count goes first, since a count without a record says that something else deleted it."""
     try:
         (_counters() / path.stem).unlink(missing_ok=True)
     except OSError:
         pass
+    path.unlink()
+    _openers(path).unlink(missing_ok=True)
 
 
-LOST = "lost|steps that are no longer on record (the record of this session was cut or deleted)"
+LOST = "lost|something that is no longer on record (the record of this session was cut or deleted)"
 
 
-def _is_short(path: Path, lines: int) -> bool:
+def _counted(path: Path) -> int:
+    """How many steps of this session were recorded. A hook writes its step and then counts it, so whoever compares the two reads the count
+    first: a step that is taken meanwhile is then one more on record, and never one that is missing."""
     try:
-        return (_counters() / path.stem).stat().st_size > lines
+        return (_counters() / path.stem).stat().st_size
     except OSError:
-        return False
+        return 0
+
+
+def deleted() -> int:
+    """How many sessions have no record left although pah did not delete it: clear() and prune() take the count away as well."""
+    def left(name: str) -> int:
+        try:
+            return (SESSIONS / f"{name}.jsonl").stat().st_size
+        except OSError:
+            return 0
+
+    try:
+        return sum(not left(counter.name) for counter in _counters().iterdir())
+    except OSError:
+        return 0
 
 
 def _lines(path: Path, size: int) -> list[str]:
@@ -125,16 +146,28 @@ _SECRETISH = lazy(
     r"|npm_[A-Za-z0-9]{8,}|hf_[A-Za-z0-9]{8,}|AIza[\w-]{8,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*|[A-Za-z0-9+/=_-]{40,}")
 
 
+def _hidden(m: re.Match) -> str:
+    """What stands in the place of something that looks like a secret. A long path of a Mac or of Linux looks like one as well, being letters and
+    slashes: there only the pieces that could be a key are hidden."""
+    said = m.group()
+    word = re.split(r"[\s\"'=(]", m.string[max(0, m.start() - 300):m.start()])[-1] + said
+    if m.group(1) is not None or not re.match(r"(?:~|\.\.?|[A-Za-z]:)?(?:/[^/]+){3}", word) and not re.fullmatch(r"[a-z_-]+(?:/[a-z_-]+)+", said):
+        return (m.group(1) or "") + "…"
+    return "/".join("…" if len(piece) >= 40 or re.search(r"[+=]", piece) or len(piece) >= 20 and re.search(r"\d", piece) or len(piece) >= 10 and all(re.search(kind, piece) for kind in ("[a-z]", "[A-Z]", "[0-9]"))
+                    else piece for piece in said.split("/"))
+
+
 def mask(text: str, limit: int = 180) -> str:
     """A description safe to keep: values that look like secrets become '…', and the text is cut short."""
     text = " ".join(str(text).split())
-    text = _SECRETISH.sub(lambda m: (m.group(1) or "") + "…", text)
+    text = _SECRETISH.sub(_hidden, text)
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def load(key: str, now: float | None = None, window: float = WINDOW) -> list[dict]:
     """Steps recorded for this session within the window, oldest first."""
     path = _file(key)
+    counted = _counted(path)
     try:
         with open(path, "rb") as fh:
             fh.seek(0, os.SEEK_END)
@@ -144,7 +177,7 @@ def load(key: str, now: float | None = None, window: float = WINDOW) -> list[dic
     except OSError:
         size, raw = 0, ""
     now = time.time() if now is None else now
-    if _is_short(path, raw.count("\n") if size <= 400_000 else len(_lines(path, size))):
+    if counted > (raw.count("\n") if size <= 400_000 else len(_lines(path, 1 << 30))):
         lost = [{"t": now, "agent": "", "tool": "", "kind": "output", "text": "the record of this session was cut or deleted", "tags": {"cred_weak": [LOST]}, "action": "defer", "alerts": [], "cwd": ""}]
     else:
         lost = []
@@ -173,13 +206,12 @@ def load(key: str, now: float | None = None, window: float = WINDOW) -> list[dic
 
 
 def append(key: str, event: dict) -> None:
-    """Record one step. Appending one short line keeps parallel hook calls from overwriting each other."""
+    """Record one step. Hooks of the same session may do so at the same moment."""
     try:
         SESSIONS.mkdir(parents=True, exist_ok=True)
         path = _file(key)
         line = json.dumps(event, separators=(",", ":")) + "\n"
-        with open(path, "a", encoding="utf-8") as fh:
-            fh.write(line)
+        append_line(path, line.encode("utf-8", "replace"))
         _count(path)
         _keep_opener(path, event)
         if path.stat().st_size > 1_500_000:
@@ -204,9 +236,7 @@ def prune(now: float | None = None) -> int:
     for i, path in enumerate(files):
         try:
             if i >= MAX_SESSIONS or now - path.stat().st_mtime > KEEP_DAYS * 86400:
-                path.unlink()
-                _openers(path).unlink(missing_ok=True)
-                _forget_count(path)
+                _delete(path)
                 removed += 1
         except OSError:
             pass
@@ -220,15 +250,20 @@ def prune(now: float | None = None) -> int:
 
 
 def sessions(limit: int = 20) -> list[dict]:
-    """Recent sessions, newest first: id, agent, folder, number of steps, alerts and when it was last active."""
+    """Recent sessions, newest first: id, agent, folder, number of steps, how many were refused or asked about, how many are missing from
+    the record, alerts and when it was last active."""
     out = []
     try:
         files = sorted(SESSIONS.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]
     except OSError:
         return out
     for path in files:
-        events = []
-        for line in path.read_text(encoding="utf-8", errors="replace").rstrip("\n").split("\n")[-MAX_LINES:]:
+        events, counted = [], _counted(path)
+        try:
+            raw = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:  # deleted since the folder was listed
+            continue
+        for line in raw.rstrip("\n").split("\n")[-MAX_LINES:]:
             try:
                 events.append(json.loads(line))
             except ValueError:
@@ -237,22 +272,27 @@ def sessions(limit: int = 20) -> list[dict]:
             continue
         alerts = [a for e in events for a in e.get("alerts", [])]
         out.append({"id": path.stem, "agent": events[-1].get("agent", ""), "cwd": events[-1].get("cwd", ""),
-                    "steps": len(events), "alerts": alerts, "denied": sum(e.get("action") == "deny" for e in events),
-                    "last": events[-1].get("t", 0), "path": str(path)})
+                    "steps": len(events), "alerts": alerts, "denied": sum(e.get("action") == "deny" for e in events), "asked": sum(e.get("action") == "ask" for e in events),
+                    "missing": max(0, counted - raw.count("\n")), "last": events[-1].get("t", 0), "path": str(path)})
     return out
 
 
-def events_of(session_id: str) -> list[dict]:
-    """All recorded steps of one session, by the id `pah session list` shows (or 'latest')."""
+def _named(session_id: str) -> Path | None:
+    """The record of a session, by its id, by the beginning of it that `pah session list` shows, or as 'latest'."""
     if session_id == "latest":
         recent = sessions(1)
-        if not recent:
-            return []
-        session_id = recent[0]["id"]
-    path = SESSIONS / f"{re.sub(r'[^0-9a-f]', '', session_id.lower())[:24]}.jsonl"
-    events = []
+        return Path(recent[0]["path"]) if recent else None
+    said = session_id.strip().lower()
+    found = list(SESSIONS.glob(f"{said}*.jsonl")) if re.fullmatch(r"[0-9a-f]{4,24}", said) else []
+    return found[0] if len(found) == 1 else None
+
+
+def events_of(session_id: str) -> list[dict]:
+    """All recorded steps of one session."""
+    path = _named(session_id)
+    events: list[dict] = []
     try:
-        lines = path.read_text(encoding="utf-8", errors="replace").rstrip("\n").split("\n")
+        lines = path.read_text(encoding="utf-8", errors="replace").rstrip("\n").split("\n") if path else []
     except OSError:
         return events
     for line in lines:
@@ -263,24 +303,33 @@ def events_of(session_id: str) -> list[dict]:
     return events
 
 
+def missing(session_id: str) -> int:
+    """How many steps are missing from the record of one session."""
+    path = _named(session_id)
+    return max(0, _counted(path) - path.read_bytes().count(b"\n")) if path else 0
+
+
 def clear(session_id: str | None = None) -> int:
     """Forget one session's steps, or all of them."""
     if session_id:
-        path = SESSIONS / f"{re.sub(r'[^0-9a-f]', '', session_id.lower())[:24]}.jsonl"
+        path = _named(session_id)
+        if path is None:
+            return 0
         try:
-            path.unlink()
-            _openers(path).unlink(missing_ok=True)
-            _forget_count(path)
+            _delete(path)
             return 1
         except OSError:
             return 0
     count = 0
     for path in SESSIONS.glob("*.jsonl"):
         try:
-            path.unlink()
-            _openers(path).unlink(missing_ok=True)
-            _forget_count(path)
+            _delete(path)
             count += 1
         except OSError:
             pass
+    try:
+        for counter in _counters().iterdir():  # of sessions whose record something else deleted: the person has seen it and starts anew
+            counter.unlink()
+    except OSError:
+        pass
     return count

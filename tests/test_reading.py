@@ -11,6 +11,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 
 from pah import inside, lexspans, nameflow, parallel  # noqa: E402
 from pah.cmdopts import programs, started_by_options  # noqa: E402
@@ -136,10 +137,10 @@ class Shown(unittest.TestCase):
         import io
 
         from pah.cli import _Terminal
-        from pah.report import COLORS, RESET
+        from pah.screen import CODES, RESET
         held = io.StringIO()
-        _Terminal(held).write(COLORS["block"] + " BLOCK " + RESET + " a\x1b[2Kb\x1b]0;t\x07\n")
-        self.assertEqual(held.getvalue(), COLORS["block"] + " BLOCK " + RESET + " a\\x1b[2Kb\\x1b]0;t\\x07\n")
+        _Terminal(held).write(CODES["block"] + " BLOCK " + RESET + " a\x1b[2Kb\x1b]0;t\x07\n")
+        self.assertEqual(held.getvalue(), CODES["block"] + " BLOCK " + RESET + " a\\x1b[2Kb\\x1b]0;t\\x07\n")
 
 
 class Archives(unittest.TestCase):

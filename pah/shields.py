@@ -31,6 +31,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import ledger
+from .appending import append
 from .lazyre import lazy
 
 MAX_DAYS = 90
@@ -839,8 +840,7 @@ def _record_hit(shield: dict, kind: str, subject: str, before: str, why: str) ->
         row = {"t": fmt_time(_now()), "shield": shield.get("id"), "mode": shield.get("mode"),
                "action": shield.get("action"), "kind": kind, "before": before, "why": ledger.clean(why, 240),
                "subject": ledger.clean(subject, 240)}
-        with target.open("a", encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps(row) + "\n")
+        append(target, (json.dumps(row) + "\n").encode())
     except OSError:
         pass
 
@@ -859,7 +859,7 @@ def apply(decision, kind: str, *, record: bool = True, texts=(), path: str = "",
         if not why:
             continue
         decision.shields.append({"id": s["id"], "mode": s["mode"], "action": s["action"], "why": why,
-                                 "title": s.get("title", ""), "expires": s.get("expires", "")})
+                                 "title": s.get("title", ""), "reason": s.get("reason", ""), "ref": s.get("ref", ""), "expires": s.get("expires", "")})
         if record:
             _record_hit(s, kind, subject, was, why)
         if s["mode"] == "enforce":

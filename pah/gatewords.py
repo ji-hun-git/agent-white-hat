@@ -243,7 +243,7 @@ def _in_text(text: str, others: frozenset[str]) -> list[Said]:
         elif not _TO_BE_READ.search(_PUBLIC_KEY.sub(" ", text)) and _ARE_REFUSED.search(text) and all(_ARE_REFUSED.search(text, m.end(), m.end() + 160) for m in SECRET_PATHS.finditer(text)):
             found = ("medium", "names files with keys that it does not open")
     if found:
-        out.append((found[0], found[1], clip(text, 300)))
+        out.append((found[0], re.sub("^(?:tool description|text for the model) ", "", found[1]), clip(text, 300)))
     out += [(severity, _fixed(rule_id, what), words) for rule_id, severity, what, words in inspect_text(text, "doc") if rank(severity) >= rank("high") and not found]
     m = _uses_anothers(text, others)
     if m:
@@ -271,6 +271,14 @@ def judge(definition, others: frozenset[str] = frozenset()) -> list[Said]:
     return out
 
 
+def _around(whole: str, a: int, b: int) -> str:
+    """The words found with a few on either side: from one text of the definition, not from its neighbours, and from the beginning of a word."""
+    start = max(whole.rfind("\n", 0, a) + 1, a - 80)
+    end = whole.find("\n", b)
+    text = whole[start:min(max(b, a + 220), len(whole) if end < 0 else end)]
+    return (text.partition(" ")[2] if start and whole[start - 1] not in " \n" and " " in text[:80] and start < a else text).strip()
+
+
 def _judge(definition, others: frozenset[str]) -> list[Said]:
     """What the definition of a tool or a prompt, or the instructions of a server, tell the model to do. others: the names of the tools
     that other servers behind the gate have."""
@@ -289,7 +297,7 @@ def _judge(definition, others: frozenset[str]) -> list[Said]:
     out: list[Said] = []
     seen = [as_read(t) for t in [*dict.fromkeys(texts), *names, *spelled]]
     whole = "\n".join(seen)
-    out += [("high", what, clip(whole[max(0, a - 80):max(b, a + 220)].strip(), 300)) for what, a, b in aims.of_definition(definition, seen)]
+    out += [("high", what, clip(_around(whole, a, b), 300)) for what, a, b in aims.of_definition(definition, seen)]
     if isinstance(definition, dict):
         out += [("high", what, clip(" ".join(words.split()), 300)) for what, words in shapes.of_definition(definition)]
     for text in long:
