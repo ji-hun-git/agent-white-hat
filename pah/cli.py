@@ -851,6 +851,24 @@ def cmd_demo(args) -> int:
     return 0
 
 
+def cmd_completion(args) -> int:
+    from . import completion
+
+    if args.words:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace", newline="\n")  # what every shell's script reads, whatever its console shows
+        sys.stdout.write(completion.answer())
+        return 0
+    if args.shell:
+        sys.stdout.write(completion.script(args.shell))
+        return 0
+    look = _look()
+    print("\n".join(look.flow(say("The Tab key finishes commands, options, and the names of sessions, shields and incidents. Run the line for your shell once, then open a new terminal:",
+                                   "Tab 키가 명령과 옵션, 그리고 세션과 차단 규칙과 공격의 이름까지 이어서 써 줍니다. 쓰는 셸의 줄을 한 번 실행한 다음 터미널을 새로 여세요:"))))
+    for shell, command in completion.told():
+        print("\n  " + look.ink("quiet", shell) + "\n  " + look.ink("strong", command))
+    return 0
+
+
 def _incidents_for(arg: str | None):
     from . import incidents
 
@@ -1412,7 +1430,7 @@ def _parser(asked: str = ""):
     p.add_argument("--yes", action="store_true", help="apply --install or --uninstall")
 
     p = command("quarantine", cmd_quarantine, "list, restore, delete or add quarantined files and folders", "pah quarantine list", "pah quarantine restore 20261225-1a2b")
-    p.add_argument("action", choices=("list", "restore", "delete", "add"), nargs="?", default="list")
+    p.add_argument("action", choices=("list", "restore", "delete", "add"), nargs="?", default="list", help="list: what was moved away; restore: put it back; delete: remove it for good; add: move a file or folder there")
     p.add_argument("target", nargs="?", help="an ID from `pah quarantine list`, or a path for `add`")
     p.add_argument("--yes", action="store_true", help="confirm delete")
 
@@ -1432,13 +1450,13 @@ def _parser(asked: str = ""):
     p.add_argument("--yes", action="store_true", help="write the changes (default: only show them)")
 
     p = command("incident", cmd_incident, "real incidents: what happened, the traces they leave and what to do, in order", "pah incident check", "pah incident show shai-hulud")
-    p.add_argument("action", nargs="?", choices=("list", "show", "check"), default="list")
+    p.add_argument("action", nargs="?", choices=("list", "show", "check"), default="list", help="list: all of them; show: one, and what to do about it; check: their traces on this computer")
     p.add_argument("id", nargs="?", help="incident id or words to search for (check: all incidents when omitted)")
     p.add_argument("--json", action="store_true", help="for programs")
     p.add_argument("--markdown", action="store_true", help="list: write docs/incidents.md")
 
     p = command("session", cmd_session, "what agents did, step by step, and the chains the guard stopped", "pah session show latest", "pah session show latest --open", "pah session list")
-    p.add_argument("action", nargs="?", choices=("list", "show", "clear"), default="list")
+    p.add_argument("action", nargs="?", choices=("list", "show", "clear"), default="list", help="list: the latest sessions; show: one, step by step; clear: forget one, or all of them")
     p.add_argument("id", nargs="?", help="session id from `pah session list`, or latest (show); omit to clear all")
     p.add_argument("--limit", type=int, default=20, help="list: how many (default: 20)")
     p.add_argument("--all", action="store_true", help="show: every step, also the ordinary ones that a terminal leaves out")
@@ -1496,9 +1514,9 @@ def _parser(asked: str = ""):
 
     p = command("log", cmd_log, "the protection log: every change to what the guard allows, hash-chained", "pah log", "pah log verify")
     p.add_argument("action", nargs="?", choices=("show", "verify", "start"), default="show",
-                   help="start: begin a log on a computer whose shields and trusted projects are older than the log")
+                   help="show: the latest entries; verify: whether nobody changed them; start: begin a log on a computer whose shields and trusted projects are older than the log")
     p.add_argument("--anchor", help="a head noted earlier: it must still be in the chain, and every entry added after it is listed")
-    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--limit", type=int, default=20, help="how many entries (default: 20)")
     p.add_argument("--json", action="store_true", help="for programs")
 
     command("mcp", cmd_mcp, "run as an MCP server over stdio (scan, check_app, check_command, checkup, watch_check, incident)")
@@ -1552,6 +1570,10 @@ def _parser(asked: str = ""):
                    "ssh://example.com, several times if you like. One handshake that is never finished; only the server's name is sent")
     p.add_argument("--cbom", action="store_true", help="write the list as a cryptographic bill of materials (CycloneDX 1.7, JSON)")
     p.add_argument("--json", action="store_true", help="for programs")
+
+    p = command("completion", cmd_completion, "let the Tab key finish pah commands in your shell", "pah completion")
+    p.add_argument("shell", nargs="?", choices=("powershell", "bash", "zsh", "fish"), help="print what this shell has to load (default: how to set it up)")
+    p.add_argument("--words", action="store_true", help=argparse.SUPPRESS)  # what those scripts ask when the key is pressed
 
     p = command("rules", cmd_rules, "every rule, with the incident or study behind it")
     p.add_argument("--markdown", action="store_true", help="write docs/rules.md")
