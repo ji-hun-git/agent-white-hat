@@ -187,9 +187,22 @@ class SetupCommands(unittest.TestCase):
     QUIET = ["git status", "ls -la", "node --version", "python -c \"print(1)\"", "python -m pip list", "python -m venv .v",
              "code --version", "bash -c \"echo hi\"", "java -version", "Get-ChildItem", "cd src"]
 
+    INSIDE = ["ls && npm install", "cat x.txt | xargs npm install", "cat $(npm run x)", "echo `npm test`", "X=$(npm test) echo hi", "echo x > >(npm test)", "echo x > $(npm run where)", "echo 'npm install' | sh", "cat <<EOF | sh\nnpm install\nEOF", "find . -name x -exec npm install ;",
+              "rg --pre 'npm test' x", "sqlite3 x '.shell npm install'", "[ -d node_modules ] || npm ci", "cat a.py b.py && pytest", "ls\nnpm install", "(py x.py)", "time java A.java", r"C:\Windows\py.exe x.py", "sh a.sh b.sh"]
+    NAMED = ["cp a.py b.py", "git diff a.py b.py", "wc -l src/a.py src/b.py", "cat a.php b.php", "diff A.java B.java", "chmod +x a.sh b.sh", "cat pytest.ini", "cat tox.ini | grep envlist", "rg \"npm install\" .",
+             "grep -rn pytest requirements.txt", "head -5 gradlew", "echo \"run npm install first\"", "rm -f gradlew", "which pytest", "ls tests/pytest"]
+
     def test_running_the_projects_own_code_is_a_setup_step(self):
         self.assertEqual([c for c in self.RUN if not guard.SETUP.search(c)], [])
         self.assertEqual([c for c in self.QUIET if guard.SETUP.search(c)], [])
+        self.assertEqual([c for c in self.RUN + self.INSIDE if not guard.sets_up(c, "")], [])
+
+    def test_naming_it_is_none(self):
+        """Up to 0.8.0 `cat a.py b.py` was taken for `py b.py`: the project was scanned first, and in one with a warning the person was asked."""
+        self.assertEqual([c for c in self.QUIET + self.NAMED if guard.sets_up(c, "")], [])
+        with Folder({"a.py": "x = 1\n", "b.py": "x = 2\n"}) as root, mock.patch.object(guard, "repo_verdict", side_effect=AssertionError("scanned")):
+            for command in self.NAMED:
+                self.assertEqual(guard.check_command(command, str(root)).action, "defer", command)
 
 
 if __name__ == "__main__":

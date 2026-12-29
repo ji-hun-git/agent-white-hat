@@ -226,6 +226,7 @@ SENSITIVE_FILE = lazy(r"(?i)secret|credential|passw|token|\.env\b|\.pem\b|\.key\
 
 # ------------------------------------------------------------------------------------------- repo scans
 
+# An interpreter is a word of its own: `diff a.py b.py` does not run `py b.py`.
 SETUP = lazy(
     r"\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|ci|add|run|run-script|test|t|start|exec|rebuild|link|dlx|x)\b|\b(?:npm|pnpm|yarn|bun)\s*(?:$|&&|;|\|)"
     r"|\bpip[0-9.]*\s+(?:install\s+(?:-e\s+|--editable\s+)?(?:\.|-r\b|--requirement)|download\b)|\bpython[0-9.]*\s+(?:-m\s+(?:pytest|pip\s+install)|setup\.py)"
@@ -234,14 +235,14 @@ SETUP = lazy(
     r"|(?:^|[;&|]\s*)make\b|\bcmake\b|\bmeson\b|\bninja\b|\bgo\s+(?:run|generate|test|build)\b"
     # the project's own scripts, run through the shell or an interpreter, in Unix and Windows spellings
     r"|(?:^|[;&|\s(])\.{1,2}[\\/][\w.-]+|(?:^|[;&|(]\s*)[\w.-]+\.(?:bat|cmd)\b|\bcmd(?:\.exe)?\s+/[ck]\s"
-    r"|\b(?:ba|z|da|k)?sh\s+(?:-[a-z]+\s+)*(?!-)[\w./-]*(?:/[\w.-]+|\.sh\b)"
+    r"|(?<![\w.-])(?:ba|z|da|k)?sh\s+(?:-[a-z]+\s+)*(?!-)[\w./-]*(?:/[\w.-]+|\.sh\b)"
     r"|\b(?:pwsh|powershell)(?:\.exe)?\b[^\n;&|]*?(?:\s-f(?:ile)?\s|\.ps1\b)"
     r"|\b(?:node|nodejs|tsx|ts-node|bun|deno)(?:\.exe)?\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*(?!-)[\w./\\@-]*\.[cm]?[jt]sx?\b"
-    r"|\bnode(?:\.exe)?\s+\.(?=\s|$)|\b(?:npx|bunx|pnpx)\b|\bpy(?:\.exe)?\s+(?:-[0-9.]+\s+)?(?!-)[\w./\\-]+\.py\b"
+    r"|\bnode(?:\.exe)?\s+\.(?=\s|$)|\b(?:npx|bunx|pnpx)\b|(?<![\w.-])py(?:\.exe)?\s+(?:-[0-9.]+\s+)?(?!-)[\w./\\-]+\.py\b"
     r"|\bpython[0-9.]*(?:\.exe)?\s+-m\s+(?!pip\s+(?:list|show|freeze|check|index|--version|-V)\b|venv\b|ensurepip\b"
     r"|json\.tool\b|http\.server\b|pydoc\b|site\b|this\b|timeit\b|platform\b)[\w.]+"
-    r"|\bruby\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.rb\b|\bperl\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.pl\b|\bphp\s+(?:artisan\b|(?!-)[\w./\\-]+\.php\b)"
-    r"|\brake\b|\bjava\s+(?:-\S+\s+)*(?:-jar\b|(?!-)[\w./\\-]+\.java\b)|\bpre-commit\s+(?:run|install|try-repo)\b"
+    r"|\bruby\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.rb\b|\bperl\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.pl\b|(?<![\w.-])php\s+(?:artisan\b|(?!-)[\w./\\-]+\.php\b)"
+    r"|\brake\b|(?<![\w.-])java\s+(?:-\S+\s+)*(?:-jar\b|(?!-)[\w./\\-]+\.java\b)|\bpre-commit\s+(?:run|install|try-repo)\b"
     r"|\blefthook\s+(?:install|run)\b|\bmise\s+(?:install|run|exec|trust|x)\b|\bnix(?:-shell|-build|\s+(?:develop|build|run|shell))\b"
     r"|\bvagrant\s+up\b|(?:^|[;&|]\s*)just\b"
     # opening the folder in an editor runs its workspace tasks (runOn: folderOpen) and settings
@@ -266,10 +267,26 @@ _OWN_CALL = lazy(r"\b(?:from\s+pah(?:\.\w+)?\s+import|import\s+pah)\b[\s\S]{0,40
                  r"|\b(?:guard|install|uninstall|session|watch|ledger|shields|gatesetup|protect|cli)\s?\.\s?(?:approve|enforce|forget|clear|init|remove|add|delete|restore|write|apply|main|start|record|_\w+))\s*\("
                  r"|\bfrom\s+pah\.(?:session|watch|ledger|shields|gatesetup|protect|cli|install)\s+import\s+[^\n;]{0,200}\b(?:approve|enforce|forget|clear|init|remove|add|delete|restore|write|apply|main|start|record)\b")
 _OWN_FOLDER = lazy(r"\.personal-anti-hack(?![\w.-])", re.I)
+# These start no other program, whatever they are given: what they name is a file or a text to them.
+_ONLY_NAMES = {"cat", "tac", "head", "tail", "nl", "od", "xxd", "strings", "jq", "uniq", "cut", "diff", "cmp", "comm", "paste", "rev", "column", "type", "get-content", "gc", "wc", "ls", "dir", "gci",
+               "get-childitem", "stat", "file", "tree", "which", "where", "whereis", "get-command", "echo", "printf", "write-output", "realpath", "basename", "dirname", "touch", "mkdir", "chmod", "test", "test-path",
+               "grep", "egrep", "fgrep", "rg", "findstr", "select-string", "sls", "rm", "del", "remove-item", "unlink"}
 _OWN_NAME = lazy(r"(?:^|[\\/])(?:pah(?:\.exe|[\\/]entry\.py)?|pah_entry\.py)$", re.I)
 
 
 _HOME_IN_QUOTES = lazy(r"[\"']((?:~|\$HOME|\$\{HOME\})/[^\"'\n]{1,200})[\"']")
+
+
+def sets_up(command: str, cwd: str) -> bool:
+    """Whether a command starts code of the project, going by its words. `cat pytest.ini` and `rg "npm install"` only name such a command."""
+    from .cmdread import script_of
+
+    for m in list(SETUP.finditer(command))[:20]:
+        script = script_of(command, cwd)
+        cmd, line, k = script.at(m.start()) or (None, [], 0)
+        if not cmd or any(c.program not in _ONLY_NAMES for c in line[k:]) or cmd.start == m.start() or any(w.inner or w.text.startswith("--pre") for w in script._words(cmd)):
+            return True  # `echo "npm test" | sh`, `cat $(npm test)`, `X=$(npm test) echo`, `rg --pre …`
+    return False
 
 
 def controls_guard(texts: list[str], cwd: str) -> str:
@@ -736,7 +753,7 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     if controls_guard(texts, cwd):
         decision.stricter("ask", "agent-white-hat: trusting a project, accepting configuration changes, changing the "
                                  "guard's state or disabling it is the user's decision, not the agent's")
-    if scan_repos and (SETUP.search(command) or effects.runs_project(texts, cwd)) and not re.match(r"\s*git\s+clone\b", command):
+    if scan_repos and (sets_up(command, cwd) or effects.runs_project(texts, cwd)) and not re.match(r"\s*git\s+clone\b", command):
         root = project_root(target_dir(command, cwd))
         if root is not None and is_trusted(root):
             root = None

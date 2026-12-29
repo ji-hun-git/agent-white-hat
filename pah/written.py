@@ -296,7 +296,7 @@ def judge(event, act, wrote: set[str], decision) -> str:
     from .agents import ToolEvent
     from .cmdread import without_documents
     from .effects import runs_project, started_files, touches
-    from .guard import _script_findings, _unread, check_command, is_trusted, project_root, SETUP, target_dir
+    from .guard import _script_findings, _unread, check_command, is_trusted, project_root, sets_up, target_dir
     from .joined import taken
     from .model import rank
     from .shellfold import unfold
@@ -363,7 +363,7 @@ def judge(event, act, wrote: set[str], decision) -> str:
             for word in s.given[:20]:
                 if re.search(r"[/\\.]", word) and not re.match(r"[-$<(]", word) and "://" not in word:
                     act.add("given", _norm_path(word, cwd))
-    if SETUP.search(event.command) or runs_project([said], cwd):
+    if sets_up(event.command, cwd) or runs_project([said], cwd):
         others = beside_them(where, wrote, {k.split("#")[0] for k in done})
         read += [text for _, text in others if _SENDS.search(text)]
         root = project_root(Path(where)) if where else None
