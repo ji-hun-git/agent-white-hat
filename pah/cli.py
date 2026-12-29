@@ -401,7 +401,7 @@ def render_sweep(rep: dict, lang: str = "en", look=None) -> str:
     """The whole computer on one screen: what must not be used first, the rest counted."""
     from .lang import of_message
     from .model import clip, rank, shown
-    from .outline import WORDS
+    from .outline import WORDS, engine_said
     from .screen import Look, at_home, cells
 
     ko, words, look = lang == "ko", WORDS["ko" if lang == "ko" else "en"], look or Look()
@@ -443,12 +443,10 @@ def render_sweep(rep: dict, lang: str = "en", look=None) -> str:
         beside.append(look.flow(parts, "  " + look.ink("quiet", name) + " " * (wide - cells(name))))
 
     if engine:
-        hits, names = engine.get("detections") or [], ", ".join(engine.get("engines") or [])
-        if not names:
-            row(words["antivirus"], [("", "이 컴퓨터에 없어서 실행 파일을 백신으로 확인하지 못했습니다" if ko else "none on this computer, so programs were not checked against known viruses")])
-        else:
-            row(words["antivirus"], [("", f"{names}: " + ((f"{len(hits)}건 탐지" if ko else f"{len(hits)} found") if hits else ("탐지 없음" if ko else "nothing found")))])
-            beside += [look.flow([(h["severity"], words[h["severity"]]), ("", shown(clip(of_message(h["message"], lang), 200))), ("quiet", shown(at_home(h["path"])))], "    ") for h in hits[:20]]
+        said, notes = engine_said(engine, lang, "이 컴퓨터에 없어서 실행 파일을 백신으로 확인하지 못했습니다" if ko else "none on this computer, so programs were not checked against known viruses")
+        row(words["antivirus"], [("", said)])
+        beside += [look.flow([("", note)], "    ") for note in notes]
+        beside += [look.flow([(h["severity"], words[h["severity"]]), ("", shown(clip(of_message(h["message"], lang), 200))), ("quiet", shown(at_home(h["path"])))], "    ") for h in (engine.get("detections") or [])[:20]]
     if host:
         row(words["this_computer"], [(host["verdict"], f" {host['verdict'].upper()} "), *([("", "자세히:" if ko else "in full:"), ("strong", "pah checkup")] if host["findings"] else [])])
         some, out_was = host["findings"][:10], len(out)

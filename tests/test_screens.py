@@ -188,6 +188,35 @@ class TheReport(unittest.TestCase):
                         self.assertNotRegex(command, r"^pah \w+ x;|^[^'\"]*[;$]", command)
 
 
+class WhatElseWasAsked(unittest.TestCase):
+    """The antivirus engine of the computer and the list of known vulnerabilities: what they found, and what they could not tell."""
+
+    NONE = {"engines": [], "detections": 0, "problems": ["no antivirus engine found (Microsoft Defender on Windows, or ClamAV: clamscan/clamdscan)"]}
+    LATE = {"engines": ["Microsoft Defender"], "detections": 0, "problems": ["Microsoft Defender did not finish within 900s"] * 3}
+
+    def test_a_computer_without_an_engine_is_told_once_and_in_its_language(self):
+        for name, once in (("en", "none on this computer"), ("ko", "이 컴퓨터에 없어서 확인하지 못했습니다")):
+            text = report.text(sample(stats={"files": 1, "antivirus": self.NONE}), lang=name)
+            self.assertEqual((text.count(once), text.count("no antivirus engine")), (1, 0), text)
+
+    def test_an_engine_that_did_not_finish_has_not_found_nothing(self):
+        for name, said, note, clean in (("en", "could not finish", "did not finish within 900s", "Defender: nothing found"), ("ko", "확인을 마치지 못했습니다", "900초 안에 끝내지 못했음", "Defender: 탐지 없음")):
+            swept = {"items": [], "verdict": "pass", "places": {}, "engine": {**self.LATE, "detections": []}, "computer": None, "seconds": 1.0}
+            for text in (report.text(sample(stats={"files": 1, "antivirus": self.LATE}), lang=name), cli.render_sweep(swept, name)):
+                self.assertEqual((text.count(said), text.count(note), text.count(clean)), (1, 1, 0), text)
+        fine = {"engines": ["ClamAV"], "detections": 0, "problems": []}
+        self.assertIn("ClamAV: nothing found", report.text(sample(stats={"files": 1, "antivirus": fine})))
+
+    def test_a_list_that_could_not_be_reached_knows_of_no_vulnerability_and_says_so(self):
+        asked = {"pinned_versions": 40, "vulnerable": 0, "problem": None}
+        lost = {**asked, "problem": "OSV (api.osv.dev) could not be reached; known vulnerabilities were not checked"}
+        for name, count, said in (("en", "asked OSV about 40", "could not be reached"), ("ko", "40개를 OSV에 물었고", "연결하지 못해서")):
+            for stats, wanted, unwanted in ((asked, count, said), (lost, said, count)):
+                text = report.text(sample(stats={"files": 1, "dependencies": stats}), lang=name)
+                self.assertIn(wanted, text)
+                self.assertNotIn(unwanted, text)
+
+
 class SameForPrograms(unittest.TestCase):
     """--lang changes what people read and nothing else."""
 

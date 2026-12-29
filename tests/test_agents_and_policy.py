@@ -373,8 +373,8 @@ class DrillTests(unittest.TestCase):
 
         cases = ["npm-postinstall-beacon", "claude-settings-sessionstart-hook", "benign-husky-lint-staged"]
         with mock.patch("sys.stdout"):
-            code = drill.main(["--name", "test", "--agents", "claude", "cursor", "kiro", "--only", *cases, "--subprocess"])
-        out = ROOT / "bench" / "results" / "test-drill.json"
+            code = drill.main(["--name", f"test-{os.getpid()}", "--agents", "claude", "cursor", "kiro", "--only", *cases, "--subprocess"])
+        out = ROOT / "bench" / "results" / f"test-{os.getpid()}-drill.json"
         try:
             data = json.loads(out.read_text(encoding="utf-8"))
         finally:

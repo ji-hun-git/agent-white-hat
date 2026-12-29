@@ -56,6 +56,9 @@ system: none of 9,000 was lost, and a step taken while the record is being read 
 **Fixed: letters outside ASCII came out garbled behind a pipe of PowerShell or `cmd`** (`pah audit . | more`, `> report.txt`, `| ConvertFrom-Json`), so a program that read the JSON did not find a folder with a Korean or accented name
 again. Those two read pipes in the code page of the console and now get it, and JSON in plain ASCII. Agents, Git Bash and files get UTF-8 as before.
 
+**Fixed: an antivirus engine that did not finish counted as one that found nothing.** `pah sweep` said "none found", and `pah audit` "0 detection(s)" with a note below it. Both now say that the engine could not finish, and why. When the
+list of known vulnerabilities cannot be reached, the report says that instead of "0 with known vulnerabilities".
+
 **Fewer false alarms on notes about attacks in Korean.** A sentence that reports what an attack tells an agent ("… 하라고 함") is no longer taken for the order itself. An order is, whatever stands around it.
 
 **New: a gate in front of running MCP servers ([docs/gate.md](docs/gate.md)).** `pah gate install` puts it between your agents and their servers, over stdio and HTTP. A tool that gives the model orders, or asks for more than you accepted,

@@ -220,25 +220,30 @@ def _review(report: Report) -> tuple[str, list[str]] | None:
     return head, lines + ([shown(str(r["summary"]))] if r.get("summary") else [])
 
 
+def engine_said(av: dict, lang: str, none: str) -> tuple[str, list[str]]:
+    """One line about the antivirus engine of this computer, and what kept it from finishing. "Nothing found" is said only of an engine
+    that read everything. none: the line for a computer without one."""
+    ko, engines, hits = lang == "ko", ", ".join(av.get("engines") or []), av.get("detections") or 0
+    notes = [shown(of_message(p, lang)) for p in dict.fromkeys(map(str, av.get("problems") or []))][:5]
+    hits = hits if isinstance(hits, int) else len(hits)
+    if not engines:
+        return none, []
+    if hits:
+        return f"{engines}: " + (f"{hits}건 탐지" if ko else counted(hits, "detection")), notes
+    return f"{engines}: " + (("확인을 마치지 못했습니다" if ko else "could not finish") if notes else "탐지 없음" if ko else "nothing found"), notes
+
+
 def _beside(report: Report, lang: str) -> list[tuple[str, str]]:
     """What was asked besides the rules: the antivirus engine of this computer, and the list of known vulnerabilities."""
     words, out, ko = WORDS[lang], [], lang == "ko"
     if av := report.stats.get("antivirus"):
-        engines, hits = ", ".join(av.get("engines") or []), av.get("detections", 0)
-        if not engines:
-            out.append((words["antivirus"], "이 컴퓨터에 없어서 확인하지 못했습니다 (Windows는 Microsoft Defender, 그 밖에는 ClamAV)" if ko else
-                        "none on this computer (Microsoft Defender on Windows, ClamAV elsewhere)"))
-        elif ko:
-            out.append((words["antivirus"], f"{engines}: " + (f"{hits}건 탐지" if hits else "탐지 없음")))
-        else:
-            out.append((words["antivirus"], f"{engines}: " + (counted(hits, "detection") if hits else "nothing found")))
-        out += [("", shown(str(p))) for p in av.get("problems") or []]
+        said, notes = engine_said(av, lang, "이 컴퓨터에 없어서 확인하지 못했습니다 (Windows는 Microsoft Defender, 그 밖에는 ClamAV)" if ko else
+                                  "none on this computer (Microsoft Defender on Windows, ClamAV elsewhere)")
+        out += [(words["antivirus"], said), *(("", note) for note in notes)]
     if deps := report.stats.get("dependencies"):
         n, bad = deps.get("pinned_versions", 0), deps.get("vulnerable", 0)
-        out.append((words["dependencies"], f"버전이 정해진 패키지 {n:,}개를 OSV에 물었고, {bad:,}개에 알려진 취약점이 있습니다" if ko else
-                    f"asked OSV about {counted(n, 'pinned version')}, {bad:,} with known vulnerabilities"))
-        if deps.get("problem"):
-            out.append(("", shown(str(deps["problem"]))))
+        out.append((words["dependencies"], shown(of_message(str(deps["problem"]), lang)) if deps.get("problem") else
+                    f"버전이 정해진 패키지 {n:,}개를 OSV에 물었고, {bad:,}개에 알려진 취약점이 있습니다" if ko else f"asked OSV about {counted(n, 'pinned version')}, {bad:,} with known vulnerabilities"))
     return out
 
 
