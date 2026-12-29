@@ -13,7 +13,7 @@ from html import escape as e
 from urllib.parse import quote
 
 from . import __version__
-from .model import Report
+from .model import Report, shown
 from .outline import Group, Outline, Place, Section, Start, next_steps, outline
 
 RULES_AT = "https://github.com/ji-hun-git/agent-white-hat/blob/main/docs/rules.md#"
@@ -29,7 +29,7 @@ STYLE = """
 @media (prefers-color-scheme:dark){:root{--paper:#0d1117;--ink:#e6edf3;--soft:#9198a1;--line:#3d444d;--panel:#151b23;--mark:#e8c547;--on-mark:#0d1117;--tile:#1d2d4d;
 --pass:#1f9a72;--on-pass:#0d1117;--warn:#c08a10;--on-warn:#0d1117;--rest:#6e7681;--on-rest:#fff;--serious:#f0716a;--careful:#dba42a;--link:#5aa3f0}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,-apple-system,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Instrument Sans",-apple-system,"Segoe UI",system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
 main{max-width:900px;margin:0 auto;padding:32px 24px 56px}
 header{display:flex;align-items:center;gap:10px;color:var(--soft);font-size:15px}
 header b{color:var(--ink);font-weight:600}header time{margin-left:auto}
@@ -73,6 +73,11 @@ TEXT = {
 }
 
 
+def prose(text: str) -> str:
+    """A sentence of this program's own, in which a command between backticks looks like one. Backticks that belong to what is said, as in !`...`, stay."""
+    return re.sub(r"(?<![\w!`])`([^\s`](?:[^`\n]{0,200}[^\s`])?)`(?![A-Za-z0-9`])", r"<code>\1</code>", e(text))
+
+
 def _command(text: str) -> str:
     """A command to type: a line ends between two words of it, never behind the dashes of an option."""
     return "<pre>" + " ".join(f'<span class="word">{e(word)}</span>' for word in text.split(" ")) + "</pre>"
@@ -87,19 +92,19 @@ def _place(p: Place, told: set | None = None) -> str:
 
 
 def _explained(g: Group, o: Outline) -> str:
-    said = "".join(f"<dt>{e(label)}</dt><dd>{e(text)}</dd>" for label, text in ((o.words["why"], g.why), (o.words["fix"], g.fix)) if text)
+    said = "".join(f"<dt>{e(label)}</dt><dd>{prose(text)}</dd>" for label, text in ((o.words["why"], g.why), (o.words["fix"], g.fix)) if text)
     return f"<dl>{said}</dl>" if said else ""
 
 
 def _finding(g: Group, o: Outline, t: dict, decided: bool, told: set) -> str:
     words = o.words
-    shown, rest = [_place(p, told) for p in g.places[:OPEN]], [_place(p) for p in g.places[OPEN:]]
+    few, rest = [_place(p, told) for p in g.places[:OPEN]], [_place(p) for p in g.places[OPEN:]]
     more = f"<details><summary>{e(t['one_more'] if len(rest) == 1 else t['more'].format(n=f'{len(rest):,}'))}</summary>{''.join(rest)}</details>" if rest else ""
     said = _explained(g, o)
     if said and not decided:  # what did not decide the verdict explains itself when it is asked to
         said = f"<details><summary>{e(t['explained'])}</summary>{said}</details>"
     return (f'<section class="one"><div class="{e(g.severity)}">{e(words[g.severity].capitalize())}<a href="{RULES_AT}{e(g.rule.lower())}" rel="noreferrer">{e(g.rule)}</a></div>'
-            f"<div><h3>{e(g.title)}</h3>{''.join(shown)}{more}{said}</div></section>")
+            f"<div><h3>{e(g.title)}</h3>{''.join(few)}{more}{said}</div></section>")
 
 
 def _small(g: Group, o: Outline, t: dict) -> str:
@@ -122,6 +127,22 @@ def _section(s: Section) -> str:
     return (f"<p>{e(s.intro)}</p>" if s.intro else "") + f"<ul>{rows}</ul>" + (f"<p>{e(s.end)}</p>" if s.end else "")
 
 
+def document(language: str, title: str, verdict: str, label: str, sentence: str, about: str, body: str, foot: str, style: str = "") -> str:
+    """A whole page around a body: whose it is, the answer in one word and one sentence, and what it is about. The texts are plain, `about` and `body` are HTML."""
+    style, title, label, sentence, foot = STYLE + style, shown(title), shown(label), shown(sentence), shown(foot)
+    allowed = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+    now = time.strftime("%Y-%m-%d %H:%M")
+    said = " ".join(f"<span>{e(x)}</span>" for x in re.split(r"(?<=[.!?]) ", sentence))  # a line of the headline ends with a sentence where both fit
+    return (f'<!DOCTYPE html>\n<html lang="{language}"><head><meta charset="utf-8">'
+            f'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'sha256-{allowed}\'; img-src data:; base-uri \'none\'; form-action \'none\'">'
+            '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">'
+            f'<link rel="icon" href="data:image/svg+xml,{quote(HAT)}">'
+            f"<title>{e(title)}</title><style>{style}</style></head><body><main>"
+            f"<header>{HAT}<b>agent-white-hat</b><time>{now}</time></header>"
+            f'<p class="verdict {e(verdict)}">{e(label)}</p><h1>{said}</h1><p class="target">{about}</p>'
+            f"{body}<footer>{e(foot)}</footer></main></body></html>\n")
+
+
 def page(report: Report, lang: str = "en", subject: str = "scan", sections: tuple[Section, ...] = ()) -> str:
     o = outline(report, lang, subject)
     t, words, out, told = TEXT[o.lang], o.words, [], set()
@@ -129,7 +150,7 @@ def page(report: Report, lang: str = "en", subject: str = "scan", sections: tupl
     def section(title: str, body: str) -> None:
         out.append(f"<h2>{e(title)}</h2>{body}")
 
-    steps = "".join(f"<li>{e(said)}{_command(command) if command else ''}</li>" for said, command in next_steps(report, o.lang, subject, sections))
+    steps = "".join(f"<li>{prose(said)}{_command(command) if command else ''}</li>" for said, command in next_steps(report, o.lang, subject, sections))
     unread = "<ul>" + "".join(f"<li>{e(x)}</li>" for x in o.unread) + "</ul>"
     if o.unread and o.verdict == "incomplete":  # then this is what decided
         section(words["unread"], unread)
@@ -152,16 +173,7 @@ def page(report: Report, lang: str = "en", subject: str = "scan", sections: tupl
         section(words["beside"], "<dl>" + "".join(f"<dt>{e(name)}</dt><dd>{e(said)}</dd>" for name, said in o.beside) + "</dl>")
     if o.left_out:
         section(words["left_out"], "<ul>" + "".join(f"<li><code>{e(x)}</code></li>" for x in o.left_out) + "</ul>")
-    allowed = base64.b64encode(hashlib.sha256(STYLE.encode()).digest()).decode()
-    now = time.strftime("%Y-%m-%d %H:%M")
-    said = " ".join(f"<span>{e(x)}</span>" for x in re.split(r"(?<=[.!?]) ", o.sentence))  # a line of the headline ends with a sentence where both fit
     found = ", ".join(f'<span class="word">{e(x)}</span>' for x in o.found.split(", "))
     about = f"<b>{e(o.target)}</b>" if subject == "computer" else f"<code>{e(o.target)}</code>"
-    return (f'<!DOCTYPE html>\n<html lang="{o.lang}"><head><meta charset="utf-8">'
-            f'<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'sha256-{allowed}\'; img-src data:; base-uri \'none\'; form-action \'none\'">'
-            '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer">'
-            f'<link rel="icon" href="data:image/svg+xml,{quote(HAT)}">'
-            f"<title>{e(t['title'].format(verdict=o.label, target=o.target))}</title><style>{STYLE}</style></head><body><main>"
-            f"<header>{HAT}<b>agent-white-hat</b><time>{now}</time></header>"
-            f'<p class="verdict {e(o.verdict)}">{e(o.label)}</p><h1>{said}</h1><p class="target">{about}{found}</p>'
-            f"{''.join(out)}<footer>{e(t['foot'].format(seconds=o.seconds, version=__version__))}</footer></main></body></html>\n")
+    return document(o.lang, t["title"].format(verdict=o.label, target=o.target), o.verdict, o.label, o.sentence, about + found, "".join(out),
+                    t["foot"].format(seconds=o.seconds, version=__version__))

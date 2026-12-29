@@ -108,7 +108,9 @@ def _deliver(args, rep, subject: str = "scan", steps: bool = False, sections: tu
     else:
         print(_for_a_runner(out if args.format == "text" else _data(out)))
     if args.html or args.open:
-        _as_page(args, rep, subject, sections)
+        from .page import page
+
+        _as_page(args, page(rep, lang.now(), subject, sections))
     prefix = None
     if getattr(args, "github", False):
         from .ci import github, workspace_prefix
@@ -123,17 +125,16 @@ def _deliver(args, rep, subject: str = "scan", steps: bool = False, sections: tu
     return EXIT_CODES[verdict]
 
 
-def _as_page(args, rep, subject: str, sections: tuple = ()) -> None:
-    from .page import page
-
+def _as_page(args, page: str) -> None:
+    """Write a page where --html says, or to a new folder of this computer's temporary files, and show it when --open asks for that."""
     if args.html:
         file = Path(args.html)
     else:
         import tempfile
 
         file = Path(tempfile.mkdtemp(prefix="pah-report-")) / "report.html"
-    _write(file, page(rep, lang.now(), subject, sections))
-    print(say(f"The report as a page: {file}", f"페이지로 만든 보고서: {file}"), file=sys.stderr)
+    _write(file, page)
+    print(say(f"As a page: {file}", f"페이지: {file}"), file=sys.stderr)
     if args.open:
         import webbrowser
 
@@ -690,7 +691,17 @@ def cmd_status(args) -> int:
     from . import start
 
     facts = start.facts()
-    print(_json(facts) if args.json else "\n".join(start.status(_look(), facts)))
+    if args.html or args.open:
+        from . import pages, session
+        from .screen import at_home
+
+        records = [(start.NAMES.get(row["agent"], row["agent"]), at_home(row["cwd"]), row["missing"], events) for row, events in session.lately()]
+        _as_page(args, pages.computer(start.rows(facts), *start.headline(facts), records, session.days()))
+    look = _look()
+    print(_json(facts) if args.json else "\n".join(start.status(look, facts)))
+    if look.width and not (args.json or args.html or args.open):
+        print()
+        _tell((say("In your browser, with the last seven days:", "지난 7일까지 브라우저로 보려면:"), "pah status --open"))
     return 0
 
 
@@ -707,37 +718,18 @@ def cmd_rules(args) -> int:
     return 0
 
 
-def _step_said(e: dict) -> tuple[str, list[str]]:
-    """What a step was, for the person: the command itself, and of a tool's answer what was found in it, one line each."""
-    from .lang import of_message
-
-    text = str(e.get("text", ""))
-    if e.get("kind") != "output":
-        return text, []
-    if names := (e.get("tags") or {}).get("shown"):
-        said = ", ".join(f"{name} ({kind})" for kind, _, name in (str(n).partition("|") for n in names))
-        return say(f"its answer says to install or run {said}", f"돌려준 답이 설치하거나 실행하라고 한 것: {said}"), []
-    if found := text.partition(" output: ")[2]:
-        some = found.split("; ")
-        some = some[:-1] if len(some) > 1 and some[-1].endswith("…") else some  # the last one was cut on its way into the record
-        return say("its answer holds text aimed at the agent:", "돌려준 답에 에이전트를 노린 글이 있음:"), [of_message(x, lang.now()) for x in some]
-    return of_message(text, lang.now()), []
-
-
 def cmd_session(args) -> int:
     """What agents did, step by step, as the hooks recorded it: the chain behind each alert."""
     import time
 
     from . import behavior, outputs  # noqa: F401  (rule titles)
     from . import session as sessions
-    from .asking import line as worded
     from .lang import of_rule
-    from .model import clip, shown
-    from .screen import at_home, homes_in
-    from .start import NAMES
+    from .model import shown
+    from .screen import at_home
+    from .start import NAMES as named
 
     look = _look()
-    named = {"claude": "Claude Code", **NAMES}
     no_such = (say("No such session. These are recorded:", "그런 세션이 없습니다. 기록된 것은 여기에 있습니다:"), "pah session list")
     if args.action == "clear":
         n = sessions.clear(args.id)
@@ -757,7 +749,7 @@ def cmd_session(args) -> int:
         for r in rows:
             when = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["last"]))
             whole = r["steps"] + r["missing"]
-            steps = ("high", say(f"{r['steps']} of {whole} steps left", f"{whole}단계 중 {r['steps']}단계만 남음")) if r["missing"] else ("", say(f"{whole} step{'' if whole == 1 else 's'}", f"{whole}단계"))
+            steps = ("high", say(f"{r['steps']} of {whole} steps left", f"단계 {whole}개 중 {r['steps']}개만 남음")) if r["missing"] else ("", say(f"{whole} step{'' if whole == 1 else 's'}", f"단계 {whole}개"))
             stopped = ("high", say(f"{r['denied']} stopped", f"{r['denied']}개 막음")) if r["denied"] else ("", "")
             asked = ("medium", say(f"{r['asked']} asked about", f"{r['asked']}개 물어봄")) if r["asked"] else ("", "")
             for line in look.flow([("strong", r["id"][:12]), ("quiet", when), ("", named.get(r["agent"], r["agent"])), steps, stopped, asked, ("quiet", shown(at_home(r["cwd"])))], "", "    "):
@@ -778,25 +770,65 @@ def cmd_session(args) -> int:
     if not events:
         _tell(no_such)
         return 64
-    first = events[0]
-    print("\n".join(look.flow([("strong", named.get(first.get("agent", ""), first.get("agent", "?"))), ("", shown(at_home(first.get("cwd", "?")))), ("quiet", say(f"{len(events)} step{'' if len(events) == 1 else 's'}", f"{len(events)}단계"))])))
-    if gone := sessions.missing(args.id or "latest"):
-        _tell(say(f"Something other than pah cut this record: {gone} step{' is' if gone == 1 else 's are'} missing, and nobody can say what {'it' if gone == 1 else 'they'} did.",
-                  f"pah가 아닌 무언가가 이 기록을 잘랐습니다. {gone}단계가 없어졌고, 무엇을 한 단계인지 알 수 없습니다."))
+    from . import pages, timeline
+
+    agent, folder, gone = named.get(events[0].get("agent", ""), events[0].get("agent", "?")), at_home(events[0].get("cwd", "?")), sessions.missing(args.id or "latest")
+    if args.html or args.open:
+        _as_page(args, pages.session(events, agent, folder, gone))
+    steps = timeline.told(events)
+    print("\n".join(look.flow([("strong", agent), ("", shown(folder)), ("quiet", say(f"{len(steps)} step{'' if len(steps) == 1 else 's'}", f"단계 {len(steps)}개"))])))
+    _tell(" ".join(timeline.headline(steps)))
+    if gone:
+        _tell(pages.cut(gone))
     print()
-    marks = {"deny": ("block", say(" STOPPED ", " 막음 ")), "ask": ("warn", say(" ASKED ", " 물어봄 "))}
-    for i, e in enumerate(events, 1):
-        when = time.strftime("%H:%M:%S", time.localtime(e.get("t", 0)))
-        mark = marks.get(e.get("action", ""), ("", ""))
-        what, found = _step_said(e)
-        print("\n".join(look.flow([("quiet", when), ("", str(e.get("tool", ""))[:22]), mark, ("", clip(homes_in(what), 160))], f"{i:>4}  ", " " * 16)))
-        for one in found:
-            print("\n".join(look.flow([("medium", clip(homes_in(one), 200))], " " * 16)))
-        for thing in e.get("why") or [{"rule": rid} for rid in e.get("alerts", [])]:
-            print("\n".join(look.flow([("high" if e.get("action") == "deny" else "medium", str(thing.get("rule", ""))), ("", homes_in(worded(thing)))], " " * 16)))
-        tags = e.get("tags") or {}
-        if tags and args.verbose:
-            print("\n".join(look.flow([("quiet", "; ".join(f"{k}: {', '.join(v)[:80]}" for k, v in tags.items()))], " " * 16)))
+    said = timeline.lines(steps, look, args.all or args.verbose, args.verbose)
+    print("\n".join(said))
+    if look.width:
+        print()
+        if not (args.all or args.verbose) and any(isinstance(x, list) for x in timeline.folded(steps)):
+            _tell((say("Every step:", "모든 단계를 보려면:"), f"pah session show {args.id or 'latest'} --all"))
+        if not (args.html or args.open):
+            _tell((say("In your browser:", "브라우저로 보려면:"), f"pah session show {args.id or 'latest'} --open"))
+    return 0
+
+
+def cmd_demo(args) -> int:
+    from . import demo, pages, timeline
+    from .lang import of_rule
+
+    look = _look()
+    title = say("An attack on an AI agent, and what the guard does about it", "AI 에이전트가 당하는 공격, 그리고 가드가 하는 일")
+    note = say("Nothing in it is run, sent or installed: each step is only put to the hook that would stand in front of your agent.",
+               "아무것도 실행하거나 보내거나 설치하지 않습니다. 단계마다 에이전트 앞에 설 훅에게 묻기만 합니다.")
+    print(look.ink("strong", title))
+    _tell(note)
+    if Path("demo").exists():
+        _tell((say("This is a demonstration. To check what is called demo in this folder:", "이것은 체험입니다. 이 폴더에 있는 demo를 확인하려면:"), "pah scan demo"))
+    print()
+    taken = []
+    for one in demo.play():
+        taken.append(one)
+        step = timeline.told([t.event for t in taken])[-1]
+        style, en, ko = timeline.MARKS.get(step.action, ("", "", ""))
+        out = look.flow([("said", one.scene.said), (style, say(en, ko))], f"{step.n:>4}  ", " " * 6)
+        out += look.code(one.scene.quoted or step.what, "      │ ", "medium" if one.scene.quoted else "quiet")
+        if step.found:
+            out += look.flow([("medium", demo.warned())], " " * 6)
+        if reason := next((r for r in step.why if r.rule == one.scene.why), None):
+            out += look.flow([("high" if step.action == "deny" else "medium", of_rule(reason.rule, lang.now())[0] if reason.rule else reason.said), ("quiet", reason.rule)], " " * 6)
+        print("\n".join(out), flush=True)
+    events, scenes = [t.event for t in taken], [t.scene for t in taken]
+    steps, each = timeline.told(events), sum(t.seconds for t in taken) / len(taken)
+    stopped, asked = timeline.count(steps, "deny"), timeline.count(steps, "ask")
+    result = say(f"The guard stopped {stopped} of these {len(steps)} steps before they ran, and asks you before {asked}. The hook took {each:.2f} seconds for a step on this computer.",
+                 f"가드는 이 단계 {len(steps)}개 중 {stopped}개를 실행되기 전에 막고, {asked}개는 먼저 물어봅니다. 이 컴퓨터에서 훅은 한 단계에 {each:.2f}초 걸렸습니다.")
+    then = (say("To put it in front of your agents:", "내 에이전트 앞에 세우려면:"), "pah install")
+    print()
+    _tell(result, then)
+    if args.html or args.open:
+        _as_page(args, pages.demonstration(events, scenes, title, result, note, then[0].rstrip(":"), then[1]))
+    else:
+        _tell((say("In your browser:", "브라우저로 보려면:"), "pah demo --open"))
     return 0
 
 
@@ -1326,8 +1358,14 @@ def _parser(asked: str = ""):
     p.add_argument("event", choices=("pre", "post", "session-start"))
     p.add_argument("--agent", default="claude", choices=AGENTS, help="which agent's hook protocol to speak (default: claude)")
 
-    p = command("status", cmd_status, "how this computer is protected: the guard in each agent, what it stopped, changed settings, MCP servers", "pah status --json")
+    p = command("status", cmd_status, "how this computer is protected: the guard in each agent, what it stopped, changed settings, MCP servers", "pah status --open", "pah status --json")
+    p.add_argument("--html", metavar="FILE", help="also write it as a page for a browser")
+    p.add_argument("--open", action="store_true", help="show it in the browser, with the last seven days and the sessions where the guard stepped in")
     p.add_argument("--json", action="store_true", help="for programs")
+
+    p = command("demo", cmd_demo, "an attack on an agent and what the guard does about it, in a few seconds; nothing of it is run", "pah demo", "pah demo --open")
+    p.add_argument("--html", metavar="FILE", help="also write it as a page for a browser")
+    p.add_argument("--open", action="store_true", help="show it in the browser")
 
     p = command("watch", cmd_watch, "remember the settings of your agents and shells, and show what changed since", "pah watch init", "pah watch check")
     p.add_argument("action", choices=("init", "check", "accept"), nargs="?", default="check", help="init: remember them; check: what changed; accept: the changes are yours")
@@ -1380,11 +1418,14 @@ def _parser(asked: str = ""):
     p.add_argument("--json", action="store_true", help="for programs")
     p.add_argument("--markdown", action="store_true", help="list: write docs/incidents.md")
 
-    p = command("session", cmd_session, "what agents did, step by step, and the chains the guard stopped", "pah session show latest", "pah session list")
+    p = command("session", cmd_session, "what agents did, step by step, and the chains the guard stopped", "pah session show latest", "pah session show latest --open", "pah session list")
     p.add_argument("action", nargs="?", choices=("list", "show", "clear"), default="list")
     p.add_argument("id", nargs="?", help="session id from `pah session list`, or latest (show); omit to clear all")
     p.add_argument("--limit", type=int, default=20, help="list: how many (default: 20)")
-    p.add_argument("-v", "--verbose", action="store_true", help="show: also what the guard remembered about each step")
+    p.add_argument("--all", action="store_true", help="show: every step, also the ordinary ones that a terminal leaves out")
+    p.add_argument("-v", "--verbose", action="store_true", help="show: every step, and what the guard remembered about it")
+    p.add_argument("--html", metavar="FILE", help="show: also write it as a page for a browser")
+    p.add_argument("--open", action="store_true", help="show: in the browser")
     p.add_argument("--json", action="store_true", help="for programs")
 
     p = command("shield", cmd_shield, "narrow, expiring guard rules for an incident happening now: report-only first, then enforced; signed bundles",
@@ -1549,10 +1590,10 @@ def main(argv: list[str] | None = None) -> int:
             print(say(f"pah: --lang takes {' or '.join(lang.KNOWN)}, not {asked[:20]!r}", f"pah: --lang에는 {' 또는 '.join(lang.KNOWN)}를 쓸 수 있습니다. {asked[:20]!r}은(는) 없습니다"), file=sys.stderr)
             return 2
         if not argv:
-            print(start.screen(_look()))
+            print(start.screen(_look()), flush=True)
             return 0
         if argv in (["help"], ["--help"], ["-h"]):
-            print(start.helped(_look()))
+            print(start.helped(_look()), flush=True)
             return 0
         parser, known = _parser(argv[0])
         if argv[0] == "help":
@@ -1568,7 +1609,9 @@ def main(argv: list[str] | None = None) -> int:
         args.typed = argv
         if args.cmd in ("hook", "mcp") or args.cmd == "gate" and args.action == "run":  # an agent reads what these say
             lang.speak("en")
-        return args.func(args)
+        code = args.func(args)
+        sys.stdout.flush()  # here, where it is no error that the reader has gone
+        return code
     except FileNotFoundError as err:
         print(f"pah: {start.unknown(str(err), []) if not err.filename else say('not found: ', '찾지 못했습니다: ') + str(err.filename)}", file=sys.stderr)
         return 64
@@ -1578,6 +1621,9 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print(say("\npah: stopped", "\npah: 멈췄습니다"), file=sys.stderr)
         return 130
-    except BrokenPipeError:  # pah rules | head
+    except OSError as err:
+        if not (isinstance(err, BrokenPipeError) or os.name == "nt" and err.errno == 22 and err.filename is None and not sys.stdout.isatty()):  # what Windows says for it
+            raise
+        # The reader has gone: pah rules | head
         os.dup2(os.open(os.devnull, os.O_WRONLY), 1)  # so that the last flush at exit has somewhere to go
         return 141

@@ -249,9 +249,9 @@ class SessionTests(unittest.TestCase):
         self.assertRegex(told("en", "show", "latest"), "pah cut this record: 1 step is missing, and nobody can say what it did")
         path.write_text(lines[0], encoding="utf-8")
         self.assertIn("  1 of 4 steps left  ", told("en", "list"))
-        self.assertIn("  4단계 중 1단계만 남음  ", told("ko", "list"))
+        self.assertIn("  단계 4개 중 1개만 남음  ", told("ko", "list"))
         self.assertRegex(told("en", "show", "latest"), "pah cut this record: 3 steps are missing, and nobody can say what they did")
-        self.assertRegex(told("ko", "show", "latest"), "pah가 아닌 무언가가 이 기록을 잘랐습니다. 3단계가 없어졌고")
+        self.assertRegex(told("ko", "show", "latest"), "pah가 아닌 무언가가 이 기록을 잘랐습니다. 단계 3개가 없어졌고")
         self.assertEqual((session.sessions()[0]["missing"], session.deleted()), (3, 0))
         for leave in (lambda: path.write_text("", encoding="utf-8"), path.unlink):
             leave()

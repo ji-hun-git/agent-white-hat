@@ -19,9 +19,9 @@ sys.path.insert(0, str(ROOT))
 
 import pah.scan  # noqa: E402,F401  (the rules)
 from pah import cli, lang  # noqa: E402
-from pah.model import Finding, Report, Surface  # noqa: E402
+from pah.model import RULES, Finding, Report, Surface  # noqa: E402
 from pah.outline import Row, Section  # noqa: E402
-from pah.page import RULES_AT, STYLE, page  # noqa: E402
+from pah.page import RULES_AT, STYLE, page, prose  # noqa: E402
 
 EVIL = "</pre></code><script>alert(1)</script><img src=x onerror=alert(1)>\"'><a href=\"javascript:alert(1)\">&amp;\u202e\x07"
 VOID = {"meta", "link", "br", "rect", "path", "img"}
@@ -134,6 +134,23 @@ class ThePage(unittest.TestCase):
     def test_the_language_is_named_in_the_page(self):
         for lang_ in ("en", "ko"):
             self.assertEqual(Page(page(sample(), lang_)).named("html"), [{"lang": lang_}])
+
+
+class Sentences(unittest.TestCase):
+    def test_a_command_in_a_sentence_looks_like_one(self):
+        self.assertEqual(prose("Run `pah install codex --yes`."), "Run <code>pah install codex --yes</code>.")
+        self.assertEqual(prose("`pah incident show <id>`가 순서를 알려 줍니다"), "<code>pah incident show &lt;id&gt;</code>가 순서를 알려 줍니다")
+
+    def test_backticks_that_are_meant_stay_and_markup_stays_text(self):
+        for text in ("A line written !`command` in a skill", "a tagged sql`` template", "one ` alone", "a`b`c", "` spaced `"):
+            self.assertEqual(prose(text), html.escape(text))
+        self.assertEqual(prose("`<b>`<script>"), "`&lt;b&gt;`&lt;script&gt;".replace("`&lt;b&gt;`", "<code>&lt;b&gt;</code>"))
+
+    def test_every_rule_reads_the_same_with_and_without(self):
+        for rule in RULES.values():
+            for language in lang.KNOWN:
+                for text in lang.of_rule(rule.id, language):
+                    self.assertEqual(html.unescape(re.sub(r"</?code>", "`", prose(text))), text)
 
 
 class Written(unittest.TestCase):

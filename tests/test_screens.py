@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -286,7 +287,7 @@ class TheCommandLine(unittest.TestCase):
 
     def test_help_names_every_command_a_person_types(self):
         _, out, _ = run("help")
-        for command in ("check-command", "diff", "appsec", "pqc", "install", "session", "gate", "watch", "trust", "checkup", "sweep", "protect", "quarantine", "status", "incident", "shield", "log"):
+        for command in ("check-command", "diff", "appsec", "pqc", "install", "session", "gate", "watch", "trust", "checkup", "sweep", "protect", "quarantine", "status", "incident", "shield", "log", "demo"):
             self.assertIn(f"pah {command}", out)
 
     def test_every_command_explains_itself(self):
@@ -300,6 +301,13 @@ class TheCommandLine(unittest.TestCase):
                 if lang_ == "ko":  # the words of the options themselves are the same in every language
                     told = [line.strip() for line in out.split("\n") if re.search(r"[a-z]{3,} [a-z]{2,} [a-z]{3,}", line) and not HANGUL.search(line)]
                     self.assertEqual([line for line in told if "pah " not in line and "[" not in line and "codex" not in line], [], command)
+
+    def test_a_reader_that_leaves_early_is_no_error(self):
+        for argv in (("rules",), ("rules", "--markdown"), ("help",)):  # pah rules | head
+            with subprocess.Popen([sys.executable, "-I", str(ROOT / "pah_entry.py"), *argv], stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+                process.stdout.close()
+                self.assertEqual(process.stderr.read(), b"", argv)
+            self.assertIn(process.returncode, (0, 141), argv)  # 0 where all of it was written before the reader left
 
     def test_a_slip_leads_to_the_help_of_that_command(self):
         for argv, want in ((("audit", "--frob"), "pah audit --help"), (("watch", "chekc"), "pah watch --help"), (("shield", "add"), "pah shield add --help"), (("--frob",), "pah --help")):
@@ -399,8 +407,8 @@ class TheStart(unittest.TestCase):
 
     def test_a_computer_in_order_shows_no_warning(self):
         rows = self.told()
-        self.assertEqual({style for *_, style in rows}, {""})
-        self.assertIn("on in Claude Code and Codex", [how for _, how, *_ in rows])
+        self.assertEqual({row.style for row in rows}, {""})
+        self.assertIn("on in Claude Code and Codex", [row.how for row in rows])
 
     def test_each_thing_that_is_wrong_comes_with_the_command_for_it(self):
         for more, command, style in (
@@ -417,11 +425,11 @@ class TheStart(unittest.TestCase):
                 ({"quarantine": 1}, "pah quarantine list", ""),
                 ({"shields": 1}, "pah shield list", "")):
             for lang_ in ("en", "ko"):
-                self.assertIn((command, style), [(c, s) for _, _, c, s in self.told(lang_, **more)], (more, lang_))
+                self.assertIn((command, style), [(row.command, row.style) for row in self.told(lang_, **more)], (more, lang_))
 
     def test_one_is_not_many_and_names_are_spelled_out(self):
         rows = self.told(steps={"days": 7, "sessions": 1, "steps": 1, "stopped": 1}, servers={"held_back": 1, "without": ["a\x1b[2Jb"], "behind_the_gate": 0})
-        said = " ".join(how for _, how, _, _ in rows)
+        said = " ".join(row.how for row in rows)
         self.assertIn("1 step of your agents checked", said)
         self.assertIn("1 tool held back until you have looked at it", said)
         self.assertNotIn("\x1b", said)
@@ -441,7 +449,7 @@ class TheStart(unittest.TestCase):
     def test_a_damaged_file_does_not_hide_the_rest(self):
         with mock.patch.object(start, "_guard", side_effect=ValueError("broken settings")), mock.patch.object(start, "_servers", return_value={}), mock.patch.object(start, "_settings", return_value={"baseline": False, "changes": 0}):
             rows = start.rows(start.facts())
-        self.assertTrue(any("broken settings" in how for _, how, *_ in rows))
+        self.assertTrue(any("broken settings" in row.how for row in rows))
 
 
 class Outlines(unittest.TestCase):

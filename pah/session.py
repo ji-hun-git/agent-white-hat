@@ -12,6 +12,7 @@ import json
 import os
 import re
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 from .appending import append as append_line
@@ -249,32 +250,53 @@ def prune(now: float | None = None) -> int:
     return removed
 
 
-def sessions(limit: int = 20) -> list[dict]:
-    """Recent sessions, newest first: id, agent, folder, number of steps, how many were refused or asked about, how many are missing from
-    the record, alerts and when it was last active."""
-    out = []
+def _events(raw: str) -> list[dict]:
+    """The steps in a record. A line that something else damaged is left out."""
+    events = []
+    for line in raw.rstrip("\n").split("\n"):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and isinstance(event.get("t"), (int, float)) and 0 <= event["t"] < 1e11:
+            events.append(event)
+    return events
+
+
+def _recent(limit: int) -> Iterator[tuple[dict, list[dict]]]:
+    """What a list says about a session, and its steps, the latest session first."""
     try:
         files = sorted(SESSIONS.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)[:limit]
     except OSError:
-        return out
+        return
     for path in files:
-        events, counted = [], _counted(path)
+        counted = _counted(path)
         try:
             raw = path.read_text(encoding="utf-8", errors="replace")
         except OSError:  # deleted since the folder was listed
             continue
-        for line in raw.rstrip("\n").split("\n")[-MAX_LINES:]:
-            try:
-                events.append(json.loads(line))
-            except ValueError:
-                continue
-        if not events:
-            continue
-        alerts = [a for e in events for a in e.get("alerts", [])]
-        out.append({"id": path.stem, "agent": events[-1].get("agent", ""), "cwd": events[-1].get("cwd", ""),
-                    "steps": len(events), "alerts": alerts, "denied": sum(e.get("action") == "deny" for e in events), "asked": sum(e.get("action") == "ask" for e in events),
-                    "missing": max(0, counted - raw.count("\n")), "last": events[-1].get("t", 0), "path": str(path)})
-    return out
+        if events := _events(raw):
+            did = [e.get("action") for e in events]
+            yield {"id": path.stem, "agent": events[-1].get("agent", ""), "cwd": events[-1].get("cwd", ""), "steps": len(events), "alerts": [a for e in events for a in e.get("alerts", [])],
+                   "denied": did.count("deny"), "asked": did.count("ask"), "missing": max(0, counted - raw.count("\n")), "last": events[-1]["t"], "path": str(path)}, events
+
+
+def sessions(limit: int = 20) -> list[dict]:
+    """Recent sessions, newest first: id, agent, folder, number of steps, how many were refused or asked about, how many are missing from
+    the record, alerts and when it was last active."""
+    return [row for row, _ in _recent(limit)]
+
+
+def lately(now: float | None = None) -> list[tuple[dict, list[dict]]]:
+    """The sessions of today and the six days before, the latest first: each as sessions() has it, and its steps of these days."""
+    first = days(now)[0]
+    return [(row, some) for row, events in _recent(MAX_SESSIONS) if (some := [e for e in events if e["t"] >= first])]
+
+
+def days(now: float | None = None) -> list[float]:
+    """When each of the days that the guard remembers began on the clock of this computer, today at the end."""
+    today = time.localtime(time.time() if now is None else now)
+    return [time.mktime((today.tm_year, today.tm_mon, today.tm_mday - n, 0, 0, 0, 0, 0, -1)) for n in reversed(range(KEEP_DAYS))]
 
 
 def _named(session_id: str) -> Path | None:
@@ -290,17 +312,10 @@ def _named(session_id: str) -> Path | None:
 def events_of(session_id: str) -> list[dict]:
     """All recorded steps of one session."""
     path = _named(session_id)
-    events: list[dict] = []
     try:
-        lines = path.read_text(encoding="utf-8", errors="replace").rstrip("\n").split("\n") if path else []
+        return _events(path.read_text(encoding="utf-8", errors="replace")) if path else []
     except OSError:
-        return events
-    for line in lines:
-        try:
-            events.append(json.loads(line))
-        except ValueError:
-            continue
-    return events
+        return []
 
 
 def missing(session_id: str) -> int:

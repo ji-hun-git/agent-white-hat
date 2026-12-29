@@ -88,11 +88,11 @@ def at_home(path: str | os.PathLike) -> str:
     return text
 
 
-def homes_in(text: str) -> str:
-    """A sentence with paths in it, each of them as a person writes it."""
-    for home in {os.environ.get("PAH_INSTALL_HOME") or "", str(Path.home())}:
-        if len(home) > 3:
-            written = r"[\\/]".join(map(re.escape, re.split(r"[\\/]", home.rstrip("\\/"))))
+def homes_in(text: str, home: str = "") -> str:
+    """A sentence with paths in it, each of them as a person writes it. home: another home folder than that of this computer's user."""
+    for one in {home} if home else {os.environ.get("PAH_INSTALL_HOME") or "", str(Path.home())}:
+        if len(one) > 3:
+            written = r"[\\/]".join(map(re.escape, re.split(r"[\\/]", one.rstrip("\\/"))))
             text = re.sub(rf"(?<![\w.~\\/]){written}(?=[\\/])", "~", text, flags=re.I if os.name == "nt" else 0)
     return text
 
@@ -136,7 +136,7 @@ class Look:
 
     def flow(self, parts: str | list[tuple[str, str]], first: str = "", rest: str | None = None) -> list[str]:
         """Words that go on in the next line, under `rest`, where the screen ends. Parts are (style, text), with two spaces between them.
-        A part in strong letters is a name or a command: it moves to the next line as a whole."""
+        A part in strong letters is a name or a command, and one with a space before it is a badge: these move to the next line as a whole."""
         parts = [("", parts)] if isinstance(parts, str) else [p for p in parts if p[1]]
         if self.width is None:
             return [first + "  ".join(self.ink(style, text) for style, text in parts)]
@@ -146,7 +146,7 @@ class Look:
         for n, (style, text) in enumerate(parts):
             run: list[str] = []  # the words of this part that stand in the present line
             gap = 2 if n else 0
-            for word in [text] if style == "strong" and n else text.split(" "):
+            for word in [text] if n and (style == "strong" or text[0] == " ") else text.split(" "):
                 need = cells(word)
                 if not empty and used + gap + need > self.width:
                     line += self.ink(style, " ".join(run))

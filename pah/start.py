@@ -5,7 +5,7 @@ Everything here is read from files that are on this computer already and takes a
 from __future__ import annotations
 
 import re
-import time
+from typing import NamedTuple
 
 from . import __version__
 from .lang import say
@@ -13,7 +13,7 @@ from .model import shown
 from .outline import counted
 from .screen import Look, cells
 
-NAMES = {"claude-code": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "antigravity": "Antigravity", "cursor": "Cursor", "copilot": "Copilot",
+NAMES = {"claude-code": "Claude Code", "claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI", "antigravity": "Antigravity", "cursor": "Cursor", "copilot": "Copilot",
          "devin": "Devin", "kiro": "Kiro", "cline": "Cline"}
 
 
@@ -36,11 +36,11 @@ def _guard() -> dict:
 
 
 def _steps() -> dict:
-    from .session import KEEP_DAYS, SESSIONS, deleted, sessions
+    from .session import KEEP_DAYS, deleted, lately
 
-    rows = [r for r in sessions(200) if r["last"] > time.time() - KEEP_DAYS * 86400] if SESSIONS.is_dir() else []
-    return {"days": KEEP_DAYS, "sessions": len(rows), "steps": sum(r["steps"] for r in rows), "stopped": sum(r["denied"] for r in rows), "asked": sum(r["asked"] for r in rows),
-            "cut": sum(r["missing"] > 0 for r in rows) + deleted()}
+    some = lately()
+    did = [event.get("action") for _, events in some for event in events]
+    return {"days": KEEP_DAYS, "sessions": len(some), "steps": len(did), "stopped": did.count("deny"), "asked": did.count("ask"), "cut": sum(row["missing"] > 0 for row, _ in some) + deleted()}
 
 
 def _settings() -> dict:
@@ -82,12 +82,24 @@ def _listed(names: list[str]) -> str:
     return ", ".join(names[:-1]) + say(" and ", ", ") + names[-1]
 
 
-def rows(f: dict) -> list[tuple[str, str, str, str]]:
-    """(what, how it is, the command to go on with, the colour of a warning or nothing) for each thing worth a line."""
-    out: list[tuple[str, str, str, str]] = []
+def week(days: int) -> str:
+    return say(f"Last {days} days", f"지난 {days}일")
 
-    def row(what: str, how: str, command: str = "", style: str = "") -> None:
-        out.append((what, how, command, style))
+
+class Row(NamedTuple):
+    what: str
+    how: str
+    command: str = ""  # to go on with
+    style: str = ""  # the colour of a warning
+    do: str = ""  # what the command is for, where `how` says only how things are
+
+
+def rows(f: dict) -> list[Row]:
+    """How this computer is protected, one line for each thing worth one."""
+    out: list[Row] = []
+
+    def row(*said: str) -> None:
+        out.append(Row(*said))
 
     guard = f["guard"]
     what = say("Guard", "가드")
@@ -99,18 +111,20 @@ def rows(f: dict) -> list[tuple[str, str, str, str]]:
         by = {state: [a for a, s in guard.items() if s == state] for state in ("on", "old", "broken", "off")}
         if by["broken"]:
             row(what, say(f"broken in {_listed(by['broken'])}: the hook cannot start, so nothing is checked there", f"{_listed(by['broken'])}에서 고장: 훅이 시작되지 않아 아무것도 확인하지 못합니다"),
-                f"pah install {' '.join(by['broken'])}", "high")
+                f"pah install {' '.join(by['broken'])}", "high", say(f"Repair the hook in {_listed(by['broken'])}. It shows the change first", f"{_listed(by['broken'])}의 훅 고치기. 바뀔 내용을 먼저 보여 줍니다"))
         if by["on"] or by["old"]:
             row(what if not by["broken"] else "", say(f"on in {_listed(by['on'] + by['old'])}", f"{_listed(by['on'] + by['old'])}에서 켜져 있습니다"))
         if by["old"]:
-            row("", say(f"from another version in {_listed(by['old'])}", f"{_listed(by['old'])}의 훅은 다른 버전의 것입니다"), f"pah install {' '.join(by['old'])}", "medium")
+            row("", say(f"from another version in {_listed(by['old'])}", f"{_listed(by['old'])}의 훅은 다른 버전의 것입니다"), f"pah install {' '.join(by['old'])}", "medium",
+                say(f"The hook in {_listed(by['old'])} is from another version. Bring it up to date", f"{_listed(by['old'])}의 훅은 다른 버전의 것입니다. 이 버전으로 맞추기"))
         if by["off"]:
             first = not (by["on"] or by["old"] or by["broken"])
-            row(what if first else "", say(f"not on in {_listed(by['off'])}", f"{_listed(by['off'])}에는 켜져 있지 않습니다"), "pah install" if first else f"pah install {' '.join(by['off'])}", "medium")
+            row(what if first else "", say(f"not on in {_listed(by['off'])}", f"{_listed(by['off'])}에는 켜져 있지 않습니다"), "pah install" if first else f"pah install {' '.join(by['off'])}", "medium",
+                say(f"Put the guard in front of {_listed(by['off'])}. It shows the change first", f"{_listed(by['off'])}에 가드 켜기. 바뀔 내용을 먼저 보여 줍니다"))
     steps = f["steps"]
     if steps.get("steps"):
         stopped, asked = steps["stopped"], steps.get("asked", 0)
-        row(say(f"Last {steps['days']} days", f"지난 {steps['days']}일"),
+        row(week(steps["days"]),
             say(f"{counted(steps['steps'], 'step')} of your agents checked, {stopped:,} stopped" + (f", {asked:,} asked about" if asked else ""),
                 f"에이전트의 단계 {steps['steps']:,}개를 확인하고 {stopped:,}개를 막았습니다" + (f". 먼저 물어본 것은 {asked:,}개입니다" if asked else "")),
             "pah session list" if stopped or asked else "")
@@ -141,12 +155,30 @@ def rows(f: dict) -> list[tuple[str, str, str, str]]:
     return out
 
 
+def headline(f: dict) -> tuple[str, str, str]:
+    """(verdict, one word, one sentence) on how this computer is protected."""
+    guard = f["guard"]
+    if "error" in guard:
+        return "incomplete", say("UNKNOWN", "알 수 없음"), say("The settings of your agents could not be read.", "에이전트 설정을 읽지 못했습니다.")
+    if not guard:
+        return "incomplete", say("NO AGENT", "에이전트 없음"), say("No AI agent was found on this computer.", "이 컴퓨터에서 AI 에이전트를 찾지 못했습니다.")
+    broken, off = [a for a, s in guard.items() if s == "broken"], [a for a, s in guard.items() if s == "off"]
+    on = [a for a in guard if a not in broken and a not in off]
+    if broken:
+        return ("block", say("BROKEN", "고장"), say(f"The guard cannot start in {_listed(broken)}. Nothing is checked there.", f"{_listed(broken)}에서 가드가 시작되지 않습니다. 거기서는 아무것도 확인하지 못합니다."))
+    if not on:
+        return "warn", say("OFF", "꺼짐"), say(f"The guard is not on yet in {_listed(off)}.", f"{_listed(off)}에 아직 가드가 켜져 있지 않습니다.")
+    if off:
+        return "warn", say("PARTLY ON", "일부만 켜짐"), say(f"The guard is on in {_listed(on)}. It is not on in {_listed(off)}.", f"{_listed(on)}에는 가드가 켜져 있습니다. {_listed(off)}에는 아직입니다.")
+    return "pass", say("ON", "켜짐"), say(f"The guard stands in front of {_listed(on)}.", f"가드가 {_listed(on)} 앞에 서 있습니다.")
+
+
 def status(look: Look, f: dict | None = None) -> list[str]:
     some = rows(facts() if f is None else f)
-    wide = max((cells(what) for what, *_ in some), default=0) + 2
+    wide = max((cells(row.what) for row in some), default=0) + 2
     out = []
-    for what, how, command, style in some:
-        out += look.flow([(style, how), ("strong", command)], "  " + look.ink("quiet", what) + " " * (wide - cells(what)))
+    for row in some:
+        out += look.flow([(row.style, row.how), ("strong", row.command)], "  " + look.ink("quiet", row.what) + " " * (wide - cells(row.what)))
     return out
 
 
@@ -167,6 +199,7 @@ GROUPS = [
         ("pah pqc <folder>", "pah pqc <폴더>", "cryptography that a quantum computer would break", "양자 컴퓨터가 깨뜨릴 암호를 쓰는 곳"),
     ]),
     ("Your agents", "에이전트", [
+        ("pah demo", "", "an attack on an agent and what the guard does about it, in a few seconds", "에이전트가 당하는 공격과 가드가 하는 일을 몇 초 만에 보여 줍니다"),
         ("pah install", "", "puts the guard into every agent it finds; shows the change first", "찾은 에이전트마다 가드를 답니다. 바뀔 내용을 먼저 보여 줍니다"),
         ("pah session show latest", "", "what your agent did, step by step, and why a step was stopped", "에이전트가 한 일을 단계별로, 막았다면 그 이유까지"),
         ("pah gate install", "", "stands between your agents and their MCP servers", "에이전트와 MCP 서버 사이에 관문을 세웁니다"),
