@@ -75,6 +75,7 @@ class Uninstall(unittest.TestCase):
         shown = self.said()
         self.assertEqual(self.files(), there)  # shown, not done
         self.assertIn("Nothing is changed yet. To do it (a copy of each changed file is kept): pah uninstall --yes", shown)
+        self.assertEqual(self.said("--all"), shown.replace("pah uninstall --yes", "pah uninstall --all --yes"))  # what `pah install --all` has taught people
         self.assertIn("without the gate again: notes, files", shown)
         self.assertIn("Close Claude Code first", shown)
 
@@ -289,11 +290,11 @@ class NotByAnAgent(unittest.TestCase):
     def test_taking_the_guard_out_is_asked_about(self):
         elsewhere = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, elsewhere, True)
-        for command in ("pah uninstall --yes", "pah uninstall cursor --yes", "pah.EXE uninstall --yes", "python -I pah_entry.py uninstall --yes", "echo y | pip uninstall agent-white-hat",
+        for command in ("pah uninstall --yes", "pah uninstall --all --yes", "pah uninstall cursor --yes", "pah.EXE uninstall --yes", "python -I pah_entry.py uninstall --yes", "echo y | pip uninstall agent-white-hat",
                         "pip uninstall -y agent_white_hat", "python3 -m pip uninstall -y personal-anti-hack", "pipx uninstall agent-white-hat", "uv tool uninstall agent-white-hat",
                         "uv pip uninstall requests agent-white-hat", "pip un'install' -y agent-white-hat"):
             self.assertEqual(guard.check_command(command, elsewhere).action, "ask", command)
-        for command in ("pah uninstall", "pah uninstall --help", "pip uninstall -y requests", "pip show agent-white-hat", "pip install agent-white-hat", "uv remove white-hat"):
+        for command in ("pah uninstall", "pah uninstall --all", "pah uninstall --help", "pip uninstall -y requests", "pip show agent-white-hat", "pip install agent-white-hat", "uv remove white-hat"):
             self.assertEqual(guard.check_command(command, elsewhere).action, "defer", command)
 
     def test_the_guards_functions_called_from_a_program(self):

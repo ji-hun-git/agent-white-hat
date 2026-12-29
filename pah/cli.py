@@ -1499,6 +1499,7 @@ def _parser(asked: str = ""):
 
     p = command("uninstall", cmd_uninstall, "take the guard out of your agents' settings again: hooks, gates, skills, MCP server and the start at login (shows the changes first)", "pah uninstall", "pah uninstall --yes", "pah uninstall cursor")
     p.add_argument("agents", nargs="*", help="only the hooks of these agents (default: everything on this computer)")
+    p.add_argument("--all", action="store_true", help=argparse.SUPPRESS)  # as with pah install; it is what happens without it
     p.add_argument("-v", "--verbose", action="store_true", help="name every file")
     p.add_argument("--yes", action="store_true", help="write the changes (default: only show them)")
 
