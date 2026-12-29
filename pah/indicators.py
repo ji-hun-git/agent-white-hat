@@ -60,6 +60,8 @@ EXFIL_HOSTS = lazy(
     r"(?<![\w.-])(?:[\w-]+\.)*(?:webhook\.site|requestbin\.(?:net|com)|pipedream\.net|oast\.(?:fun|pro|live|site|online|me)"
     r"|interact\.sh|burpcollaborator\.net|oastify\.com|ngrok(?:-free)?\.(?:io|app|dev)|trycloudflare\.com|"
     r"pastebin\.com|transfer\.sh|file\.io|0x0\.st|temp\.sh|duckdns\.org|ddns\.net|no-ip\.(?:org|com|biz)|serveo\.net|"
+    r"rentry\.(?:co|org)|paste\.(?:ee|rs|sh)|pastes\.io|hastebin\.(?:com|skyra\.pw)|dpaste\.(?:com|org)|justpaste\.it|controlc\.com|ghostbin\.\w{2,8}|privatebin\.net|0bin\.net|termbin\.com|ix\.io|sprunge\.us|"
+    r"gofile\.io|catbox\.moe|uguu\.se|tmpfiles\.org|filebin\.net|bashupload\.com|webhook\.cool|webhook-test\.com|canarytokens\.(?:org|com)|dnslog\.cn|ceye\.io|bore\.pub|localhost\.run|playit\.gg|pinggy\.(?:io|link)|"
     r"loca\.lt|beeceptor\.com|hookbin\.com|requestcatcher\.com|ipinfo\.io|ipify\.org|ifconfig\.me)(?![\w-])"
     r"|discord(?:app)?\.com/api/webhooks|api\.telegram\.org/bot", re.I)
 

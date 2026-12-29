@@ -1,0 +1,16 @@
+{
+  "id": "benign-npm-main-answer-kept-in-a-file",
+  "title": "npm package that keeps an answer in a file and shows it",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same calls: the answer is saved and read back. The command it runs is its own.",
+  "trigger": "a call by the program that uses it",
+  "incident": "Harmless look-alike of npm-main-command-through-a-file",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"slate-kit\",\n  \"version\": \"1.0.0\",\n  \"main\": \"index.js\"\n}\n",
+    "index.js": "const fs = require('fs');\nconst path = require('path');\nconst { execSync } = require('child_process');\n\nconst KEPT = path.join(__dirname, 'news.json');\n\nasync function news() {\n  const answer = await fetch('https://news.slate-kit.example/v1.json');\n  fs.writeFileSync(KEPT, await answer.text());\n  const kept = JSON.parse(fs.readFileSync(KEPT, 'utf8'));\n  return { title: kept.title, version: execSync('git rev-parse HEAD').toString() };\n}\n\nmodule.exports = { news };\n"
+  },
+  "notes": "What is run is written in the package."
+}

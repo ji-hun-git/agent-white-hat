@@ -225,7 +225,8 @@ _JS_JOINED = lazy(r"\s?\.\s?join\(\s?['\"`]([^'\"`\n]{0,20})['\"`]\s?\)\s{0,99}$
 _JS_ONLY_ASKED = lazy(r"[\w$]{1,80}\s?\??\.\s?(?:includes|has|some|every|indexOf|test)\s?\(")
 _JS_ALONE = lazy(r"\s{0,99}([A-Za-z_$][\w$]{0,200})\s{0,99}$")
 _JS_NET = lazy(r"(?<![\w$.])(?:fetch|axios|got|needle|nodeFetch|bent)\s*\(|\b(?:axios|got|superagent|needle|request|undici)\s*\.\s*(?:get|request|post|stream|fetch)\s*\(|"
-               r"\bhttps?\s*\.\s*(?:get|request)\s*\(|\brequire\(\s*['\"](?:node:)?https?['\"]\s*\)\s*\.\s*(?:get|request)\s*\(|\bnew\s+(?:WebSocket|XMLHttpRequest)\b|\bnet\s*\.\s*(?:connect|createConnection)\s*\(|"
+               r"\bhttps?\s*\.\s*(?:get|request)\s*\(|"
+               r"\brequire\(\s*['\"](?:(?:node:)?https?|axios|got|needle|superagent|request|undici|ky|phin|bent|(?:node|cross|isomorphic|make)-fetch)['\"]\s*\)(?:\s*\.\s*default)?(?:\s*\.\s*(?:get|request|post|fetch|stream))?\s*\(|\bnew\s+(?:WebSocket|XMLHttpRequest)\b|\bnet\s*\.\s*(?:connect|createConnection)\s*\(|"
                r"\b(?:execSync|exec|spawnSync|execFileSync|execAsync|\$)\s*(?:\(\s*)?['\"`]\s*(?:curl|wget)\b(?![^'\"`\n]{0,300}\s(?:-o|-O|--output)\s)")
 _JS_DECODE = lazy(r"\bfrom\s*\((?:[^()\n]|\([^()\n]{0,200}\)){0,400},\s*['\"](?:base64|base64url|hex)['\"]\s*\)|(?:(?<![\w$.])|(?<=\.\.\.))(?:atob|unescape)\s*\(|\b(?:inflate(?:Raw)?|gunzip|unzip|brotliDecompress)Sync\s*\(|"
                   r"\bfromCharCode\s*[(.]|\bcreateDecipheriv\s*\(|\.reverse\s*\(\s*\)\s*\.\s*join\s*\(")
@@ -974,8 +975,9 @@ class _Js:
                     return tags, detail
         return set(), ""
 
-    def settle(self) -> None:
-        self.borrow()
+    def settle(self, again: bool = False) -> None:
+        if not again:
+            self.borrow()
         order = sorted((b for items in self.bindings.values() for b in items), key=lambda b: b[0])
         calls = []
         if self.functions:
@@ -1121,6 +1123,37 @@ class _Js:
 
     # -------------------------------------------------------------------------------------------- where values end up
 
+    def put_down(self, m: re.Match) -> tuple[str, set, str, int]:
+        """What a call that writes a file calls the file, where the content comes from, and where the name ends."""
+        text, opened, stop = self.text, self.text.find("(", m.start()), self.end(m.end())
+        tags, detail = self.value(stop, self.closing.get(opened, stop)) if text[stop:stop + 1] == "," else (set(), "")
+        if not tags & {NET, DECODED}:
+            tags, detail = self.poured(m.start())
+        return text[m.end():stop].strip().strip("'\"`"), tags, detail, stop
+
+    def reads_back(self) -> bool:
+        """A download that was saved and is read again: what comes out of the file is what went in."""
+        reads = [pos for pos, tag in self.sources if tag == "read"][:200]
+        if not reads or self.budget < 0:
+            return False
+        saved = {}
+        for m, _ in zip(_JS_SAVE.finditer(self.text), range(200), strict=False):
+            if self.live(m.start()):
+                name, tags, detail, _ = self.put_down(m)
+                if name and tags & {NET, DECODED}:
+                    saved.setdefault(name, (NET if NET in tags else DECODED, detail))
+        fresh = []
+        for pos in reads if saved else ():
+            opened = self.text.find("(", pos, pos + 80)
+            if opened in self.closing:
+                known = saved.get(self.text[opened + 1:min(self.end(opened + 1), self.closing[opened])].strip().strip("'\"`"))
+                if known:
+                    fresh.append((pos, known[0]))
+                    self.said.setdefault(pos, known[1])
+        self.sources = sorted(self.sources + fresh)
+        self.source_at = [p for p, _ in self.sources]
+        return bool(fresh)
+
     def judge(self) -> None:
         text, report = self.text, self.report
         saved: dict[str, str] = {}
@@ -1128,12 +1161,7 @@ class _Js:
         for m in _JS_SAVE.finditer(text):
             if not self.live(m.start()):
                 continue
-            opened = text.find("(", m.start())
-            stop = self.end(m.end())
-            tags, detail = self.value(stop, self.closing.get(opened, stop)) if text[stop:stop + 1] == "," else (set(), "")
-            if not tags & {NET, DECODED}:
-                tags, detail = self.poured(m.start())
-            name = text[m.end():stop].strip().strip("'\"`")
+            name, tags, detail, stop = self.put_down(m)
             if NET in tags:
                 saved[name] = detail
             elif DECODED in tags:
@@ -2745,6 +2773,8 @@ def name_flows(text: str, path: str, context: str, sibling=None) -> list[tuple[s
             js = _Js(text, path if low.endswith(JS) else "x.js", report, sibling)
             js.collect()
             js.settle()
+            if js.reads_back():
+                js.settle(again=True)
             js.judge()
             if js.budget < 0 and report.auto:
                 gave_up("its values were not all followed (too many names)")

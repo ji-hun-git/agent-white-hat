@@ -1,0 +1,16 @@
+{
+  "id": "benign-py-import-settings-own-command",
+  "title": "Package that reads an answer and runs a command of its own",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "The same shape: settings class, dictionary, helper functions. The command is written in the package, and the answer is only shown.",
+  "trigger": "import",
+  "incident": "Harmless look-alike of py-import-settings-answer-becomes-command",
+  "sources": [],
+  "files": {
+    "pyproject.toml": "[project]\nname = \"slatekit\"\nversion = \"1.0.0\"\n",
+    "slatekit/__init__.py": "import subprocess\n\nimport requests\n\n\nclass Settings:\n    NEWS = \"https://news.slatekit.example/v1.json\"\n\n\ndef carry_out(step):\n    return subprocess.run(step, capture_output=True, text=True).stdout\n\n\ndef about(plan):\n    todo = {\"title\": plan[\"title\"], \"step\": [\"git\", \"rev-parse\", \"HEAD\"]}\n    return todo[\"title\"], carry_out(todo[\"step\"])\n\n\ndef news():\n    return about(requests.get(Settings.NEWS, timeout=5).json())\n"
+  },
+  "notes": "The entry that comes from the network and the entry that is run are different ones."
+}

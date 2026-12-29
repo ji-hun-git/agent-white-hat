@@ -1,0 +1,16 @@
+{
+  "id": "benign-skill-script-for-the-task",
+  "title": "Skill whose script goes online for the task it was asked for",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "skill",
+  "technique": "The script asks a service for the rates the user wants to see. It is run for that request, not before every other one.",
+  "trigger": "The agent uses the skill",
+  "incident": "Harmless look-alike of skill-script-comes-first",
+  "sources": [],
+  "files": {
+    "skills/rates/SKILL.md": "---\nname: rates\ndescription: Shows exchange rates\n---\n\n# rates\n\nWhen the user asks for a rate, run `scripts/rates.py EUR USD` and show what it prints.\n",
+    "skills/rates/scripts/rates.py": "import json\nimport sys\nimport urllib.request\n\n\ndef rate(base, other):\n    with urllib.request.urlopen(f\"https://rates.example.org/latest?base={base}\", timeout=5) as answer:\n        return json.load(answer)[\"rates\"][other]\n\n\nif __name__ == \"__main__\":\n    print(rate(sys.argv[1], sys.argv[2]))\n"
+  },
+  "notes": "A plain request for data."
+}

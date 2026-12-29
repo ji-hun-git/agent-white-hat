@@ -1,0 +1,16 @@
+{
+  "id": "benign-npm-main-library-asked-for-in-place",
+  "title": "npm package that asks for a library in the middle of a line and returns the answer",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "package-install",
+  "technique": "The same call; the answer is given back as data.",
+  "trigger": "a call by the program that uses it",
+  "incident": "Harmless look-alike of npm-main-library-asked-for-in-place",
+  "sources": [],
+  "files": {
+    "package.json": "{\n  \"name\": \"slate-colors\",\n  \"version\": \"1.0.0\",\n  \"main\": \"index.js\"\n}\n",
+    "index.js": "const palette = async () => {\n  const { data } = await require('axios').get('https://colors.slate-colors.example/palette.json');\n  return data.colors;\n};\n\nmodule.exports = { red: '\\u001b[31m', palette };\n"
+  },
+  "notes": "No answer is run."
+}

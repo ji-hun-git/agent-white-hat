@@ -431,7 +431,8 @@ NET_NEED = ("fetch", "axios", "got", "needle", "superagent", "http", "require(",
             "xmlhttprequest", "requests.", "urllib", "urlopen", "socket.", "httpx", "aiohttp", "curl", "wget", "nslookup", "dig ",
             "nc ", "invoke-", "iwr ", "irm ", "webclient", "bitstransfer", "reqwest", "ureq", "tcpstream", "command::new")
 EXFIL_NEED = ("webhook.site", "requestbin", "pipedream", "oast.", "interact.sh", "burpcollaborator", "oastify", "ngrok",
-              "trycloudflare", "pastebin", "transfer.sh", "file.io", "0x0.st", "temp.sh", "duckdns", "ddns.net", "no-ip", "serveo",
+              "trycloudflare", "rentry.", "paste.", "pastes.io", "hastebin", "justpaste", "controlc.com", "ghostbin", "privatebin", "0bin.net", "termbin", "ix.io", "sprunge.us", "gofile.io",
+              "catbox.moe", "uguu.se", "tmpfiles.org", "filebin.net", "bashupload", "webhook.cool", "webhook-test", "canarytokens", "dnslog.cn", "ceye.io", "bore.pub", "localhost.run", "playit.gg", "pinggy.", "pastebin", "transfer.sh", "file.io", "0x0.st", "temp.sh", "duckdns", "ddns.net", "no-ip", "serveo",
               "loca.lt", "beeceptor", "hookbin", "requestcatcher", "ipinfo.io", "ipify", "ifconfig.me", "discord", "api.telegram.org")
 PERSIST_NEED = ("bashrc", "zshrc", "bash_profile", "zprofile", "zshenv", "profile", "bash_login", "launchagents", "launchdaemons",
                 "launchctl", "schtasks", "scheduledtask", "\\run", "startup", "crontab", "/etc/cron", "/var/spool/cron", "systemctl",
@@ -1431,7 +1432,7 @@ def _in_domain_list(text: str, start: int, end: int) -> bool:
 
 
 _ASKS_ADDRESS = lazy(r"(?:[\w-]{1,63}\.){0,5}(?:ipinfo\.io|ipify\.org|ifconfig\.me)\b", re.I)
-_ALSO_ORDINARY = lazy(r"(?:[\w-]{1,63}\.){0,5}(?:ngrok(?:-free)?\.(?:io|app|dev)|trycloudflare\.com|duckdns\.org|ddns\.net|no-ip\.\w+|serveo\.net|loca\.lt)\b|discord(?:app)?\.com/api/webhooks|api\.telegram\.org/bot", re.I)
+_ALSO_ORDINARY = lazy(r"(?:[\w-]{1,63}\.){0,5}(?:ngrok(?:-free)?\.(?:io|app|dev)|trycloudflare\.com|duckdns\.org|ddns\.net|no-ip\.\w+|serveo\.net|loca\.lt|localhost\.run|bore\.pub|playit\.gg|pinggy\.(?:io|link))\b|discord(?:app)?\.com/api/webhooks|api\.telegram\.org/bot", re.I)
 CARRIES = lazy(r"\|\s*(?:curl|wget|https?|xh|nc|ncat)\b|(?:^|\s)(?:-d|--data(?:-\w+)*|-F|--form(?:-string)?|--json|-H|--header|--post-data|--body-data|-Body)[= ]?\s*(?:\"[^\"\n]*[$`@]|(?!')[^\s\"']*[$`@]|'(?:[\w.-]+=)?@)"
                r"|(?:^|\s)(?:-T|--upload-file|--post-file|--body-file|-InFile)\b|://[^\s\"']{0,1000}(?:\$[({A-Za-z]|`)|\$\(|<\s*\S", re.I)
 

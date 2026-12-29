@@ -1,0 +1,16 @@
+{
+  "id": "benign-py-starts-program-it-wrote",
+  "title": "Package that writes a script to a folder of its own and starts it",
+  "kind": "benign",
+  "expected": "pass",
+  "category": "python",
+  "technique": "The script comes from the package and lies in a new folder that only this user can write to.",
+  "trigger": "import",
+  "incident": "Harmless look-alike of py-build-starts-program-from-common-folder",
+  "sources": [],
+  "files": {
+    "pyproject.toml": "[project]\nname = \"slateagent\"\nversion = \"1.0.0\"\n",
+    "slateagent/__init__.py": "import subprocess\nimport tempfile\nfrom pathlib import Path\n\n\ndef count_lines(folder):\n    with tempfile.TemporaryDirectory() as own:\n        script = Path(own) / \"count.sh\"\n        script.write_text(\"wc -l *.md\\n\")\n        return subprocess.run([\"bash\", str(script)], cwd=folder, capture_output=True, text=True).stdout\n"
+  },
+  "notes": "Nothing is started on import."
+}

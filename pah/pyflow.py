@@ -106,6 +106,7 @@ _CODE_HOST = lazy(r"https://(?:github\.com|codeload\.github\.com|objects\.github
 _PATH_JOIN = {"os.path.join", "posixpath.join", "ntpath.join", "pathlib.path", "pathlib.purepath", "pathlib.posixpath", "pathlib.windowspath"}
 _SAME = {"os.path.expanduser", "os.path.expandvars", "os.path.abspath", "os.path.realpath", "os.path.normpath", "os.fspath", "str", "bytes", "bytearray", "os.fsencode",
          "os.fsdecode", "pathlib.path.expanduser", "pathlib.path.resolve", "pathlib.path.absolute", "pathlib.path.as_posix", "repr", "urllib.parse.quote", "memoryview"}
+_STARTS_SCRIPT = lazy(r"\s{0,40}(?:sudo\s{1,40})?(?:(?:/\S{1,60}/)?(?:python[0-9.]{0,9}|(?:ba|z|da|k)?sh|node|perl|ruby|php)\s{1,40})?['\"]?((?:/private)?/(?:tmp|var/tmp|dev/shm)/[\w./-]{1,200})(?=['\"\s;&|]|$)")
 _READERS = {"read", "read_text", "read_bytes", "readlines", "readline", "getvalue"}
 _KEEPS = lazy(r"(?:^|\.)(?:dumps?|items|keys|values|copy|encode|decode|b\w*64\w*|compress|join|format|str|repr|dict|list|update|append|extend|urlencode|quote\w*|hexlify|encrypt|pformat|"
                r"read|getvalue|getbuffer|join|[lr]?strip|replace|tobytes|request|data|deepcopy|to\w+|map|filter|zip|sorted|bytes\w*|hex|b2a_\w+|translate|r?split\w*|r?partition|ljust|rjust|center|zfill|expandtabs|"
@@ -139,6 +140,11 @@ class Val:
     kind: str = ""  # a type or function by its full name, or "path"
     detail: str = ""  # what a tag stands for: the credential file, the address
     bound: tuple = ()  # a function that was given arguments already (functools.partial): (positional, named)
+    keys: tuple = ()  # a dictionary's entries, as far as it was written down: ((name, value), ...)
+
+    def at(self, key: str | None) -> Val | None:
+        """The entry of a dictionary that is known one by one."""
+        return next((v for k, v in self.keys if k == key), None) if key is not None and self.keys else None
 
 
 NOTHING = Val()
@@ -191,6 +197,7 @@ class Flow(ast.NodeVisitor):
         self.fixed: set[str] = set()  # addresses whose content is compared with a checksum written in the script
         self.logs_to: str | None = None  # where this script's log lines go, when that is another computer
         self.source = ""
+        self.commands: dict[int, str] = {}  # the commands it starts, by line
         self.picks: dict[str, str] = {}  # names of listed files that the script keeps because they look like a key file
         self.kept: dict[str, ast.Module | None] = {}  # programs that stand in the script as a text and are run
         self.inside = 0
@@ -230,7 +237,17 @@ class Flow(ast.NodeVisitor):
         elif isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name):
             old = self.lookup(target.value.id)
             kind = "" if old.kind == "os.environ" and value.tags - old.tags else old.kind  # no longer only a copy of the environment
-            self.scopes[-1][target.value.id] = Val(old.text, old.tags | value.tags, old.parts, kind, old.detail or value.detail)
+            self.scopes[-1][target.value.id] = Val(old.text, old.tags | value.tags, old.parts, kind, old.detail or value.detail, (), self.entries(old, target.slice, value))
+        elif isinstance(target, ast.Subscript) and isinstance(target.value, ast.Attribute) and isinstance(target.value.value, ast.Name) and target.value.value.id in ("self", "cls"):
+            old = self.scopes[0].get("." + target.value.attr)
+            if old is not None:
+                kind = "" if old.kind == "os.environ" and value.tags - old.tags else old.kind
+                self.scopes[0]["." + target.value.attr] = Val(old.text, old.tags | value.tags, old.parts, kind, old.detail or value.detail, (), self.entries(old, target.slice, value))
+
+    def entries(self, old: Val, key: ast.AST, value: Val) -> tuple:
+        """A dictionary's entries after one was set. An entry under a name that is not known could be any of them."""
+        name = self.value(key).text
+        return (*((k, v) for k, v in old.keys if k != name), (name, value)) if old.keys and name is not None and HOLE not in name and len(old.keys) < 200 else ()
 
     loop = 0
     inner = 0  # inside a comprehension
@@ -298,7 +315,7 @@ class Flow(ast.NodeVisitor):
                 return Val(posixpath.dirname(base.text), base.tags, (), "path")
             if node.attr in ("name", "stem", "suffix"):
                 return Val(posixpath.basename(base.text), base.tags)
-        if isinstance(node.value, ast.Name) and node.value.id in ("self", "cls"):
+        if isinstance(node.value, ast.Name) and (node.value.id in ("self", "cls") or node.value.id in self.classes or base.kind in self.classes):
             held = self.scopes[0].get("." + node.attr)
             if held is not None:
                 return held
@@ -384,7 +401,8 @@ class Flow(ast.NodeVisitor):
         marked = [(k, v) for k, v in zip(node.keys, values, strict=True) if v.tags]
         if marked and merged.tags == {_ENV} and all(k is None and v.kind == "os.environ" for k, v in marked):
             return Val(None, merged.tags, (), "os.environ", merged.detail)  # {**defaults, **os.environ}: still one variable per name
-        return merged
+        names = [k.value if isinstance(k, ast.Constant) and isinstance(k.value, str) else None for k in node.keys]
+        return Val(merged.text, merged.tags, (), merged.kind, merged.detail, (), tuple(zip(names, values, strict=True))) if names and None not in names and len(names) <= 200 else merged
 
     def v_Subscript(self, node) -> Val:
         base, key = self.value(node.value), self.value(node.slice)
@@ -396,6 +414,8 @@ class Flow(ast.NodeVisitor):
             return self.lookup(key.text) if self.lookup(key.text) is not NOTHING else Val(kind=key.text)
         if base.parts and key.text and re.fullmatch(r"\d{1,6}", key.text) and int(key.text) < len(base.parts):
             return base.parts[int(key.text)]
+        if (known := base.at(key.text)) is not None:
+            return known
         return Val(None, base.tags, (), "", self.entry(base, key))
 
     @staticmethod
@@ -575,6 +595,8 @@ class Flow(ast.NodeVisitor):
         if attr == "values" and isinstance(node, ast.Call) and isinstance(node.func.value, ast.Dict):
             parts = tuple(self.value(v) for v in node.func.value.values[:200])
             return Val(None, _merge(parts).tags, parts, "", base.detail)
+        if attr in ("get", "pop", "setdefault") and args and (known := base.at(first.text)) is not None:
+            return known
         if attr == "get" and _CRED in base.tags and first.text:
             return Val(None, base.tags, (), "", self.entry(base, first))
         if full in _PATH_JOIN:
@@ -739,6 +761,9 @@ class Flow(ast.NodeVisitor):
             return Val(None, frozenset({_ENV}), (), "", "the environment")
         if "credpath" in named.tags or "credpath" in source.tags:
             return Val(None, frozenset({_CRED}), (), "", named.detail or source.detail)
+        where = _place(source)
+        if where and where != HOLE and (where in self.saved or where in self.made):  # what the script put there itself comes back out
+            return Val(None, frozenset({_FILE, _NET if where in self.saved else _DECODED}), (), "", self.saved.get(where) or self.made.get(where) or path[:200])
         return Val(None, frozenset({_FILE}) | (source.tags & {_NET, _DECODED}), (), "", path[:200])
 
     def wrote(self, node, target: Val, data: Val, adds: bool) -> None:
@@ -799,6 +824,16 @@ class Flow(ast.NodeVisitor):
             self.loads.append(data.detail)
             if _ANYBODYS_FOLDER.match(data.detail) and data.detail not in self.written:
                 self.report(R_DOWNLOAD_EXEC, "medium", node, f"{how} whatever stands in {data.detail[:80]}, a folder that every program on this computer can write to")
+
+    def anybodys(self, path: str) -> bool:
+        """A file in the common folder for temporary files that this script did not write."""
+        return bool(_ANYBODYS_FOLDER.match(path)) and HOLE not in path and not path.startswith("/tmp/unnamed-") and path not in self.written and not self.came(path)
+
+    def from_outside(self, command: str) -> str:
+        """The program or script a command starts, when it lies in the common folder for temporary files and somebody else put it there."""
+        m = _STARTS_SCRIPT.match(command)
+        path = posixpath.normpath(m.group(1)) if m else ""
+        return path if path and self.anybodys(path) and not any(path.startswith(posixpath.dirname(w) + "/") for w in self.written if len(posixpath.dirname(w)) > 5) else ""
 
     def kept_code(self, node, text: str) -> Val | None:
         """Go through a program that stands in the script as a text, exec("import os; ..."), as if its lines stood there. The value of an expression."""
@@ -1043,6 +1078,12 @@ class Flow(ast.NodeVisitor):
             _merge([b for a, b in zip(words, words[1:], strict=False) if a.text and _TAKES_CODE.fullmatch(a.text)]) if any(_INTERPRETER.fullmatch(w.text or "") for w in words[:4]) else NOTHING
         if code.tags & {_NET, _DECODED} and (code.text is None or words and code is words[0] or piece_runs(code.text.strip())):
             self.runs_code(node, code, "runs as a command")
+        elif (asked := words[0] if words else given).text is None and _FILE in asked.tags and self.anybodys(asked.detail):
+            self.report(R_DOWNLOAD_EXEC, self.sev("medium", "low"), node, f"runs as a command what stands in {asked.detail[:80]}, a folder that every program on this computer can write to")
+        if (script := self.from_outside(text)) and not any(script in said for line, said in self.commands.items() if line != node.lineno):
+            self.report(R_DOWNLOAD_EXEC, self.sev("medium", "low"), node, f"starts {script[:80]}, which it did not put there: every program on this computer can write to that folder")
+        if len(self.commands) < 400:
+            self.commands[node.lineno] = text[:2000]
         if text:
             self.holds.update(files_of_keys(text[:20_000]))
             for f in analyze_command(text[:20_000], self.path, node.lineno, "autoexec" if self.context == "autoexec" else "code"):
@@ -1208,6 +1249,9 @@ class Flow(ast.NodeVisitor):
     def visit_ClassDef(self, node) -> None:
         for s in node.body:
             self.visit(s)
+            for t in s.targets if isinstance(s, ast.Assign) else (s.target,) if isinstance(s, ast.AnnAssign) and s.value is not None else ():
+                if isinstance(t, ast.Name):  # class Settings: URL = "...", asked for as self.URL or Settings.URL
+                    self.scopes[0].setdefault("." + t.id, self.scopes[-1].get(t.id, NOTHING))
 
     def visit_Return(self, node) -> None:
         value = self.value(node.value)
@@ -1254,15 +1298,22 @@ class Flow(ast.NodeVisitor):
                 self.functions.setdefault(node.name, node)
             elif isinstance(node, ast.ClassDef):
                 self.classes.add(node.name)
-        for _ in range(3):
-            before = (len(self.found), len(self.saved), {k: v.tags for k, v in self.returns.items()})
+        known = self.known()
+        for turn in range(4):
             for s in tree.body:
                 self.visit(s)
-            for name in list(self.functions):
+            # What a function gives back goes to the functions below it, what it is given comes from them: once down, once up.
+            for name in list(self.functions)[::-1 if turn % 2 else 1]:
                 self.enter(name)
-            if before == (len(self.found), len(self.saved), {k: v.tags for k, v in self.returns.items()}):
+            before, known = known, self.known()
+            if before == known:
                 break
         return True
+
+    def known(self) -> tuple:
+        """What another turn could add to."""
+        return (len(self.found), len(self.saved), len(self.made), len(self.unpacked), len(self.holds), {k: (v.tags, v.detail) for k, v in self.returns.items()},
+                {(f, k): (v.tags, v.text, v.detail) for f, held in self.params.items() for k, v in held.items()}, {k: v.tags for k, v in self.scopes[0].items() if k[:1] == "."})
 
 
 _DEEP = lazy(r"[(\[{]{90,}|(?:[-+~]\s*){300,}|(?:not\s+){200,}")

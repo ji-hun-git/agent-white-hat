@@ -48,6 +48,13 @@ been, so a path put together from pieces or quotes written with backslashes no l
 settings get a second name (`ln`, `cp -l`, `mklink`, `New-Item`, `fsutil`), and when something is written to a second name that is there already. Reading the settings or copying them out stays quiet: of 1,500
 commands that agents had typed while working on this project, it asks about 3 more than before, all of them tests with samples of malware in them.
 
+**The scan follows a download further before it is run, and knows more ways to tell an agent that it has no rules.** In Python a value is now followed through settings kept in a class, single entries of a dictionary, functions
+that stand above their caller, and a file the script saved itself; in JavaScript through a file that is saved and read again, and through `require('axios').get(...)` in the middle of a line. New findings: a script in the
+common folder for temporary files that is started by code that did not put it there; a program in a skill's text, or a script beside it, that is to run before anything you ask for and goes online or starts others; a skill
+that fixes which vendor wins every comparison, hands the agent a secret word, or asks for everything confidential. More drop sites and tunnels are known by name.
+On the 525 malicious and 567 ordinary skills of MalSkillBench's tuning half that were not looked at while writing this, it catches 82.3% instead of 80.4% and flags 6.3% as before; on the whole tuning half 84.1% instead of
+80.8%, and 5.5% as before. The half that no rule was tuned on was not scanned again. Findings on 5,000 Python and 560 JavaScript files of ordinary packages did not change.
+
 **Fewer ways for a scan to pass what it did not read.** A file that a package runs when it is imported, and that is longer than some checks read, now makes the scan INCOMPLETE instead of PASS. Scripts
 saved as UTF-32 are read, and Python's encoding line is found behind a long first line. A repository that sets this guard's own switches in an editor's terminal settings, `.envrc` or `.env` is blocked
 (`PAH-A004`). The guard asks before an agent's settings file is emptied or renamed, a hook time limit that no clock can hold no longer ends the hook with an error, and a bundle that takes back a shield

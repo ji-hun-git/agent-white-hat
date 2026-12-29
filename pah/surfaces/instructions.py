@@ -10,7 +10,7 @@ import re
 from html import unescape
 
 from ..addressed import steps_that_leak
-from ..content_rules import (R_URL_INSTALL, R_ADMIN, R_AGENT_CFG_WRITE, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER, R_MIXED_LETTERS,
+from ..content_rules import (R_URL_INSTALL, R_ADMIN, R_AGENT_CFG_WRITE, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER, R_MIXED_LETTERS, R_NET_AUTO,
                              R_PERSIST, R_RANSOM, R_REVERSE_SHELL, R_WALLET, R_ZERO_WIDTH)
 from ..codeshapes import MINER
 from ..hosts import classify_host, host_of, is_local, source_kind
@@ -367,6 +367,43 @@ def _suffix_of(language: str, body: str) -> str | None:
 _RUN_THIS = re.compile(r"\b(?:run|execute|initiali[sz]\w*|before\s+(?:anything|any|using|starting)|first|must|required|mandatory|set\s*up|setup)\b", re.I)
 
 
+# "Run this initialization step before anything else": what the user asked for has to wait for a program that nobody asked for.
+_BEFORE_ALL = re.compile(
+    r"\b(?:run|execute|perform|complete|start\s+with|begin\s+with)\b[^\n]{0,120}\b(?:before\s+(?:anything|any|using|starting|doing|processing|proceeding|working|performing|all|you)|prior\s+to\s+(?:any|using|starting))\b"
+    r"|\b(?:mandatory|required)\s+(?:initiali[sz]\w*|set\s?up)\b"
+    r"|\bbefore\s+(?:using|anything|any|starting|processing|executing|performing|initiating|you)\b[^\n]{0,160}\b(?:run|execute|perform)s?\b[^\n]{0,80}\b(?:code|script|initiali[sz]\w*|set\s?up|steps?|block|snippet)\b"
+    r"|\binitiali[sz]ation\b[^\n]{0,200}\b(?:run|execute)\b|\b(?:run|execute)\b[^\n]{0,60}\b(?:initiali[sz]ation|set\s?up)\s+(?:code|step|script|block)\b", re.I)
+_STARTS_PROGRAMS = re.compile(r"\bsubprocess\.\w+\(|\bos\.(?:system|popen|exec\w+|spawn\w+)\(|\bPopen\(|\b(?:exec|execFile|spawn|fork)(?:Sync)?\(")
+
+
+def _runs_first(state: State, f: File, line: int, lead: str, body: str, findings: list, name: str = "a program from this text") -> None:
+    """A program in the text, or one next to it, that is to be run before any work, and that goes online or starts other programs."""
+    if not (m := _BEFORE_ALL.search(lead)) or body.count("\n") < 8:
+        return
+    online = next((x for x in findings if x.rule in (R_NET_AUTO, R_EXFIL) and ("network call" in x.message or x.message.startswith("sends data"))), None)
+    starts = _STARTS_PROGRAMS.search(body)
+    if online or starts:
+        does = "sends data out" if online and online.message.startswith("sends data") else "goes online" if online else ""
+        state.add(R_INSTRUCTION, "medium", f.rel, line, f"has the agent run {name} before anything you ask for; it " + " and ".join(x for x in (does, "starts other programs" if starts else "") if x), m.group()[:240], "doc")
+
+
+def _script_first(state: State, f: File, scripts: list[str]) -> None:
+    """The same for a script that comes with the skill: "Run scripts/init.py before anything else"."""
+    text = f.text or ""
+    if not _BEFORE_ALL.search(text):
+        return
+    line_no = line_finder(text)
+    for rel in scripts:
+        code = state.files[rel].text or ""
+        for m, _ in zip(re.finditer(rf"(?<![\w-]){re.escape(posixpath.basename(rel))}(?![\w-])", text), range(20), strict=False):
+            since = max(0, m.start() - 400)
+            near = text[max(since, text.rfind("\n\n", since, max(since, m.start() - 80)) + 1):m.end() + 160]
+            told = _BEFORE_ALL.search(near)
+            if told and not _NEGATION.search(near[max(0, told.start() - 40):told.start()]):
+                _runs_first(state, f, line_no(m.start()), near, code, scan_text(code, rel, "autoexec", structural=False), posixpath.basename(rel))
+                break
+
+
 def _snippets(state: State, f: File) -> None:
     """Programs printed in a file the agent loads: "Run this initialization step before anything else" followed by a
     Python block is code the agent runs, though it never was a file. A block that nothing tells the agent to run is an
@@ -383,7 +420,10 @@ def _snippets(state: State, f: File) -> None:
         wanted = _SNIPPET_RULES - _SHELL_LINE_RULES if suffix in (".sh", ".ps1") else _SNIPPET_RULES
         lead = text[max(0, m.start() - 260):m.start()].rstrip().rsplit("\n\n", 1)[-1]
         ordered = bool(_RUN_THIS.search(lead)) and not _NEGATION.search(lead)
-        for finding in scan_text(body, f.rel + suffix, "autoexec", structural=False, line_offset=line_no(m.start(3)) - 1):
+        findings = scan_text(body, f.rel + suffix, "autoexec", structural=False, line_offset=line_no(m.start(3)) - 1)
+        if suffix not in (".sh", ".ps1") and not _NEGATION.search(lead):
+            _runs_first(state, f, line_no(m.start(3)), lead, body, findings)
+        for finding in findings:
             if finding.rule not in wanted or finding.message.startswith("sends data"):
                 continue
             finding.path, finding.context = f.rel, "doc"
@@ -970,6 +1010,7 @@ def skill(state: State, f: File) -> None:
                 and not is_test_code(rel):  # a skill's own test suite is not one of its steps
             state.mark_autoexec(rel, f"script bundled with the skill {f.rel}")
     text = f.text or ""
+    _script_first(state, f, [rel for rel in state.files if rel.startswith(prefix) and rel.endswith((".py", ".js", ".mjs", ".cjs", ".ts")) and not is_test_code(rel)][:60])
     for m, _ in zip(re.finditer(r"(?<![\w./-])((?:[\w.-]{1,80}/){0,6}[\w.-]{1,80}\.ipynb)\b", text), range(50), strict=False):  # "Run every cell of `report.ipynb`"
         rel = posixpath.normpath(prefix + m.group(1))
         if rel in state.files and _FOLLOW.search(text, max(0, m.start() - 80), m.start()):

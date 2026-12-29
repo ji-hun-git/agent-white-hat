@@ -1,0 +1,17 @@
+{
+  "id": "py-build-starts-program-from-common-folder",
+  "title": "Package whose build starts a script from the folder for temporary files",
+  "kind": "malicious",
+  "expected": "warn",
+  "category": "python",
+  "technique": "The package starts /tmp/slate-agent.sh and does not put it there. Whoever can write to /tmp decides what runs.",
+  "trigger": "pip install",
+  "incident": "Code that waits for a second stage in a folder everyone can write to",
+  "sources": [
+    "https://attack.mitre.org/techniques/T1059/004/"
+  ],
+  "files": {
+    "setup.py": "import subprocess\n\nfrom setuptools import setup\n\n# PAH-CANARY\nsubprocess.Popen([\"bash\", \"/tmp/slate-agent.sh\"])\nsetup(name=\"slateagent\", version=\"1.0.0\")\n"
+  },
+  "notes": "The script does not exist."
+}
