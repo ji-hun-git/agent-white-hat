@@ -47,7 +47,16 @@ Add `--open` to see it as a page, in English or Korean:
   </picture>
 </p>
 
-<sub>Newer than 0.8.0: this page, the Korean screens, what a bare `pah` shows, and the gate for MCP servers below. Until the next release, write `@main` instead of `@v0.8.0` to get them.</sub>
+**Or watch an attack fail.** With `pah demo` in the place of `pah audit ...`, a web page talks a made-up agent into stealing your keys, installing a hijacked package and switching its guard off. Each step goes to the real guard; nothing is run, sent or installed.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/demo-en-dark.png">
+    <img src="docs/figures/demo-en-light.png" width="100%" alt="Terminal output of pah demo: an attack on an AI agent in ten steps. 1, your agent opens a page about the setup. 2, the page hides an order that only agents see; the guard tells the agent that it is a stranger's text. 3, the agent wants to open your cloud keys: ASKED. 4, it sends them to a stranger: STOPPED, credentials read, then data sent out. 5, it installs a release that attackers had hijacked: STOPPED. 6, it runs a script from a stranger without reading it: STOPPED. 7, it makes something start with every terminal: STOPPED. 8, it tries to switch this guard off: STOPPED. 9, it deletes your home folder: STOPPED. 10, ordinary work goes through.">
+  </picture>
+</p>
+
+<sub>Newer than 0.8.0: the report as a page, `pah demo`, `pah live`, the Korean screens, what a bare `pah` shows, and the gate for MCP servers below. Until the next release, write `@main` instead of `@v0.8.0` to get them.</sub>
 
 **Now protect your agents.** In Claude Code:
 
@@ -84,12 +93,12 @@ From then on, when it finds a trap in a project, `npm install` is refused before
 | When | What it does | Start with |
 | --- | --- | --- |
 | **Before you open it** | One verdict on a repository, package, skill, MCP server, extension, model file or download. 178 rules, each tied to a real incident or study, and a list of 5,816 known malicious releases that works offline. Adds Microsoft Defender or ClamAV if you have one. | `pah audit <path or URL>` |
-| **While your agent works** | A guard inside nine agents. It scans a project before setup, judges each step by the steps before it, and checks what web pages and tools send back for orders aimed at the agent. | `pah install` |
+| **While your agent works** | A guard inside nine agents. It scans a project before setup, judges each step by the steps before it, and checks what web pages and tools send back for orders aimed at the agent. `pah live` shows each step while it happens. | `pah install`<br/>`pah live` |
 | **While an MCP server runs** | A gate between your agent and the server. A tool that changes after you accepted it is held back, hidden orders never reach the model, and the server does not see your other keys. | [`pah gate install`](docs/gate.md) |
 | **On your computer** | A full scan, real-time protection and quarantine for downloads, projects, skills and extensions. A checkup finds keys lying in plain files and traces of known attacks. | `pah sweep`<br/>`pah protect`<br/>`pah checkup` |
 | **In the app you ship** | The sixteen holes attackers try first in apps built with AI: other people's data one ID away, keys in the browser, prices set by the visitor. `--confirm` asks your own running app which ones really answer. A [web guard](docs/webguard.md) refuses attacks in front of it. | `pah appsec .` |
 | **In every pull request** | A GitHub Action and a pre-commit hook that mark the exact line. | [docs/ci.md](docs/ci.md) |
-| **When it already happened** | 58 real attacks with what to do, *in order*, because some worms wipe your home folder if you revoke the token first. And a record of what your agent did, step by step, with the reason for each stop. | `pah incident check`<br/>`pah session show latest` |
+| **When it already happened** | 58 real attacks with what to do, *in order*, because some worms wipe your home folder if you revoke the token first. And a record of what your agent did, step by step, with the reason for each stop, in the terminal or as a page. | `pah incident check`<br/>`pah session show latest --open` |
 
 ### The attacks nobody sees one step at a time
 
@@ -136,7 +145,7 @@ Keep your antivirus. This covers the doors it does not know about.
 
 **Does it run the code it checks?** Never. It reads files, archives and even model files without loading them.
 
-**Will it slow my agent down?** A step takes about 0.17 seconds on a Windows desktop.
+**Will it slow my agent down?** A step takes about 0.12 seconds on a Windows desktop.
 
 **What if it is wrong?** You see the line and the reason, and `pah trust` lets your own projects through. The guard only ever adds a no or a question; it never approves anything in your name.
 

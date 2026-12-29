@@ -34,9 +34,13 @@ pah audit https://github.com/owner/repo
 **이 컴퓨터의 모든 에이전트에** (훅, 스킬, MCP 서버. 바뀔 내용을 먼저 보여 주고, 고치는 파일은 백업합니다):
 
 ```
-pah install --skills --mcp          # 찾은 에이전트 전부; 적용하려면 --yes
+pah install --skills --mcp          # 찾은 에이전트 전부; 적용하기 전에 묻습니다 (--yes: 바로)
 pah install codex cursor gemini --yes
 ```
+
+터미널에서 `pah install`, `pah gate install`, `pah protect --install`은 바뀔 내용을 보여 주고 적용할지 묻습니다. 앞에 사람이 없는 스크립트, CI, 에이전트의 셸에서는 `--yes`만 승낙으로 봅니다.
+
+**Tab 키.** `pah completion`이 PowerShell, bash, zsh, fish의 설정 파일에 무엇을 넣으면 되는지 알려 줍니다. 그다음부터는 Tab 키로 명령, 옵션, 세션, 알려진 공격, 에이전트 이름을 이어서 쓸 수 있습니다.
 
 **백신으로 쓰기** (지금 전체 검사, 그다음 로그인할 때마다 실시간 감시):
 
@@ -226,10 +230,13 @@ WARN, PASS, INCOMPLETE), 규칙 번호, `--json`, `--sarif`, 종료 코드는 �
 판정은 **block**(높음·치명), **warn**(중간), **pass**, 그리고 끝까지 읽지 못한 부분이 있으면 **incomplete**이며,
 incomplete는 절대 깨끗하다고 보고하지 않습니다. 종료 코드는 2, 1, 0, 3이고 CI에서는 `--fail-on`으로 기준을 정합니다.
 
-## 에이전트가 한 일
+## 에이전트가 하는 일, 한 일
 
-가드를 설치했다면 `pah session show latest`가 한 단계씩 보여 주고, 막았거나 물어본 단계 아래에는 그 이유가 나옵니다. 아래는 웹 페이지가 에이전트에게 원래 지시를
-무시하라고 했고, 에이전트가 이어서 클라우드 키를 읽으려 했고, 그다음 명령이 모르는 곳으로 데이터를 보내려 한 경우입니다.
+**하는 동안.** 다른 창에서 `pah live`를 켜 두면 이 컴퓨터의 모든 에이전트가 하려는 일이 단계마다, 실행되기 전에 가드의 판정과 함께 나옵니다. `--stops`는 평범한 단계를 빼고, `--bell`은
+막거나 물어볼 때 소리를 내고, `--json`은 프로그램용으로 단계마다 한 줄을 씁니다.
+
+**하고 나서.** `pah session show latest`가 한 단계씩 보여 주고, 막았거나 물어본 단계 아래에는 그 이유가 나옵니다. 아래는 웹 페이지에 에이전트를 노린 글이 있었던
+경우입니다. 에이전트가 이어서 클라우드 키를 읽으려 했고, 그다음에는 모르는 곳으로 데이터를 보내려 했습니다.
 
 ```
 Claude Code  ~/projects/shop  4단계
@@ -249,7 +256,21 @@ Claude Code  ~/projects/shop  4단계
                 증명을 훔칠 때의 순서입니다
 ```
 
-`pah session list`는 지난 7일의 세션을 보여 줍니다. pah가 아닌 무언가가 기록을 자르거나 지웠으면 그것도 말합니다. 기록은 이 컴퓨터에만 남고, 키처럼 보이는 값은 가립니다.
+세션이 길면 터미널에서는 중요한 단계 사이의 평범한 단계를 접어 둡니다. `--all`은 모두 보여 줍니다. `--open`은 그 세션을 브라우저로 보여 주고, `--html 파일`은 그 페이지를 저장합니다.
+아무것도 실행하거나 불러오지 않는 파일 하나라서, 두고 보거나 알아야 할 사람에게 보내도 됩니다.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="figures/session-ko-dark.png">
+    <img src="figures/session-ko-light.png" width="100%" alt="브라우저로 본 세션 페이지의 윗부분. 6개 막음: 가드가 단계 6개를 실행되기 전에 막았습니다. 1개는 먼저 물어보았고, 허용했을 때만 실행되었습니다. 이제 할 일: 막은 단계마다 조언 하나. 그 아래는 단계별로: 돌려준 답에 에이전트를 노린 글이 있던 페이지, 물어본 클라우드 키 읽기, 막은 전송이 서로 연결되어 나옵니다.">
+  </picture>
+</p>
+
+`pah session list`는 지난 7일의 세션을 보여 주고, `pah status --open`은 그것을 한 페이지에 모읍니다. 날마다 가드가 한 일, 세션마다 있었던 일, 이 컴퓨터에서 아직 할 일이 나옵니다. pah가 아닌
+무언가가 기록을 자르거나 지웠으면 그것도 말합니다. 기록은 이 컴퓨터에만 남고, 키처럼 보이는 값은 가립니다.
+
+**공격을 당하지 않고도:** `pah demo`가 몇 초 만에 보여 줍니다. 단계마다 진짜 에이전트 앞에 서는 훅에게 묻고, 홈 폴더는 지어낸 것이며 끝나면 사라집니다. 아무것도 실행하거나 보내거나
+설치하지 않습니다.
 
 ## 판정 방식
 
@@ -299,7 +320,7 @@ Claude Code  ~/projects/shop  4단계
 Node.js 18~24, Bun, Deno에서 돌아갑니다.
 
 컴파일러나 패키지 관리자, 내려받은 실행 파일이 필요한 보안 도구는 자기가 의심해야 할 바로 그 신뢰를 요구합니다. 파이썬은 이런 컴퓨터에 대개 이미 있고, 실행되는 것은 여기서 읽을 수 있는
-글이며, 다른 패키지는 하나도 없습니다. 대신 시작 시간이 듭니다. 훅 하나가 Windows 데스크톱에서 약 170ms(0.6.0은 160ms)에 답하고, 그중 55ms쯤이 파이썬을 켜는 시간입니다. 큰 폴더는 모든 프로세서 코어로 검사합니다. Go나 Rust로 다시 쓰면 단계마다 수십 밀리초를
+글이며, 다른 패키지는 하나도 없습니다. 대신 시작 시간이 듭니다. 훅 하나가 Windows 데스크톱에서 약 115ms에 답하고(줄이기 전에는 나란히 재서 200ms), 그중 25ms쯤이 파이썬을 켜는 시간입니다. 큰 폴더는 모든 프로세서 코어로 검사합니다. Go나 Rust로 다시 쓰면 단계마다 수십 밀리초를
 아끼는 대신 이 성질을 잃으므로, 느린 부분을 빠르게 고쳤습니다. 웹 가드는 모든 요청이 지나는 길에 있으므로 자바스크립트 엔진을 따로 두었습니다.
 
 ## 명령
@@ -310,7 +331,8 @@ Node.js 18~24, Bun, Deno에서 돌아갑니다.
 
 | 명령 | |
 | --- | --- |
-| `pah`, `pah status` | 이 컴퓨터가 어떻게 보호되고 있는지: 에이전트마다 켜진 가드, 이번 주에 막은 것, 바뀐 설정, 관문 없이 도는 MCP 서버 (`--json`) |
+| `pah`, `pah status` | 이 컴퓨터가 어떻게 보호되고 있는지: 에이전트마다 켜진 가드, 이번 주에 막은 것, 바뀐 설정, 관문 없이 도는 MCP 서버 (`--json`). `--open`이나 `--html 파일`은 지난 7일까지 페이지로 |
+| `pah demo [--open]` | 지어낸 에이전트가 당하는 공격과, 단계마다 가드가 하는 일. 아무것도 실행하거나 보내거나 설치하지 않습니다 |
 | `pah audit <폴더\|파일\|압축 파일\|git URL>` | 검사 + 로컬 백신 엔진(`--no-av`로 생략) + `--online`이면 악성·없는·갓 올라온·취약한 패키지. 끝에는 이제 할 일이 나옵니다. `pah <폴더나 git URL>`도 같습니다 |
 | `pah scan <폴더\|파일\|압축 파일\|git URL>` | `--json`, `--sarif`, `-o FILE`, `--fail-on block\|warn\|incomplete`, `--online`, `--av`, `--deep [--provider anthropic\|openai\|meta\|ollama] [--model ID]`, `-v`, `--sarif-out FILE`, `--github`(GitHub Actions에서 줄 표시, 단계 출력값, 작업 요약) |
 | `pah appsec [앱 폴더]` | 내 웹 앱: 공격자가 가장 먼저 시도하는 16가지 구멍(PAH-W001~W016)을 줄 번호와 고치는 방법과 함께 보여 줍니다. `--confirm http://localhost:3000`을 붙이면 내 컴퓨터에서 실행 중인 앱에 직접 물어 실제로 열려 있는 구멍을 가려냅니다. `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github` ([docs/appsec.md](appsec.md)) |
@@ -329,11 +351,13 @@ Node.js 18~24, Bun, Deno에서 돌아갑니다.
 | `pah checkup` | 이 컴퓨터: 파일 속 키, 위험한 설정, 심어진 지시 파일, 흔적, 오래된 에이전트 |
 | `pah incident list \| show ID \| check` | 실제로 있었던 공격: 무슨 일이었는지, 남기는 흔적, 할 일을 순서대로, 그리고 그 흔적이 이 컴퓨터에 있는지 |
 | `pah trust [폴더] [--remove] [--list]` | 직접 만들었거나 검토한 프로젝트: 명령 판정은 계속하되 설치 전 검사는 하지 않습니다. 그 안에 새로 받은 저장소는 다른 저장소처럼 검사하고, 홈 폴더나 드라이브는 신뢰할 수 없습니다. 사용자만 할 수 있고, 에이전트가 시도하면 가드가 사용자에게 묻습니다 |
-| `pah install [에이전트...] [--all] [--skills] [--mcp] [--yes]` | `claude-code codex gemini antigravity cursor copilot devin kiro cline`의 훅(기본: 찾은 에이전트), 스킬 5개, MCP 서버. `--yes` 없이는 바뀔 내용만 보여 줍니다 |
-| `pah session list \| show ID \| clear` | 에이전트가 한 일을 단계별로, 막거나 물어본 단계는 그 이유와 함께. 다른 무언가가 기록을 자르거나 지웠으면 그것도(`show latest`는 가장 최근 세션, ID는 앞부분만 써도 됩니다) |
+| `pah install [에이전트...] [--all] [--skills] [--mcp] [--yes]` | `claude-code codex gemini antigravity cursor copilot devin kiro cline`의 훅(기본: 찾은 에이전트), 스킬 5개, MCP 서버. 바뀔 내용을 보여 주고 터미널에서는 적용할지 묻습니다. `--yes`는 바로 적용합니다 |
+| `pah live [--stops] [--bell] [--json]` | 이 컴퓨터의 모든 에이전트가 하려는 일을 단계마다, 실행되기 전에, 가드의 판정과 함께 |
+| `pah session list \| show ID [--all] [--open] [--html 파일] \| clear` | 에이전트가 한 일을 단계별로, 막거나 물어본 단계는 그 이유와 함께. 다른 무언가가 기록을 자르거나 지웠으면 그것도(`show latest`는 가장 최근 세션, ID는 앞부분만 써도 됩니다) |
 | `pah hook pre\|post --agent <이름>` | 에이전트가 부르는 훅 진입점(stdin으로 에이전트의 JSON을 읽음) |
 | `pah mcp` | stdio MCP 서버 |
 | `pah rules [--markdown]` | 모든 규칙([docs/rules.md](rules.md)) |
+| `pah completion [powershell \| bash \| zsh \| fish]` | 그 셸에서 Tab 키에 필요한 것. 셸 이름 없이 쓰면 설정하는 방법 |
 
 `--deep`의 키는 `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `META_API_KEY`에서 읽고 해당 제공자에게만 보냅니다.
 `PAH_LANG`(`en`, `ko`)은 언어를 정하고, `PAH_ONLINE=1`은 가드의 온라인 확인을 켜고, `PAH_HOME`은 상태 폴더를 바꿉니다(기본 `~/.personal-anti-hack`).

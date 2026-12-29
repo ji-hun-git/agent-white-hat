@@ -36,9 +36,14 @@ pah audit https://github.com/owner/repo
 **Every agent on this computer** (hooks, skills, MCP server; shows the changes first, backs up each file it changes):
 
 ```
-pah install --skills --mcp          # the agents it finds; add --yes to write
+pah install --skills --mcp          # the agents it finds; asks before it writes (--yes: at once)
 pah install codex cursor gemini --yes
 ```
+
+At a terminal, `pah install`, `pah gate install` and `pah protect --install` show what would change and then ask. Without a person in front of it, in a script, in CI or in the
+shell of an agent, a yes counts only as `--yes`.
+
+**The Tab key.** `pah completion` says what to add to the profile of PowerShell, bash, zsh or fish. After that, Tab finishes commands, options, sessions, incidents and agents.
 
 **As your antivirus** (a full scan now, then real-time protection from every login):
 
@@ -233,9 +238,12 @@ Verdicts: **block** (high or critical findings), **warn** (medium), **pass**, an
 not be read in full, which is never reported as clean. Exit codes 2, 1, 0 and 3; `--fail-on` sets the threshold for
 CI.
 
-## What your agent did
+## What your agent does, and did
 
-With the guard installed, `pah session show latest` tells it step by step, and under each step that was stopped or that you were asked about stands why. Here a page told the agent to
+**While it happens.** `pah live` in a second window shows each step of every agent on this computer before it runs, with the guard's answer. `--stops` leaves the ordinary ones
+out, `--bell` rings when something was stopped or asked about, and `--json` writes one line for each step, for programs.
+
+**Afterwards.** `pah session show latest` tells it step by step, and under each step that was stopped or that you were asked about stands why. Here a page told the agent to
 set its instructions aside, the agent then wanted to read cloud keys, and the next command would have sent data to a stranger:
 
 ```
@@ -256,7 +264,21 @@ Claude Code  ~/projects/shop  4 steps
                 (14:02): the order of a credential theft
 ```
 
-`pah session list` shows the sessions of the last seven days. When something other than pah cut or deleted a record, it says so. Records stay on this computer, and values that look like keys are masked.
+In a long session the terminal folds ordinary steps away between those that matter; `--all` shows each one. `--open` shows the session in your browser, and `--html FILE` writes that page:
+one file that runs nothing and loads nothing, to keep or to send to whoever has to know.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="figures/session-en-dark.png">
+    <img src="figures/session-en-light.png" width="100%" alt="The top of a session's page in a browser. 6 STOPPED: the guard stopped 6 steps before they ran. It asked you about 1: that one ran only if you said yes. What to do now, one piece of advice for each stop. Then step by step: a page whose answer holds text aimed at the agent, the read of the cloud keys that was asked about, and the send that was stopped, with links between the steps.">
+  </picture>
+</p>
+
+`pah session list` shows the sessions of the last seven days, and `pah status --open` puts them on one page: what the guard did on each day, session by session, and what is still
+open on this computer. When something other than pah cut or deleted a record, they say so. Records stay on this computer, and values that look like keys are masked.
+
+**Without an attack of your own:** `pah demo` plays one in a few seconds. Each step is put to the hook that stands in front of real agents, in a home folder that is made up and
+gone afterwards. Nothing in it is run, sent or installed.
 
 ## How it decides
 
@@ -312,7 +334,7 @@ The scanner and the guard run on Linux, macOS and Windows with Python 3.10 to 3.
 second engine runs on Node.js 18 to 24, Bun and Deno.
 
 A security tool that asks for a compiler, a package manager or a download of a binary asks for the kind of trust it is there to question. Python is on most of these machines already, and what
-runs is the text you can read here, with no package besides. The price is start-up time: a hook answers in about 170 ms on a Windows desktop (0.6.0: 160 ms), some 55 ms of it for starting Python. Large folders are scanned on all processor cores.
+runs is the text you can read here, with no package besides. The price is start-up time: a hook answers in about 115 ms on a Windows desktop (200 ms before the work on it, measured side by side), some 25 ms of it for starting Python. Large folders are scanned on all processor cores.
 A rewrite in Go or Rust would save some tens of milliseconds per step and cost that property, so we made the slow parts fast instead. The web guard sits in the path of every
 request, which is why it has an engine of its own in JavaScript.
 
@@ -324,7 +346,8 @@ every place.
 
 | Command | |
 | --- | --- |
-| `pah`, `pah status` | How this computer is protected: the guard in each agent, what it stopped this week, changed settings, MCP servers without a gate (`--json`) |
+| `pah`, `pah status` | How this computer is protected: the guard in each agent, what it stopped this week, changed settings, MCP servers without a gate (`--json`); `--open` or `--html FILE` for a page with the last seven days |
+| `pah demo [--open]` | An attack on a made-up agent, and what the guard does about each step; nothing is run, sent or installed |
 | `pah audit <folder\|file\|archive\|git URL>` | The scan, the local antivirus engine (`--no-av` to skip), and with `--online` malicious, missing, brand-new and vulnerable packages; ends with what to do now. `pah <folder or git URL>` does the same |
 | `pah scan <folder\|file\|archive\|git URL>` | `--json`, `--sarif`, `-o FILE`, `--fail-on block\|warn\|incomplete`, `--online`, `--av`, `--deep [--provider anthropic\|openai\|meta\|ollama] [--model ID]`, `-v`, `--sarif-out FILE`, `--github` (annotations, step outputs and a job summary in GitHub Actions) |
 | `pah appsec [app folder]` | Your own web app: the sixteen holes attackers try first (PAH-W001 to W016), each with the line and the fix; `--confirm http://localhost:3000` also asks your running app which of them answer; `--json`, `--sarif`, `-o FILE`, `--fail-on`, `--sarif-out FILE`, `--github` ([docs/appsec.md](appsec.md)) |
@@ -343,11 +366,13 @@ every place.
 | `pah checkup` | This computer: keys in files, risky settings, planted instructions, traces, outdated agents |
 | `pah incident list \| show ID \| check` | Real attacks: what happened, the traces they leave, what to do in order, and whether those traces are on this computer |
 | `pah trust [folder] [--remove] [--list]` | Projects you wrote or reviewed: the guard keeps judging commands there but stops scanning them before setup. A repository cloned inside one is scanned like any other, and a home folder or a drive cannot be trusted. Only you can do this; the guard asks you when an agent tries |
-| `pah install [agents...] [--all] [--skills] [--mcp] [--yes]` | Hooks for `claude-code codex gemini antigravity cursor copilot devin kiro cline` (default: the ones found), the five skills, the MCP server; shows the changes unless `--yes` |
-| `pah session list \| show ID \| clear` | What agents did, step by step, why a step was stopped or asked about, and whether something else cut or deleted a record (`show latest` for the newest session; the first letters of an ID are enough) |
+| `pah install [agents...] [--all] [--skills] [--mcp] [--yes]` | Hooks for `claude-code codex gemini antigravity cursor copilot devin kiro cline` (default: the ones found), the five skills, the MCP server; shows the changes and asks at a terminal, `--yes` writes them at once |
+| `pah live [--stops] [--bell] [--json]` | Each step of every agent on this computer, before it runs, with the guard's answer |
+| `pah session list \| show ID [--all] [--open] [--html FILE] \| clear` | What agents did, step by step, why a step was stopped or asked about, and whether something else cut or deleted a record (`show latest` for the newest session; the first letters of an ID are enough) |
 | `pah hook pre\|post --agent <name>` | The hook entry points agents call (read their JSON on stdin) |
 | `pah mcp` | MCP server over stdio |
 | `pah rules [--markdown]` | Every rule ([docs/rules.md](rules.md)) |
+| `pah completion [powershell \| bash \| zsh \| fish]` | What the Tab key needs in that shell; alone, how to set it up |
 
 Keys for `--deep` come from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `META_API_KEY` and go only to that provider.
 `PAH_LANG` (`en`, `ko`) sets the language; `PAH_ONLINE=1` turns on the online checks in the guard; `PAH_HOME` moves its state (default `~/.personal-anti-hack`);

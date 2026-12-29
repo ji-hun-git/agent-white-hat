@@ -115,6 +115,8 @@ ran            and marks the session, so its later sensitive steps need the user
 | `checkup.py`, `watch.py`, `protect.py`, `av.py` | The computer: exposures and traces, configuration baseline, real-time protection and quarantine, the local antivirus engine |
 | `ownsettings.py`, `programs.py` | The settings on this computer that decide what runs and where traffic goes, one list for `watch` and `checkup`; the few programs pah starts itself, looked up in the full folders of PATH only and never in the folder being checked |
 | `guard.py`, `hooks.py`, `install.py`, `agents.py` | The guard in each agent's hook protocol, and installing it |
+| `configs.py` | Settings files of agents and editors as data: JSON with comments, TOML, every command nested in one. Needs nothing of a scan, since the first screen, `pah install` and `pah watch` read settings too |
+| `entry.py`, `prepared.py`, `plaindata.py`, `hashes.py` | Where every start begins, and what keeps it short: a hook goes straight to its answer, patterns are compiled once and kept, and what a step does not need is not loaded |
 | `behavior.py`, `session.py`, `appending.py` | Steps judged by the steps before them (PAH-B rules), and the per-session record behind `pah session`, with the reason for each stop; hooks that run at the same moment lose no step |
 | `stepwords.py`, `written.py` | What a single step means for the ones after it; a script, recipe or package script that the session itself wrote, judged as a typed command when it is started |
 | `harmless.py` | What a settings file or a request says when there is nothing in it to ask about: editor options, a linter before each commit, a sign-in answer |
@@ -135,6 +137,8 @@ ran            and marks the session, so its later sensitive steps need the user
 | `outline.py`, `report.py`, `page.py` | What a report says and in which order; the terminal, JSON and SARIF; the page for a browser ([how it looks](design.md)) |
 | `screen.py`, `progress.py`, `start.py` | Width, colors, quoting and the line that tells what is being read; the answer to a bare `pah`, `pah status` and `pah help` |
 | `asking.py` | What a person reads when the guard asks before a step; the agent gets the reason as it is |
+| `timeline.py`, `live.py`, `pages.py`, `demo.py` | The record of a session told as a story: in the terminal, while it happens (`pah live`), as a page, and with an attack that is played (`pah demo`) |
+| `completion.py` | What the Tab key offers. The shell's own part is a dozen lines that ask `pah` |
 | `pipes.py` | In which letters the reader of a pipe takes them: UTF-8, or the console's code page for PowerShell and `cmd` on Windows |
 | `lang.py`, `data/ko.json`, `data/incidents.ko.json` | The reader's language: which one, the sentences in Korean, and particles that fit the word before them |
 | `ci.py`, `mcp_server.py`, `cli.py` | GitHub Actions; the MCP server; the command line |

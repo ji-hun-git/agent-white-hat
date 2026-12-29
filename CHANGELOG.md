@@ -2,6 +2,62 @@
 
 ## Unreleased
 
+**Two ways to end the guard's checks from outside are closed. Update if the guard runs from a clone or as a plugin.** An agent that had been talked into it could write a file with the name of a
+Python module next to the guard's program, or into the library of the Python that runs it. The guard had no objection, loaded the file at the next step, and from then on it could let everything
+pass. Writing there is now refused, and the guard no longer looks for modules beside its own program. It also starts without what packages have left in `site-packages`, where a `.pth` file ran before the
+guard did. `pah install` writes the hooks that way; `pah checkup` names those of an earlier version, which work as before until you run it again ([docs/threat-model.md](docs/threat-model.md#where-it-stops)).
+An installed copy gained the same care. An agent may no longer write over the file that starts it (`~/.local/bin/pah`), and you are asked before it puts another copy there with pip, pipx or uv, or takes away the right to
+read the guard's files. The guard knows its own folders by the name of a link as well as by their real one.
+
+**New screens, in English and Korean ([docs/design.md](docs/design.md#what-the-program-shows)).** A report starts with the answer and what to do about it. Then comes what decided it, with the line of code marked,
+the reason and the fix. Each rule is explained once, however many places it was found in, and the end says what to do now, with the command to copy. `pah` alone shows how this computer is protected, `pah help` and
+`pah <command> --help` lead on from there, and a slip of the keyboard is answered with the command you probably meant. While a longer check runs, one line says what is being read. Everything a person reads follows the
+language of the computer (`--lang`, `PAH_LANG`), down to the 178 rules and the 58 incidents. What programs and agents read stays as it was: `--json`, `--sarif`, exit codes, and the reasons an agent gets.
+`pah check-command` now answers in the words of a scan (BLOCK, WARN, PASS); its `--json` still says deny, ask and defer.
+
+**The guard's questions are worded for the person who answers them.** One line for each thing the step does, without the words meant for a program, and in your language. The agent still reads the reason in English.
+
+**`pah session show` says why.** Under a step that was stopped, or that you were asked about, stands the reason in the words of the question, and a tool's answer says what was found in it. The first letters of an ID
+are enough; the short ID that the list shows was not accepted before. When something other than pah cut or deleted the record of a session, `pah session list`, `pah session show` and the first screen say so: until now only the
+guard knew. Long paths of a Mac or of Linux are no longer hidden as if they were keys.
+
+**What your agent did, as a page, and while it happens.** `pah session show latest --open` tells a session in your browser as a story: what the agent read, what it wanted to do then, where it was stopped, why, and what to do
+about it. `pah status --open` shows the last seven days and how this computer is protected. `pah live` in a second window shows each step of every agent before it runs, with the guard's answer.
+
+**`pah demo` shows an attack, step by step.** A page with a hidden order, a look at your keys, a send to a stranger, a hijacked package, an attempt to switch the guard off, and more. The hook that would stand in front of your agent
+answers each of the ten steps. Nothing of it is run, sent or installed, so it can be shown to anybody before anything is set up.
+
+**Setting it up is one command.** At a terminal, `pah install`, `pah gate install` and `pah protect --install` show what they would change and then ask. In a script, in CI and in the shell of an agent a yes still
+counts only as `--yes`, and what takes protection away never asks. `pah completion` says what to add to the profile of PowerShell, bash, zsh or fish, so that the Tab key finishes commands, options, sessions and incidents.
+
+**The other lists have the same design.** `pah gate show` says what a server offers, what was stopped and why, and needs no name when there is only one server. `pah log` says in words what each change was. `pah shield list` and
+`pah shield report` name what a shield matches and what it would have stopped. A time on a screen is that of your computer, no longer UTC.
+
+**A report as a page.** `--open` shows it in your browser and `--html FILE` writes it: one file for light, dark and a phone that holds no script and loads nothing. To keep, or to send to whoever has to decide.
+The summary of a pull request ([docs/ci.md](docs/ci.md)) follows the same order: the verdict, what decided it with links to the lines on GitHub, the reason and the fix, and what is small folded away.
+
+**Scans are faster, most of all the first one of a fresh clone.** Windows looks into every file when it is first opened, so files are now opened side by side; the patterns are built when something needs them; and the rules begin on
+every core while the folder is still being read. The first scan of a fresh copy, middle of three on a Windows desktop with 16 cores, with another program at work beside both versions: vite 41 s, now 10.0 s; fastapi 40 s, now 10.7 s;
+express 8.2 s, now 2.6 s; flask 11.4 s, now 3.5 s. A folder full of instruction files or of MCP servers gains less (Anthropic's skills 24 s, now 12.8 s; the reference MCP servers 29 s, now 16.5 s), and a small one hardly anything
+(husky 2.7 s, now 2.2 s). 30 well-known repositories give the same findings as before.
+
+**A step of your agent waits less.** The guard's hook answers a command in 115 ms on a Windows desktop (200 ms before, measured in turns), and after the step it needs 118 ms (377 ms). Patterns are kept prepared
+between two starts, in a file of up to 5 MB next to Python's own compiled modules, and what a step does not need is not loaded. A small app is scanned in 0.26 s (0.66 s).
+
+**`pah watch` knows the guard's own hooks.** After `pah install` it used to warn about them. Now it says that they are the guard's own, as long as they are that to the letter: with one word more, the change is reported
+like any other.
+
+**Fixed: steps could be missing from a session's record on Windows.** When an agent took several steps at once, two hooks could write to the same place, and one line was lost: 2 to 5 of 100 in our experiment. The guard judges a
+step by the ones before it, so a lost one could hide a chain, and it took the record for cut and asked before data went to a host it did not know, until the session ended. Now every line is added by one move of the
+system: none of 9,000 was lost, and a step taken while the record is being read is not missed either.
+
+**Fixed: a refused setup named the project's folder in double quotes**, in which a shell still runs `$(...)`. The commands that the guard and the reports propose now hold a folder's name only in a form that no shell runs.
+
+**Fixed: letters outside ASCII came out garbled behind a pipe of PowerShell or `cmd`** (`pah audit . | more`, `> report.txt`, `| ConvertFrom-Json`), so a program that read the JSON did not find a folder with a Korean or accented name
+again. Those two read pipes in the code page of the console and now get it, and JSON in plain ASCII. Agents, Git Bash and files get UTF-8 as before.
+
+**Fewer false alarms on notes about attacks in Korean.** A sentence that reports what an attack tells an agent ("… 하라고 함") is no longer taken for the order itself. An order is, whatever stands around it.
+
 **New: a gate in front of running MCP servers ([docs/gate.md](docs/gate.md)).** `pah gate install` puts it between your agents and their servers, over stdio and HTTP. A tool that gives the model orders, or asks for more than you accepted,
 is held back until you have looked; an answer with orders in it is marked as data; forms that ask for a password are declined; a call that carries a key does not leave; and a server gets only the keys its entry names.
 Of 100 harmful messages by an author who had not seen it, its rules stopped 36 and touched 10 of 100 ordinary ones. With `--ask-model ollama:qwen3.5:9b`, a model on your own computer that reads what the rules found nothing in, it was 83 and 13

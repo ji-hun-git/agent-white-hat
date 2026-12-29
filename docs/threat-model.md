@@ -55,9 +55,13 @@ tokens, which infostealers now collect on purpose.
 - **What is being checked never runs.** pah starts a handful of programs itself (git, the antivirus engine). It looks them up in the full
   folders of PATH and nowhere else, and it does not let the checked repository's own Git settings start one.
 - **The guard's own program is protected like its state.** An agent that edits the copy the hooks run is refused; in a clone of this
-  repository you are asked ([setup](agent-setup.md#agent-specific-notes)). How many steps each session took is also counted in a
-  second place (`%LOCALAPPDATA%\agent-white-hat\sessions` on Windows, `~/.cache/agent-white-hat/sessions` elsewhere; numbers only), so a
-  session whose record was cut or deleted is treated as one that may have read keys, and `pah session list` says so.
+  repository you are asked ([setup](agent-setup.md#agent-specific-notes)). The same holds for a file that would lie beside it under the name of a
+  module it loads, for the library of the Python that starts it, and for the file that starts an installed copy (`~/.local/bin/pah`). You are
+  asked before an agent puts another copy in its place with pip, pipx or uv, or takes away the right to read it. The hooks start Python with
+  `-I -S`: neither the project's folder nor what packages left in site-packages (`.pth`, `sitecustomize`) runs before the check. How many
+  steps each session took is also counted in a second place (`%LOCALAPPDATA%\agent-white-hat\sessions` on Windows,
+  `~/.cache/agent-white-hat/sessions` elsewhere; numbers only), so a session whose record was cut or deleted is treated as one that may
+  have read keys, and `pah session list` says so.
 - **The guard's own state is the user's.** The agent may not write the guard's folder, and commands that trust a
   project, accept a baseline, install hooks or add, enforce, remove or import shields are asked about. Every such change
   goes into a hash-chained protection log; `pah log verify` shows an entry edited, removed or cut off, and shields, signing

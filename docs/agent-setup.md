@@ -9,7 +9,9 @@ pah install codex cursor --yes   # writes them (each changed file is backed up f
 pah install --all --skills --mcp # every agent, plus the security skills and the MCP server
 ```
 
-The hook command is always `<python> -I <this folder>/pah_entry.py hook pre --agent <name>`, with absolute paths. It
+The hook command is always `<python> -I -S <this folder>/pah_entry.py hook pre --agent <name>`, with absolute paths. `-I` and
+`-S` start Python without the project's folder and without anything that packages left in site-packages. Hooks written by 0.8.0
+or earlier have no `-S`: `pah install <agent>` brings them up to date, and `pah checkup` names them. The command
 reads the agent's JSON on stdin and answers in that agent's format. A check that crashes or runs out of time does not
 let the action through unchecked: it asks you, with the reason (agents that cannot ask block), and after five such
 steps in one session it refuses them. `PAH_ON_ERROR=deny` always refuses, and `PAH_ON_ERROR=allow` lets them through as

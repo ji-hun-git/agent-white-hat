@@ -39,6 +39,10 @@ browser) and [`ci.py`](../pah/ci.py) (the summary of a pull request) only draw i
   (`pah/data/ko.json`). A test reads every sentence a finding can say, and every phrase that fills a gap in one, out of the code and asks for its Korean, so that a
   new one cannot be forgotten.
 - **The reader's clock.** Records keep the time as UTC; a screen shows the time of the computer it stands on.
+- **A session is a story.** What was stopped, what was asked and the step it goes back to stand out with their reasons; ordinary steps between them are folded into one line
+  that counts them, and open on a click or with `--all` ([`timeline.py`](../pah/timeline.py)). The terminal, `pah live` and the page tell the same story from the same record.
+- **A change is shown, then asked about.** Commands that protect you show what they would write and ask, with No as the answer of the Enter key. Commands that take protection
+  away never ask: they need `--yes`.
 - **Every stop says why.** A screen that shows a step that was held, a tool that waits or a rule that applied names the reason next to it, in the words the person was asked with.
 - **Programs read something else.** `--json`, `--sarif`, exit codes and the names of rules do not change with the language, the width or this document.
 
@@ -104,6 +108,6 @@ stop animations. `hero.gif` and `demo.gif` show 0.6.0 and are kept for links fro
 
 ```
 python scripts/make_figures.py                 # every figure into docs/figures/
-python scripts/make_figures.py --only hero     # one of: hero how chain results scan page repos intervals social icon
+python scripts/make_figures.py --only hero     # some of: hero how chain results scan page demo session repos intervals social icon
 uv run --with pillow python scripts/make_demo.py   # the animation
 ```

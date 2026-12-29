@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the state of the person running the tests
 
 from pah import __version__  # noqa: E402
+from pah.scan import scan  # noqa: E402
 
 PAGES = [ROOT / n for n in ("README.md", "README.ko.md", "AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md")]
 PAGES += sorted((ROOT / "docs").glob("*.md")) + sorted((ROOT / "docs" / "releases").glob("*.md"))
@@ -60,6 +61,14 @@ class LinkTest(unittest.TestCase):
                 elif anchor and target.suffix == ".md" and anchor not in anchors(target):
                     broken.append(f"{page.name}: {link} (no such heading)")
         self.assertEqual(broken, [])
+
+
+class OwnScanTest(unittest.TestCase):
+    def test_the_guard_does_not_take_its_own_words_for_an_attack(self):
+        """The pages show what it reports, the demonstration holds an attack, and the table of Korean texts says what attackers say. CI scans all of the repository."""
+        for name in ("docs", "pah/data", "pah/demo.py", "README.md", "README.ko.md", "CHANGELOG.md"):
+            report = scan(ROOT / name)
+            self.assertEqual([(f.rule, f.path, f.line, f.message[:120]) for f in report.findings if f.severity not in ("low", "info")], [], name)
 
 
 class VersionTest(unittest.TestCase):

@@ -7,7 +7,7 @@ in docs/design.md: a case file, where every image shows evidence from bench/resu
 highlighter mark on the line that decided an outcome.
 
     python scripts/make_figures.py                # every figure into docs/figures/
-    python scripts/make_figures.py --only hero    # some of: hero how chain results scan page repos intervals round2 social icon
+    python scripts/make_figures.py --only hero    # some of: hero how chain results scan page demo session repos intervals round2 social icon
 
 hero      the claim, a recorded agent run that was stopped, and the tested numbers
 how       how the guard decides: four checks in the order a step meets them, and its three answers
@@ -15,6 +15,8 @@ chain     attacks the guard stops only as chains: each step alone, then in one s
 results   malicious repositories caught by the rules and by models reading the repository
 scan      what `pah scan` prints for one TrapRepo case (made by running the scanner)
 page      the same report as `--html` and `--open` write it for a browser
+demo      what `pah demo` prints: an attack in ten steps and the hook's answer to each (made by playing it)
+session   the same steps as `pah session show --open` tells what an agent did
 repos     the widely used repositories scanned in full for false alarms
 intervals a forest plot: every detection and false-alarm rate with its exact 95% interval (bench/stats.py), the
           held-out sets of bench/independent.py first
@@ -26,7 +28,10 @@ Every number comes from bench/results/; nothing is typed in by hand except the w
 from __future__ import annotations
 
 import base64
+import contextlib
+import functools
 import html
+import io
 import json
 import math
 import re
@@ -36,6 +41,7 @@ import sys
 import tempfile
 import unicodedata
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS = ROOT / "bench" / "results"
@@ -120,6 +126,9 @@ STR = {
         "scan_note": "Nothing is trimmed. The marked line is the one that decided it.",
         "page_file": "acme-utils.html",
         "page_note": "The top of the page that pah audit ./acme-utils --open shows: one file that runs nothing and loads nothing, to keep or to send.",
+        "demo_note": "An attack in ten steps, played by pah demo. Each step went to the guard's own hook, and what it answered is what stands here.",
+        "session_file": "session.html",
+        "session_note": "The top of the page that pah session show latest --open shows. The session is the attack of pah demo, as the guard's own hook answered and recorded it.",
         "social": "Your AI agent runs code from strangers. This reads it first.",
         "int_title": "How sure the numbers are",
         "int_sub": "Each dot is an observed rate and each line its exact 95% confidence interval (Clopper–Pearson). "
@@ -240,6 +249,9 @@ STR = {
         "scan_note": "줄이지 않은 화면입니다. 색칠한 줄이 판정을 정한 줄입니다.",
         "page_file": "acme-utils.html",
         "page_note": "pah audit ./acme-utils --open이 보여 주는 페이지의 윗부분입니다. 아무것도 실행하거나 불러오지 않는 파일 하나라 보관하거나 보내기 좋습니다.",
+        "demo_note": "pah demo가 보여 주는 열 단계짜리 공격입니다. 단계마다 가드의 훅에게 물었고, 여기 적힌 것이 그 답입니다.",
+        "session_file": "session.html",
+        "session_note": "pah session show latest --open이 보여 주는 페이지의 윗부분입니다. 세션은 pah demo의 공격이고, 가드의 훅이 답하고 기록한 그대로입니다.",
         "social": "AI 에이전트를 쓰는 사람을 위한 백신.",
         "int_title": "이 숫자를 얼마나 믿을 수 있나",
         "int_sub": "점은 관측한 비율, 선은 그 정확한 95% 신뢰구간(Clopper–Pearson)입니다. 독립 세트는 규칙을 만들거나 "
@@ -947,8 +959,12 @@ def scan(lang: str, theme: str) -> str:
     from pah.screen import Look
 
     s, raw = STR[lang], report.text(rep, lang=lang, look=Look(True, COLUMNS)).rstrip("\n")
-    body = (f'<div class="fig"><div class="term"><div class="term-head mono"><b>$</b> {e(s["scan_cmd"])}</div>'
-            f'<pre>{drawn(raw)}</pre></div><p class="note">{e(s["scan_note"])}</p></div>')
+    return in_terminal(raw, s["scan_cmd"], s["scan_note"], lang, theme)
+
+
+def in_terminal(raw: str, command: str, note: str, lang: str, theme: str) -> str:
+    body = (f'<div class="fig"><div class="term"><div class="term-head mono"><b>$</b> {e(command)}</div>'
+            f'<pre>{drawn(raw)}</pre></div><p class="note">{e(note)}</p></div>')
     return page(theme, body, SCAN_CSS + NOTE_CSS, lang=lang)
 
 
@@ -966,17 +982,58 @@ d.documentElement.style.overflow="hidden";i.style.height=d.documentElement.scrol
 document.body.setAttribute("data-h",Math.ceil(document.querySelector(".fig").getBoundingClientRect().height))})})</script>"""
 
 
+def in_window(doc: str, file: str, note: str, lang: str, theme: str) -> str:
+    """The top of a page that the program wrote, as a browser shows it."""
+    doc = doc.replace("@media (prefers-color-scheme:dark)", "@media all" if theme == "dark" else "@media not all")
+    doc = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", doc)  # its hash is that of the style as written
+    body = (f'<div class="fig"><div class="window"><div class="bar"><i></i><i></i><i></i><span class="mono">{e(file)}</span></div>'
+            f'<iframe srcdoc="{html.escape(doc)}"></iframe></div><p class="note">{e(note)}</p></div>')
+    return page(theme, body, PAGE_CSS + NOTE_CSS, lang=lang).replace(MEASURE, SIZED)
+
+
 def report_page(lang: str, theme: str) -> str:
-    """The page `--html` and `--open` write, as a browser shows it."""
+    """The page `--html` and `--open` write."""
     rep = scanned()
     from pah.page import page as written
 
-    doc = written(rep, lang).replace("@media (prefers-color-scheme:dark)", "@media all" if theme == "dark" else "@media not all")
-    doc = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]*>', "", doc)  # its hash is that of the style as written
-    s = STR[lang]
-    body = (f'<div class="fig"><div class="window"><div class="bar"><i></i><i></i><i></i><span class="mono">{e(s["page_file"])}</span></div>'
-            f'<iframe srcdoc="{html.escape(doc)}"></iframe></div><p class="note">{e(s["page_note"])}</p></div>')
-    return page(theme, body, PAGE_CSS + NOTE_CSS, lang=lang).replace(MEASURE, SIZED)
+    return in_window(written(rep, lang), STR[lang]["page_file"], STR[lang]["page_note"], lang, theme)
+
+
+@functools.cache
+def played(lang: str) -> list:
+    """`pah demo`: its steps, as the guard's own hook answered and recorded them."""
+    sys.path.insert(0, str(ROOT))
+    from pah import demo
+    from pah import lang as spoken
+
+    spoken.speak(lang)
+    return list(demo.play())
+
+
+def demo_screen(lang: str, theme: str) -> str:
+    """What `pah demo` prints on a terminal."""
+    taken = played(lang)
+    from argparse import Namespace
+
+    from pah import cli, demo
+    from pah import lang as spoken
+    from pah.screen import Look
+
+    spoken.speak(lang)
+    with mock.patch.object(demo, "play", lambda: iter(taken)), mock.patch.object(cli, "_look", lambda: Look(True, COLUMNS)), contextlib.redirect_stdout(io.StringIO()) as out:
+        cli.cmd_demo(Namespace(html=None, open=False))
+    return in_terminal(out.getvalue().rstrip("\n"), "pah demo", STR[lang]["demo_note"], lang, theme)
+
+
+def session_page(lang: str, theme: str) -> str:
+    """The page of `pah session show latest --open`."""
+    events = [t.event for t in played(lang)]
+    from pah import lang as spoken
+    from pah import pages
+
+    spoken.speak(lang)
+    doc = pages.session(events, "Claude Code", "~/projects/shop")
+    return in_window(doc, STR[lang]["session_file"], STR[lang]["session_note"], lang, theme).replace("max-height:850px", "max-height:1290px")
 
 
 REPOS_CSS = """
@@ -1081,7 +1138,7 @@ def render(doc: str, dest: Path, width: int, height: int | None = None, transpar
         subprocess.run(args + [src.as_uri()], check=True, capture_output=True, timeout=180)
 
 
-FIGURES = ("hero", "how", "chain", "results", "scan", "page", "repos", "intervals", "round2", "round3")
+FIGURES = ("hero", "how", "chain", "results", "scan", "page", "demo", "session", "repos", "intervals", "round2", "round3")
 
 
 def main(argv: list[str]) -> int:
@@ -1093,7 +1150,7 @@ def main(argv: list[str]) -> int:
             for name in FIGURES:
                 if only and name not in only:
                     continue
-                doc = {"hero": hero, "how": how, "chain": chain, "results": results, "scan": scan, "page": report_page, "repos": repos,
+                doc = {"hero": hero, "how": how, "chain": chain, "results": results, "scan": scan, "page": report_page, "demo": demo_screen, "session": session_page, "repos": repos,
                        "intervals": intervals, "round2": round_two, "round3": round_three}[name](lang, theme)
                 if doc is None:  # a figure whose results do not exist yet
                     continue

@@ -22,7 +22,9 @@ No installation and no third-party packages are needed: Python 3.10 or newer, st
 | "Are these holes really open?" (the user's own app, which they have started on this computer with test data) | `pah appsec <app folder> --confirm http://localhost:3000` | GET requests to localhost only; *not shown* is not *safe* ([docs/appsec.md](docs/appsec.md#ask-the-running-app---confirm)) |
 | "Is this command safe to run?" | `pah check-command "<command>"` | explain the decision |
 | "Was I hacked?" / "I ran something bad" | `pah checkup`, `pah incident check` and `pah watch check` | follow `skills/incident-response/SKILL.md`, and the incident's own order from `pah incident show <name>` |
-| "What did my agent just do?" / "Why was that blocked?" | `pah session show latest` | explain why each step was stopped or asked about; the reason stands under it |
+| "What did my agent just do?" / "Why was that blocked?" | `pah session show latest` (add `--html <file>` for a page the user can open) | explain why each step was stopped or asked about; the reason stands under it |
+| "What is my agent doing right now?" | tell the user to run `pah live` in a terminal of their own | it goes on until they stop it, so do not start it yourself |
+| "Show me what this does" | `pah demo` | it runs, sends and installs nothing; explain each step |
 | "Is this model safe to load?" | `pah scan <model file or folder>` | explain what loading would import or run; suggest safetensors |
 | "Is this update safe?" / "Is this package what its source says?" | `pah diff <old> <new>`, or `pah diff --source <checkout at the tag> <package>` | explain each capability the new version gained |
 | "Protect my agents from now on" | `pah install --skills` (shows the planned changes only) | the user applies them with `--yes` |
