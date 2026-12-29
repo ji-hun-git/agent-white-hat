@@ -16,6 +16,7 @@ import re
 from .campaigns import CODE_SINK, PROCESS_SINK, WALLET_FORMAT, WALLET_LITERAL
 from .indicators import SECRET_PATHS, WRITE_OP
 from .languages import is_other_code
+from .lazyre import lazy
 from .patterns import AGENT_CONFIG, ENV_DUMP, JSFUCK, NETWORK, OBF_SIGNATURE, PACKER, PERSIST, SEND_DATA
 
 CAPABILITIES = {
@@ -46,15 +47,15 @@ SHELLISH = (".sh", ".bash", ".zsh", ".fish", ".ps1", ".psm1", ".bat", ".cmd", "m
 LIFECYCLE = ("preinstall", "install", "postinstall", "prepare", "prepublish", "preprepare", "postprepare")
 NATIVE_MAGIC = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xfe\xed\xfa\xcf")
 
-SHELL_NET = re.compile(r"(?<![\w./-])(?:curl|wget|nc|ncat)(?![\w.-])|\b(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b"
-                       r"|\bNet\.WebClient\b", re.I)
-DECODING = re.compile(r"\batob\s*\(|Buffer\.from\s*\([^)]{0,200}['\"](?:base64|hex)['\"]|\bb64decode\b"
-                      r"|\bbase64\s+(?:-d|--decode)\b|\bzlib\.(?:decompress|inflate\w*)|\bmarshal\.loads\b"
-                      r"|FromBase64String|\bString\.fromCharCode\s*\(|\bbytes\.fromhex\s*\(|\bcodecs\.decode\s*\(")
-TOKENS = re.compile(r"\b(?:NPM_TOKEN|NODE_AUTH_TOKEN|GITHUB_TOKEN|GH_TOKEN|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN"
-                    r"|ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|PYPI_TOKEN|TWINE_PASSWORD|CARGO_REGISTRY_TOKEN)\b"
-                    r"|_authToken\b|\.npmrc\b|\.pypirc\b|\.git-credentials\b|\.netrc\b|\.claude\.json\b"
-                    r"|\.codex[\\/]auth\.json|\bwallet\.dat\b|security\s+find-(?:generic|internet)-password|\bkeytar\b")
+SHELL_NET = lazy(r"(?<![\w./-])(?:curl|wget|nc|ncat)(?![\w.-])|\b(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b"
+                 r"|\bNet\.WebClient\b", re.I)
+DECODING = lazy(r"\batob\s*\(|Buffer\.from\s*\([^)]{0,200}['\"](?:base64|hex)['\"]|\bb64decode\b"
+                r"|\bbase64\s+(?:-d|--decode)\b|\bzlib\.(?:decompress|inflate\w*)|\bmarshal\.loads\b"
+                r"|FromBase64String|\bString\.fromCharCode\s*\(|\bbytes\.fromhex\s*\(|\bcodecs\.decode\s*\(")
+TOKENS = lazy(r"\b(?:NPM_TOKEN|NODE_AUTH_TOKEN|GITHUB_TOKEN|GH_TOKEN|AWS_SECRET_ACCESS_KEY|AWS_SESSION_TOKEN"
+              r"|ANTHROPIC_API_KEY|OPENAI_API_KEY|GEMINI_API_KEY|PYPI_TOKEN|TWINE_PASSWORD|CARGO_REGISTRY_TOKEN)\b"
+              r"|_authToken\b|\.npmrc\b|\.pypirc\b|\.git-credentials\b|\.netrc\b|\.claude\.json\b"
+              r"|\.codex[\\/]auth\.json|\bwallet\.dat\b|security\s+find-(?:generic|internet)-password|\bkeytar\b")
 CHECKS = (("network", NETWORK), ("sends-data", SEND_DATA), ("process", PROCESS_SINK), ("dynamic-code", CODE_SINK),
           ("credentials", SECRET_PATHS), ("credentials", TOKENS), ("environment", ENV_DUMP), ("persistence", PERSIST),
           ("decoding", DECODING), ("obfuscation", OBF_SIGNATURE), ("obfuscation", PACKER), ("obfuscation", JSFUCK),

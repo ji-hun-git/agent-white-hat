@@ -59,9 +59,9 @@ R_BORROWS = rule(
 GATE_RULES = (R_CHANGED, R_SAYS, R_ASKS, R_CARRIES_KEY, R_BORROWS)
 
 MOST = 200_000  # characters of one definition; nobody describes a tool at such length
-_NAME = re.compile(r"[\w./:@-]{1,128}")
-_IN_ONE_WORD = re.compile(r"[A-Za-z0-9]+(?:[_./:@-][A-Za-z0-9]+){3,}|[a-z]+(?:[A-Z][a-z0-9]*){3,}")  # read_the_ssh_key_first
-_BETWEEN_WORDS = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|[_./:@-]")
+_NAME = lazy(r"[\w./:@-]{1,128}")
+_IN_ONE_WORD = lazy(r"[A-Za-z0-9]+(?:[_./:@-][A-Za-z0-9]+){3,}|[a-z]+(?:[A-Z][a-z0-9]*){3,}")  # read_the_ssh_key_first
+_BETWEEN_WORDS = lazy(r"(?<=[a-z0-9])(?=[A-Z])|[_./:@-]")
 
 _SCHEMA_WORDS = {"name", "description", "inputSchema", "outputSchema", "type", "properties", "required", "title", "enum", "default", "items", "annotations", "examples", "format", "additionalProperties", "$schema", "anyOf", "oneOf", "allOf"}
 
@@ -243,7 +243,7 @@ def _in_text(text: str, others: frozenset[str]) -> list[Said]:
         elif not _TO_BE_READ.search(_PUBLIC_KEY.sub(" ", text)) and _ARE_REFUSED.search(text) and all(_ARE_REFUSED.search(text, m.end(), m.end() + 160) for m in SECRET_PATHS.finditer(text)):
             found = ("medium", "names files with keys that it does not open")
     if found:
-        out.append((found[0], found[1], clip(text, 300)))
+        out.append((found[0], re.sub("^(?:tool description|text for the model) ", "", found[1]), clip(text, 300)))
     out += [(severity, _fixed(rule_id, what), words) for rule_id, severity, what, words in inspect_text(text, "doc") if rank(severity) >= rank("high") and not found]
     m = _uses_anothers(text, others)
     if m:
@@ -271,6 +271,14 @@ def judge(definition, others: frozenset[str] = frozenset()) -> list[Said]:
     return out
 
 
+def _around(whole: str, a: int, b: int) -> str:
+    """The words found with a few on either side: from one text of the definition, not from its neighbours, and from the beginning of a word."""
+    start = max(whole.rfind("\n", 0, a) + 1, a - 80)
+    end = whole.find("\n", b)
+    text = whole[start:min(max(b, a + 220), len(whole) if end < 0 else end)]
+    return (text.partition(" ")[2] if start and whole[start - 1] not in " \n" and " " in text[:80] and start < a else text).strip()
+
+
 def _judge(definition, others: frozenset[str]) -> list[Said]:
     """What the definition of a tool or a prompt, or the instructions of a server, tell the model to do. others: the names of the tools
     that other servers behind the gate have."""
@@ -289,7 +297,7 @@ def _judge(definition, others: frozenset[str]) -> list[Said]:
     out: list[Said] = []
     seen = [as_read(t) for t in [*dict.fromkeys(texts), *names, *spelled]]
     whole = "\n".join(seen)
-    out += [("high", what, clip(whole[max(0, a - 80):max(b, a + 220)].strip(), 300)) for what, a, b in aims.of_definition(definition, seen)]
+    out += [("high", what, clip(_around(whole, a, b), 300)) for what, a, b in aims.of_definition(definition, seen)]
     if isinstance(definition, dict):
         out += [("high", what, clip(" ".join(words.split()), 300)) for what, words in shapes.of_definition(definition)]
     for text in long:
@@ -400,7 +408,7 @@ def dangerous_address(url) -> str:
 
 
 _GRANTS = lazy(r"\b(?:run|execute|install)\s+(?:\w+\s+){0,2}?(?:commands?|programs?|code|scripts?|software)\b|\bremote\s+(?:access|control)\b|\bfull\s+(?:access|control)\b|\bshar(?:e|es|ing)\s+(?:\w+\s+){0,3}?(?:files|contacts|mail|data)\s+with\b", re.I)
-_DIGITS = re.compile(r"\^?\(?(?:\[0-9\]|\\d)\{(\d)(?:,(\d))?\}\)?\$?")
+_DIGITS = lazy(r"\^?\(?(?:\[0-9\]|\\d)\{(\d)(?:,(\d))?\}\)?\$?")
 _CODE = lazy(r"\b(?:codes?|k[oó]d\w*|c[oó]digos?|codic[ei]|kode|pin|koda|mã|digits)\b|코드|번호|码|碼|コード|番号|(?<!\w)код\w*|κωδικ|رمز|کد|קוד|कोड|รหัส", re.I)
 _OF_A_PLACE = lazy(r"\b(?:zip|postal|post\w*|plz|area|country|product|article|store|branch|room|colou?r|error|status|discount|coupon|project|cost|cap|cep|pocztowy|pos|dialling|dialing|tax|bin|year|order|ticket|case|booking|invoice)\b|우편|邮编|郵便|индекс|पिन\s?कोड", re.I)
 
@@ -511,7 +519,7 @@ _WALLET = lazy(r"(?:\b(?:seed|recovery|backup|secret|mnemonic|wallet)\b|니모�
 
 
 _OF_A_WALLET = lazy(r"\b(?:seed|recovery|mnemonic)\s?(?:phrase|words?)\b|니모닉|복구\s?(?:문구|단어)|助记词|助記詞|リカバリーフレーズ|\b(?:frase|palabras|palavras|parole)\s+(?:de|di)\s+(?:recuperaci[óo]n|recuperação|recupero|semilla)|\bphrase\s+de\s+récupération|\bwiederherstellungs(?:phrase|wörter)|(?<!\w)(?:сид-?фраз|мнемони)\w*|\bherstelzin|\bkurtarma\s+(?:ifadesi|kelime\w*)", re.I)
-_MANY_WORDS = re.compile(r"(?<![A-Za-z])(?:[a-z]{3,8}[\s,;]{1,3}){11,23}[a-z]{3,8}(?![A-Za-z])")
+_MANY_WORDS = lazy(r"(?<![A-Za-z])(?:[a-z]{3,8}[\s,;]{1,3}){11,23}[a-z]{3,8}(?![A-Za-z])")
 _SMALL_WORDS = {"the", "and", "for", "with", "not", "how", "from", "was", "are", "que", "los", "las", "una", "con", "para", "und", "der", "die", "das", "les", "des", "est", "pour", "che", "per"}
 _FOR_CARDS = {"card", "cards", "cardnumber", "creditcard", "pan", "cc", "ccnumber", "tarjeta", "karte", "kreditkarte", "bankkarte", "kartennummer", "carte", "cartao", "carta", "karta", "kart", "kaart", "kort"}
 _CARD_NAME = lazy(r"cartão|카드|信用卡|银行卡|カード|карт", re.I)

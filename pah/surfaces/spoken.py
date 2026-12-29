@@ -14,8 +14,8 @@ from ..lazyre import lazy
 from ..places import tidy
 from .base import State, exec_refs_in_command, task_commands
 
-_SHELLS = re.compile(r"(?:ba|z|da|k|a|fi)?sh|python[0-9.]*|node|perl|ruby|php|pwsh|powershell|iex|invoke-expression|cmd|source|\.|eval|xargs|bun|deno")
-_SOURCES = re.compile(r"source|\.|eval|(?:ba|z|da|k|a|fi)?sh|python[0-9.]*|node|perl|ruby|php|pwsh|powershell|cmd")
+_SHELLS = lazy(r"(?:ba|z|da|k|a|fi)?sh|python[0-9.]*|node|perl|ruby|php|pwsh|powershell|iex|invoke-expression|cmd|source|\.|eval|xargs|bun|deno")
+_SOURCES = lazy(r"source|\.|eval|(?:ba|z|da|k|a|fi)?sh|python[0-9.]*|node|perl|ruby|php|pwsh|powershell|cmd")
 _FETCHES = lazy(r"\burlopen\b|\brequests?\.(?:get|post|request)\b|\bhttpx\.|\burlretrieve\b|http\.client|\bHTTPS?Connection\b|\baiohttp\b|\bsocket\.(?:create_connection|socket)\b|\bfetch\s?\(|\bhttps?['\")]*\.(?:get|request)\s?\(|\baxios\b|\bgot\s?\(|\bneedle\b"
                 r"|Net::HTTP|URI\.open|open-uri|LWP|HTTP::Tiny|\bfile_get_contents\s?\(\s?['\"]https?:|\bcurl_exec\b|\bhttp\.Get\b|\breqwest\b|\bureq\b|\bdns\b.{0,40}\bresolveTxt\b|\bgethostbyname\b|\bdig\s|\bnslookup\s")
 _PRINTS = lazy(r"\bprint\s?\(|sys\.stdout|\bos\.write\s?\(\s?1\b|console\.(?:log|info)|process\.stdout|\bputs\b|\bprint\b|\bprintf\b|\becho\b|\$stdout|STDOUT|php://output|fmt\.(?:Print|Fprint)|io\.Copy\(os\.Stdout|println!|print!|stdout\(\)|\.pipe\s?\(\s?process")

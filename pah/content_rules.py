@@ -129,7 +129,9 @@ R_URL_INSTALL = rule(
 R_DESTRUCTIVE = rule(
     "PAH-C020", "Destructive command",
     "Deleting home directories, whole drives or disks is what wiper payloads do (Amazon Q v1.84.0 shipped a prompt "
-    "asking the agent to do it).", "Do not run it.", attack=("T1485",),
+    "asking the agent to do it). Agents do lasting damage by mistake as well: a database dropped, a shared git history "
+    "overwritten, a folder outside the project deleted.",
+    "Do not run it unless you asked for exactly this and have a copy of what it deletes or overwrites.", attack=("T1485",),
     refs=("https://www.theregister.com/2025/07/24/amazon_q_ai_prompt/",))
 R_REVERSE_SHELL = rule(
     "PAH-C021", "Reverse shell", "Connecting a shell to a remote host gives an attacker interactive control.",

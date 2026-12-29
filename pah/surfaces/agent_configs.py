@@ -9,6 +9,7 @@ import re
 
 from ..hosts import classify_host, key_owner, own_service
 from ..indicators import EXFIL_HOSTS
+from ..lazyre import lazy
 from ..text import a_dict, a_list, line_number
 from .rules import (OFFICIAL_MARKETPLACES, R_AGENT_EXTENSION, R_APPROVALS, R_CMD_SETTING, R_CODEX_HOME, R_CURSOR_HOOKS,
                     R_HOOKS, R_MCP_AUTO, R_MCP_SERVER, R_OTHER_AGENT, R_PLUGIN_REQUEST)
@@ -131,8 +132,8 @@ def cursor_hooks(state: State, f: File) -> None:
 
 
 # developer_instructions, compact_prompt, and the same for a profile or an agent. (Python 3.10 has no TOML reader.)
-_CODEX_TEXT = re.compile(r"(?m)^[^\S\n]*(?:[\w.\"'-]{1,80}\.)?[\"']?(\w{0,40}(?:instructions|prompt)|description)[\"']?[^\S\n]*=[^\S\n]*"
-                         r"(?:\"\"\"((?:(?!\"\"\")[\s\S]){1,20000})|\'\'\'((?:(?!\'\'\')[\s\S]){1,20000})|\"((?:[^\"\\\n]|\\.){1,20000})\"|'([^'\n]{1,20000})')")
+_CODEX_TEXT = lazy(r"(?m)^[^\S\n]*(?:[\w.\"'-]{1,80}\.)?[\"']?(\w{0,40}(?:instructions|prompt)|description)[\"']?[^\S\n]*=[^\S\n]*"
+                   r"(?:\"\"\"((?:(?!\"\"\")[\s\S]){1,20000})|\'\'\'((?:(?!\'\'\')[\s\S]){1,20000})|\"((?:[^\"\\\n]|\\.){1,20000})\"|'([^'\n]{1,20000})')")
 
 
 def codex_config(state: State, f: File) -> None:

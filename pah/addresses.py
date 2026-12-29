@@ -8,25 +8,26 @@ import itertools
 import posixpath
 import re
 import urllib.parse
-from dataclasses import dataclass
 
 from .appsec import JS_ROUTE, Handler, _call_args, _close_class, _split_args
+from .lazyre import lazy
+from .plaindata import dataclass
 from .signins import _functions, _hung_in, _imports, _py_module, _resolve
 
-HELD = re.compile(r":([A-Za-z_]\w{0,60})\??(?:\([^()]{0,60}\))?|\[{1,2}(?:\.\.\.)?([\w-]{1,60})\]{1,2}|\{([A-Za-z_]\w{0,60})(?::\w+)?\}|<(?:\w{1,20}:)?([A-Za-z_]\w{0,60})>")
-_ASKS = re.compile(r"\b(?:req|request|ctx|c\.req)\.query\.([A-Za-z_]\w{0,40})|\b(?:searchParams|query|args|values|query_params|GET)\??\.get(?:All|list)?\(\s{0,40}['\"]([\w-]{1,40})['\"]"
-                   r"|\.query\(\s{0,40}['\"]([\w-]{1,40})['\"]\s{0,40}\)|\b(?:args|values|GET|query_params|query)\[\s{0,40}['\"]([\w-]{1,40})['\"]\s{0,40}\]")
-_TAKEN = re.compile(r"\{([^{}]{1,300})\}\s{0,9}=\s{0,9}(?:await\s{1,9})?(?:(?:req|request|ctx)\.query|searchParams|Object\.fromEntries\([^\n]{0,60}searchParams)\b")
-_WRITES = re.compile(r"(?i)\.(?:create|createMany|insert|insertOne|insertMany|update|updateOne|updateMany|upsert|delete|deleteOne|deleteMany|destroy|remove|save|bulkCreate|increment|decrement|findByIdAnd\w{1,40}|findOneAnd\w{1,40}|add|commit)\s{0,9}\("
-                     r"|\b(?:insert\s{1,9}into|update\s{1,9}\w{1,60}\s{1,9}set|delete\s{1,9}from|drop\s{1,9}table)\b|\b(?:charges?\.create|unlink|rmtree|writeFile|exec|spawn|subprocess)\w{0,40}\s{0,9}[(.]")
-_BY_NAME = re.compile(r"(?<![\w$])(?:delete|remove|update|insert|destroy|save|reset|send|charge|refund|pay|create|add)(?:_[a-z]|[A-Z])\w{0,60}\s{0,9}\(")
-_HARMLESS = re.compile(r"send_?(?:[fF]ile|[sS]tatus|[jJ]son|[eE]rror|[rR]esponse|from_directory)|(?:remove|add|update)_?(?:[hH]eader|[eE]vent|[cC]lass)|create\w{0,40}(?:Client|_client|Hash|Hmac|Connection|_connection|Pool|_engine|Logger|Error|Element|Context|Stream|Response)\b")
-_SETS = re.compile(r"\b(?:searchParams|headers|params|cookies|new Set|new Map|res)\b[^\n;]{0,60}\.(?:add|delete|set)\s{0,9}\(")
-_LEAVES = re.compile(r"(?i)log_?-?out|sign_?-?out|delete|remove|destroy|reset|unsubscribe|purge|clear|shutdown|restart|cron|send|pay|charge|refund|deploy|seed|migrate")
-_TEMPLATE = re.compile(r"\.(?:ejs|html?|njk|pug|hbs|handlebars|jinja2?|j2|twig|liquid|mustache|eta)$", re.I)
-_SHOWS = re.compile(r"(?:render\w{0,40}|TemplateResponse|template_name|get_template|view)\s{0,9}[(=]([^;]{0,200})")
-_CHAIN = re.compile(r"\.route\(\s{0,40}(['\"`])(/[^'\"`\n]{0,300})\1\s{0,9}\)")
-_LINK = re.compile(r"\s{0,200}\.\s{0,9}(get|post|put|patch|delete|all)\s{0,9}(?=\()")
+HELD = lazy(r":([A-Za-z_]\w{0,60})\??(?:\([^()]{0,60}\))?|\[{1,2}(?:\.\.\.)?([\w-]{1,60})\]{1,2}|\{([A-Za-z_]\w{0,60})(?::\w+)?\}|<(?:\w{1,20}:)?([A-Za-z_]\w{0,60})>")
+_ASKS = lazy(r"\b(?:req|request|ctx|c\.req)\.query\.([A-Za-z_]\w{0,40})|\b(?:searchParams|query|args|values|query_params|GET)\??\.get(?:All|list)?\(\s{0,40}['\"]([\w-]{1,40})['\"]"
+             r"|\.query\(\s{0,40}['\"]([\w-]{1,40})['\"]\s{0,40}\)|\b(?:args|values|GET|query_params|query)\[\s{0,40}['\"]([\w-]{1,40})['\"]\s{0,40}\]")
+_TAKEN = lazy(r"\{([^{}]{1,300})\}\s{0,9}=\s{0,9}(?:await\s{1,9})?(?:(?:req|request|ctx)\.query|searchParams|Object\.fromEntries\([^\n]{0,60}searchParams)\b")
+_WRITES = lazy(r"(?i)\.(?:create|createMany|insert|insertOne|insertMany|update|updateOne|updateMany|upsert|delete|deleteOne|deleteMany|destroy|remove|save|bulkCreate|increment|decrement|findByIdAnd\w{1,40}|findOneAnd\w{1,40}|add|commit)\s{0,9}\("
+               r"|\b(?:insert\s{1,9}into|update\s{1,9}\w{1,60}\s{1,9}set|delete\s{1,9}from|drop\s{1,9}table)\b|\b(?:charges?\.create|unlink|rmtree|writeFile|exec|spawn|subprocess)\w{0,40}\s{0,9}[(.]")
+_BY_NAME = lazy(r"(?<![\w$])(?:delete|remove|update|insert|destroy|save|reset|send|charge|refund|pay|create|add)(?:_[a-z]|[A-Z])\w{0,60}\s{0,9}\(")
+_HARMLESS = lazy(r"send_?(?:[fF]ile|[sS]tatus|[jJ]son|[eE]rror|[rR]esponse|from_directory)|(?:remove|add|update)_?(?:[hH]eader|[eE]vent|[cC]lass)|create\w{0,40}(?:Client|_client|Hash|Hmac|Connection|_connection|Pool|_engine|Logger|Error|Element|Context|Stream|Response)\b")
+_SETS = lazy(r"\b(?:searchParams|headers|params|cookies|new Set|new Map|res)\b[^\n;]{0,60}\.(?:add|delete|set)\s{0,9}\(")
+_LEAVES = lazy(r"(?i)log_?-?out|sign_?-?out|delete|remove|destroy|reset|unsubscribe|purge|clear|shutdown|restart|cron|send|pay|charge|refund|deploy|seed|migrate")
+_TEMPLATE = lazy(r"\.(?:ejs|html?|njk|pug|hbs|handlebars|jinja2?|j2|twig|liquid|mustache|eta)$", re.I)
+_SHOWS = lazy(r"(?:render\w{0,40}|TemplateResponse|template_name|get_template|view)\s{0,9}[(=]([^;]{0,200})")
+_CHAIN = lazy(r"\.route\(\s{0,40}(['\"`])(/[^'\"`\n]{0,300})\1\s{0,9}\)")
+_LINK = lazy(r"\s{0,200}\.\s{0,9}(get|post|put|patch|delete|all)\s{0,9}(?=\()")
 
 
 @dataclass
@@ -139,7 +140,7 @@ def _plain(said: str) -> str | None:
     return None if re.search(r"[\\()\[\]*+?|^$]", said) else said
 
 
-_URL = re.compile(r"\b(?:(?:re_)?path|url)(?=\()")
+_URL = lazy(r"\b(?:(?:re_)?path|url)(?=\()")
 
 
 def _quoted(said: str) -> str:

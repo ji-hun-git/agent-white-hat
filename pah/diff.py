@@ -26,9 +26,12 @@ from pathlib import Path
 from .capabilities import CAPABILITIES, RISKY, dependencies, of_file
 from .content_rules import R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_NET_AUTO
 from .hosts import classify_host, is_local, registrable, urls
+from .lang import of_message
+from .lazyre import lazy
 from .lexspans import without_comments
-from .model import Finding, Report, rank, rule
+from .model import Finding, Report, rank, rule, shown
 from .names import known, normalize, popular
+from .outline import Row, Section, counted
 from .scan import _analyze, collect
 
 REFS = ("https://github.com/chainguard-dev/malcontent",
@@ -60,8 +63,8 @@ R_NEW_DEPENDENCY = rule(
     attack=("T1195.001",), owasp=("LLM03",), refs=REFS)
 
 # Files packaging tools write, which never exist in a source tree and change with every release.
-GENERATED = re.compile(r"(?:^|/)(?:[^/]+\.dist-info|[^/]+\.egg-info|__pycache__|\.git)/|(?:^|/)(?:PKG-INFO|RECORD|WHEEL|"
-                       r"METADATA|INSTALLER|REQUESTED|\.cargo_vcs_info\.json|Cargo\.toml\.orig|\.npmignore)$")
+GENERATED = lazy(r"(?:^|/)(?:[^/]+\.dist-info|[^/]+\.egg-info|__pycache__|\.git)/|(?:^|/)(?:PKG-INFO|RECORD|WHEEL|"
+                 r"METADATA|INSTALLER|REQUESTED|\.cargo_vcs_info\.json|Cargo\.toml\.orig|\.npmignore)$")
 
 
 def _sha(data: bytes) -> str:
@@ -92,8 +95,8 @@ def _key(f: Finding, name: dict[str, str]) -> tuple[str, str, str]:
     return f.rule, name.get(f.path, f.path), evidence
 
 
-_ONLY_PREPARE = re.compile(r"^\W{0,3}(?:prepare|prepublish\w*|prepack|postpack)\b")
-_VERSION = re.compile(r"(?m)^[^\S\n]*(?:\"version\"\s*:\s*|version\s*=\s*)[\"'](\d+)\.?(\d+)?")
+_ONLY_PREPARE = lazy(r"^\W{0,3}(?:prepare|prepublish\w*|prepack|postpack)\b")
+_VERSION = lazy(r"(?m)^[^\S\n]*(?:\"version\"\s*:\s*|version\s*=\s*)[\"'](\d+)\.?(\d+)?")
 
 
 def _same_line(old_files: dict, new_files: dict, path: str) -> bool:
@@ -113,9 +116,9 @@ def _strangers(text: str, before: str) -> list[str]:
     return [u for u in dict.fromkeys(urls(text)) if u not in known and not is_local(u) and classify_host(u) in ("unknown", "raw-ip", "plain-http", "lookalike")]
 
 
-_WHERE = re.compile(r"https?://(?:[^/@\s]*@)?([\w.-]+)(?::\d+)?(?:/([\w.~-]+))?", re.I)
+_WHERE = lazy(r"https?://(?:[^/@\s]*@)?([\w.-]+)(?::\d+)?(?:/([\w.~-]+))?", re.I)
 # Hosts where anybody can have an account: the account says whose the file is.
-_SHARED = re.compile(r"(?:^|\.)(?:github\.com|githubusercontent\.com|gitlab\.com|bitbucket\.org|codeberg\.org|huggingface\.co|amazonaws\.com|storage\.googleapis\.com|sourceforge\.net|jsdelivr\.net|unpkg\.com|gitee\.com|sr\.ht)$", re.I)
+_SHARED = lazy(r"(?:^|\.)(?:github\.com|githubusercontent\.com|gitlab\.com|bitbucket\.org|codeberg\.org|huggingface\.co|amazonaws\.com|storage\.googleapis\.com|sourceforge\.net|jsdelivr\.net|unpkg\.com|gitee\.com|sr\.ht)$", re.I)
 _ABOUT = {"repository", "homepage", "bugs", "funding", "author", "contributors", "maintainers", "license", "publishConfig", "description", "keywords", "$schema", "readme", "man"}
 
 
@@ -143,7 +146,7 @@ def _origins(path: str, text: str) -> dict[str, str]:
 
 
 # Files a build writes over: the version, and nothing else, changes in them.
-_STAMPED = re.compile(r"(?:^|/)_{0,2}(?:version|about|build_info|buildinfo|git_version)_{0,2}\.(?:py|js|mjs|cjs|rb)$", re.I)
+_STAMPED = lazy(r"(?:^|/)_{0,2}(?:version|about|build_info|buildinfo|git_version)_{0,2}\.(?:py|js|mjs|cjs|rb)$", re.I)
 _PLAIN_CODE = (".py", ".pyw", ".rb", ".js", ".mjs", ".cjs", ".php", ".lua", ".sh", ".pl", ".ps1")
 
 
@@ -293,27 +296,34 @@ def diff(old: str, new: str, *, source: bool = False, max_seconds: float | None 
     return report
 
 
-def summary(report: Report) -> str:
+def section(report: Report, lang: str = "en") -> Section:
     """The changes behind the verdict, for people."""
-    d = report.stats["diff"]
-    n = d["files"]
-    first, second = ("source", "package") if d["mode"] == "source" else ("old version", "new version")
-    out = [f"Compared {d['old']}  ->  {d['new']}",
-           f"  files: {n['added']} added, {n['changed']} changed, {n['removed']} removed, {n['same']} the same "
-           f"({first} alone: {d['old_verdict']}, {second} alone: {d['new_verdict']})"]
-    caps = d["capabilities"]
-    if caps:
-        out.append("  capabilities gained (* runs on its own)")
-        width = min(48, max(len(c["path"]) for c in caps))
-        for c in caps:
-            gained = ", ".join(c["gained"]) or "-"
-            lost = f"   (lost: {', '.join(c['lost'])})" if c["lost"] else ""
-            out.append(f"   {'*' if c['runs_on_its_own'] else ' '} {c['path'].ljust(width)}  {c['status']:7}  {gained}{lost}")
-    elif n["added"] or n["changed"]:
-        out.append("  no capability gained")
+    d, ko = report.stats["diff"], lang == "ko"
+    n, was, now = d["files"], d["old_verdict"].upper(), d["new_verdict"].upper()
+    if ko:
+        first, second = ("소스", "패키지") if d["mode"] == "source" else ("이전 버전", "새 버전")
+        intro = ", ".join(f"{word} 파일 {n[k]:,}개" for k, word in (("added", "생긴"), ("changed", "바뀐"), ("removed", "없어진"), ("same", "그대로인")) if n[k]) + f". 하나씩 검사하면 {first} {was}, {second} {now}입니다."
+    else:
+        first, second = ("source", "package") if d["mode"] == "source" else ("old version", "new version")
+        told = [(n[k], word) for k, word in (("added", "added"), ("changed", "changed"), ("removed", "removed"), ("same", "the same")) if n[k]]
+        intro = ", ".join(f"{counted(m, 'file') if not i else f'{m:,}'} {word}" for i, (m, word) in enumerate(told)) + f". Checked alone, the {first} is {was} and the {second} {now}."
+    rows = []
+    for c in d["capabilities"]:
+        gained, lost = ([of_message(CAPABILITIES[x], lang) for x in c[k]] for k in ("gained", "lost"))
+        said = ("새 파일" if ko else "new file") if c["status"] == "added" else ("바뀐 파일" if ko else "changed file")
+        said += (", 저절로 실행됨" if ko else ", runs on its own") if c["runs_on_its_own"] else ""
+        if gained:
+            said += (". 새로 하는 일: " if ko and c["status"] == "changed" else ". 하는 일: " if ko else ". Now it also " if c["status"] == "changed" else ". It ") + ", ".join(gained)
+        if lost:
+            said += (". 더는 하지 않는 일: " if ko else ". Not any more: ") + ", ".join(lost)
+        rows.append(Row(shown(c["path"]), said))
+    if not rows and (n["added"] or n["changed"]):
+        rows.append(Row(said="이전에 없던 일을 하게 된 파일은 없습니다." if ko else "No file does something it did not do before."))
     for path, deps in d["new_dependencies"].items():
-        out.append(f"  new dependencies in {path}: {', '.join(deps)}")
-    if d["added"]:
-        shown = d["added"][:15]
-        out.append("  added: " + ", ".join(shown) + (f" and {len(d['added']) - 15} more" if len(d["added"]) > 15 else ""))
-    return "\n".join(out)
+        rows.append(Row(shown(path), ("새 의존성: " if ko else "new dependencies: ") + shown(", ".join(deps))))
+    told = {c["path"] for c in d["capabilities"]}
+    if others := [p for p in d["added"] if p not in told]:
+        more = len(others) - 15
+        said = (("다른 새 파일: " if told else "새 파일: ") if ko else ("other new files: " if told else "new files: ")) + shown(", ".join(others[:15]))
+        rows.append(Row(said=said + ((f" 그리고 {more:,}개 더" if ko else f" and {more:,} more") if more > 0 else "")))
+    return Section("바뀐 것" if ko else "What changed", intro, rows)

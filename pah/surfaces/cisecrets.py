@@ -10,6 +10,7 @@ import posixpath
 import re
 
 from ..cmdread import Script
+from ..goeson import either_way
 from ..hosts import classify_host, host_of, is_local, key_owner, own_service, registrable
 from ..lazyre import lazy
 from ..shellflow import _Flow
@@ -80,17 +81,18 @@ class _Job:
         for name, what in given.items():
             self.flow.names[name] = (None, what)
         self.known |= set(given.values())
-        known = len(self.flow.leaks)
-        self.flow.script = Script(text)
-        try:
-            self.flow.run(self.flow.script.pipelines)
-        except RecursionError:
-            pass
-        for leak in self.flow.leaks[known:]:
-            what = given.get(leak.what, leak.what)
-            if leak.how == "send" and leak.to and what in self.known:
-                start = text.rfind("\n", 0, leak.pos) + 1
-                self.found.append((what, leak.to, text[start:text.find("\n", leak.pos) if "\n" in text[leak.pos:] else len(text)].strip(), where))
+        for one in either_way(text):
+            known = len(self.flow.leaks)
+            self.flow.script = Script(one)
+            try:
+                self.flow.run(self.flow.script.pipelines)
+            except RecursionError:
+                pass
+            for leak in self.flow.leaks[known:]:
+                what = given.get(leak.what, leak.what)
+                if leak.how == "send" and leak.to and what in self.known:
+                    start = one.rfind("\n", 0, leak.pos) + 1
+                    self.found.append((what, leak.to, one[start:one.find("\n", leak.pos) if "\n" in one[leak.pos:] else len(one)].strip(), where))
         for m in list(_KEPT.finditer(text))[:50]:  # echo "T=$X" >> $GITHUB_ENV: every step after this has it
             if m.group(2) in given:
                 self.flow.names[m.group(1)] = (None, given[m.group(2)])

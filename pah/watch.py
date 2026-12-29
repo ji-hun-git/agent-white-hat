@@ -8,6 +8,7 @@ Secret values are never stored, only hashes.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -16,18 +17,20 @@ import sys
 import time
 from pathlib import Path
 
+from .configs import load_jsonc, load_toml, walk_commands
 from .guard import HOME
+from .lazyre import lazy
+from .model import rank
 from .ownsettings import of_data, of_lines, line_kind, other_names, weight
-from .surfaces import load_jsonc, load_toml, walk_commands
 from .text import a_dict, a_list, decode_bytes
 
 BASELINE = HOME / "baseline.json"
 # bin/pah-hook remembers the interpreter it found in a one-line note and starts whatever that note names with every step the hook
 # is told about. A program that ran once and rewrote the note has the guard's seat; nothing else in the guard looks at that file.
 LAUNCHER = "the Python that the guard's hook launcher starts"
-SECRET_KEY = re.compile(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.I)
-RC_LINE = re.compile(r"curl|wget|iwr|irm|Invoke-|\beval\b|base64|\bsource\b|\balias\b|NODE_OPTIONS|_BASE_URL|PATH=|"
-                     r"export\s|\$env:|python\s+-c|node\s+-e|nohup|&\s*$|\.claude|\.codex|\.gemini|openclaw|LD_PRELOAD", re.I)
+SECRET_KEY = lazy(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTH)", re.I)
+RC_LINE = lazy(r"curl|wget|iwr|irm|Invoke-|\beval\b|base64|\bsource\b|\balias\b|NODE_OPTIONS|_BASE_URL|PATH=|"
+               r"export\s|\$env:|python\s+-c|node\s+-e|nohup|&\s*$|\.claude|\.codex|\.gemini|openclaw|LD_PRELOAD", re.I)
 
 
 def locations() -> list[tuple[str, Path]]:
@@ -234,11 +237,31 @@ def init() -> dict:
 
 accept = init
 
-_SHELL_RISK = re.compile(r"curl|wget|iwr|irm|base64|eval|NODE_OPTIONS|LD_PRELOAD|_BASE_URL", re.I)
+_SHELL_RISK = lazy(r"curl|wget|iwr|irm|base64|eval|NODE_OPTIONS|LD_PRELOAD|_BASE_URL", re.I)
 
 
 def _shown(value) -> str:
-    return "nothing" if value is None else str(value)[:160]
+    return "nothing" if value is None else _cut(str(value))
+
+
+def _cut(text: str, most: int = 160) -> str:
+    """A long value without its middle: what a command does often stands at its end."""
+    return text if len(text) <= most else text[:most * 5 // 8] + " ... " + text[-most * 3 // 8:]
+
+
+def _own(commands: list[str]) -> set[str]:
+    """Which of these commands are the guard's own hooks."""
+    if not any("hook" in c for c in commands):
+        return set()
+    from .install import own_commands
+
+    return own_commands() & set(commands)
+
+
+def _own_file(folder: str, name: str, guard) -> bool:
+    """A hook file that holds, letter for letter, what `pah install` of this copy writes for that agent. `guard` says which agents have it."""
+    agent = {".copilot": "copilot", ".kiro": "kiro"}.get(Path(folder).parent.name)
+    return bool(agent) and name == "personal-anti-hack.json" and guard().get(agent) == "on"
 
 
 def _diff_summary(old: dict, new: dict, path: str = "") -> list[tuple[str, str]]:
@@ -256,10 +279,14 @@ def _diff_summary(old: dict, new: dict, path: str = "") -> list[tuple[str, str]]
     for key in ("commands", "mcp_servers", "lines"):
         before, after = set(old.get(key) or []), set(new.get(key) or [])
         if added := sorted(after - before):
-            words = "; ".join(str(x)[:160] for x in added[:5])
+            if key == "commands" and (mine := _own(added)):
+                changes.append(("info", "the guard's own hooks were added (pah install)"))
+                added = [x for x in added if x not in mine]
+        if added:
+            words = "; ".join(_cut(str(x)) for x in added[:5])
             changes.append(("high" if key != "lines" or _SHELL_RISK.search(" ".join(added)) else "medium", f"{key} added: {words}"))
         if removed := sorted(before - after):
-            changes.append(("low" if key != "commands" else "medium", f"{key} removed: " + "; ".join(str(x)[:160] for x in removed[:5])))
+            changes.append(("low" if key != "commands" else "medium", f"{key} removed: " + "; ".join(_cut(str(x)) for x in removed[:5])))
     for key in ("env", "settings"):
         before_all, after_all = a_dict(old.get(key)), a_dict(new.get(key))
         for name in sorted(set(before_all) | set(after_all)):
@@ -279,12 +306,14 @@ def _diff_summary(old: dict, new: dict, path: str = "") -> list[tuple[str, str]]
     if not changes:
         others = [n for n in sorted(set(old.get("others") or {}) | set(new.get("others") or {})) if (old.get("others") or {}).get(n) != (new.get("others") or {}).get(n)]
         changes.append(("info", "content changed" + (": " + ", ".join(others[:8]) if others else " (no security-relevant field)")))
-    return changes
+    once: dict[str, str] = {}
+    for severity, words in changes:  # an address in "env" is a variable and a setting: told once, by the heavier of the two
+        once[words] = max(severity, once.get(words, "info"), key=rank)
+    return [(severity, words) for words, severity in once.items()]
 
 
 def _orders(path: str, known: set) -> tuple[str, str]:
     """What the new lines of an instruction file that every agent reads tell the agent to do."""
-    from .model import rank
     from .scan import scan_files
 
     try:
@@ -301,6 +330,12 @@ def _orders(path: str, known: set) -> tuple[str, str]:
 
 
 def compare(base: dict, now: dict) -> list[dict]:
+    @functools.cache
+    def guard() -> dict:
+        from .install import guarded
+
+        return guarded()
+
     out = []
     old_format = base.get("version", 1) < VERSION
     if old_format:
@@ -332,7 +367,9 @@ def compare(base: dict, now: dict) -> list[dict]:
         diffs = _diff_summary(before, after, path)
         if not old.get("exists"):
             risky = [w for s, w in diffs if s == "high"]
-            out.append({"path": path, "label": label, "change": "created" + (": " + "; ".join(risky)[:400] if risky else ""), "severity": "high" if risky else "medium",
+            mine = not risky and _own(a_list(after.get("commands")))
+            out.append({"path": path, "label": label, "change": "created" + (": " + "; ".join(risky)[:400] if risky else ": the guard's own hooks (pah install)" if mine else ""),
+                        "severity": "high" if risky else "info" if mine else "medium",
                         "detail": json.dumps(after)[:300]})
             continue
         out += [{"path": path, "label": label, "change": words, "severity": sev, "detail": ""} for sev, words in diffs]
@@ -348,6 +385,9 @@ def compare(base: dict, now: dict) -> list[dict]:
             ours = [k for k in removed if "personal-anti-hack" in k]
             out.append({"path": path, "label": entry["label"], "severity": "high" if ours else "medium" if "hooks" in entry["label"] else "low", "detail": "",
                         "change": ("the guard's own files are gone: " if ours else "files removed: ") + ", ".join((ours or removed)[:8])})
+        if mine := [k for k in added if _own_file(path, k, guard)]:
+            out.append({"path": path, "label": entry["label"], "change": "the guard's own hooks were added (pah install)", "severity": "info", "detail": ""})
+            added = [k for k in added if k not in mine]
         if added:
             out.append({"path": path, "label": entry["label"], "change": "new files: " + ", ".join(added[:8]),
                         "severity": "high", "detail": ""})

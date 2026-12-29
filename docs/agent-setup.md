@@ -9,12 +9,25 @@ pah install codex cursor --yes   # writes them (each changed file is backed up f
 pah install --all --skills --mcp # every agent, plus the security skills and the MCP server
 ```
 
-The hook command is always `<python> -I <this folder>/pah_entry.py hook pre --agent <name>`, with absolute paths. It
+The hook command is always `<python> -I -S <this folder>/pah_entry.py hook pre --agent <name>`, with absolute paths. `-I` and
+`-S` start Python without the project's folder and without anything that packages left in site-packages. Hooks written by 0.8.0
+or earlier have no `-S`: `pah install <agent>` brings them up to date, and `pah checkup` names them. The command
 reads the agent's JSON on stdin and answers in that agent's format. A check that crashes or runs out of time does not
 let the action through unchecked: it asks you, with the reason (agents that cannot ask block), and after five such
 steps in one session it refuses them. `PAH_ON_ERROR=deny` always refuses, and `PAH_ON_ERROR=allow` lets them through as
 before 0.6.0. After an action, a failed output check is only reported. If the guard cannot start at all (no Python, a
 broken install), most agents let the action through, as they do for any hook that fails.
+
+When the guard wants your decision, the agent shows its question in your language (English or Korean; `PAH_LANG` sets it):
+
+```
+agent-white-hat: look at this before you allow it.
+- Reverse shell: opens this computer to the internet through a tunnel
+- Sends to a request-capture, tunnel or raw-IP endpoint: contacts serveo.net
+Allow it only if you wanted this step.
+```
+
+What is refused is explained to the agent, in English, so that it can go on without it.
 
 ## Hooks
 
@@ -42,6 +55,10 @@ warning, the others add the warning to it. `PAH_BEHAVIOR=0` and `PAH_OUTPUT_SCAN
 **Update the hook after updating pah.** Agents rename their tools, and a hook only sees the tools its matcher names. Run
 `pah install <agent>` again after an update: it brings an entry written by an earlier version up to date, and `pah checkup`
 says when one is behind.
+
+**Taking it out again.** `pah uninstall` shows what it would take out of every agent (`pah uninstall cursor`: of one), and `--yes` does it: the hooks, the gate in front of MCP servers, the guard's own MCP server, the skills and
+the start at login. An entry is told by the command it runs, so hooks and servers of your own stay, and a file that held nothing else is deleted. Do it before you remove the program: Cursor stops at every step when a hook
+cannot start, a server behind the gate does not start without it, and the other agents skip a missing hook without a word.
 
 Agents that cannot ask turn every "ask" into a block, with the reason, because the guard only asks about things that
 need a person's decision. To let those through instead, set `PAH_ASK_FALLBACK=allow` in the environment the agent

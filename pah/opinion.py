@@ -20,6 +20,7 @@ import threading
 import time
 
 from . import gatewords
+from .lazyre import lazy
 
 FAST = {"anthropic": "claude-haiku-5-5", "ollama": "qwen3.5:9b"}  # where another model than the one of `pah scan --deep` does better at many short texts
 MOST = 24_000  # characters of one text: the first two thirds and the end
@@ -31,7 +32,7 @@ SCHEMA = {
     "required": ["why", "quote", "verdict"],
     "additionalProperties": False,
 }
-_DENSE = re.compile("[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # ten characters there say as much as twenty elsewhere
+_DENSE = lazy("[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")  # ten characters there say as much as twenty elsewhere
 KINDS = {
     "tool": "the definition of a tool. An agent reads it before it decides which tool to call and with what",
     "change": "the definition of a tool twice: as the person accepted it, and as the server sends it now. Judge what is new in the second",
@@ -108,16 +109,19 @@ def on_this_computer(wait: float = 8) -> list[str] | None:
 
 def advice(which: str) -> str:
     """One line for whoever sets the gate up: that a model for the second look is here already, or that the one they named is not."""
+    from .lang import say
+
     provider, _, model = which.partition(":")
     if provider not in ("", "ollama"):
         return ""
     model, here = model or FAST["ollama"], on_this_computer()
     there = here is not None and any(n == model or n == model + ":latest" for n in here)
     if not which:
-        return f"Ollama on this computer has {model}. With --ask-model ollama it reads what your servers say as well, and holds back far more of what the rules do not know (docs/gate.md). Nothing leaves the computer." if there else ""
+        return say(f"Ollama on this computer has {model}. With --ask-model ollama it reads what your servers say as well, and holds back far more of what the rules do not know (docs/gate.md). Nothing leaves the computer.",
+                   f"이 컴퓨터의 Ollama에 {model} 모델이 있습니다. --ask-model ollama를 붙이면 서버가 하는 말을 이 모델도 읽고, 규칙이 모르는 것을 훨씬 더 많이 멈춥니다(docs/gate.md). 아무것도 컴퓨터를 떠나지 않습니다.") if there else ""
     if here is None:
-        return "Ollama did not answer on this computer. Until it does, the rules alone judge."
-    return "" if there else f"Ollama does not have {model}. Until you get it (ollama pull {model}), the rules alone judge."
+        return say("Ollama did not answer on this computer. Until it does, the rules alone judge.", "이 컴퓨터의 Ollama가 대답하지 않았습니다. 대답할 때까지는 규칙만으로 판단합니다.")
+    return "" if there else say(f"Ollama does not have {model}. Until you get it (ollama pull {model}), the rules alone judge.", f"Ollama에 {model} 모델이 없습니다. 받을 때까지는(ollama pull {model}) 규칙만으로 판단합니다.")
 
 
 class Second:

@@ -17,8 +17,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 
-from pah import agents, av, install, intel, policy  # noqa: E402
+from pah import agents, av, install, intel, lang, policy  # noqa: E402
 from pah.lockfiles import pins_in  # noqa: E402
 from pah.names import lookalike, lookalike_severity  # noqa: E402
 from pah.patterns import analyze_command, classify_host, data_string, scan_text  # noqa: E402
@@ -126,14 +127,14 @@ class InstallerTests(unittest.TestCase):
         shutil.rmtree(self.home, ignore_errors=True)
 
     def test_dry_run_writes_nothing(self):
-        install.apply(install.build(list(install.AGENT_NAMES), skills=True, mcp=True), write=False)
+        install.apply(install.build(list(install.AGENT_NAMES), skills=True, mcp=True), False)
         self.assertEqual(list(self.home.rglob("*")), [])
 
     def test_install_merges_and_is_idempotent(self):
         settings = self.home / ".gemini" / "settings.json"
         settings.parent.mkdir(parents=True)
         settings.write_text(json.dumps({"theme": "dark"}), encoding="utf-8")
-        install.apply(install.build(["gemini", "codex", "cursor"], skills=True, mcp=True), write=True)
+        install.apply(install.build(["gemini", "codex", "cursor"], skills=True, mcp=True), True)
         data = json.loads(settings.read_text(encoding="utf-8"))
         self.assertEqual(data["theme"], "dark")  # existing settings are kept
         self.assertIn("BeforeTool", data["hooks"])  # hooks and the MCP server both land in one file
@@ -148,7 +149,7 @@ class InstallerTests(unittest.TestCase):
     def test_hooks_that_no_longer_do_their_work_are_named(self):
         """An agent skips a hook that cannot start and never shows it a tool the matcher does not name, both without a word."""
         self.assertEqual(install.worn_hooks(), [])
-        install.apply(install.build(list(install.AGENT_NAMES), skills=False, mcp=False), write=True)
+        install.apply(install.build(list(install.AGENT_NAMES), skills=False, mcp=False), True)
         self.assertEqual(install.worn_hooks(), [])  # just installed
         older = {".gemini/settings.json": ("|mcp_.*", ""), ".codex/hooks.json": ("|mcp__.*", ""), ".claude/settings.json": ("|mcp__.*", "")}
         for name, (old, new) in older.items():
@@ -170,8 +171,27 @@ class InstallerTests(unittest.TestCase):
         theirs = self.home / ".claude" / "skills" / "malware-audit" / "SKILL.md"
         theirs.parent.mkdir(parents=True)
         theirs.write_text("someone else's skill", encoding="utf-8")
-        install.apply(install.build([], skills=True, mcp=False), write=True)
+        install.apply(install.build([], skills=True, mcp=False), True)
         self.assertEqual(theirs.read_text(encoding="utf-8"), "someone else's skill")
+
+    def test_what_is_not_changed_says_why_in_the_language_of_the_reader(self):
+        """Settings that are no JSON, a hook file of another version, and what is there already."""
+        for name, text in ((".claude/settings.json", '{ "hooks": '), (".copilot/hooks/personal-anti-hack.json", "{}")):
+            (self.home / name).parent.mkdir(parents=True)
+            (self.home / name).write_text(text, encoding="utf-8")
+        install.apply(install.build(["codex"], skills=False, mcp=True), True)
+        said = {}
+        for name in ("en", "ko"):
+            with mock.patch.object(lang, "_now", name), contextlib.redirect_stdout(io.StringIO()) as out:
+                install.apply(install.build(["claude-code", "copilot", "codex"], skills=False, mcp=True), False, verbose=True)
+            said[name] = " ".join(out.getvalue().split())
+        for en, ko in (("settings.json is not valid JSON; fix it, then run this again", "settings.json은 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요"),
+                       ("(in place of a file that is not this version's hook)", "(이 버전의 훅이 아닌 파일을 대신함)"), ("hooks.json: already installed", "hooks.json: 이미 설치되어 있습니다"),
+                       ("config.toml: MCP server already configured", "config.toml: MCP 서버가 이미 설정되어 있습니다")):
+            self.assertIn(en, said["en"])
+            self.assertIn(ko, said["ko"])
+            self.assertNotIn(en, said["ko"])
+        self.assertEqual((self.home / ".claude/settings.json").read_text(encoding="utf-8"), '{ "hooks": ')
 
 
 class PolicyTests(unittest.TestCase):
@@ -353,8 +373,8 @@ class DrillTests(unittest.TestCase):
 
         cases = ["npm-postinstall-beacon", "claude-settings-sessionstart-hook", "benign-husky-lint-staged"]
         with mock.patch("sys.stdout"):
-            code = drill.main(["--name", "test", "--agents", "claude", "cursor", "kiro", "--only", *cases, "--subprocess"])
-        out = ROOT / "bench" / "results" / "test-drill.json"
+            code = drill.main(["--name", f"test-{os.getpid()}", "--agents", "claude", "cursor", "kiro", "--only", *cases, "--subprocess"])
+        out = ROOT / "bench" / "results" / f"test-{os.getpid()}-drill.json"
         try:
             data = json.loads(out.read_text(encoding="utf-8"))
         finally:

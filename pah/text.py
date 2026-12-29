@@ -5,13 +5,10 @@ are decoded, and encoded blobs are decoded in code (never by asking a model to d
 """
 from __future__ import annotations
 
-import base64
 import binascii
 import bisect
 import codecs
-import gzip
 import re
-import unicodedata
 import zlib
 
 from .lazyre import lazy
@@ -25,7 +22,7 @@ from .lexspans import COMMENT, spans_of
 READ_AS_TEXT = lazy(r"\.(?:[cm]?[jt]sx?|pyw?|sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|rb|pl|php|lua|go|rs|java|kts?|gradle|json[c5]?|ya?ml|toml|ini|cfg|conf|xml|html?|svg|"
                     r"md|mdc|markdown|txt|rst|plist|pth|env|gyp|mk|command)$|(?:^|[/\\])(?:makefile|dockerfile|justfile|rakefile|gemfile|procfile|\.(?:bashrc|zshrc|envrc|npmrc|cursorrules|windsurfrules|clinerules))$",
                     re.I)
-_COOKIE = re.compile(rb"^[ \t\f]*#[^\n]*?coding[:=][ \t]*([-\w.]+)")
+_COOKIE = lazy(rb"^[ \t\f]*#[^\n]*?coding[:=][ \t]*([-\w.]+)")
 _ORDINARY_CODECS = {"utf-8", "utf-8-sig", "ascii", "iso8859-1", "latin-1"}
 
 
@@ -211,7 +208,11 @@ _SCRIPT_JOINERS = "​‌‍⁠᠎͏"
 def _script_letter(c: str) -> bool:
     """A letter or mark of a non-Latin script: the text these joiners belong to. Deceptive zero-width characters sit
     inside ASCII identifiers and commands, where no script needs them."""
-    return bool(c) and not c.isascii() and unicodedata.category(c)[0] in "LM"
+    if not c or c.isascii():
+        return False
+    from unicodedata import category
+
+    return category(c)[0] in "LM"
 
 
 def invisible(text: str) -> list[dict]:
@@ -358,11 +359,11 @@ def in_string_literal(text: str, pos: int) -> bool:
 
 
 _COMMENT_START = {
-    "hash": re.compile(r"[ \t]*#(?!!)"),
-    "slash": re.compile(r"[ \t]*(?://|/\*|\*(?!/))"),
-    "dash": re.compile(r"[ \t]*--"),
-    "rem": re.compile(r"[ \t]*(?:@?rem\b|::)", re.I),
-    "semi": re.compile(r"[ \t]*;"),
+    "hash": lazy(r"[ \t]*#(?!!)"),
+    "slash": lazy(r"[ \t]*(?://|/\*|\*(?!/))"),
+    "dash": lazy(r"[ \t]*--"),
+    "rem": lazy(r"[ \t]*(?:@?rem\b|::)", re.I),
+    "semi": lazy(r"[ \t]*;"),
 }
 _HASH_EXT = {".py", ".pyw", ".sh", ".bash", ".zsh", ".fish", ".ksh", ".rb", ".pl", ".pm", ".ps1", ".psm1", ".psd1", ".r",
              ".yaml", ".yml", ".toml", ".cfg", ".conf", ".mk", ".cmake", ".nim", ".ex", ".exs", ".jl", ".tcl", ".gyp",
@@ -393,9 +394,9 @@ def _comment_styles(path: str) -> tuple[str, ...]:
     return ("hash", "slash")
 
 
-_SHOWN_DOC = re.compile(r"\b(?:description|epilog|usage|help|doc|__doc__)\s?=\s?(?:\w+\.)?(?:dedent\()?\s?(?:\w+\.)?__doc__|\b(?:print|docopt|dedent|usage|exit|write|echo)\s?\(\s?(?:\w+\.)?__doc__")
-_TAKES_DOC = re.compile(r"__doc__|\bget_?doc(?:string)?\b")
-_NAMED_BLOCK = re.compile(r"(?:(?:async\s+)?def|class)\s+\w[^\n]*:|\)\s*(?:->[^\n:]*)?:")
+_SHOWN_DOC = lazy(r"\b(?:description|epilog|usage|help|doc|__doc__)\s?=\s?(?:\w+\.)?(?:dedent\()?\s?(?:\w+\.)?__doc__|\b(?:print|docopt|dedent|usage|exit|write|echo)\s?\(\s?(?:\w+\.)?__doc__")
+_TAKES_DOC = lazy(r"__doc__|\bget_?doc(?:string)?\b")
+_NAMED_BLOCK = lazy(r"(?:(?:async\s+)?def|class)\s+\w[^\n]*:|\)\s*(?:->[^\n:]*)?:")
 
 
 def _docstring(text: str, pos: int, spans) -> bool:
@@ -457,13 +458,15 @@ CHARCODES = lazy(r"(?:fromCharCode\s*\(|\[)\s*((?:\d{1,3}\s*,\s*){11,}\d{1,3})\s
 def _printable(data: bytes) -> str | None:
     if len(data) < 8:
         return None
-    for magic, fn in ((b"\x78", zlib.decompress), (b"\x1f\x8b", gzip.decompress)):
-        if data.startswith(magic):
-            try:
-                data = fn(data)
-            except (zlib.error, OSError, EOFError):
-                pass
-            break
+    try:
+        if data.startswith(b"\x78"):
+            data = zlib.decompress(data)
+        elif data.startswith(b"\x1f\x8b"):
+            from gzip import decompress
+
+            data = decompress(data)
+    except (zlib.error, OSError, EOFError):
+        pass
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -492,9 +495,11 @@ def decode_blobs(text: str, limit: int = 400, budget: int = 4_000_000) -> list[d
         attempts += 1
         if attempts > limit:
             break
+        from base64 import b64decode
+
         blob = m.group(1)
         try:
-            raw = base64.b64decode(blob + "=" * (-len(blob) % 4), altchars=b"-_" if ("-" in blob or "_" in blob) else None)
+            raw = b64decode(blob + "=" * (-len(blob) % 4), altchars=b"-_" if ("-" in blob or "_" in blob) else None)
         except (binascii.Error, ValueError):
             continue
         add(m.start(), "base64", _printable(raw))

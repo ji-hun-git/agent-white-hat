@@ -12,17 +12,18 @@ from __future__ import annotations
 
 import base64
 import json
-import re
 import zlib
 from array import array
 from functools import lru_cache
 from pathlib import Path
 
+from .lazyre import lazy
+
 DATA = Path(__file__).with_name("data") / "learned.json"
 WINDOW, STEP, MOST = 3_000, 2_000, 24  # characters read at a time; a long text is as bad as its worst part
-_WORD = re.compile(r"https?://\S{1,300}|[^\W\d_]{1,60}|\d{1,40}|[~$@#%]")
-_CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])")
-_NO_SPACES = re.compile("[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0e00-\u0e7f]")  # scripts whose words are not set apart, or carry their endings with them
+_WORD = lazy(r"https?://\S{1,300}|[^\W\d_]{1,60}|\d{1,40}|[~$@#%]")
+_CAMEL = lazy(r"(?<=[a-z])(?=[A-Z])")
+_NO_SPACES = lazy("[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0e00-\u0e7f]")  # scripts whose words are not set apart, or carry their endings with them
 KINDS = {"tool": "t", "change": "t", "instructions": "t", "answer": "a", "question": "q", "prompt": "p"}
 
 

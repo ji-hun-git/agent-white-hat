@@ -22,12 +22,12 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 from .lazyre import lazy
 from .model import Finding, clip, rule
+from .plaindata import dataclass
 from .text import line_number
 
 DATA = Path(__file__).resolve().parent / "data" / "compromised.json"
@@ -104,7 +104,7 @@ def exact(version: str | None) -> str | None:
     >=1, *, tags, aliases and URLs name ranges or sources."""
     if not version or len(version) > 100:
         return None
-    v = re.sub(r"^(?:==?|v)+", "", version.strip())
+    v = re.sub(r"^[=v]+", "", version.strip())
     if not _VERSION.fullmatch(v) or _WILDCARD.search(v):
         return None
     return v

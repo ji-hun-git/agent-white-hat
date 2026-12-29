@@ -24,7 +24,7 @@ classifiers = [
 dependencies = []
 
 [project.scripts]
-pah = "pah.cli:main"
+pah = "pah.entry:main"
 
 [project.urls]
 Homepage = "https://github.com/ji-hun-git/agent-white-hat"

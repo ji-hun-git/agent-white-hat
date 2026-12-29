@@ -8,19 +8,20 @@ import json
 import posixpath
 import re
 
+from .lazyre import lazy
 from .text import a_dict, a_list
 
 NPM_LOCKS = ("package-lock.json", "npm-shrinkwrap.json")
 # Each pattern has one way to match any given text: a hostile lockfile must not make them backtrack (an indented
 # line matched as [ \t]+[^\n]* had a split per leading space, which doubled the work with every line).
-_YARN_BLOCK = re.compile(r'(?m)^"?((?:@[^@\s",/]+/)?[^@\s",/]+)@[^\n]*:[ \t\r]*\n(?:[ \t][^\n]*\n)*?[ \t]+version:?[ \t]+"?([^"\s]+)"?')
+_YARN_BLOCK = lazy(r'(?m)^"?((?:@[^@\s",/]+/)?[^@\s",/]+)@[^\n]*:[ \t\r]*\n(?:[ \t][^\n]*\n)*?[ \t]+version:?[ \t]+"?([^"\s]+)"?')
 # pnpm 6+ keys read /name@1.2.3 or name@1.2.3(peer); pnpm 7's lockfile 5.x reads /name/1.2.3 or /name/1.2.3_peer@4.5.6
-_PNPM_KEY = re.compile(r"(?m)^[ \t]{2}['\"]?(?:/?((?:@[^@\s'\"/]+/)?[^@\s'\"(/]+)@|/((?:@[^@\s'\"/]+/)?[^@\s'\"(/_]+)/)"
-                       r"(\d[^\s/_('\":]*)")
-_TOML_PACKAGE = re.compile(r'(?ms)^\[\[package\]\]\s*\nname\s*=\s*"([^"]+)"\s*\nversion\s*=\s*"([^"]+)"')
-_REQ_PIN = re.compile(r"(?m)^[ \t]*([A-Za-z0-9][\w.\-]*)(?:\[[^\]]*\])?[ \t]*==[ \t]*([\w.!+\-]+)")
-_GEM_SPEC = re.compile(r"(?m)^ {4}([A-Za-z0-9][\w.\-]*) \(([\d][^)\s,]*)\)$")
-_GO_SUM = re.compile(r"(?m)^(\S+) v([^\s/]+) h1:")
+_PNPM_KEY = lazy(r"(?m)^[ \t]{2}['\"]?(?:/?((?:@[^@\s'\"/]+/)?[^@\s'\"(/]+)@|/((?:@[^@\s'\"/]+/)?[^@\s'\"(/_]+)/)"
+                 r"(\d[^\s/_('\":]*)")
+_TOML_PACKAGE = lazy(r'(?ms)^\[\[package\]\]\s*\nname\s*=\s*"([^"]+)"\s*\nversion\s*=\s*"([^"]+)"')
+_REQ_PIN = lazy(r"(?m)^[ \t]*([A-Za-z0-9][\w.\-]*)(?:\[[^\]]*\])?[ \t]*==[ \t]*([\w.!+\-]+)")
+_GEM_SPEC = lazy(r"(?m)^ {4}([A-Za-z0-9][\w.\-]*) \(([\d][^)\s,]*)\)$")
+_GO_SUM = lazy(r"(?m)^(\S+) v([^\s/]+) h1:")
 
 
 def _line(text: str, needle: str) -> int:

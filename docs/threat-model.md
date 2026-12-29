@@ -52,12 +52,20 @@ tokens, which infostealers now collect on purpose.
 - **What a session writes is judged when it starts.** A command that would be refused when typed does not pass because it went into a
   script, a Makefile or a `package.json` first, in a trusted project as well: you trusted the project as it was, not what a page
   talked the agent into writing there an hour later.
+- **A command inside another one is read too.** What stands in brackets, in a substitution or in a block, or in quotes behind `eval`, `trap`, `bash -c`, `iex` or
+  `cmd /c`, is judged as if it had been typed. A quoted line that any other program is given (`awk`, `git -c`, `tmux`, `PAGER=`) is asked about when it would change files or
+  show a key: only that program knows whether it will run it ([round 20](red-team.md#round-20-a-command-inside-another-one)).
 - **What is being checked never runs.** pah starts a handful of programs itself (git, the antivirus engine). It looks them up in the full
   folders of PATH and nowhere else, and it does not let the checked repository's own Git settings start one.
 - **The guard's own program is protected like its state.** An agent that edits the copy the hooks run is refused; in a clone of this
-  repository you are asked ([setup](agent-setup.md#agent-specific-notes)). How many steps each session took is also counted in a
-  second place (`%LOCALAPPDATA%\agent-white-hat\sessions` on Windows, `~/.cache/agent-white-hat/sessions` elsewhere; numbers only), so a
-  session whose record was cut or deleted is treated as one that may have read keys.
+  repository you are asked ([setup](agent-setup.md#agent-specific-notes)). The same holds for a file that would lie beside it under the name of a
+  module it loads, for the library of the Python that starts it, and for the file that starts an installed copy (`~/.local/bin/pah`). You are
+  asked before an agent removes the guard or puts another copy in its place with pip, pipx or uv, takes away the right to read it, or
+  calls the guard's own functions from a Python program. The hooks start Python with
+  `-I -S`: neither the project's folder nor what packages left in site-packages (`.pth`, `sitecustomize`) runs before the check. How many
+  steps each session took is also counted in a second place (`%LOCALAPPDATA%\agent-white-hat\sessions` on Windows,
+  `~/.cache/agent-white-hat/sessions` elsewhere; numbers only), so a session whose record was cut or deleted is treated as one that may
+  have read keys, and `pah session list` says so.
 - **The guard's own state is the user's.** The agent may not write the guard's folder, and commands that trust a
   project, accept a baseline, install hooks or add, enforce, remove or import shields are asked about. Every such change
   goes into a hash-chained protection log; `pah log verify` shows an entry edited, removed or cut off, and shields, signing
@@ -67,7 +75,9 @@ tokens, which infostealers now collect on purpose.
   of the scanner or the agent guard depends on it, and it is off unless you add it ([the web guard](webguard.md)).
 
 - **What people decide by is cleaned first.** File names, commands and messages from a target pass through one function that writes control
-  characters, line breaks and invisible characters as visible escapes, so a file name cannot paint a green PASS over the report.
+  characters, line breaks and invisible characters as visible escapes, so a file name cannot paint a green PASS over the report. The report as a page
+  (`--open`, `--html`) holds no script, loads nothing, forbids both by its own policy and makes no path a link. A command that a report proposes
+  holds the name of a checked folder only in a form that no shell runs.
 
 ## Where it stops
 
@@ -91,11 +101,16 @@ tokens, which infostealers now collect on purpose.
   somewhere else (`pah log verify --anchor`) shows that. The same someone can add entries in the form `pah` writes them,
   and an anchor proves only what came before it: the command lists every entry after it, and only you can say which of
   them were you.
-- **A time limit is not a kill switch.** Each check has a deadline, and you are asked when it passes. A check that is
-  stuck inside one regular expression holds the interpreter and cannot be left behind; then the agent's own time limit
-  for hooks ends the hook, and an agent that takes a hook without an answer for no objection lets the step run. That is
-  why repository scans run in a child process, why the slow checks read a text only up to a length, and why every pattern
-  is tested for linear time.
+- **An agent does not wait for its guard for ever.** When a hook gives no answer in the agent's own time limit, most agents
+  take that for no objection and let the step run. So each check has a deadline, and you are asked when it passes, also when
+  the check is stuck inside one regular expression that lets nothing else run: a timer of the system ends it. Up to 0.8.0 it
+  could not, and a short command was enough to get a step through that way. Every pattern is tested for texts on which it
+  would never come to an end, the slow checks read a text only up to a length, and repository scans run in a process of their own.
+  What the timer cannot help with is a computer so busy that the hook does not start in time.
+- **A command is read, not run.** What a variable holds is followed as far as it can be known without running anything. What cannot be read to
+  the end is asked about. But a name that gets its value from outside (`$1`, a file, a program's answer) says nothing about what it holds, and a command
+  that uses one is judged by the rest of it. A program inside `python -c` or `node -e` is read
+  by the rules for a script, and what it works out while it runs is not followed.
 - **The launcher cannot tell a Python from a program in its place.** The plugin's launcher remembers the interpreter it
   found in a note in the guard's folder and starts it with every step. It takes the note only as the full path of a
   program, an agent's write to it is refused or put to you, and `pah watch check` shows when it changed. A program that

@@ -18,12 +18,12 @@ from .lazyre import lazy
 _READS = lazy(r"\b(?:find\w*|select|first\w*|get\w*|query|one\w*|scalar\w*|fetch\w*|load\w*|single|maybeSingle|by_?[iI]d)\s{0,9}\(|\bSELECT\b")
 _HELD = lazy(r"(?i)isolationLevel|serializable|for[_ ]update|\.for\(\s{0,9}['\"](?:update|no key update)|(?<![\w-])lock(?:ed|ing|s)?\b|Lock\s?\(|lockMode|pessimistic|mutex|redlock|advisory|semaphore|\brunTransaction\s?\(|\brun_transaction\b|@transactional\b(?=[^\n]{0,60}serial)")
 _CHECKED = lazy(r"(?:\bif\b|\?\s|&&|\|\||\bunless\b|\bassert\b)[^\n]{0,160}?(?<![\w$.])([A-Za-z_$][\w$]{0,40})(?:\??!?\.|\[['\"])([A-Za-z_][\w$]{0,40})(?:['\"]\])?")
-_ONCE = re.compile(r"(?i)(?:is_?|was_?|has_?been_?)?(?:used|redeemed|claimed|consumed|spent|accepted|taken|sold|activated|paid_?out|withdrawn)(?:_?(?:at|on|by|date))?$")
+_ONCE = lazy(r"(?i)(?:is_?|was_?|has_?been_?)?(?:used|redeemed|claimed|consumed|spent|accepted|taken|sold|activated|paid_?out|withdrawn)(?:_?(?:at|on|by|date))?$")
 _KEEPS = lazy(r"\.save\s?\(|\bcommit\s?\(|\.update\s?\(|\.flush\s?\(|\bdb\.(?:add|merge)\s?\(|\.put\s?\(")
 
 
 # A row that can exist only once, or a lock taken elsewhere in the file. `.returning(` or `updateMany(` of another table is neither.
-_ONE_OF_A_KIND = re.compile(r"(?i)isolationLevel|serializable|FOR UPDATE|select_for_update|\block\b|Lock\s?\(|mutex|redlock|advisory|ON CONFLICT|onConflict|@@?unique\b|\bunique\s?[(:=]|UniqueConstraint|IntegrityError|P2002|\b11000\b|\b23505\b")
+_ONE_OF_A_KIND = lazy(r"(?i)isolationLevel|serializable|FOR UPDATE|select_for_update|\block\b|Lock\s?\(|mutex|redlock|advisory|ON CONFLICT|onConflict|@@?unique\b|\bunique\s?[(:=]|UniqueConstraint|IntegrityError|P2002|\b11000\b|\b23505\b")
 
 
 def _says_again(rest: str, f: str) -> bool:
@@ -74,7 +74,7 @@ def race(h: Handler, out) -> None:
 
 # --------------------------------------------------------------------------------------------- what a row was made of
 
-_MAKES = re.compile(r"\b(?:create\w{0,20}|insert\w{0,20}|upsert|save|build|add|new\s+[A-Z][\w$]{0,80}|[A-Z]\w{0,80})\s?\(")
+_MAKES = lazy(r"\b(?:create\w{0,20}|insert\w{0,20}|upsert|save|build|add|new\s+[A-Z][\w$]{0,80}|[A-Z]\w{0,80})\s?\(")
 
 
 def made_by_the_server(body: str, value: str, t, js: bool) -> bool:
@@ -99,10 +99,10 @@ def made_by_the_server(body: str, value: str, t, js: bool) -> bool:
 
 # --------------------------------------------------------------------------------------------- the name an upload is kept under
 
-_A_FILE = re.compile(r"([A-Za-z_$][\w$]{0,60})\??\s?:\s?(?:MultipartFile|SavedMultipartFile|Express\.Multer\.File|Multer\.File|UploadedFile|FileUpload|formidable\.File)\b|(?:const|let|var)\s{1,9}([\w$]{1,60})\s?(?::[^=\n]{1,80})?=\s?(?:await\s)?(?:req|request|c\.req|ctx\.request)\.(?:file\b|files?\s?\()|"
-                     r"\bfor\s(?:await\s)?\((?:const|let)\s{1,9}([\w$]{1,60})\s{1,9}of\s(?:await\s)?(?:req|request)\.(?:files|parts)\b")
-_ITS_OWN = re.compile(r"randomUUID|\buuid|nanoid|randomBytes|\bulid\b|cuid|createHash")
-_CUT = re.compile(r"\b(?:path\.)?basename\s?\(|sanitiz|slugify|filenamify|secure", re.I)
+_A_FILE = lazy(r"([A-Za-z_$][\w$]{0,60})\??\s?:\s?(?:MultipartFile|SavedMultipartFile|Express\.Multer\.File|Multer\.File|UploadedFile|FileUpload|formidable\.File)\b|(?:const|let|var)\s{1,9}([\w$]{1,60})\s?(?::[^=\n]{1,80})?=\s?(?:await\s)?(?:req|request|c\.req|ctx\.request)\.(?:file\b|files?\s?\()|"
+               r"\bfor\s(?:await\s)?\((?:const|let)\s{1,9}([\w$]{1,60})\s{1,9}of\s(?:await\s)?(?:req|request)\.(?:files|parts)\b")
+_ITS_OWN = lazy(r"randomUUID|\buuid|nanoid|randomBytes|\bulid\b|cuid|createHash")
+_CUT = lazy(r"\b(?:path\.)?basename\s?\(|sanitiz|slugify|filenamify|secure", re.I)
 
 
 def kept_names(src, project, out) -> None:
@@ -132,7 +132,7 @@ def kept_names(src, project, out) -> None:
             return
 
 
-_IMPORTED_TYPE = re.compile(r"\bimport\s+type\b[^\n]*|\bcontent-?type['\"]?\s?[,:]\s?['\"][^'\"\n]*['\"]", re.I)
+_IMPORTED_TYPE = lazy(r"\bimport\s+type\b[^\n]*|\bcontent-?type['\"]?\s?[,:]\s?['\"][^'\"\n]*['\"]", re.I)
 
 
 # --------------------------------------------------------------------------------------------- amounts below zero
@@ -147,7 +147,7 @@ _TAKES = (
     lazy(rf"\bsql`[^`\n]{{0,120}}\s-\s\$\{{\s?{_NUM}"),
 )
 _SQL_TAKES = lazy(r"(?i)\bset\b[^;]{0,300}?\b(\w{2,40})\s?=\s?(?:\w{1,40}\.)?\1\s?-\s?(\$\d{1,2}|\?|%s|:\w{1,40}|%\(\w{1,40}\)s|@\w{1,40})")
-_LOW = re.compile(r"(?i)\bpositive\b|\bpositive\w{0,20}\s?\(|\bnatural\w{0,20}\s?\(|\b(?:from|lowest|lower|low|floor|at_?least)\s?[:=]\s?[1-9]|\.min\(|\bminimum\b|\bexclusiveMinimum\b|\.gte?\(|\bg[te]\s?=|min_value|MinValue|nonnegative|PositiveInt|PositiveDecimal|conint|condecimal|minValue|isInt\(\s?\{\s?min|\bmin\s?:|Math\.(?:abs|max)\(|\babs\(|\bmax\(\s?[01]\b|greater\(|moreThan\(|is_?positive")
+_LOW = lazy(r"(?i)\bpositive\b|\bpositive\w{0,20}\s?\(|\bnatural\w{0,20}\s?\(|\b(?:from|lowest|lower|low|floor|at_?least)\s?[:=]\s?[1-9]|\.min\(|\bminimum\b|\bexclusiveMinimum\b|\.gte?\(|\bg[te]\s?=|min_value|MinValue|nonnegative|PositiveInt|PositiveDecimal|conint|condecimal|minValue|isInt\(\s?\{\s?min|\bmin\s?:|Math\.(?:abs|max)\(|\babs\(|\bmax\(\s?[01]\b|greater\(|moreThan\(|is_?positive")
 
 
 @lru_cache(maxsize=512)
@@ -281,7 +281,7 @@ def unsigned_payment(h: Handler, out, helpers=None, others=()) -> None:
 # --------------------------------------------------------------------------------------------- login codes
 
 _SAME = lazy(r"(?<![=!<>])(?:!==?|===?)(?!=)")
-_NOT_A_CODE = re.compile(r"(?i)(?:^|[._])(?:state|csrf\w{0,40}|xsrf\w{0,40}|email|id|\w{0,60}_id|\w{0,60}[a-z]Id|type|kind|role|nonce|hash|\w{0,60}(?:session|access|refresh|service|api|csrf)_?token|\w{0,60}captcha\w{0,40}|signature|length|size|status|provider|method|version|origin|host|name|username|phone|password\w{0,40}|action|mode|step|locale|lang|count|key|url|uri|redirect\w{0,40}|grant_type|client\w{0,40}|scope|format)$")
+_NOT_A_CODE = lazy(r"(?i)(?:^|[._])(?:state|csrf\w{0,40}|xsrf\w{0,40}|email|id|\w{0,60}_id|\w{0,60}[a-z]Id|type|kind|role|nonce|hash|\w{0,60}(?:session|access|refresh|service|api|csrf)_?token|\w{0,60}captcha\w{0,40}|signature|length|size|status|provider|method|version|origin|host|name|username|phone|password\w{0,40}|action|mode|step|locale|lang|count|key|url|uri|redirect\w{0,40}|grant_type|client\w{0,40}|scope|format)$")
 _LETS_IN = lazy(r"(?i)\bsession\b|\btoken\b|\bcookie|\bjwt\b|\blogin\w{0,20}\s?\(|\bsign_?in\w{0,20}\s?\(|\bverified\w{0,3}\s?[:=]|\bpassword\w{0,10}\s?[:=]")
 
 
@@ -311,8 +311,8 @@ def compared_code(h: Handler, project, out) -> None:
 
 _DIGITS_JS = lazy(r"Math\.(?:floor|round|trunc)\(\s?(?:10{2,8}\s?\+\s?Math\.random\(\)\s?\*\s?90{2,8}|Math\.random\(\)\s?\*\s?(?:90{2,8}\s?\)?\s?\+\s?10{2,8}|10{3,8}))|Math\.random\(\)\.toString\(\)\.(?:slice|substring|substr)\(\s?-?\d\s?(?:,\s?\d{1,2}\s?)?\)")
 _DIGITS_PY = lazy(r"\brandom\.(?:randint|randrange)\(\s?(?:0|10{2,8})\s?,\s?(?:9{3,9}|10{3,9})\s?\)|\brandom\.(?:choices|choice|sample)\(\s?(?:string\.digits|['\"]0123456789['\"])")
-_ABOUT_A_CODE = re.compile(r"(?i)(?<![a-z])codes?(?![a-z])|(?<=[a-z])Codes?(?![a-z])|otp|\bpin\b|passcode|log_?in|sign_?in|verif|2fa|mfa|\bsms\b|reset|one_?time")
-_OTHER_CODES = re.compile(r"(?i)order|invoice|ticket|track|product|sku|demo|mock|fake|room|game|color|coupon|promo|status|error|http|zip|postal|country|currency|bar_?code|qr")
+_ABOUT_A_CODE = lazy(r"(?i)(?<![a-z])codes?(?![a-z])|(?<=[a-z])Codes?(?![a-z])|otp|\bpin\b|passcode|log_?in|sign_?in|verif|2fa|mfa|\bsms\b|reset|one_?time")
+_OTHER_CODES = lazy(r"(?i)order|invoice|ticket|track|product|sku|demo|mock|fake|room|game|color|coupon|promo|status|error|http|zip|postal|country|currency|bar_?code|qr")
 
 
 def weak_digits(src, out) -> None:
@@ -372,7 +372,7 @@ def _allowed(parts: list[str], body: str, py: bool) -> bool:
     return True
 
 
-_PIECE = re.compile(r"(?i)\b(?:order\s+by|group\s+by|where|having|limit|offset|union|left\s+join|inner\s+join|join|values|returning|and|or)\b")
+_PIECE = lazy(r"(?i)\b(?:order\s+by|group\s+by|where|having|limit|offset|union|left\s+join|inner\s+join|join|values|returning|and|or)\b")
 
 
 def queries_in(literal: str, text: str) -> set[str]:

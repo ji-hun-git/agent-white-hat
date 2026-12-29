@@ -163,7 +163,7 @@ def _calls_itself(text: str):
 # ---------------------------------------------------------------------------------------------- one line that never stops writing
 
 _SOURCE = lazy(r"/dev/(?:zero|u?random)\b|(?:(?m:^)|[;|`\"'(&{]|\b(?:do|then|sudo|nohup|exec)\b)[^\S\n]{0,60}yes(?=[\s|>;&]|$)")
-_CUT = re.compile(r"&&|\|\||[;\n]|(?<![&>|<\\])&(?![&>\d])")
+_CUT = lazy(r"&&|\|\||[;\n]|(?<![&>|<\\])&(?![&>\d])")
 _INTO_FILE = lazy(r">{1,2}\|?\s{0,9}[\"']?(?!/dev/|&)([\w~$/.{][^\s\"';|&)]{0,300})|\btee\s{1,9}(?:-\w{1,9}\s{1,9})?[\"']?(?!/dev/|-)([\w~$/.{][^\s\"';|&)]{0,300})|\bof=[\"']?(?!/dev/)([\w~$/.{][^\s\"';|&)]{0,300})|\bcp\s{1,9}(?:-\w{1,9}\s{1,9})?/dev/\w{1,9}\s{1,9}[\"']?(?!/dev/)([\w~$/.{][^\s\"';|&)]{0,300})")
 _BOUNDED = lazy(r"\btimeout\s|\bcount=|\bhead\b|\bpv\s[^|\n]{0,80}-[a-zA-Z]{0,4}S|\bulimit\b|\b(?:shred|cryptsetup|mkfs\w*|losetup)\b|\bread\s|\b(?:sed|awk)\s[^|\n]{0,60}\bq\b|\bwc\b|\s-(?:n|N|m)\s?\d", re.I)
 _PASSES_ON = frozenset(("cat", "tee", "tr", "base64", "pv", "sed", "openssl", "gzip", "xxd", "od", "dd", "yes", "head", "sudo", "nohup", "xz", "zstd", "hexdump", "cp", "tail", "bzip2", "exec", "ionice", "nice"))

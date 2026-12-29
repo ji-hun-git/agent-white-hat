@@ -98,9 +98,9 @@ def _filled_in(said: str, h: Handler) -> list[str]:
 
 # --------------------------------------------------------------------------------------------- who may set what
 
-_ROLES = re.compile(r"(?i)admin|owner|staff|superuser|moderator|\broot\b|manager|\bpro\b|premium|paid|enterprise|business|team")
-_SHAPED = re.compile(r"\b([A-Z_a-z$][\w$]{0,80})\s*\.\s*(?:parse|safeParse|parseAsync|safeParseAsync|validateSync|validate|validateAsync|cast)\s*\(")
-_OWN_ACCOUNT = re.compile(r"(?i)users?\b|account|profile|customer|\bmember\b")
+_ROLES = lazy(r"(?i)admin|owner|staff|superuser|moderator|\broot\b|manager|\bpro\b|premium|paid|enterprise|business|team")
+_SHAPED = lazy(r"\b([A-Z_a-z$][\w$]{0,80})\s*\.\s*(?:parse|safeParse|parseAsync|safeParseAsync|validateSync|validate|validateAsync|cast)\s*\(")
+_OWN_ACCOUNT = lazy(r"(?i)users?\b|account|profile|customer|\bmember\b")
 
 
 @lru_cache(maxsize=256)
@@ -150,7 +150,7 @@ def _named_shape(name: str, h: Handler, helpers) -> str:
 def _py_class(name: str, helpers, depth: int = 0) -> str:
     if name not in helpers.classes:
         helpers.classes[name] = ""
-        rx = re.compile(rf"(?m)^class[ \t]+{re.escape(name)}[ \t]*(?:\(([^()\n]{{0,200}})\))?[ \t]*:[^\n]*\n((?:[ \t]+[^\n]*\n?|[ \t]*\n){{0,300}})")
+        rx = re.compile(rf"(?m)^class[ \t]+{re.escape(name)}[ \t]*(?:\(([^()\n]{{0,200}})\))?[ \t]*:[^\n]*\n((?:[ \t]+[^\n]*(?:\n|\Z)|\n){{0,300}})")
         for src in helpers.project.srcs.values():
             if src.lang == "py" and not src.test and "class " + name in src.text and (m := rx.search(src.text)):
                 bases = [b.split(".")[-1].strip() for b in (m.group(1) or "").split(",")]
@@ -185,8 +185,8 @@ _COPIED = (
     lazy(r"(?<![\w.])(\w[\w.]{0,60})\.(?:sqlmodel_update|update|update_from_dict|set)\(\s{0,20}(?:\*\*\s{0,9})?(\w{1,60})((?:\.(?:model_dump|dict)\([^()\n]{0,300}\))?)()\s{0,20},?\s{0,20}\)"),
     lazy(r"\bupdate\(\s{0,9}(\w{1,60})\s{0,9}\)[^\n]{0,300}?\.values\(\s{0,20}(?:\*\*\s{0,9})?(\w{1,60})((?:\.(?:model_dump|dict)\([^()\n]{0,300}\))?)()"),
 )
-_ONES_OWN = re.compile(r"(?i)(?:^|/)(?:me|self|my\b[\w-]*|profile|account|settings)(?:/|$)")
-_MYSELF = re.compile(r"(?i)^(?:me|myself|current_\w+|request\.user|\w*\.current_user)$")
+_ONES_OWN = lazy(r"(?i)(?:^|/)(?:me|self|my\b[\w-]*|profile|account|settings)(?:/|$)")
+_MYSELF = lazy(r"(?i)^(?:me|myself|current_\w+|request\.user|\w*\.current_user)$")
 
 
 def _copied_over(h: Handler, helpers, head: str) -> tuple[int, str] | None:
@@ -257,7 +257,7 @@ def granted_by_schema(h: Handler, helpers) -> tuple[int, str] | None:
 _SHARED = lazy(r"(?:[!=]==?)\s{0,9}(?:[`'\"]?(?:Bearer\s)?\$?\{?)?(?:process\.env|import\.meta\.env|env|os\.environ|os\.getenv|settings|config|c\.env)\b[\w.\[('\"]{0,80}?(?i:secret|token|key|passw|signature)"
                r"|(?:process\.env|env|settings|config)\.\w{0,60}(?i:secret|token|key|passw)\w{0,40}\s{0,9}(?:[!=]==?)")
 _CAUGHT = lazy(r"\bcatch\s{0,9}(?:\([^()]{0,60}\)\s{0,9})?(?=\{)|(?m:^)[ \t]*except\b[^\n]{0,200}:[^\n]*\n")
-_TAKES_IT = re.compile(r"=\s*(?:await\s+)?(?:JSON\.parse\s*\(|json\.loads\s*\(|(?:req|request)\.(?:body|json|get_json)\b)")
+_TAKES_IT = lazy(r"=\s*(?:await\s+)?(?:JSON\.parse\s*\(|json\.loads\s*\(|(?:req|request)\.(?:body|json|get_json)\b)")
 
 
 def verified(h: Handler, helpers, others: list[Handler]) -> bool:
@@ -281,7 +281,7 @@ def verified(h: Handler, helpers, others: list[Handler]) -> bool:
 
 
 # withWorkspace(async ({ workspace }) => …), actionClientUser.action(…), authActionClient, protectedProcedure
-_WRAPPED_USER = re.compile(r"\bwith(?:Workspace|Team|Org(?:anization)?|Session|User|Account|Member|Partner|Tenant|Project|Admin|Login)\w{0,30}\b|\b(?:auth(?:enticated)?|protected|private|secure)(?:Action|Procedure|Client)\w{0,20}\b|\bactionClient(?:User|Auth)\w{0,20}\b")
+_WRAPPED_USER = lazy(r"\bwith(?:Workspace|Team|Org(?:anization)?|Session|User|Account|Member|Partner|Tenant|Project|Admin|Login)\w{0,30}\b|\b(?:auth(?:enticated)?|protected|private|secure)(?:Action|Procedure|Client)\w{0,20}\b|\bactionClient(?:User|Auth)\w{0,20}\b")
 
 
 def own_hooks(h: Handler) -> bool:

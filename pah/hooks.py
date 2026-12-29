@@ -15,14 +15,15 @@ import sys
 import threading
 from pathlib import Path
 
+from .alarm import Alarm, Stopped
 from .guard import (HOME, NOT_FROM_US, after_edit, check_command, check_fetch, check_read, check_write, clone_destination,
                     is_trusted, project_root, repo_verdict, shown, stop_children)
 from .places import set_here
 
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
-SHELL_TOOLS = {"Bash", "PowerShell", "Monitor"}  # Claude Code on Windows runs commands through either
+SHELL_TOOLS = {"Bash": "bash", "PowerShell": "powershell", "Monitor": "bash"}  # Claude Code on Windows runs commands through either
 DEADLINES = {"pre": 50.0, "post": 110.0, "session-start": 50.0}  # hooks/hooks.json: 60, 120 and 60 seconds
-CHECK_THREAD = "pah-check"
+AFTER = 0.5  # seconds after its deadline until a check is ended from outside
 
 
 def on_error() -> str:
@@ -41,28 +42,67 @@ def deadline(event: str) -> float:
     return min(max(1.0, asked), 600.0) if asked == asked else DEADLINES.get(event, 50.0)
 
 
+_MAIN_THREAD: list = []  # where it waits for checks, in the process of a hook
+_LEFT: list = []  # checks that did not finish in time
+
+
+def _in_main_thread(answer) -> int:
+    """answer(), given in a thread of its own, while the checks it asks for run here."""
+    from _queue import SimpleQueue
+
+    checks, said = SimpleQueue(), {}
+
+    def other() -> None:
+        try:
+            said["code"] = answer()
+        except BaseException as err:  # noqa: BLE001 - raised again below
+            said["err"] = err
+        finally:
+            checks.put(None)
+
+    _MAIN_THREAD[:] = [checks]
+    threading.Thread(target=other, daemon=True).start()
+    while True:
+        try:
+            check = checks.get()
+            if check is None:
+                break
+            with Alarm(check[1]):
+                check[0]()
+        except Stopped:
+            pass
+    _MAIN_THREAD.clear()
+    if "err" in said:
+        raise said["err"]
+    return said["code"]
+
+
 def within(fn, seconds: float) -> tuple[bool, object, BaseException | None]:
-    """(finished, result, error) of fn, given at most `seconds`. A check still running then is left behind: the hook
-    answers without it, and main() ends the process instead of waiting (a regular expression stuck on hostile input
-    holds the interpreter lock; that case is why repository scans run in a child process, see guard.py)."""
+    """(finished, result, error) of fn, given at most `seconds`. A check still running then is left behind: the hook answers
+    without it, and main() ends the process instead of waiting. In a hook's own process the check runs in the main thread,
+    where an alarm ends a regular expression that holds the whole interpreter (alarm.py)."""
     box: dict = {}
+    over = threading.Event()
 
     def work() -> None:
         try:
             box["out"] = fn()
         except BaseException as err:  # noqa: BLE001 - reported as a check that could not be made
             box["err"] = err
+        finally:
+            over.set()
 
-    worker = threading.Thread(target=work, name=CHECK_THREAD, daemon=True)
-    worker.start()
-    worker.join(seconds)
-    if worker.is_alive():
+    if _MAIN_THREAD:
+        _MAIN_THREAD[0].put((work, seconds + AFTER))
+    else:
+        threading.Thread(target=work, daemon=True).start()
+    if not over.wait(seconds) or isinstance(box.get("err"), Stopped):
+        _LEFT.append(over)
         return False, None, None
     return True, box.get("out"), box.get("err")
 
 
-UNCHECKED_HELP = ("Approve it only if you expected it. If this keeps happening, please report the error; "
-                  "PAH_ON_ERROR=allow lets unchecked steps run in the meantime.")
+UNCHECKED_HELP = ("If this keeps happening, please report the error; PAH_ON_ERROR=allow lets unchecked steps run in the meantime.")
 
 
 # How many steps it could not check one session may ask about. Prompts that keep coming wear down the person answering
@@ -105,16 +145,18 @@ def over_budget(agent: str, data: dict) -> bool:
 
 
 def _unchecked(event: str, why: str, data: dict | None = None) -> dict:
+    from .asking import failed, unchecked
+
     text = f"agent-white-hat could not check this step: {why}"
     mode = on_error()
     if event == "pre" and mode != "allow":
         help_text = UNCHECKED_HELP
         if mode == "ask" and over_budget("claude", data or {}):
             mode, help_text = "deny", OVER_BUDGET
-        return {"systemMessage": text,
+        return {"systemMessage": unchecked(why, question=False),
                 "hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": mode,
-                                       "permissionDecisionReason": f"{text}. {help_text}"[:2000]}}
-    return {"systemMessage": f"agent-white-hat hook error ({event}): {why}"}
+                                       "permissionDecisionReason": (unchecked(why) if mode == "ask" else f"{text}. {help_text}")[:2000]}}
+    return {"systemMessage": failed(event, why)}
 
 
 def _pre(data: dict) -> dict | None:
@@ -126,7 +168,7 @@ def _pre(data: dict) -> dict | None:
 
     inp = inp if isinstance(inp, dict) else {}
     if tool in SHELL_TOOLS and isinstance(inp.get("command"), str) and inp["command"]:
-        decision = check_command(inp["command"], cwd)
+        decision = check_command(inp["command"], cwd, shell=SHELL_TOOLS[tool])
     elif tool in WRITE_TOOLS and (inp.get("file_path") or inp.get("notebook_path")):
         content = inp.get("content") or inp.get("new_string") or inp.get("new_source") or ""
         if not content and isinstance(inp.get("edits"), list):
@@ -142,8 +184,13 @@ def _pre(data: dict) -> dict | None:
     decision = observe("claude", data, normalize("claude", data), decision, tool)  # the step judged by its session
     if decision.action == "defer":
         return None
+    reason = decision.reason
+    if decision.action == "ask":  # a person reads this one; what is denied is explained to the agent
+        from .asking import question
+
+        reason = question(decision)
     return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision.action,
-                                   "permissionDecisionReason": decision.reason[:2000]}}
+                                   "permissionDecisionReason": reason[:2000]}}
 
 
 def _app_note(data: dict) -> dict | None:
@@ -289,8 +336,10 @@ def _session_start(data: dict) -> dict | None:
     if not notes:
         return None
     out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "\n".join(notes)}}
-    if told:  # to the person as well: an agent that was talked out of passing it on must not be the only one who knows
-        out["systemMessage"] = told
+    if told:
+        from .asking import own_files
+
+        out["systemMessage"] = own_files([shown(w) for w in wrong])
     return out
 
 
@@ -328,6 +377,8 @@ def _other_agent(event: str, agent: str, raw: str) -> tuple[str, int, str]:
     finished, result, exc = within(lambda: run_pre(agent, raw) if event == "pre" else run_post(agent, raw), limit)
     if finished and exc is None:
         return result  # type: ignore[return-value]
+    from .asking import unchecked
+
     why = f"it did not finish within {limit:.0f} seconds" if not finished else f"{exc.__class__.__name__}: {exc}"
     mode, help_text = on_error(), UNCHECKED_HELP
     try:
@@ -337,7 +388,7 @@ def _other_agent(event: str, agent: str, raw: str) -> tuple[str, int, str]:
     if event == "pre" and mode == "ask" and over_budget(agent, data if isinstance(data, dict) else {}):
         mode, help_text = "deny", OVER_BUDGET
     if event == "pre" and mode != "allow":
-        out, code, err = respond(agent, mode, f"agent-white-hat could not check this step: {why}. {help_text}", asks_nobody(agent, data))
+        out, code, err = respond(agent, mode, f"agent-white-hat could not check this step: {why}. {help_text}", asks_nobody(agent, data), lambda: unchecked(why))
     else:
         out, code, err = respond(agent, "defer", "") if event == "pre" else ("", 0, "")
     return out, code, "\n".join(x for x in (err, f"agent-white-hat hook error: {why}") if x)
@@ -349,8 +400,7 @@ def _finish(out: str, code: int, err: str = "") -> int:
     if err:
         pipe = getattr(sys.stderr, "buffer", None)
         pipe.write((err + "\n").encode("utf-8", "backslashreplace")) if pipe is not None else sys.stderr.write(err + "\n")
-    if any(t.name == CHECK_THREAD and t.is_alive() for t in threading.enumerate()):
-        # the answer is given; a check still running past its deadline is not waited for
+    if _LEFT:  # the answer is given; a check that ran past its deadline is not waited for
         stop_children()
         sys.stdout.flush()
         sys.stderr.flush()
@@ -377,8 +427,8 @@ def _whole(raw: bytes) -> bool:
 
 def main(event: str, agent: str = "claude") -> int:
     raw = read_message()
-    if agent != "claude":
-        if event not in ("pre", "post"):
-            return 0
-        return _finish(*_other_agent(event, agent, raw))
-    return _finish(*run(event, raw))
+    _LEFT.clear()
+    if agent != "claude" and event not in ("pre", "post"):
+        return 0
+    answer = (lambda: _finish(*run(event, raw))) if agent == "claude" else (lambda: _finish(*_other_agent(event, agent, raw)))
+    return _in_main_thread(answer) if threading.current_thread() is threading.main_thread() else answer()

@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 
 import pah  # noqa: E402
 from pah import appsec, compromised, guard, hooks, outputs  # noqa: E402
@@ -92,12 +93,18 @@ class Hooks(unittest.TestCase):
 
 class Growth(unittest.TestCase):
     def assertLinear(self, fn, text: str, small: int = 50_000, factor: int = 8):
-        little, large = grown(text, small), grown(text, small * factor)
-        fn(little)  # warm caches and imports
-        base = min(timed(fn, little) for _ in range(2))
-        took = timed(fn, large)
-        self.assertLess(took, max(1.0, base * factor * 3), f"{base:.3f}s for {small:,} chars, {took:.3f}s for "
-                                                           f"{small * factor:,}")
+        """The same text in pieces and as a whole, so that both hold the same: what grows with the square takes the whole eight times as long. In the time this process
+        was given: other work on the computer must not make one of the two look slow."""
+        def spent(given: str) -> float:
+            started = time.process_time()
+            fn(given)
+            return time.process_time() - started
+
+        whole = grown(text, small * factor)
+        fn(whole[:small])  # warm caches and imports
+        parts = sum(spent(whole[n * small:(n + 1) * small] + " " * (n + 1)) for n in range(factor))  # the blanks: a text that was seen before is not read again
+        took = spent(whole)
+        self.assertLess(took, max(1.0, parts * factor / 2), f"{parts:.3f}s for {factor} pieces of {small:,} chars, {took:.3f}s for the whole")
 
     def test_scanning_code(self):
         # About 6 s a megabyte for code that names every attack (this tool's own source), 5 s for ordinary code.
@@ -112,6 +119,10 @@ class Growth(unittest.TestCase):
         heredoc = lambda t: guard.check_command("cat > gen.py <<'EOF'\n" + t + "\nEOF", ".", scan_repos=False,  # noqa: E731
                                                 record=False)
         self.assertLinear(heredoc, CODE, small=10_000)
+        judged = lambda t: guard.check_command(t, "", scan_repos=False, record=False)  # noqa: E731
+        for inside in ("function f { ", "x (", "x (a) ", "eval 'a' ; ", "cmd /c ", "sed 's/x/y/e' z; ", '"\n'):  # commands inside commands, and thousands of short ones
+            # Windows ends a command line at 32,767 characters. The forms of a longer one that is all commands inside commands no longer fit into what lazyre.once() keeps.
+            self.assertLinear(judged, inside, small=4_000 if inside == "cmd /c " else 12_000)
         self.assertLinear(installs, "npm i left-pad@1.3.0 && pip install requests==2.31.0 && cargo install ripgrep; ")
 
     def test_inspecting_tool_output(self):
@@ -167,10 +178,14 @@ def module_patterns():
     return [(where, re.compile(source, flags)) for (source, flags), where in seen.items()]
 
 
-def patterns_in_functions() -> list[tuple[str, bool, re.Pattern]]:
-    """(place, whether it is tried at one place only, pattern) of every regular expression written out in a call: re.search(r"…", text)."""
+def patterns_in_functions() -> list[tuple[str, str, re.Pattern]]:
+    """(place, function, pattern) of every regular expression written out in a call: re.search(r"…", text). What an f-string puts in is
+    the module's own text where it has a name there, and a word everywhere else."""
     out = []
     for path in sorted((ROOT / "pah").rglob("*.py")):
+        if path.name == "__main__.py":
+            continue
+        own = vars(importlib.import_module(".".join(path.relative_to(ROOT).with_suffix("").parts).removesuffix(".__init__")))
         for call in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name) or call.func.value.id != "re" or not call.args:
                 continue
@@ -178,7 +193,8 @@ def patterns_in_functions() -> list[tuple[str, bool, re.Pattern]]:
             if isinstance(said, ast.Constant) and isinstance(said.value, str):
                 source = said.value
             elif isinstance(said, ast.JoinedStr):
-                source = "".join(v.value if isinstance(v, ast.Constant) else "abc" for v in said.values)
+                kept = [v.value if isinstance(v, ast.Constant) else own.get(v.value.id) if isinstance(v.value, ast.Name) else None for v in said.values]
+                source = "".join(v if isinstance(v, str) else "abc" for v in kept)
             else:
                 continue
             flags = 0
@@ -187,10 +203,31 @@ def patterns_in_functions() -> list[tuple[str, bool, re.Pattern]]:
                     if isinstance(x, ast.Attribute) and isinstance(x.value, ast.Name) and x.value.id == "re" and x.attr.isupper():
                         flags |= getattr(re, x.attr)
             try:
-                out.append((f"{path.relative_to(ROOT).as_posix()}:{call.lineno}", call.func.attr in ("match", "fullmatch", "compile"), re.compile(source, flags)))
+                out.append((f"{path.relative_to(ROOT).as_posix()}:{call.lineno}", call.func.attr, re.compile(source, flags)))
             except re.error:
                 pass  # its f-string puts in more than a word
     return out
+
+
+def tried_at_one_place() -> set[tuple[str, str]]:
+    """(module, name) of what the code uses with match or fullmatch alone."""
+    uses: dict[tuple[str, str], set[str]] = {}
+    taken: dict[tuple[str, str], tuple[str, str]] = {}  # the same under the name of a module that imports it
+    for path in sorted((ROOT / "pah").rglob("*.py")):
+        module = ".".join(path.relative_to(ROOT).with_suffix("").parts).removesuffix(".__init__")
+        package = (module if path.name == "__init__.py" else module.rpartition(".")[0]).split(".")
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        origin = {a.asname or a.name: (".".join([*package[:len(package) - node.level + 1], *filter(None, [node.module])]), a.name)
+                  for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.level for a in node.names}
+        taken |= {(module, name): source for name, source in origin.items()}
+        how = {id(node.value): node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+                uses.setdefault(origin.get(node.id, (module, node.id)), set()).add(how.get(id(node), "handed on"))
+            elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in origin:  # patterns.SECRET
+                uses.setdefault((".".join(origin[node.value.id]), node.attr), set()).add("handed on")
+    found = {name for name, how in uses.items() if how <= {"match", "fullmatch"}}
+    return found | {at for at, source in taken.items() if source in found}
 
 
 class Patterns(unittest.TestCase):
@@ -199,24 +236,25 @@ class Patterns(unittest.TestCase):
 
     WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{1,}")
     RUNS = (" ", "\n", ".", "-", "'", "a", "a.", "a ", "$", "0", "/", ",", '"a"  ', "'a'\n")
+    GIVEN_LITTLE = {("pah.effects", "_FINAL"), ("pah.effects", "_GRANTS"), ("pah.ownsettings", "_DECIDES"),  # one command or one name, cut to a length
+                    ("pah.codectx", "_NAMED"),  # the 120 characters before a string
+                    ("pah.webguard", "_LINE_COMMENT"),  # text that ends with a line break, so that none of its starts runs to the end in vain
+                    ("pah.text", "_COMMENT_START")}  # a table: its patterns are tried at one place each
     # Used with match or fullmatch only: they never look for a place to start.
-    ANCHORED = {("pah.effects", "_FINAL"), ("pah.effects", "_GRANTS"), ("pah.gatewords", "_AFTER_IT"), ("pah.gatewords", "_IN_ONE_WORD"), ("pah.ownsettings", "_DECIDES"),  # given one command or one name, cut to a length
-                ("pah.appsec", "_STRINGS_PY"), ("pah.appsec", "_NO_PAGE"), ("pah.frameworks", "_METHOD"), ("pah.frameworks", "_ACTION"), ("pah.tongues", "_NO_HEAD"), ("pah.tongues", "_ITEM_LINE"), ("pah.codectx", "_COMMAND_STRING"), ("pah.surfaces.instructions", "_SHELL_STRING"), ("pah.shields", "EXACT"),
+    ANCHORED = {("pah.goeson", "_TICK_IS_THE_SIGN"), ("pah.goeson", "_SKIPPED"), ("pah.psread", "_ADDS"), ("pah.psread", "_READS_CODE"), ("pah.psread", "_FOR"), ("pah.psread", "_ONE_MORE"), ("pah.psread", "_PIPE_BELOW"),
+                ("pah.gatewords", "_AFTER_IT"), ("pah.gatewords", "_IN_ONE_WORD"), ("pah.effects", "_READ_LATER"), ("pah.psread", "_TO_SINGLE"), ("pah.cmdread", "_COPROC"), ("pah.cmdread", "_TEXT_ALONE"), ("pah.cmdread", "_BLOCK"), ("pah.cmdread", "_ENDS_WITH"), ("pah.varflow", "_SETS"),
+                ("pah.cmdread", "_NAMES_A_BLOCK"), ("pah.loops", "_IN_BRACKETS"), ("pah.shellfold", "_PS_OPTION"), ("pah.shellnames", "_DOCUMENT_ENDS"), ("pah.appsec", "_STRINGS_PY"), ("pah.appsec", "_NO_PAGE"), ("pah.frameworks", "_METHOD"), ("pah.frameworks", "_ACTION"), ("pah.tongues", "_NO_HEAD"), ("pah.tongues", "_ITEM_LINE"), ("pah.codectx", "_COMMAND_STRING"), ("pah.surfaces.instructions", "_SHELL_STRING"), ("pah.shields", "EXACT"),
                 ("pah.surfaces.instructions", "_THEN_REFUSES"), ("pah.surfaces.instructions", "_DELETES_IN"), ("pah.surfaces.instructions", "_HONEST"),
                 ("pah.patterns", "_TEMPLATE_HOST"), ("pah.policy", "CODE_HOST"), ("pah.patterns", "INLINE_PROGRAM"), ("pah.patterns", "_IN_PROJECT_HOOKS"),
                 ("pah.shields", "HOST"), ("pah.deobfuscate", "_DOC_HOST"), ("pah.lexspans", "_TAG"), ("pah.text", "_NAMED_BLOCK"),
-                ("pah.compromised", "_BOUND"), ("pah.scan", "_LIST_ENTRY"), ("pah.text", "_COMMENT_START"),
+                ("pah.compromised", "_BOUND"), ("pah.scan", "_LIST_ENTRY"),
                 ("pah.intent", "_ITEM"), ("pah.intent", "_NEW_LINE"), ("pah.policy", "_LOADED"), ("pah.codectx", "_WHOLE_COMMAND"),
                 ("pah.shellfold", "_TOKEN"), ("pah.shellfold", "_ASSIGN"), ("pah.patterns", "READS_DATA"), ("pah.nameflow", "_KEEPS"),
                 ("pah.codectx", "_PATH_LITERAL"), ("pah.behavior", "_STAGE_OUT"), ("pah.nameflow", "_PARAMETER"), ("pah.nameflow", "_SH_FIXED"),
                 ("pah.nameflow", "_GOES_ON"), ("pah.cmdopts", "_READS_CODE"), ("pah.cmdopts", "_PASSES_ON"), ("pah.notebooks", "_SHELL_LINE"), ("pah.notebooks", "_SHELL_CELL"), ("pah.notebooks", "_POWERSHELL_CELL"),
                 ("pah.notebooks", "_PYTHON_CELL"), ("pah.notebooks", "_TIMED"), ("pah.notebooks", "_BARE"), ("pah.notebooks", "_RUN"), ("pah.nameflow", "_KEPT_ARGUMENT"),
                 ("pah.nameflow", "_ITS_SCRIPT"), ("pah.nameflow", "_BEFORE_IT"), ("pah.nameflow", "_A_SHELL"), ("pah.patterns", "_NAMES_SOURCE"), ("pah.cmdread", "_ASSIGN"), ("pah.patterns", "_ALIAS_ECHO"),
-                ("pah.tomlish", "_KEY"), ("pah.reach", "_A_HELPER"), ("pah.reach", "_KEEPS"), ("pah.joined", "_PIECE"), ("pah.openings", "_SPEC"), ("pah.modeltools", "_DEF"),
-                # searched only in the 120 characters before a string
-                ("pah.codectx", "_NAMED"),
-                # given text that ends with a line break, so that none of its starts runs to the end in vain
-                ("pah.webguard", "_LINE_COMMENT")}
+                ("pah.tomlish", "_KEY"), ("pah.reach", "_A_HELPER"), ("pah.reach", "_KEEPS"), ("pah.joined", "_PIECE"), ("pah.openings", "_SPEC"), ("pah.modeltools", "_DEF")}
 
     def hostile(self, source: str, size: int):
         words = ["", "<", "(", *dict.fromkeys(self.WORD.findall(re.sub(r"\\[A-Za-z]", " ", source)))][:7]
@@ -228,6 +266,7 @@ class Patterns(unittest.TestCase):
     def test_linear_time(self):
         """In a few processes: one after another, the patterns take four minutes."""
         self.assertGreater(len(module_patterns()), 400)
+        self.assertEqual(self.ANCHORED - tried_at_one_place(), set())
         parts = min(5, max(1, (os.cpu_count() or 1) // 2))
         env = {**os.environ, "PYTHONUTF8": "1"}
         running = [subprocess.Popen([sys.executable, "-X", "utf8", "-I", str(Path(__file__).resolve()), "--part", str(n), str(parts)], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env) for n in range(parts)]
@@ -241,21 +280,24 @@ class Patterns(unittest.TestCase):
     def slow_patterns(self, part: int, parts: int) -> list[str]:
         def seconds(rx, text):
             started = time.perf_counter()
-            for _ in rx.finditer(text):
-                pass
+            if where in self.ANCHORED:
+                rx.match(text)
+            else:
+                for _ in rx.finditer(text):
+                    pass
             return time.perf_counter() - started
 
         patterns = sorted(module_patterns(), key=lambda p: (p[0], p[1].pattern))[part::parts]
         # Four times the text takes a good pattern four times as long and a bad one sixteen times; the time itself says little on a computer
         # that has other work. What stays under the limit, set where the pattern below takes 2.5 ms, does not matter.
-        unit = re.compile(r"\bphp\b[^\n]{0,400}?zzz")
+        unit, where = re.compile(r"\bphp\b[^\n]{0,400}?zzz"), None
         limit = 0.06 * max(1.0, min(seconds(unit, "php " * 1000) for _ in range(5)) / 0.0025)
 
         def best(rx, text):
             return min(seconds(rx, text) for _ in range(5))
         slow = []
         for where, rx in patterns:
-            if where in self.ANCHORED:
+            if where in self.GIVEN_LITTLE:
                 continue
             for word, run, text in self.hostile(rx.pattern, 1000):
                 if seconds(rx, text) < 0.002:
@@ -295,10 +337,10 @@ class Patterns(unittest.TestCase):
         unit = re.compile(r"\bphp\b[^\n]{0,400}?zzz")
         pace = max(1.0, min(seconds(unit.finditer, "php " * 1000) for _ in range(5)) / 0.0025)
         slow = []
-        for where, once, rx in found:
+        for where, how, rx in found:
             if rx.pattern.startswith(self.SHORT):
                 continue
-            use = (lambda text, rx=rx: (rx.match(text), None)[1:]) if once else rx.finditer
+            use = (lambda text, rx=rx: (rx.match(text), None)[1:]) if how in ("match", "fullmatch", "compile") else rx.finditer
             words = ["", *dict.fromkeys(self.WORD.findall(re.sub(r"\\[A-Za-z]", " ", rx.pattern)))][:4]
             for word in words:
                 for run in ("\n", " ", "a", ".", "0", "_", "$", "(", "{", '"', "a.", "a ", ",", "-", '"a"  ', "'a'\n"):
@@ -331,6 +373,19 @@ class Hostile(unittest.TestCase):
             for core in (" ", "\t", "\n", "\r\n", " \n"):
                 with self.subTest(name=name, core=core):
                     self.assertLess(timed(self.write, name, core * 100_000), 5)
+
+    def test_a_line_with_many_options(self):
+        """A line of 130 characters held the guard for minutes: each option could be read in two ways."""
+        for many in ("yarn add {--a }; rm -rf ~", "npx {--a }x; rm -rf ~", "npm i {-a-a }; rm -rf ~", 'git {-C "" }push; rm -rf ~', "git {-c -c }x; rm -rf ~",
+                     "ts-node {--A=a }; rm -rf ~", "node {--_0=a\\ }; rm -rf ~", "npx -y {-p -p }; rm -rf ~", "npm {-C -C }run x; rm -rf ~",
+                     "psql -c '{/*a*/ }x'; rm -rf ~", "ssh {-i00 }x; rm -rf ~", "npm ci {--a}!; rm -rf ~"):
+            before, piece, after = re.split(r"[{}]", many)
+            for shell in ("bash", "powershell"):
+                command = before + piece * 40 + after
+                with self.subTest(command[:40], shell=shell):
+                    started = time.perf_counter()
+                    self.assertEqual(guard.check_command(command, self.project, scan_repos=False, record=False, shell=shell).action, "deny")
+                    self.assertLess(time.perf_counter() - started, 5)
 
     def test_deep_nesting(self):
         # json.loads raises RecursionError, not ValueError, on input nested deeper than the interpreter's stack.

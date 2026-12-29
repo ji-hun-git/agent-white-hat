@@ -7,6 +7,7 @@ import posixpath
 import re
 
 from .rules import R_GITMODULES, R_GIT_CONFIG, R_GIT_HOOKS, R_WORKTREE
+from ..lazyre import lazy
 from ..text import line_number
 from .base import File, State
 
@@ -27,8 +28,8 @@ def gitmodules(state: State, f: File) -> None:
         state.surface("git submodules", f.rel, "git clone --recursive / git submodule update")
 
 
-GIT_DANGEROUS = re.compile(r"(?mi)^[^\S\n]*(fsmonitor|hookspath|sshcommand|pager|editor|askpass|helper|external|textconv|"
-                           r"clean|smudge|process|packobjectshook|program|uploadpack|receivepack)\s*=\s*(.+)$")
+GIT_DANGEROUS = lazy(r"(?mi)^[^\S\n]*(fsmonitor|hookspath|sshcommand|pager|editor|askpass|helper|external|textconv|"
+                     r"clean|smudge|process|packobjectshook|program|uploadpack|receivepack)\s*=\s*(.+)$")
 
 
 def git_config(state: State, f: File) -> None:

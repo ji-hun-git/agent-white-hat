@@ -7,6 +7,7 @@ from __future__ import annotations
 import posixpath
 import re
 
+from .goeson import git_hook
 from .lazyre import lazy
 
 _KINDS = {
@@ -45,7 +46,7 @@ def read_as(rel: str, text: str) -> str:
     ext = ending(rel)
     if ext in (".inc", ".install", ".tpl", ".html", ".htm", "") and _PHP.search(text, 0, 5000):
         return ".php"
-    if ext == ".install":
+    if ext == ".install" or not ext and git_hook(rel) and not text.startswith("#!"):  # git gives a hook without a #! line to sh
         return ".sh"
     return _READ.get(ext, "")
 

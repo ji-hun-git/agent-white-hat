@@ -21,7 +21,7 @@ _ELSEWHERE = lazy(r"^(?:data:|https?:|file://)|^(?:/tmp|/var/tmp|/dev/shm|/priva
 # a value that is itself a command line with a shell, a download or a program in a temporary folder
 _RUNS = lazy(r"(?:^|[\s;&|(/\"'=!])(?:(?:ba|z|da|k|a)?sh(?=\s|$|[\"';])|eval\b|curl\b|wget\b|n(?:c|cat)\b|python[0-9.]*\b|perl\b|ruby\b|node\b|php\b|powershell|pwsh|cmd(?:\.exe)?\s*/c)"
              r"|(?:^|[\s\"'=])(?:/tmp|/var/tmp|/dev/shm)/|\$\(|`|[;&|]", re.I)
-_PLAIN_SSH = lazy(r"^(?:/usr/bin/)?ssh(?:\.exe)?(?:\s+-(?:i|o|p|F|l)\s*[^\s;&|`$()]+|\s+-[a-zA-Z0-9]+)*$")
+_PLAIN_SSH = lazy(r"^(?:/usr/bin/)?ssh(?:\.exe)?(?:\s+-(?:i|o|p|F|l)\s*[^\s;&|`$()]+|\s+-(?![iopFl])[a-zA-Z0-9]+)*$")
 
 _TAR = lazy(r"\b(?:g|bsd)?tar\b[^\n;&]{0,300}?\s[\"']?(--checkpoint-action[= ]\s*[\"']?exec|--to-command[= ]|(?:--use-compress-program|--rsh-command|-I)[= ]?\s*[\"']?(?=[^\n;&]))")
 _OPTIONS = (

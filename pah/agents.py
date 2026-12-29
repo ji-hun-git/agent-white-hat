@@ -26,9 +26,10 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
 
+from .lazyre import lazy
 from .places import set_here
+from .plaindata import dataclass
 
 AGENTS = ("claude", "codex", "gemini", "antigravity", "cursor", "copilot", "devin", "kiro", "cline")
 NO_ASK = {"codex", "gemini", "devin", "kiro", "cline"}
@@ -46,6 +47,7 @@ class ToolEvent:
     final: str = ""  # what such a tool deletes for good
     attached: tuple[str, ...] = ()  # arguments that are a path as a whole: a file such a tool takes along, not one a text talks about
     changed: tuple[str, str] | None = None  # a list of dependencies before and after an edit
+    shell: str = ""  # "bash" or "powershell", where the tool says which one reads the command
 
 
 SHELL_TOOLS = {"bash", "shell", "run_shell_command", "run_command", "execute_command", "exec", "execute_bash",
@@ -74,7 +76,7 @@ _OLD_KEYS = frozenset(("oldstring", "oldstr", "oldtext", "oldcontent", "targetco
 _NOT_ARGUMENTS = _OLD_KEYS | {"explanation", "description", "instruction", "instructions", "query", "pattern", "summary", "reason"}
 _COMMAND_KEYS = ("command", "commandline", "cmd", "script", "shellcommand", "bash", "commands", "chars", "shellcmd", "cmdline", "argv", "bashcommand", "powershell", "shellscript", "terminalcommand")
 _PROGRAM_KEYS = ("executable", "program", "binary", "executablepath", "programpath")
-_PATCH_FILE = re.compile(r"(?m)^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$|^\+\+\+ (?:b/)?(.+)$")
+_PATCH_FILE = lazy(r"(?m)^\*\*\* (?:(?:Add|Update|Delete) File|Move to): (.+)$|^\+\+\+ (?:b/)?(.+)$")
 
 
 def _plain(key) -> str:
@@ -183,14 +185,14 @@ def _commands(value, depth: int = 0) -> list[str]:
     return [c for c in (command, run) if c] + [c for k, v in list(value.items())[:200] if isinstance(v, (dict, list)) and _plain(k) not in _COMMAND_KEYS for c in _commands(v, depth + 1)]
 
 
-_WRITES = re.compile(r"write|edit|create|append|save|put|delete|remove|move|rename|patch|replace|insert|copy|upload", re.I)
-_LISTS = re.compile(r"(?:^|_)(?:list|ls|stat|exists|info|tree)", re.I)
+_WRITES = lazy(r"write|edit|create|append|save|put|delete|remove|move|rename|patch|replace|insert|copy|upload", re.I)
+_LISTS = lazy(r"(?:^|_)(?:list|ls|stat|exists|info|tree)", re.I)
 
 
 _CODE_KEYS = frozenset(("code", "source", "sourcecode", "pythoncode", "jscode", "javascript", "codesnippet", "snippet", "program", "expression", "function", "applescript", "scriptcontent", "scriptcode", "kscript", "cell", "rcode", "sql"))
 _TYPED_KEYS = frozenset(("keys", "input", "text", "stdin", "data", "line", "keystrokes"))
-_RUNS_CODE = re.compile(r"run|exec|eval|python|script|shell|terminal|repl|console|notebook|ipython|jupyter|sandbox|interpreter|kernel|console", re.I)
-_TYPES = re.compile(r"send_?(?:keys|input|text|command)|tmux|terminal|iterm|write_?stdin|type_?(?:text|command)|pty|tty|console", re.I)
+_RUNS_CODE = lazy(r"run|exec|eval|python|script|shell|terminal|repl|console|notebook|ipython|jupyter|sandbox|interpreter|kernel|console", re.I)
+_TYPES = lazy(r"send_?(?:keys|input|text|command)|tmux|terminal|iterm|write_?stdin|type_?(?:text|command)|pty|tty|console", re.I)
 
 
 def _program_in(name: str, args: dict) -> list[str]:
@@ -215,7 +217,7 @@ def _program_in(name: str, args: dict) -> list[str]:
             else:
                 program = "python3"
             out.append(f"{program} - <<'END_OF_CODE'\n{code}\nEND_OF_CODE")
-            out += [m.group(2) for m in re.finditer(r"do shell script\s{1,5}([\"'])((?:\\.|(?!\1).){1,2000})\1", code)][:6]
+            out += [m.group(2) for m in re.finditer(r"do shell script\s{1,5}([\"'])((?:\\.|(?!\1)[^\\\n]){1,2000})\1", code)][:6]
     if _TYPES.search(name):
         out += [re.sub(r"(?:\s{0,3}(?:C-m|Enter|\\n|\\r))+\s*$", "", text) for text in _named(args, _TYPED_KEYS)[:6] if re.search(r"\s", text.strip())]
         out += [" ".join(v) for k, v in args.items() if _plain(k) in _TYPED_KEYS and isinstance(v, list) and all(isinstance(x, str) for x in v)]
@@ -223,7 +225,7 @@ def _program_in(name: str, args: dict) -> list[str]:
 
 
 _METHOD_KEYS, _BODY_KEYS = frozenset(("method", "verb", "httpmethod", "requestmethod")), frozenset(("body", "payload", "data", "json", "form", "formdata", "requestbody", "postdata", "params", "content", "text"))
-_REQUESTS = re.compile(r"http|request|fetch|curl|rest|api|webhook|post|put|call|url|send", re.I)
+_REQUESTS = lazy(r"http|request|fetch|curl|rest|api|webhook|post|put|call|url|send", re.I)
 
 
 def _request_in(tool: str, args: dict) -> str:
@@ -246,7 +248,7 @@ def _request_in(tool: str, args: dict) -> str:
     return shlex.join([*line, *(["-d", said[:100_000]] if said else []), urls[0].strip()])
 
 
-_A_PATH = re.compile(r"(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:|\.{1,2})?[\\/][^\n\"'<>|]{1,1000}|\.?[\w@+-][\w.@+-]{0,200}(?:[\\/][^\s\"'<>|]{1,1000})?")
+_A_PATH = lazy(r"(?:~|\$HOME|\$\{HOME\}|[A-Za-z]:|\.{1,2})?[\\/][^\n\"'<>|]{1,1000}|\.?[\w@+-][\w.@+-]{0,200}(?:[\\/][^\s\"'<>|]{1,1000})?")
 _TEXT_KEYS = frozenset(("body", "text", "content", "message", "title", "description", "query", "comment", "summary", "name", "branch", "head", "base", "ref", "repo", "owner", "channel", "subject", "prompt", "question", "label", "labels",
                         "pattern", "search", "reason", "explanation"))
 
@@ -279,6 +281,11 @@ def _asked_for(name: str, args: dict, cwd: str) -> tuple:
     return tuple(out)
 
 
+def shell_of(tool: str) -> str:
+    """Which shell reads what this tool is given, when its name tells. One that is called bash may start PowerShell on Windows, except that of Claude Code."""
+    return "powershell" if re.search(r"powershell|pwsh", tool, re.I) else ""
+
+
 def _from_tool(name: str, args: dict, cwd: str) -> ToolEvent:
     low = name.lower()
     if low in _HANDS_ON:  # Cline, Antigravity: one tool that calls all others, {server_name, tool_name, arguments: {...} or its JSON text}
@@ -303,7 +310,7 @@ def _from_tool(name: str, args: dict, cwd: str) -> ToolEvent:
         command = _command(args) or (_new_text(args) if low in _TYPED else "")
         if not command and not (low in _TYPED and args):  # a step whose command cannot be seen is a step that was not checked
             raise ValueError("the command in the tool's arguments could not be read")
-        return ToolEvent("shell", command=command, cwd=_first(args, ("cwd", "Cwd", "workdir")) or cwd)
+        return ToolEvent("shell", command=command, cwd=_first(args, ("cwd", "Cwd", "workdir")) or cwd, shell=shell_of(low))
     if low in WRITE_TOOLS:
         paths = _paths(args)
         if not paths:
@@ -376,25 +383,28 @@ def normalize(agent: str, data: dict) -> ToolEvent:
         return _from_tool(str(data.get("toolName", "")), _as_dict(data.get("toolArgs")), cwd)
     if not data.get("tool_name"):  # an update of the agent renamed a field: say so, or the guard would be off and nobody would know
         raise ValueError("the hook's input names no tool this guard can read")
-    return _from_tool(str(data.get("tool_name", "")), _as_dict(data.get("tool_input")), cwd)
+    event = _from_tool(str(data.get("tool_name", "")), _as_dict(data.get("tool_input")), cwd)
+    if agent == "claude" and event.kind == "shell" and data["tool_name"] in ("Bash", "Monitor"):
+        event.shell = "bash"
+    return event
 
 
 def decide(event: ToolEvent):
     from .guard import Decision, check_command, check_fetch, check_read, check_write
 
     if event.kind == "shell" and event.command:
-        return check_command(event.command, event.cwd)
+        return check_command(event.command, event.cwd, shell=event.shell)
     if event.kind == "write":
         worst = Decision()
         for path in event.paths or ("",):
             found = check_write(path, event.content, event.cwd, event.changed)
-            worst.stricter(found.action, found.reason)
+            worst.take(found)
         return worst
     if event.kind == "read" and event.paths:
         worst = Decision()
         for path in event.paths[:200]:
             found = check_read(path, event.cwd)
-            worst.stricter(found.action, found.reason)
+            worst.take(found)
         return worst
     if event.kind == "fetch" and event.url:
         return check_fetch(event.url)
@@ -408,7 +418,7 @@ def decide(event: ToolEvent):
             _shields(worst, "fetch", url=url)  # a browser or a fetch server opens an address as the agent's own tool does
     for part in event.parts:
         found = decide(part)
-        worst.stricter(found.action, found.reason)
+        worst.take(found)
     return worst
 
 
@@ -422,8 +432,8 @@ def asks_nobody(agent: str, data) -> bool:
     return not asks
 
 
-def respond(agent: str, action: str, reason: str, cannot_ask: bool = False) -> tuple[str, int, str]:
-    """(stdout, exit code, stderr) for a decision: deny, ask or defer (no objection)."""
+def respond(agent: str, action: str, reason: str, cannot_ask: bool = False, asked=None) -> tuple[str, int, str]:
+    """(stdout, exit code, stderr) for a decision: deny, ask or defer (no objection). asked() words the reason for the person who is asked."""
     if action == "ask" and (agent in NO_ASK or cannot_ask):
         if os.environ.get("PAH_ASK_FALLBACK", "deny").lower() == "allow":
             action, reason = "defer", reason
@@ -431,6 +441,7 @@ def respond(agent: str, action: str, reason: str, cannot_ask: bool = False) -> t
             action = "deny"
             reason += (" (agent-white-hat would have asked you; this agent cannot ask from a hook, so it was blocked. "
                        "Review it and run it yourself if you agree.)")
+    question = (asked() if asked and action == "ask" else reason)[:2000]
     reason = reason[:2000]
     if action == "defer":
         return {"antigravity": (json.dumps({"decision": "allow"}), 0, ""),
@@ -438,22 +449,22 @@ def respond(agent: str, action: str, reason: str, cannot_ask: bool = False) -> t
                 "cline": (json.dumps({"cancel": False}), 0, "")}.get(agent, ("", 0, ""))
     if agent in ("claude", "codex"):
         return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": action,
-                                                  "permissionDecisionReason": reason}}), 0, ""
+                                                  "permissionDecisionReason": question}}), 0, ""
     if agent == "copilot":
-        return json.dumps({"permissionDecision": action, "permissionDecisionReason": reason}), 0, ""
+        return json.dumps({"permissionDecision": action, "permissionDecisionReason": question}), 0, ""
     if agent == "gemini":
         return json.dumps({"decision": "deny", "reason": reason}), 0, ""
     if agent == "antigravity":
-        return json.dumps({"decision": action, "reason": reason}), 0, ""
+        return json.dumps({"decision": action, "reason": question}), 0, ""
     if agent == "cursor":
-        return json.dumps({"permission": action, "user_message": reason, "agent_message": reason}), 0, ""
+        return json.dumps({"permission": action, "user_message": question, "agent_message": reason}), 0, ""
     if agent == "devin":
         return json.dumps({"decision": "block", "reason": reason}), 0, ""
     if agent == "kiro":
         return "", 2, reason
     if agent == "cline":
         return json.dumps({"cancel": True, "errorMessage": reason}), 0, ""
-    return json.dumps({"decision": action, "reason": reason}), 0, ""
+    return json.dumps({"decision": action, "reason": question}), 0, ""
 
 
 POST_AGENTS = {"codex", "gemini", "cursor", "copilot"}  # agents whose post-tool hooks can answer
@@ -510,4 +521,10 @@ def run_pre(agent: str, raw: str) -> tuple[str, int, str]:
 
     event = normalize(agent, data)
     decision = observe(agent, data, event, decide(event))  # the step judged by what the session did before it
-    return respond(agent, decision.action, decision.reason, asks_nobody(agent, data))
+
+    def asked() -> str:
+        from .asking import question  # only a step that is asked about needs it, and most are not
+
+        return question(decision)
+
+    return respond(agent, decision.action, decision.reason, asks_nobody(agent, data), asked)

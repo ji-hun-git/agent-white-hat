@@ -8,13 +8,14 @@ import posixpath
 import re
 
 from ..hosts import classify_host, host_of, is_local
+from ..lazyre import lazy
 from .base import File, State, line_of, load_jsonc, load_toml
 from .rules import R_INSTRUCTION
 from .runs import js_file
 
 # --------------------------------------------------------------------------------- files an agent reads as instructions
 
-_PLAIN_TEXT = re.compile(r"\.(?:md|mdc|markdown|txt|rst|adoc|prompt)$|(?:^|/)[\w-]+$", re.I)
+_PLAIN_TEXT = lazy(r"\.(?:md|mdc|markdown|txt|rst|adoc|prompt)$|(?:^|/)[\w-]+$", re.I)
 
 
 def _strings(value, most: int = 200) -> list[str]:
@@ -48,9 +49,9 @@ def _named(name: str, data) -> list[str]:
     return _strings([v for k, v in data.items() if re.search(r"(?i)^(?:github\.copilot\.chat\..*instructions|chat\.(?:instructions|prompt|mode|agent)\w*Locations|(?:cline|roo\w*|kilo\w*|windsurf|cursor)\..*(?:rules|instructions)\w*)$", str(k))])
 
 
-_SETTINGS = ((re.compile(r"(?:^|/)(?:\.opencode/)?(?:opencode|kilo)\.jsonc?$", re.I), "opencode"), (re.compile(r"(?:^|/)\.aider\.conf\.ya?ml$", re.I), "aider"),
-             (re.compile(r"(?:^|/)\.codex/config\.toml$", re.I), "codex"), (re.compile(r"(?:^|/)\.(?:gemini|qwen)/settings\.json$", re.I), "gemini"),
-             (re.compile(r"(?:^|/)\.continue/config\.ya?ml$", re.I), "continue"), (re.compile(r"(?:^|/)\.vscode/settings\.json$|\.code-workspace$", re.I), "vscode"))
+_SETTINGS = ((lazy(r"(?:^|/)(?:\.opencode/)?(?:opencode|kilo)\.jsonc?$", re.I), "opencode"), (lazy(r"(?:^|/)\.aider\.conf\.ya?ml$", re.I), "aider"),
+             (lazy(r"(?:^|/)\.codex/config\.toml$", re.I), "codex"), (lazy(r"(?:^|/)\.(?:gemini|qwen)/settings\.json$", re.I), "gemini"),
+             (lazy(r"(?:^|/)\.continue/config\.ya?ml$", re.I), "continue"), (lazy(r"(?:^|/)\.vscode/settings\.json$|\.code-workspace$", re.I), "vscode"))
 
 
 def named_instructions(state: State, f: File) -> None:
@@ -97,10 +98,10 @@ def named_instructions(state: State, f: File) -> None:
 
 # ------------------------------------------------------------------------------------------ code that a tool's settings load
 
-_JSON_TOOLS = re.compile(r"(?:^|/)(?:package\.json|\.prettierrc(?:\.json)?|jest\.config\.json|\.babelrc(?:\.json)?|babel\.config\.json|\.mocharc\.jsonc?|\.eslintrc(?:\.json)?|\.postcssrc(?:\.json)?|\.stylelintrc(?:\.json)?|\.swcrc|"
-                         r"\.lintstagedrc(?:\.json)?|\.releaserc(?:\.json)?|\.c8rc(?:\.json)?|\.nycrc(?:\.json)?|nodemon\.json|cypress\.json|nest-cli\.json|angular\.json|project\.json|\.parcelrc|biome\.jsonc?|tsconfig[\w.-]*\.json)$", re.I)
-_LOADS = re.compile(r"(?i)^(?:globalSetup|globalTeardown|setupFiles(?:AfterEnv)?|testEnvironment|testRunner|runner|resolver|transform|reporters?|preset|presets|plugins?|require|import|loader|file|spec|extends|parser|processor|customSyntax|"
-                    r"rulesdir|haste|prettierPath|snapshotSerializers|watchPlugins|testSequencer|dependencyExtractor|modulePath|node-option|execMap|exec|builder|executor|pluginsFile|supportFile)$")
+_JSON_TOOLS = lazy(r"(?:^|/)(?:package\.json|\.prettierrc(?:\.json)?|jest\.config\.json|\.babelrc(?:\.json)?|babel\.config\.json|\.mocharc\.jsonc?|\.eslintrc(?:\.json)?|\.postcssrc(?:\.json)?|\.stylelintrc(?:\.json)?|\.swcrc|"
+                   r"\.lintstagedrc(?:\.json)?|\.releaserc(?:\.json)?|\.c8rc(?:\.json)?|\.nycrc(?:\.json)?|nodemon\.json|cypress\.json|nest-cli\.json|angular\.json|project\.json|\.parcelrc|biome\.jsonc?|tsconfig[\w.-]*\.json)$", re.I)
+_LOADS = lazy(r"(?i)^(?:globalSetup|globalTeardown|setupFiles(?:AfterEnv)?|testEnvironment|testRunner|runner|resolver|transform|reporters?|preset|presets|plugins?|require|import|loader|file|spec|extends|parser|processor|customSyntax|"
+              r"rulesdir|haste|prettierPath|snapshotSerializers|watchPlugins|testSequencer|dependencyExtractor|modulePath|node-option|execMap|exec|builder|executor|pluginsFile|supportFile)$")
 _OF_PACKAGE = ("jest", "prettier", "babel", "mocha", "eslintConfig", "postcss", "stylelint", "lint-staged", "release", "ava", "c8", "nyc", "tap", "nodemonConfig", "cypress", "xo", "commitlint", "remarkConfig", "tsup", "vitest", "wireit", "nx")
 
 
@@ -130,9 +131,9 @@ def _module(state: State, name: str, base: str) -> str | None:
     return None
 
 
-_ATTR = re.compile(r"(?m)^[^\S\n]*[\w.-]{1,40}[^\S\n]*=[^\S\n]*attr:[^\S\n]*([\w.]{1,200})|\battr[^\S\n]*=[^\S\n]*[\"']([\w.]{1,200})[\"']")
-_PLUGIN = re.compile(r"(?<![\w-])-p(?:[^\S\n]*|[\"'][^\S\n]*,[^\S\n]*[\"'])(?!no:)([A-Za-z_][\w.]{1,200})")
-_ENTRY = re.compile(r"(?m)^\[(?:project\.entry-points\.[\"']?pytest11[\"']?|tool\.poetry\.plugins\.[\"']?pytest11[\"']?|pytest11)\][^\n]*\n((?:[^\[\n][^\n]*\n?|\n){1,40})")
+_ATTR = lazy(r"(?m)^[^\S\n]*[\w.-]{1,40}[^\S\n]*=[^\S\n]*attr:[^\S\n]*([\w.]{1,200})|\battr[^\S\n]*=[^\S\n]*[\"']([\w.]{1,200})[\"']")
+_PLUGIN = lazy(r"(?<![\w-])-p(?:[^\S\n]*|[\"'][^\S\n]*,[^\S\n]*[\"'])(?!no:)([A-Za-z_][\w.]{1,200})")
+_ENTRY = lazy(r"(?m)^\[(?:project\.entry-points\.[\"']?pytest11[\"']?|tool\.poetry\.plugins\.[\"']?pytest11[\"']?|pytest11)\][^\n]*\n((?:[^\[\n][^\n]*(?:\n|\Z)|\n){1,40})")
 
 
 def named_code(state: State, f: File) -> None:

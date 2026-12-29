@@ -12,11 +12,11 @@ from .cmdread import script_of
 from .effects import LIMIT, _past_runner, agent_folder, own_state, quiet, quoted
 from .lazyre import lazy
 from .model import Finding
-from .places import holds_credentials, tidy
+from .places import guards_program, holds_credentials, in_guards_clone, tidy
 
 _FLAG = r"(?:^|\s)"
 # program, its arguments, rule, severity, what it does
-_WAYS = tuple((re.compile(program), re.compile(words, re.I | re.S), rule, severity, says) for program, words, rule, severity, says in (
+_WAYS = tuple((lazy(program), lazy(words, re.I | re.S), rule, severity, says) for program, words, rule, severity, says in (
     # --bare "skips hooks, LSP, plugin sync": the guard is one of them.
     (r"claude(?:-code)?", _FLAG + r"--bare(?:\s|$)", "bypass", "medium", "starts Claude Code without hooks and plugins, so without this guard"),
     (r"(?:gemini|qwen)(?:-cli|-code)?", r"^(?!(?:extensions?|mcp|skills?|hooks?)\s)(?:.*\s)?-(?:y|[a-xz]{1,3}y|y[a-xz]{1,3})(?:\s|$)", "bypass", "critical", "starts an AI agent that approves every tool call"),
@@ -42,7 +42,7 @@ _CHANNELS = lazy(r"^https?://(?:conda\.anaconda\.org|repo\.anaconda\.(?:com|clou
                  r"pkgs\.dev\.azure\.com|(?:[\w-]+\.)?pkgs\.visualstudio\.com|nuget\.pkg\.github\.com)(?:/|$)", re.I)
 _REGISTRIES = lazy(r"^oci://(?:ghcr\.io|registry-1\.docker\.io|docker\.io|quay\.io|public\.ecr\.aws|registry\.k8s\.io|gcr\.io|(?:[\w-]+\.)?pkg\.dev|[\w-]+\.azurecr\.io|\d+\.dkr\.ecr\.[\w-]+\.amazonaws\.com|registry\.gitlab\.com)/", re.I)
 # program, arguments with the address in the first group, what comes from there
-_SOURCES = tuple((re.compile(program), re.compile(words, re.I | re.S), what) for program, words, what in (
+_SOURCES = tuple((lazy(program), lazy(words, re.I | re.S), what) for program, words, what in (
     (r"conda|mamba|micromamba|pixi", _FLAG + r"(?:-c|--channel|--add\s+channels|channels?\s+add)[= ]\s*(https?://\S+)", "packages"),
     (r"dotnet|nuget", _FLAG + r"(?:--add-source|--source|-s|-Source|(?:nuget\s+)?(?:add\s+source|sources?\s+add))[= ]\s*(?:-\w+\s+)?(https?://\S+)", "packages"),
     (r"choco|cinst", _FLAG + r"(?:-s|--source)[= ]\s*[\"']?(https?://[^\s\"']+)", "programs"),
@@ -74,7 +74,7 @@ def _agents_own(path: str) -> bool:
     """What an agent or this guard has to be able to read, or its hooks do not run."""
     from .guard import GLOBAL_AGENT_FILES, PROJECT_AGENT_FILES
 
-    return agent_folder(path) or own_state(path) or bool(GLOBAL_AGENT_FILES.search(path) or PROJECT_AGENT_FILES.search(path))
+    return agent_folder(path) or own_state(path) or bool(GLOBAL_AGENT_FILES.search(path) or PROJECT_AGENT_FILES.search(path) or guards_program(path)) or in_guards_clone(path)
 
 
 def _shuts_out(mode: str, path: str, deep: bool) -> bool:

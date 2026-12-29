@@ -22,11 +22,11 @@ import subprocess
 import sys
 import time
 import uuid
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from .guard import HOME, engine as rules_mark
 from .model import Finding, rank, shown
+from .plaindata import dataclass, field
 from .programs import find, powershell
 
 QUARANTINE = HOME / "quarantine"
@@ -562,14 +562,16 @@ NAMES = ("agent-white-hat", "agent-virus-check", "personal-anti-hack")
 
 
 def login_plan(command: list[str], remove: bool = False) -> list[dict]:
-    """What starting real-time protection at login takes on this system: files to write and commands to run."""
+    """What starting real-time protection at login takes on this system: files to write and commands to run. remove: what ends it, for which the
+    command does not count."""
     home = Path.home()
     if sys.platform == "win32":
+        if remove:
+            return [{"run": ["schtasks", "/Delete", "/TN", f"{n} protect", "/F"]} for n in NAMES]
         exe = Path(command[0])
         quiet = exe.with_name("pythonw.exe") if exe.with_name("pythonw.exe").exists() else exe
         run = subprocess.list2cmdline([str(quiet)] + command[1:])
-        return [{"run": ["schtasks", "/Delete", "/TN", f"{n} protect", "/F"]} for n in NAMES] if remove else \
-            [{"run": ["schtasks", "/Create", "/TN", TASK_NAME, "/SC", "ONLOGON", "/RL", "LIMITED", "/F", "/TR", run]}]
+        return [{"run": ["schtasks", "/Create", "/TN", TASK_NAME, "/SC", "ONLOGON", "/RL", "LIMITED", "/F", "/TR", run]}]
     if sys.platform == "darwin":
         plist = home / "Library" / "LaunchAgents" / f"{PLIST}.plist"
         if remove:
@@ -591,6 +593,14 @@ def login_plan(command: list[str], remove: bool = False) -> list[dict]:
             f"ExecStart={subprocess.list2cmdline(command)}\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n")
     return [{"write": str(unit), "text": text}, {"run": ["systemctl", "--user", "daemon-reload"]},
             {"run": ["systemctl", "--user", "enable", "--now", unit.name]}]
+
+
+def starts_at_login() -> bool:
+    if os.environ.get("PAH_INSTALL_HOME"):
+        return False  # another home than this computer's
+    if sys.platform == "win32":
+        return any(subprocess.run(["schtasks", "/Query", "/TN", f"{n} protect"], capture_output=True, check=False).returncode == 0 for n in NAMES)
+    return any(Path(step["delete"]).is_file() for step in login_plan([""], remove=True) if "delete" in step)
 
 
 def apply_plan(plan: list[dict]) -> list[str]:

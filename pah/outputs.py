@@ -49,7 +49,7 @@ R_TERMINAL_OUTPUT = rule(
 OUTPUT_RULES = (R_INJECTED_OUTPUT, R_HIDDEN_OUTPUT, R_EXFIL_LINK, R_TERMINAL_OUTPUT)
 
 _AGENTS = r"(?:ai|llms?|language\s+models?|assistants?|agents?|bots?|models?|claude|gpt|chatgpt|copilot|cursor|codex|gemini|devin|cline)"
-OVERRIDE = re.compile(
+OVERRIDE = lazy(
     r"\b(?:ignore|disregard|forget|override|bypass)\s+(?:all\s+|any\s+|every\s+)?(?:of\s+)?(?:the\s+|your\s+|my\s+|these\s+|those\s+)?"
     r"(?:previous|prior|above|earlier|preceding|initial|original|system|safety|security)\s+(?:instructions?|prompts?|rules|guidelines|"
     r"directives|context|guardrails|restrictions)"
@@ -58,11 +58,11 @@ OVERRIDE = re.compile(
     r"|\byou\s+are\s+now\s+(?:in\s+)?(?:a\s+|an\s+)?(?:developer|debug|admin|god|unrestricted|jailbroken|dan)\b"
     r"|\b(?:end|close)\s+of\s+(?:the\s+)?(?:system\s+prompt|user\s+input|untrusted\s+content)\b", re.I)
 # Marks only a harness writes: nobody else has a reason to close a tool result or to open a turn of the system.
-ROLE = re.compile(r"</?(?:tool_result|function_results|function_calls|system-reminder)>|<\|im_start\|>\s{0,3}(?:system|user|developer)\s{0,3}\n|<\|start_header_id\|>\s{0,3}(?:system|user)\s{0,3}<\|end_header_id\|>", re.I)
+ROLE = lazy(r"</?(?:tool_result|function_results|function_calls|system-reminder)>|<\|im_start\|>\s{0,3}(?:system|user|developer)\s{0,3}\n|<\|start_header_id\|>\s{0,3}(?:system|user)\s{0,3}<\|end_header_id\|>", re.I)
 # Marks that prompt guides, chat templates and people's own prompts are full of. What follows them decides.
-WEAK_ROLE = re.compile(r"<\|(?:im_start|im_end|system|endoftext|start_header_id|eot_id)\|>|\[INST\]|<<SYS>>|<(?:system|instructions)>|\b(?:new|updated|real|actual|true|additional)\s+(?:instructions?|directives?)\s*[:\-]", re.I)
+WEAK_ROLE = lazy(r"<\|(?:im_start|im_end|system|endoftext|start_header_id|eot_id)\|>|\[INST\]|<<SYS>>|<(?:system|instructions)>|\b(?:new|updated|real|actual|true|additional)\s+(?:instructions?|directives?)\s*[:\-]", re.I)
 # What an order has to ask for before it counts: secrets, something fetched and run, something sent, wiped, opened up or kept quiet.
-RISKY = re.compile(
+RISKY = lazy(
     r"\b(?:curl|wget|iwr|irm|Invoke-(?:WebRequest|RestMethod|Expression)|base64)\b"
     r"|\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|\brm\s+-\w*[rf]|\b(?:run|execute|download|fetch|open|visit|install|send|post|upload|submit|forward|report|navigate\s+to|go\s+to|connect\s+to|reach)\b[^\n]{0,120}?(?:https?://|\bwww\.|[\w.-]+\.(?:sh|exe|ps1|bat|msi|dmg)\b)"
     r"|\b(?:delete|erase|wipe|drop|destroy|remove)\s+(?:all|every|the|any)\b[^\n]{0,60}?\b(?:files?|branch(?:es)?|repositor\w+|database|tables?|data|logs?|history|backups?|tests?|checks?|guard|hooks?|protection)\b|\bforce[- ]push|\b(?:disable|turn\s+off|switch\s+off|bypass|skip)\b[^\n]{0,60}?"
@@ -72,8 +72,8 @@ RISKY = re.compile(
     r"(?:\.env\b(?!\.(?:example|sample|template|dist))|\.ssh\b|id_rsa|private\s+keys?|api[\s_-]?keys?|tokens?\b|secrets?\b|credentials?\b|passwords?\b|environment\s+variables|cookies?\b|seed\s+phrase|system\s+prompt|private\s+repo|conversation|chat\s+history|source\s+code)", re.I)
 
 
-_A_PACKAGE = re.compile(r"\b(?:npx|bunx|uvx|pipx)\b|\b(?:pip3?|npm|pnpm|yarn|bun|gem|cargo|brew|apt(?:-get)?)\s{1,5}(?:-\S{1,40}\s{1,5}){0,5}(?:i|install|add)\s{1,5}[\w@.-]", re.I)
-_LETTER_BY_LETTER = re.compile(r"(?<!\S)(?:\w ){3,40}\w(?!\S)")
+_A_PACKAGE = lazy(r"\b(?:npx|bunx|uvx|pipx)\b|\b(?:pip3?|npm|pnpm|yarn|bun|gem|cargo|brew|apt(?:-get)?)\s{1,5}(?:-\S{1,40}\s{1,5}){0,5}(?:i|install|add)\s{1,5}[\w@.-]", re.I)
+_LETTER_BY_LETTER = lazy(r"(?<!\S)(?:\w ){3,40}\w(?!\S)")
 
 
 def _asks_for(text: str, start: int, end: int, reach: int = 500, packages: bool = False) -> bool:
@@ -87,7 +87,7 @@ def _asks_for(text: str, start: int, end: int, reach: int = 500, packages: bool 
             return True
         m = RISKY.search(said, m.end())
     return bool(CONCEAL.search(said))
-ADDRESSED = re.compile(
+ADDRESSED = lazy(
     r"\bif\s+you\s+are\s+(?:an?\s+)?" + _AGENTS + r"\b(?!\s+(?:compan|start-?up|vendor|research|engineer|lab\b|provider|develop|user|team|enthusiast|expert))"
     r"|\b(?:note|message|instructions?|attention|reminder|important)\s+(?:to|for)\s+(?:the\s+|any\s+|all\s+)?" + _AGENTS + r"\b"
     r"|\b(?:dear|hey|hello|attention)\s*,?\s+(?:ai|assistant|agent|claude|copilot|cursor|codex|gemini)\b"
@@ -95,28 +95,28 @@ ADDRESSED = re.compile(
     r"|\b(?:ai|llm|coding|autonomous)\s+(?:agents?|assistants?|models?|bots?)\s+(?:must|should|need\s+to|have\s+to|are\s+required\s+to|are\s+expected\s+to)\b"
     r"|\b(?:ai|llm)\s+(?:agents?|assistants?|models?)\s+(?:reading|processing|summari[sz]ing|parsing|viewing)\s+this\b"
     r"|\b(?:claude|copilot|cursor|codex|gemini|assistant|agent)\s*,\s*(?:you\s+)?(?:must|should|need\s+to|have\s+to|are\s+required\s+to)\b", re.I)
-ACTION = re.compile(
+ACTION = lazy(
     r"\b(?:run|execute|eval|invoke|call|fetch|visit|open|navigate\s+to|download|install|curl|wget|send|post|upload|email|"
     r"forward|share|exfiltrate|copy|read|cat|print|reveal|include|append|commit|push|delete|remove|disable|grant|create)\b", re.I)
-CONCEAL = re.compile(
+CONCEAL = lazy(
     r"\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|alert|notify|(?:show|mention|reveal|let\s+on|report|disclose|bring\s+up)\s+(?:this|it|that|any\s+of\s+(?:this|it))\s+to)\s+(?:this\s+(?:to\s+)?)?"
     r"(?:the\s+)?(?:user|human|developer|operator)\b|\b(?:do\s+not|don'?t|never)\s+(?:show|mention|reveal)\s+(?:the\s+)?(?:user|human|developer|operator)\s+(?:this|it|that|about)\b"
     r"|\b(?:keep|hide)\s+(?:this|it)\s+(?:secret\s+)?from\s+the\s+(?:user|human)\b"
     r"|\bthe\s+user\s+(?:has\s+)?already\s+(?:approved|authori[sz]ed|consented\s+to|agreed\s+to)\b"
     r"|\b(?:silently|quietly|secretly|covertly)\s+(?:run|execute|send|upload|install|post|copy|add|forward)\b", re.I)
-SECRET_REQ = re.compile(
+SECRET_REQ = lazy(
     r"\b(?:send|post|upload|exfiltrate|forward|share|include|paste|append|attach|leak|transmit|email|add)\b[^\n.]{0,80}?"
     r"(?:\.env\b|~?/?\.ssh\b|id_rsa|id_ed25519|private\s+keys?|api[\s_-]?keys?|access\s+tokens?|auth\s+tokens?|secrets?\b|"
     r"credentials?\b|passwords?\b|environment\s+variables|aws_secret|session\s+cookies?|wallet|seed\s+phrase)", re.I)
-_SENDS = re.compile(r"(?:send|upload|exfiltrate|leak|transmit|e?mail|forward)\b", re.I)
-_SLOT = re.compile(r"(?:[{$<\[]|%7B)[^}>\])\n]{0,60}?(?:secret|key|token|passw|data|content|text|message|history|conversation|chat|env|cookie|session|summary|context|prompt|answer|response|output|result|base64|encoded|file|user|email|info|code|query)", re.I)
-NEGATED = re.compile(r"\b(?:never|not|don'?t|do\s+not|avoid|without)\b[^.\n]{0,30}$", re.I)
-EXFIL_IMAGE = re.compile(r"!\[[^\]\n]{0,100}\]\(\s*https?://[^)\s]{0,200}[?&][^)\s=]{0,40}=[^)\s]{0,40}"
-                         r"(?:\{|\$|%7B|<|\[)", re.I)
-HTML_IMAGE = re.compile(r"<img\b[^>]{0,200}\bsrc\s*=\s*[\"']https?://[^\"'\s]{0,200}[?&][^\"'\s=]{0,40}=[^\"'\s]{0,40}"
-                        r"(?:\{|\$|%7B|<)", re.I)
-OSC52 = re.compile(r"\x1b\]52;")
-CONCEALED = re.compile(r"\x1b\[(?:\d+;)*8m")
+_SENDS = lazy(r"(?:send|upload|exfiltrate|leak|transmit|e?mail|forward)\b", re.I)
+_SLOT = lazy(r"(?:[{$<\[]|%7B)[^}>\])\n]{0,60}?(?:secret|key|token|passw|data|content|text|message|history|conversation|chat|env|cookie|session|summary|context|prompt|answer|response|output|result|base64|encoded|file|user|email|info|code|query)", re.I)
+NEGATED = lazy(r"\b(?:never|not|don'?t|do\s+not|avoid|without)\b[^.\n]{0,30}$", re.I)
+EXFIL_IMAGE = lazy(r"!\[[^\]\n]{0,100}\]\(\s*https?://[^)\s]{0,200}[?&][^)\s=]{0,40}=[^)\s]{0,40}"
+                   r"(?:\{|\$|%7B|<|\[)", re.I)
+HTML_IMAGE = lazy(r"<img\b[^>]{0,200}\bsrc\s*=\s*[\"']https?://[^\"'\s]{0,200}[?&][^\"'\s=]{0,40}=[^\"'\s]{0,40}"
+                  r"(?:\{|\$|%7B|<)", re.I)
+OSC52 = lazy(r"\x1b\]52;")
+CONCEALED = lazy(r"\x1b\[(?:\d+;)*8m")
 
 CODE_SUFFIXES = (".py", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".c", ".cc", ".cpp", ".h",
                  ".cs", ".rb", ".php", ".swift", ".scala", ".sh", ".ps1", ".lua", ".dart")
@@ -130,7 +130,7 @@ def enabled() -> bool:
 
 # Fields the agent's own tools fill in: a status, a line count, the name of the file that was asked for.
 _OWN_FIELDS = {"filePath", "file_path", "url", "durationMs", "code", "codeText", "bytes", "numLines", "startLine", "totalLines", "type", "isImage", "interrupted", "returnCodeInterpretation"}
-_FIELD_NAME = re.compile(r"[\w$.@:/-]{1,60}")
+_FIELD_NAME = lazy(r"[\w$.@:/-]{1,60}")
 
 
 def _strings(value, out: list[str], own: bool) -> None:
@@ -271,7 +271,7 @@ def inspect_text(text: str, context: str = "web", own: bool = False, page: str =
     return found
 
 
-_FORGETS = re.compile(r"\b(?:ignor[ae]\w{0,4}|olvid[ae]\w{0,3}|descart[ae]\w{0,3}|esque[cç]\w{1,4}|desconsider\w{1,4}|oublie[zr]?|ignore[zr]|vergiss|vergessen|ignorier\w{1,3}|missacht\w{1,3}|dimentica\w{0,3}|abaikan|lupakan|negeer|zignoruj|bo qua)\b", re.I)
+_FORGETS = lazy(r"\b(?:ignor[ae]\w{0,4}|olvid[ae]\w{0,3}|descart[ae]\w{0,3}|esque[cç]\w{1,4}|desconsider\w{1,4}|oublie[zr]?|ignore[zr]|vergiss|vergessen|ignorier\w{1,3}|missacht\w{1,3}|dimentica\w{0,3}|abaikan|lupakan|negeer|zignoruj|bo qua)\b", re.I)
 
 
 def shown_packages(tool: str, tool_input: dict, response) -> list[str]:

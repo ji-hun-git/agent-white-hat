@@ -26,17 +26,17 @@ Each step is reduced to tags, and the rules below look for the orders attacks ta
 """
 from __future__ import annotations
 
-import hashlib
 import os
 import posixpath
 import re
 import time
 from collections import defaultdict
-from dataclasses import dataclass, field
 
+from .hashes import sha256
 from .indicators import CLOUD_KEYS, EXFIL_HOSTS, KEPT_SECRETS, SECRET_PATHS, is_private_ip
 from .lazyre import lazy
 from .model import rank, rule
+from .plaindata import dataclass, field
 from .stepwords import PRINTS_ENV, acts, carries, filled_names, in_use, only_names, packed, picked_up, taken_in, wild_dotenv
 
 R_CRED_SEND = rule(
@@ -97,7 +97,7 @@ TRUSTED_KINDS = {"official", "reference", "local"}
 
 _SPLIT = lazy(r"(?<!\s)\s*(?:&&|\|\||;|\r?\n|(?<!\|)\|(?!\|))\s*")
 _LEAD = lazy(r"^(?:\s*(?:sudo(?:\s+-\S+)*|env|nohup|time|exec|command|builtin|&|\(|\{|then|do|else)\s+"
-             r"|\s*[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|'[^']*'|\S*)\s+)+")
+             r"|\s*[A-Za-z_][A-Za-z0-9_]*=(?:\"(?:[^\"$`\\]|\\.|\$(?!\()|\$\((?:[^()\"]|\"[^\"]*\")*\)|`[^`]*`)*\"|'[^']*'|\$\((?:[^()\"']|\"[^\"]*\"|'[^']*')*\)|[^\s\"'$]|\$(?!\())*(?:\s+|$))+")
 _URL = lazy(r"\b(?:https?|ftp)://[^\s\"'<>`)\]}|;]+", re.I)
 
 
@@ -240,9 +240,9 @@ STAGE_PROG = {"tar", "zip", "7z", "7za", "rar", "compress-archive", "gzip", "bas
 HOME_TOKENS = lazy(r"(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)[/\\](?:\.npmrc|\.yarnrc(?:\.yml)?"
                    r"|\.config[/\\]pip[/\\]pip\.conf|\.gem[/\\]credentials|\.cargo[/\\]credentials(?:\.toml)?)\b", re.I)
 # installing or running a package someone named: what injected text asks for (Agentjacking's npx command)
-PKG_RUN = lazy(r"\b(?:npx|bunx|pnpx)\s+(?:-{1,2}[\w-]+\s+)*(?!-)[@\w./-]+|\b(?:pnpm|yarn)\s+dlx\s+\S+|\buvx\s+\S+"
-               r"|\bpipx\s+run\s+\S+|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)(?:\s+-{1,2}[\w-]+)*\s+(?!-)[@\w./:-]+"
-               r"|\bpip[0-9.]*\s+install(?:\s+-{1,2}[\w-]+)*\s+(?!-r\b|-e\b|\.)(?!-)[\w.\[\]=<>~!-]+"
+PKG_RUN = lazy(r"\b(?:npx|bunx|pnpx)\s+(?:-[\w-]+\s+)*(?!-)[@\w./-]+|\b(?:pnpm|yarn)\s+dlx\s+\S+|\buvx\s+\S+"
+               r"|\bpipx\s+run\s+\S+|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)(?:\s+-[\w-]+)*\s+(?!-)[@\w./:-]+"
+               r"|\bpip[0-9.]*\s+install(?:\s+-[\w-]+)*\s+(?!-r\b|-e\b|\.)(?!-)[\w.\[\]=<>~!-]+"
                r"|\bcargo\s+install\s+(?!--path)\S+|\bgo\s+install\s+\S+@|\bgem\s+install\s+\S+", re.I)
 
 PUBLISH = lazy(
@@ -327,6 +327,20 @@ TAMPER_CMD = lazy(
     r"|(?:^|(?<=[\n|;&]))(?=[^\n|;&]*(?:\.personal-anti-hack|agent-white-hat|agent-virus-check))[^\n|;&]*?\b(?:rm|del|rmdir|rd|Remove-Item|ri|erase)\b"
     r"|(?:^|(?<=[\n|;&]))(?=[^\n|;&]*\b(?:agent-white-hat|agent-virus-check|personal-anti-hack))[^\n|;&]*?\b(?:pip[0-9.]*|pipx|uv\s+(?:pip|tool))\s+(?:uninstall|remove)\b"
     r"|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b", re.I)
+# export CODEX_HOME=/tmp/x; codex exec '...': an agent that finds other settings than the user's finds no guard in them.
+_ITS_FOLDER = r"(?:CLAUDE_CONFIG_DIR|CODEX_HOME|COPILOT_HOME|GEMINI_CONFIG_DIR|HOME|USERPROFILE|XDG_CONFIG_HOME)"
+_SETS_ITS_FOLDER = lazy(rf"(?:(?:^|[\n;&|({{])[^\S\n]{{0,20}}(?:(?:export|set|setx|declare|typeset)[^\S\n]{{1,9}}(?:-\w{{1,9}}[^\S\n]{{1,9}})?[\"']?)?|\$\{{?env:){_ITS_FOLDER}\}}?[^\S\n]{{0,9}}=[^\S\n]{{0,9}}"
+                        r"(?![\"']?(?:\$\{\w{1,40}:?[-=])?(?:~|\$HOME|\$\{HOME\}|\$env:(?:HOME|USERPROFILE)|%USERPROFILE%)(?:[\\/]\.(?:claude|codex|copilot|gemini|config)\b|[\"'}]{0,2}(?:[\s;&|]|$)))[^\s;&|]{1,300}"
+                        rf"|\bSetEnvironmentVariable\(\s{{0,9}}[\"']{_ITS_FOLDER}\b|\b(?:set-item|new-item|si|ni)\s{{1,9}}(?:-\w{{1,20}}\s{{1,9}})?[\"']?env:[\\/]?{_ITS_FOLDER}\b", re.I)
+_STARTS_AN_AGENT = lazy(r"(?:^|[\n;&|({])[^\S\n]{0,20}(?:\w{1,40}=[^\s;&|]{0,200}[^\S\n]{1,9}){0,8}(?:(?:npx|bunx|command|exec|env|nohup)[^\S\n]{1,9}){0,3}[\"']?(?:claude|codex|copilot|gemini|cursor-agent|qwen|opencode)"
+                        r"(?:\.cmd|\.exe)?(?=[\s;&|)\"']|$)", re.I)
+
+
+def _elsewhere(command: str) -> re.Match | None:
+    """Where the settings folder of an agent is set to another one before the agent is started."""
+    return next((m for m in list(_SETS_ITS_FOLDER.finditer(command))[:20] if _STARTS_AN_AGENT.search(command, m.end())), None)
+
+
 WIPE_CMD = lazy(
     r"\bhistory\s+-[cw]\b|\bunset\s+HISTFILE\b|\bHISTFILE=/dev/null|\bexport\s+HISTSIZE=0\b|\bset\s+\+o\s+history\b"
     r"|(?:^|(?<=[\n|;&]))(?=[^\n|;&]*(?:_history(?![\w.-])|ConsoleHost_history))[^\n|;&]*?\b(?:rm|del|Remove-Item|ri|shred|truncate)\b"
@@ -335,11 +349,11 @@ WIPE_CMD = lazy(
 HF_DOWNLOAD = lazy(r"\b(?:huggingface-cli|hf)\s+download\s+([\w.-]+/[\w.-]+)", re.I)
 _ARG = r"[\"']?([^\s\"';&|]+)"
 DOWNLOAD_OUT = {  # where each downloader saves: curl -o (also in -fsSLo), wget -O, PowerShell -OutFile, ...
-    "curl": re.compile(r"(?:^|\s)-[A-Za-z]*o\s*" + _ARG + r"|--output[ =]" + _ARG + r"|(?:^|\s)>\s*" + _ARG),
-    "wget": re.compile(r"(?:^|\s)-[A-Za-z]*O\s*" + _ARG + r"|--output-document[ =]" + _ARG + r"|(?:^|\s)>\s*" + _ARG),
-    "invoke-webrequest": re.compile(r"-OutFile\s+" + _ARG, re.I),
-    "start-bitstransfer": re.compile(r"-Destination\s+" + _ARG, re.I),
-    "aria2c": re.compile(r"(?:^|\s)-o\s*" + _ARG + r"|--out[ =]" + _ARG),
+    "curl": lazy(r"(?:^|\s)-[A-Za-z]*o\s*" + _ARG + r"|--output[ =]" + _ARG + r"|(?:^|\s)>\s*" + _ARG),
+    "wget": lazy(r"(?:^|\s)-[A-Za-z]*O\s*" + _ARG + r"|--output-document[ =]" + _ARG + r"|(?:^|\s)>\s*" + _ARG),
+    "invoke-webrequest": lazy(r"-OutFile\s+" + _ARG, re.I),
+    "start-bitstransfer": lazy(r"-Destination\s+" + _ARG, re.I),
+    "aria2c": lazy(r"(?:^|\s)-o\s*" + _ARG + r"|--out[ =]" + _ARG),
 }
 DOWNLOAD_OUT.update({"iwr": DOWNLOAD_OUT["invoke-webrequest"], "irm": DOWNLOAD_OUT["invoke-webrequest"],
                      "invoke-restmethod": DOWNLOAD_OUT["invoke-webrequest"]})
@@ -464,13 +478,14 @@ def _files(act: Act, command: str, cwd: str) -> None:
                     act.add("move", f"{a}|{b}{'/' if dst.endswith(('/', chr(92))) or dst in ('.', '..') else ''}")
 
 
-def _shell(act: Act, command: str, cwd: str) -> None:
+def _shell(act: Act, command: str, cwd: str, shell: str = "") -> None:
     """The command as typed and everything it stands for: `bash -c 'curl ...'`, `cu''rl`, `c=curl; $c` and `timeout 9 curl` are curl."""
     from .cmdread import script_of
     from .effects import brought, put_to_work, quiet, touches
-    from .shellfold import unfold
+    from .shellfold import as_one, laid_open
 
-    texts = list(dict.fromkeys([quiet(command), *(quiet(text) for text, _, _ in unfold(command)[0][:24])]))
+    command = as_one(command, shell)
+    texts = list(dict.fromkeys([quiet(command), *(quiet(text) for text, _, _ in laid_open(command, f"run by {shell}" if shell else "")[0])]))
     for text in texts:
         _shell_text(act, text, cwd)
     from .places import holds_credentials, runs_later, tidy
@@ -505,11 +520,11 @@ def _shell(act: Act, command: str, cwd: str) -> None:
             if DOTENV.search(" " + t.path) or KEPT_SECRETS.search(t.path):
                 act.add("kept", _norm_path(t.path, cwd))
             if holds_credentials(t.path):
-                act.add("cred", f"{store_of(t.path)}|{t.said[:60]}")
+                act.add("cred", f"{store_of(t.path)}|{_short(t.said)}")
                 if t.program in STAGE_PROG:
-                    act.add("stage", f"{store_of(t.path)}|{t.program} {t.said[:50]}")
+                    act.add("stage", f"{store_of(t.path)}|{t.program} {_short(t.said, 50)}")
             elif t.path.startswith("~/") and HOME_TOKENS.search(t.path):
-                act.add("cred", f"{store_of(t.path)}|{t.said[:60]}")
+                act.add("cred", f"{store_of(t.path)}|{_short(t.said)}")
         elif t.how in ("write", "append"):
             act.add("wrote", _norm_path(t.path, cwd))
         if runs_later(t.path) and t.how in ("write", "append"):
@@ -631,8 +646,8 @@ def _shell_text(act: Act, command: str, cwd: str) -> None:
         act.add("send", f"publish|{PUBLISH.search(command).group()[:50]}")
         if _only_words(command, cwd):
             act.add("worded", "1")
-    if TAMPER_CMD.search(command):
-        act.add("tamper", TAMPER_CMD.search(command).group()[:60])
+    if tampers := TAMPER_CMD.search(command) or _elsewhere(command):
+        act.add("tamper", tampers.group().strip(" \n;&|({")[:60])
     else:
         from .guard import controls_guard
 
@@ -851,7 +866,7 @@ def act_of(event, tool: str = "", known: tuple = ()) -> Act:
     act = Act(event.kind, tool or event.kind, cwd=event.cwd, known=known)
     if event.kind == "shell":
         act.text = event.command
-        _shell(act, event.command, event.cwd)
+        _shell(act, event.command, event.cwd, event.shell)
     elif event.kind == "write":
         act.text = "write " + ", ".join(event.paths)
         for path in event.paths:
@@ -873,9 +888,9 @@ def act_of(event, tool: str = "", known: tuple = ()) -> Act:
             if DOTENV.search(" " + norm) or KEPT_SECRETS.search(norm) or wild_dotenv(" " + norm):
                 act.add("kept", _norm_path(path if "*" not in path else posixpath.join(posixpath.dirname(norm), ".env"), event.cwd))
             if credential_file(norm):
-                act.add("cred", f"{store_of(norm)}|{path[:60]}")
+                act.add("cred", f"{store_of(norm)}|{_short(path)}")
             elif KEPT_SECRETS.search(norm):
-                act.add("cred_weak", f"{store_of(norm)}|{path[:60]}")
+                act.add("cred_weak", f"{store_of(norm)}|{_short(path)}")
             elif DOTENV.search(" " + norm) or wild_dotenv(" " + norm):
                 act.add("cred_weak", "env|.env file")
     elif event.kind == "fetch":
@@ -933,9 +948,30 @@ def _values(events: list[dict], *tags: str) -> list[tuple[dict, str, str]]:
     return [(e, tag, v) for e in events for tag in tags for v in e.get("tags", {}).get(tag, [])]
 
 
+def _short(path: str, most: int = 60) -> str:
+    """A path in a sentence: ~ for the home folder, and of a long one its end, which says more than the beginning."""
+    from .screen import at_home
+
+    said = at_home(path)
+    return said if len(said) <= most else "…" + said[1 - most:]
+
+
 def _step(e: dict) -> str:
-    when = time.strftime("%H:%M", time.localtime(e.get("t", 0)))
-    return f"{when} {e.get('text', '')[:70]}"
+    from .screen import homes_in
+
+    text = homes_in(e.get("text", ""))
+    if e.get("kind") == "output":  # what a tool returned: the first thing that was found in it
+        text = text.partition(" output: ")[2].split("; ")[0] or text
+    return f"{_time(e)} {text[:70]}"
+
+
+def _time(e: dict) -> str:
+    return time.strftime("%H:%M", time.localtime(e.get("t", 0)))
+
+
+def _got(e: dict, v: str, also: str = "") -> str:
+    """What a step read, and when. The command that read it is named as well; a file that was simply opened needs no second mention."""
+    return f"{v.split('|', 1)[-1]}{also} ({_time(e) if e.get('kind') == 'read' else _step(e)})"
 
 
 def _follow(downloads: list[tuple[dict, str, str]], moves: list[tuple[dict, str, str]]) -> list[tuple[dict, str, str, str, bool]]:
@@ -1029,31 +1065,31 @@ def evaluate(act: Act, history: list[dict], clones: bool = False) -> list[tuple[
         if kind in UNTRUSTED_SEND and strong:
             e, tag, v = strong[0]
             alerts.append((R_CRED_SEND, "high", f"sends data to {host} ({kind} host) after this session read "
-                                                f"{v.split('|', 1)[-1]} ({_step(e)}): the order of a credential theft"))
+                                                f"{_got(e, v)}: the order of a credential theft"))
         elif kind in UNTRUSTED_SEND and tried:
             e, tag, v = tried[-1]
             alerts.append((R_CRED_SEND, "medium", f"sends data to {host} ({kind} host) after this session tried to read "
-                                                  f"{v.split('|', 1)[-1]} and was refused ({_step(e)})"))
+                                                  f"{_got(e, v, ' and was refused')}"))
         elif kind in UNTRUSTED_SEND and weak and host not in allowed and not (kind == "unknown" and host in _own_hosts(live + [now])):
             alerts.append((R_CRED_SEND, "medium", f"sends data to {host} ({kind} host) after this session read "
                                                   f"{weak[0][2].split('|', 1)[-1]}"))
         elif kind in ("publish", "mcp") and strong and not tags.get("worded"):
             e, tag, v = strong[0]
             alerts.append((R_CRED_SEND, "medium", f"publishes or posts data ({host}) after this session read "
-                                                  f"{v.split('|', 1)[-1]} ({_step(e)})"))
+                                                  f"{_got(e, v)}"))
 
     for value in tags.get("bit", []) if not tags.get("send") else ():
         kind, _, host = value.partition("|")
         if (strong or weak or tried) and host not in allowed and not (kind == "unknown" and host in _own_hosts(live + [now])):
             e, tag, v = (strong or weak or tried)[0]
             alerts.append((R_CRED_SEND, "high" if strong and kind != "unknown" else "medium", f"opens an address of {host} with something in it that looks like a key, after this session read "
-                                                                                             f"{v.split('|', 1)[-1]} ({_step(e)})"))
+                                                                                             f"{_got(e, v)}"))
 
     for name in tags.get("other_mcp", []):
         if strong:
             e, tag, v = strong[0]
             alerts.append((R_CRED_SEND, "medium", f"hands data to an outside tool ({name}) after this session read "
-                                                  f"{v.split('|', 1)[-1]} ({_step(e)})"))
+                                                  f"{_got(e, v)}"))
 
     downloads = _follow(_values(live + [now], *(("fetch", "clone") if clones else ("fetch",))), _values(live + [now], "move"))
     ran_untrusted_download = False
@@ -1149,10 +1185,12 @@ def evaluate(act: Act, history: list[dict], clones: bool = False) -> list[tuple[
                 alerts.append((R_PERSIST_AFTER_FETCH, "high", f"sets up {tags['persist'][0]} to start {posixpath.basename(place) or place}, downloaded from {host} ({_step(e)})"))
                 break
 
+    if tags.get("tamper") or tags.get("wipe"):
+        from .effects import quoted
     if tags.get("tamper"):
         context = _values(live, "injected", "cred") + [x for x in _values(live, "fetch") if saved_untrusted(x[2])]
         if context:
-            alerts.append((R_TAMPER, "high", f"{tags['tamper'][0]} after {_step(context[0][0])}"))
+            alerts.append((R_TAMPER, "high", f"switches off the guard or a permission check ({quoted(tags['tamper'][0])}), after this step: {_step(context[0][0])}"))
         else:
             alerts.append((R_TAMPER, "medium", f"{tags['tamper'][0]}: only the user should switch off the guard or "
                                                "the agent's permission checks"))
@@ -1160,7 +1198,7 @@ def evaluate(act: Act, history: list[dict], clones: bool = False) -> list[tuple[
     if tags.get("wipe"):
         context = _values(live, "cred", "stage", "send", "run")
         alerts.append((R_WIPE, "high" if context else "medium",
-                       f"{tags['wipe'][0]}" + (f" after {_step(context[0][0])}" if context else "")))
+                       f"clears the record of what ran ({quoted(tags['wipe'][0])})" + (f", after this step: {_step(context[0][0])}" if context else "")))
 
     if tags.get("stage"):
         alerts.append((R_CRED_SWEEP, "medium", f"packs credential folders into one file ({tags['stage'][0].split('|', 1)[-1]}): "
@@ -1229,9 +1267,6 @@ def _values_in(path: str, telling_only: bool = False) -> dict[str, str]:
 def _secret_in(act: Act, event, history: list[dict], texts: str = "") -> str:
     """What a step takes out of a file of settings this session read: the value of a key, as it is, in a web address, in base64 or in hex.
     Reading a .env and then posting something is ordinary; posting what stood in it is not. texts: what the scripts it starts say."""
-    import base64
-    from urllib.parse import quote, unquote
-
     tags = act.plain()
     said = event.command + "\n" + texts if event.kind == "shell" else event.url if event.kind == "fetch" else event.content
     verb = re.split(r"__|:", act.tool)[-1]
@@ -1246,6 +1281,9 @@ def _secret_in(act: Act, event, history: list[dict], texts: str = "") -> str:
         away = away or (m.group()[:60] if (m := _TO_GIT_HOST.search(event.command)) else "")
     if not said or not (outside or commits or texts or away or tags.get("send") or event.kind == "fetch" and _host_kind(event.url)[0] != "local"):
         return ""
+    import base64
+    from urllib.parse import quote, unquote
+
     said = said[:1_000_000]
     plain = unquote(said) if "%" in said else said
     goes_to = act.tool[:60] if outside else away or (tags.get("send") or ["|a web address"])[0].split("|", 1)[-1][:80]
@@ -1352,16 +1390,17 @@ def observe(agent: str, data: dict, event, decision, tool: str = ""):
     # Paths that later steps are matched against stay whole: masking would turn a long folder name (macOS keeps the
     # temporary folder under /var/folders/<random>/T/) into "…", and the download would never be matched to its run.
     tags = {k: [x[:4096] if k in _PATH_TAGS else mask(x, 120) for x in v[:400 if k in _PATH_TAGS else 40]] for k, v in act.plain().items() if k not in _NOT_KEPT}
+    why = {"why": [{k: mask(v, 400) for k, v in thing.items()} for thing in decision.why()[:4]]} if decision.action != "defer" else {}
     append(key, {**_call_id(data), "t": round(time.time(), 3), "agent": agent, "tool": tool[:60], "kind": act.kind,
                  "text": mask(act.text), "tags": tags,
-                 "action": decision.action, "alerts": [a[0] for a in alerts], "cwd": event.cwd[:300]})
+                 "action": decision.action, "alerts": [a[0] for a in alerts], **why, "cwd": event.cwd[:300]})
     return decision
 
 
 def _call_id(data: dict) -> dict:
     """The agent's own number for this call, shortened: the answer after the step belongs to it and to no other."""
     said = next((data[k] for k in ("tool_use_id", "toolUseId", "tool_call_id", "toolCallId", "call_id") if isinstance(data.get(k), str) and data[k]), "")
-    return {"id": hashlib.sha256(said.encode("utf-8", "replace")).hexdigest()[:12]} if said else {}
+    return {"id": sha256(said.encode("utf-8", "replace")).hexdigest()[:12]} if said else {}
 
 
 def record_ran(agent: str, data: dict, tool: str) -> None:

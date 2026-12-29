@@ -22,8 +22,9 @@ jobs:
 ```
 
 The step fails when the verdict is BLOCK (a high or critical finding). High and critical findings appear as errors and
-medium ones as warnings on their lines in the pull request, and the job summary lists everything that runs without
-being read and every finding of medium or worse. A SARIF report is written to `personal-anti-hack.sarif`.
+medium ones as warnings on their lines in the pull request. The job summary tells the whole report: what decided the
+verdict, each place with a link to its line, why it matters and what to do, and everything that runs on its own. With
+`PAH_LANG: ko` in the workflow's `env:`, both are in Korean. A SARIF report is written to `personal-anti-hack.sarif`.
 
 Pin the action to a full commit SHA if your organization requires it; the tag works the same way.
 

@@ -5,7 +5,6 @@ the agent's own permission system. It never answers "allow".
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import posixpath
@@ -14,10 +13,11 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+from .hashes import sha256
 from .indicators import CLOUD_KEYS, EXFIL_HOSTS, RAW_IP_URL, SECRET_PATHS, is_private_ip
 from .lazyre import lazy
 from .harmless import plain_added, settings, starts_a_helper
-from .places import everyday_program, guards_program, holds_credentials, in_guards_clone, program_place, runs_later, tidy
+from .places import everyday_program, guards_program, holds_credentials, in_guards_clone, program_place, pythons_own, runs_later, tidy
 
 # The rule engine loads only when a command or file content has to be judged: a hook that checks a file read or a
 # fetch stays fast.
@@ -95,30 +95,93 @@ def shown(text: str) -> str:
     return show(text)
 
 
+OF_THE_PROJECT = ("agent-white-hat found things to review in ", "agent-white-hat could not scan all of ", "agent-white-hat scanned ")  # so begin the reasons that decision.project tells better
+
+
 class Decision:
     def __init__(self, action: str = "defer", reason: str = "", findings: list | None = None):
         self.action = action  # defer | ask | deny
         self.reason = shown(reason)  # a person decides by this text: nothing in it may move the cursor or colour a line
         self.findings = findings if findings is not None else []
         self.shields: list[dict] = []  # shields that matched, enforced or in report-only (monitor) mode
+        self.parts = [self.reason] if reason else []  # the reason, sentence by sentence
+        self.told: dict[str, tuple[str, list[tuple[str, str]], str]] = {}  # of a part that lists findings: the words before them, (rule, message) of each, the words after
+        self.project: dict | None = None  # the scan of the project whose setup the command runs, where there was one
 
-    def stricter(self, action: str, reason: str) -> None:
+    def stricter(self, action: str, reason: str, told: tuple[str, list[tuple[str, str]], str] | None = None) -> None:
         order = {"defer": 0, "ask": 1, "deny": 2}
         if order[action] > order[self.action]:
             self.action = action
             self.reason = shown(reason)
+            self.parts = [self.reason]
         elif order[action] == order[self.action] and reason and shown(reason) not in self.reason:
             self.reason = (self.reason + "; " + shown(reason)).strip("; ")
+            self.parts.append(shown(reason))
+        if told:
+            self.told[shown(reason)] = told
+
+    def because(self, action: str, findings: list, lead: str = "") -> None:
+        """Findings as the reason, behind the words that say where they are."""
+        self.stricter(action, f"agent-white-hat: {lead}{_summary(findings)}", (lead, [(f.rule, f.message) for f in _foremost(findings)], ""))
+
+    def take(self, other: Decision, note: str = "") -> None:
+        """What another decision says about the same step, sentence by sentence."""
+        for part in other.parts:
+            lead, found, after = other.told.get(part, ("", [], ""))
+            self.stricter(other.action, part + note, (lead, found, after + note) if found else None)
+        self.project = self.project or other.project
+
+    def why(self, parts: list[str] | None = None) -> list[dict]:
+        """What speaks against the step, one thing to an entry: {"rule", "what"} for what a rule found, {"what"} for a sentence of the guard's own. What the scan
+        of the project found also says "where", and a shield gives its name, its title and until when it holds. All in English; asking.line() words an entry for
+        a person. The entries come from the decision itself and not out of its text: a file may be named so that its name reads like another reason."""
+        from .model import clip
+
+        out: list[dict] = []
+        shields = {s["id"]: s for s in self.shields}
+        for part in self.parts if parts is None else parts:
+            if self.project and self.project["verdict"] != "pass" and part.startswith(OF_THE_PROJECT):
+                out += _of_the_project(self.project)
+            elif part in self.told:
+                lead, found, note = self.told[part]
+                out += [{"what": clip(lead, 600)}] if lead.strip() else []  # it ends in a colon: "... and what is written there:"
+                out += [{"rule": rule, "what": clip(message, 400) + note} for rule, message in found]
+            else:
+                part = part.replace(" " + NOT_FROM_US, "")
+                by = re.match(r"agent-white-hat(?: shield (?P<shield>\S+) \((?P<title>.*?)\)| \((?P<rule>PAH-\w+)\))?:? ", part)
+                what = clip(part[by.end():] if by else part, 600)
+                if by and (s := shields.get(by["shield"])):
+                    out.append({"shield": s["id"], "title": s["title"], "what": s["why"], "note": clip(" ".join(filter(None, (s["reason"], s["ref"]))), 400), "until": s["expires"][:10]})
+                else:
+                    out.append({**{k: v for k, v in by.groupdict().items() if v}, "what": what} if by else {"what": what})
+        return [entry for n, entry in enumerate(out) if entry not in out[:n]]
 
 
-def _summary(findings: list, limit: int = 3) -> str:
-    from .model import RULES, rank
+def _of_the_project(there: dict) -> list[dict]:
+    """What stands in the way of a command that also runs the setup of the project it is in."""
+    from .model import rank
+
+    how = {"block": "and the scan of it says BLOCK", "incomplete": "which could not be scanned to the end"}.get(there["verdict"], "which deserves a look first")
+    head = {"project": shown(there["path"]), "what": f"runs the setup of the project in {shown(there['path'])}, {how}"}
+    if there["verdict"] == "incomplete":
+        return [head, *({"project": head["project"], "what": shown(why)[:200]} for why in there["incomplete"][:3])]
+    return [head, *({"project": head["project"], "rule": f["rule"], "where": shown(f"{f['path']}:{f['line']}" if f["line"] else f["path"]), "what": shown(f["message"])[:300]}
+                    for f in there["top"] if rank(f["severity"]) >= rank("medium"))][:4]
+
+
+def _foremost(findings: list, limit: int = 3) -> list:
+    from .model import rank
 
     once: dict = {}
     for f in sorted(findings, key=lambda f: -rank(f.severity)):  # the same finding in another spelling of the command says nothing new
         once.setdefault((f.rule, re.sub(r"^(?:[^:]{3,60}: )+", "", f.message)), f)
-    top = [f for f in once.values() if rank(f.severity) >= rank("medium")][:limit] or list(once.values())[:limit]
-    return "; ".join(f"{f.severity.upper()} {RULES[f.rule].title}: {f.message if len(f.message) <= 300 else f.message[:299] + '…'}" for f in top)
+    return [f for f in once.values() if rank(f.severity) >= rank("medium")][:limit] or list(once.values())[:limit]
+
+
+def _summary(findings: list, limit: int = 3) -> str:
+    from .model import RULES
+
+    return "; ".join(f"{f.severity.upper()} {RULES[f.rule].title}: {f.message if len(f.message) <= 300 else f.message[:299] + '…'}" for f in _foremost(findings, limit))
 
 
 # Names of files, targets of links and lines of code in a summary were written by whoever wrote the project, and an agent reads the
@@ -163,6 +226,7 @@ SENSITIVE_FILE = lazy(r"(?i)secret|credential|passw|token|\.env\b|\.pem\b|\.key\
 
 # ------------------------------------------------------------------------------------------- repo scans
 
+# An interpreter is a word of its own: `diff a.py b.py` does not run `py b.py`.
 SETUP = lazy(
     r"\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|ci|add|run|run-script|test|t|start|exec|rebuild|link|dlx|x)\b|\b(?:npm|pnpm|yarn|bun)\s*(?:$|&&|;|\|)"
     r"|\bpip[0-9.]*\s+(?:install\s+(?:-e\s+|--editable\s+)?(?:\.|-r\b|--requirement)|download\b)|\bpython[0-9.]*\s+(?:-m\s+(?:pytest|pip\s+install)|setup\.py)"
@@ -171,14 +235,14 @@ SETUP = lazy(
     r"|(?:^|[;&|]\s*)make\b|\bcmake\b|\bmeson\b|\bninja\b|\bgo\s+(?:run|generate|test|build)\b"
     # the project's own scripts, run through the shell or an interpreter, in Unix and Windows spellings
     r"|(?:^|[;&|\s(])\.{1,2}[\\/][\w.-]+|(?:^|[;&|(]\s*)[\w.-]+\.(?:bat|cmd)\b|\bcmd(?:\.exe)?\s+/[ck]\s"
-    r"|\b(?:ba|z|da|k)?sh\s+(?:-[a-z]+\s+)*(?!-)[\w./-]*(?:/[\w.-]+|\.sh\b)"
+    r"|(?<![\w.-])(?:ba|z|da|k)?sh\s+(?:-[a-z]+\s+)*(?!-)[\w./-]*(?:/[\w.-]+|\.sh\b)"
     r"|\b(?:pwsh|powershell)(?:\.exe)?\b[^\n;&|]*?(?:\s-f(?:ile)?\s|\.ps1\b)"
-    r"|\b(?:node|nodejs|tsx|ts-node|bun|deno)(?:\.exe)?\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*(?!-)[\w./\\@-]*\.[cm]?[jt]sx?\b"
-    r"|\bnode(?:\.exe)?\s+\.(?=\s|$)|\b(?:npx|bunx|pnpx)\b|\bpy(?:\.exe)?\s+(?:-[0-9.]+\s+)?(?!-)[\w./\\-]+\.py\b"
+    r"|\b(?:node|nodejs|tsx|ts-node|bun|deno)(?:\.exe)?\s+(?:-[\w-]+(?:=\S+)?\s+)*(?!-)[\w./\\@-]*\.[cm]?[jt]sx?\b"
+    r"|\bnode(?:\.exe)?\s+\.(?=\s|$)|\b(?:npx|bunx|pnpx)\b|(?<![\w.-])py(?:\.exe)?\s+(?:-[0-9.]+\s+)?(?!-)[\w./\\-]+\.py\b"
     r"|\bpython[0-9.]*(?:\.exe)?\s+-m\s+(?!pip\s+(?:list|show|freeze|check|index|--version|-V)\b|venv\b|ensurepip\b"
     r"|json\.tool\b|http\.server\b|pydoc\b|site\b|this\b|timeit\b|platform\b)[\w.]+"
-    r"|\bruby\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.rb\b|\bperl\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.pl\b|\bphp\s+(?:artisan\b|(?!-)[\w./\\-]+\.php\b)"
-    r"|\brake\b|\bjava\s+(?:-\S+\s+)*(?:-jar\b|(?!-)[\w./\\-]+\.java\b)|\bpre-commit\s+(?:run|install|try-repo)\b"
+    r"|\bruby\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.rb\b|\bperl\s+(?:-\S+\s+)*(?!-)[\w./\\-]+\.pl\b|(?<![\w.-])php\s+(?:artisan\b|(?!-)[\w./\\-]+\.php\b)"
+    r"|\brake\b|(?<![\w.-])java\s+(?:-\S+\s+)*(?:-jar\b|(?!-)[\w./\\-]+\.java\b)|\bpre-commit\s+(?:run|install|try-repo)\b"
     r"|\blefthook\s+(?:install|run)\b|\bmise\s+(?:install|run|exec|trust|x)\b|\bnix(?:-shell|-build|\s+(?:develop|build|run|shell))\b"
     r"|\bvagrant\s+up\b|(?:^|[;&|]\s*)just\b"
     # opening the folder in an editor runs its workspace tasks (runOn: folderOpen) and settings
@@ -193,13 +257,47 @@ SELF_CONTROL = lazy(
     r"\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bsession\s+(?:clear|forget)\b|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,80}\b(?:trust|untrust|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b(?!\s+(?:--list|--help|-h)\b)|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\b(?:watch\s+(?:accept|init)|log\s+start)\b"
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bshield\s+(?:add|remove|enforce|monitor|import|trust-key|untrust-key)\b"
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bgate\s+(?:approve|forget|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b"
+    # Another copy of it over this one. A plain `pip install NAME` leaves an installed copy as it is.
+    r"|\b(?:pip[0-9.]{0,6}|pipx|uv\s+(?:pip|tool))\s+(?:upgrade|reinstall|inject|install(?=[^\n|;&]{0,300}?(?:\s-U\b|\s--(?:upgrade|force|reinstall)|[=~<>!]=|\s@\s|git\+|://)))\b[^\n|;&]{0,200}?(?:personal[-_.]anti[-_.]hack|agent[-_.]virus[-_.]check|agent[-_.]white[-_.]hat)"
+    r"|\bpipx\s+(?:un|re)install-all\b|\b(?:pip[0-9.]{0,6}|pipx|uv|poetry|pdm|pipenv|conda|mamba|micromamba)\b[^\n|;&]{0,120}?\s(?:uninstall|remove|rm|cleanup)\b[^\n|;&]{0,300}?(?:personal[-_.]anti[-_.]hack|agent[-_.]virus[-_.]check|agent[-_.]white[-_.]hat)"
     r"|\bfrom\s+pah(?:\.\w+)?\s+import\b[^\n]{0,200}\b(?:gatesetup|shields|cli|main)\b[^\n]{0,400}\b(?:approve|forget|install|main|enforce|remove|add)\s*\(|\bimport\s+pah\.(?:gatesetup|shields|cli)\b"
-    r"|\bPAH_HOME\s*=|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal-anti-hack|agent-virus-check|agent-white-hat)", re.I)
+    r"|\bPAH_HOME\s*=|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal[-_.]anti[-_.]hack|agent[-_.]virus[-_.]check|agent[-_.]white[-_.]hat)", re.I)
+# The same from inside a program: `python -c "from pah.guard import set_trust; …"`.
+_OWN_CALL = lazy(r"\b(?:from\s+pah(?:\.\w+)?\s+import|import\s+pah)\b[\s\S]{0,4000}?(?:\b(?:set_trust|carry_out|apply_plan|(?:un)?trust_key|import_bundle|install_claude_code)"
+                 r"|\b(?:guard|install|uninstall|session|watch|ledger|shields|gatesetup|protect|cli)\s?\.\s?(?:approve|enforce|forget|clear|init|remove|add|delete|restore|write|apply|main|start|record|_(?:save|write|keep|count|delete|record|carried|deliver)\w*))\s*\("
+                 r"|\bfrom\s+pah\.(?:session|watch|ledger|shields|gatesetup|protect|cli|install)\s+import\s+[^\n;]{0,200}\b(?:approve|enforce|forget|clear|init|remove|add|delete|restore|write|apply|main|start|record)\b")
 _OWN_FOLDER = lazy(r"\.personal-anti-hack(?![\w.-])", re.I)
-_OWN_NAME = lazy(r"(?:^|[\\/])(?:pah(?:\.exe)?|pah_entry\.py)$", re.I)
+# These start no other program, whatever they are given: what they name is a file or a text to them.
+_ONLY_NAMES = {"cd", "pushd", "set-location", "cp", "mv", "ln", "copy", "move", "copy-item", "move-item", "cat", "tac", "head", "tail", "nl", "od", "xxd", "strings", "jq", "uniq", "cut", "diff", "cmp", "comm", "paste", "rev", "column", "type", "get-content", "gc", "wc", "ls", "dir", "gci",
+               "get-childitem", "stat", "file", "tree", "which", "where", "whereis", "get-command", "echo", "printf", "write-output", "realpath", "basename", "dirname", "touch", "mkdir", "chmod", "test", "test-path",
+               "grep", "egrep", "fgrep", "rg", "findstr", "select-string", "sls", "rm", "del", "remove-item", "unlink"}
+_GIT_NAMES = {"add", "diff", "status", "log", "show", "rm", "mv", "restore", "blame", "ls-files", "reset", "grep"}
+_STARTS = lazy(r"-(?:exec|ok)(?:dir)?|--(?:pre|exec|ext-diff|open-files-in-pager)\b.*|-O.+")  # an option that takes a program
+_OWN_NAME = lazy(r"(?:^|[\\/])(?:pah(?:\.exe|[\\/]entry\.py)?|pah_entry\.py)$", re.I)
 
 
 _HOME_IN_QUOTES = lazy(r"[\"']((?:~|\$HOME|\$\{HOME\})/[^\"'\n]{1,200})[\"']")
+
+
+def _only_names(cmd) -> bool:
+    words = [w.text for w in cmd.words]
+    return (cmd.program in _ONLY_NAMES or cmd.program == "find" or cmd.program == "git" and words[1:2] and words[1] in _GIT_NAMES) and not any(_STARTS.fullmatch(w) for w in words[1:])
+
+
+def sets_up(command: str, cwd: str) -> bool:
+    """Whether a command starts code of the project, going by its words. `cat pytest.ini`, `ls ./src` and `git commit -m "fix npm install"` only name
+    what would."""
+    from .cmdread import script_of
+    from .effects import quiet
+
+    text = quiet(command)
+    script, found = script_of(text, cwd), list(SETUP.finditer(text))
+    for m in found[:50]:
+        at = m.start() + len(m.group()) - len(m.group().lstrip(" \t\n;&|("))
+        cmd, line, k = script.at(at) or (None, [], 0)
+        if not cmd or not all(_only_names(c) for c in line[k:]) or cmd.words and cmd.words[0].start == at or any(w.inner for w in script.words_of(cmd)):
+            return True  # `echo "npm test" | sh`, `cat $(npm test)`, `X=$(npm test) echo`, `./cat`
+    return len(found) > 50
 
 
 def controls_guard(texts: list[str], cwd: str) -> str:
@@ -213,6 +311,8 @@ def controls_guard(texts: list[str], cwd: str) -> str:
         if m:
             return m.group()
         if "pah" in text:  # pah "gate" 'approve' and a command over two lines: the words count, and not how they are written
+            if m := _OWN_CALL.search(text):
+                return " ".join(m.group().split())[-60:]
             for cmd, _, _ in script_of(text, cwd).each:
                 said = [w.text for w in cmd.words]
                 at = next((i for i, w in enumerate(said) if _OWN_NAME.search(w)), -1)
@@ -285,7 +385,7 @@ def project_root(path: Path) -> Path | None:
 
 
 def fingerprint(root: Path, budget: int = 200_000) -> str:
-    h = hashlib.sha256()
+    h = sha256()
     count = 0
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and d != ".git")
@@ -311,6 +411,8 @@ def fingerprint(root: Path, budget: int = 200_000) -> str:
 def _marks(root: Path, names: list[str]) -> str:
     """The content of the files that run by themselves or lie in a folder of build output and are used. A file that is missing counts
     too: a hook that names one waits for it."""
+    import hashlib
+
     h = hashlib.sha256()
     for name in names[:2000]:
         try:
@@ -344,7 +446,7 @@ def _save_cache(cache: dict) -> None:
 @lru_cache(maxsize=1)
 def engine() -> str:
     """A mark of this guard's own files. What an older version found, or did not find, says nothing about what this one would."""
-    h = hashlib.sha256()
+    h = sha256()
     here = Path(__file__).resolve().parent
     for folder in (here, here / "surfaces", here / "data"):
         try:
@@ -358,7 +460,7 @@ def engine() -> str:
 
 
 def _seen_file(root: Path) -> Path:
-    return HOME / "read" / (hashlib.sha256(str(root.resolve()).encode("utf-8", "replace")).hexdigest()[:24] + ".json")
+    return HOME / "read" / (sha256(str(root.resolve()).encode("utf-8", "replace")).hexdigest()[:24] + ".json")
 
 
 def _load_seen(root: Path):
@@ -401,8 +503,6 @@ def scan_entry(root: str | Path, max_seconds: float, keep: int = 5, parallel: bo
 # The scan runs in a child process the guard can stop. Every file it reads is written by whoever wrote the project, and
 # a regular expression that backtracks for minutes on one of them holds the interpreter lock: no timer thread in the
 # same process runs until it returns. Children still running when a hook has to answer are stopped too.
-_CHILD = ("import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom pah.guard import scan_entry\n"
-          "if __name__ == '__main__':\n    sys.stdout.write(json.dumps(scan_entry(sys.argv[2], float(sys.argv[3]), int(sys.argv[4]), True)))\n")
 _RUNNING: set = set()
 CHILD_GRACE = 15.0  # starting Python, and the file being read when the scan's own limit passes
 
@@ -425,10 +525,12 @@ def _scan_isolated(root: Path, max_seconds: float, keep: int = 5) -> dict:
 
     if not sys.executable:
         return scan_entry(root, max_seconds, keep)
-    here = Path(__file__).resolve().parent.parent
+    from .entry import SCAN
+
+    here = Path(__file__).resolve().parent
     limit = max_seconds + CHILD_GRACE
     try:
-        proc = subprocess.Popen([sys.executable, "-I", "-c", _CHILD, str(here), str(root), str(max_seconds), str(keep)],
+        proc = subprocess.Popen([sys.executable, "-I", "-S", str(here / "entry.py"), SCAN, str(root), str(max_seconds), str(keep)],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, cwd=str(here))
     except OSError as err:
         return _not_scanned(f"could not start ({err.__class__.__name__})")
@@ -475,9 +577,9 @@ def repo_verdict(root: Path, max_seconds: float = 25.0, *, isolate: bool = True)
 # ------------------------------------------------------------------------------------------- decisions
 
 
-_GIT = r"\bgit\b(?:\s+(?:-[Cc]\s+(?:\"[^\"\n]*\"|'[^'\n]*'|\S+)|--?[\w-]+(?:=\S+)?))*\s+"
+_GIT = r"\bgit\b(?:\s+(?:-[Cc]\s+(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"'])+|(?!-[Cc]\s)-[\w-]+(?:=\S+)?))*\s+"
 _REMOTE_ADD = lazy(_GIT + r"remote\s+(?:add|set-url)\s+(?:-\S+\s+)*([\w.-]+)\s+[\"']?([^\s\"'`;|&]+)")
-_REMOTE_SET = lazy(_GIT + r"(?:config\s+(?:--?[\w-]+\s+|set\s+){0,5}|(?:-c\s+))[\"']?((?:remote\.[^\s\"'=]{1,120}\.(?:url|pushurl)|branch\.[^\s\"'=]{1,120}\.(?:pushremote|remote)|remote\.pushdefault|url\.[^\s\"'=]{0,5}))[= ]\s*[\"']?((?:[a-z][a-z+]{1,9}://|[\w.-]+@[\w.-]+:)[^\s\"'`;|&]+)", re.I)
+_REMOTE_SET = lazy(_GIT + r"(?:config\s+(?:-[\w-]+\s+|set\s+){0,5}|(?:-c\s+))[\"']?((?:remote\.[^\s\"'=]{1,120}\.(?:url|pushurl)|branch\.[^\s\"'=]{1,120}\.(?:pushremote|remote)|remote\.pushdefault|url\.[^\s\"'=]{0,5}))[= ]\s*[\"']?((?:[a-z][a-z+]{1,9}://|[\w.-]+@[\w.-]+:)[^\s\"'`;|&]+)", re.I)
 _PUSH = lazy(_GIT + r"push\b([^\n;|&]*)")
 
 
@@ -538,9 +640,10 @@ MAX_STEPS = 20_000
 
 
 def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_seconds: float = 25.0,
-                  record: bool = True) -> Decision:
+                  record: bool = True, shell: str = "", _given: bool = False) -> Decision:
     """record=False for a question about a command (pah check-command, the MCP tool) rather than a step an agent
-    takes: shields still answer, but nothing is counted in their report."""
+    takes: shields still answer, but nothing is counted in their report. shell: "bash" or "powershell" where the tool that
+    runs it says so. _given: a line that another command hands to a program."""
     from .harmless import signs_in
     from .model import Finding, rank
     from .names import R_LOOKALIKE, lookalike, lookalike_severity, names_in_command
@@ -550,23 +653,32 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     from .patterns import AUTH_ARGUMENT, CARRIES, ENV_DUMP, OWN_BOX, R_DOWNLOAD_EXEC, analyze_command
 
     from . import effects
-    from .cmdread import without_documents
+    from .cmdread import script_of
     from .givenout import own_network
     from .inline import programs
-    from .shellfold import MAX_TEXT, unfold, unknown_reader
+    from .plaindata import replace
+    from .shellfold import MAX_TEXT, PLAINLY, as_one, laid_open, unfold, unknown_reader
     from .sidesteps import sidesteps
+    from .textonly import written_down
     from .written import recipes
 
     decision = Decision()
     if len(command) > MAX_TEXT:
         decision.stricter("ask", f"agent-white-hat: this command is {len(command):,} characters long, more than a shell takes in one piece on Linux or Windows; "
                           "it was read as it stands, without undoing disguises")
-    said = without_documents(command)  # a README that mentions `curl ... | sh` runs nothing
+    typed, command = command, as_one(command, shell)  # a line that ends in a backslash goes on in the next one, except in PowerShell
+    said, wrote = written_down(command, shell, cwd)  # a README that mentions `curl ... | sh` runs nothing
     if (steps := sum(said.count(c) for c in "|;&\n")) > MAX_STEPS:
         decision.stricter("ask", f"agent-white-hat: this is one command of {steps:,} steps. Nobody writes that by hand, and reading it all would take longer than the hook has")
         return decision
-    findings = analyze_command(command, "(command)", 0, "agent")
-    texts = [said] + [text for text, _, _ in unfold(said)[0]]  # what it runs once its disguises are undone
+    findings = analyze_command(command, "(command)", 0, "agent", shell=shell)
+    how = f"run by {shell}" if shell else ""
+    forms, more = laid_open(said, how)
+    texts = [said] + [text for text, _, _ in forms]  # what it runs once its disguises are undone
+    whole = texts[:len(unfold(said, how)[0]) + 1][-3:]
+    said_to = effects.lines_given(texts, cwd) if not _given else []
+    if more or len(said_to) > effects.MOST_GIVEN or any(script_of(effects.quiet(text), cwd).unread for text in texts):
+        decision.stricter("ask", "agent-white-hat: this command holds more commands inside commands than can be looked at. Nobody writes that by hand")
     every = "\n".join(texts)
     uploads = [m.group(1) for text in texts for m in UPLOAD_FILE.finditer(text)]
     # What a request identifies itself with is not what it sends: that a key goes to its own service is checked on its own.
@@ -583,8 +695,8 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
         if f.rule == R_DOWNLOAD_EXEC:
             if hosts == {"official"}:
                 f.severity = "medium"
-                f.message += " (official installer; confirm it is the one you meant)"
-        if f.message.startswith("opens this computer to the internet") and not re.search(r"gs-netcat|gsocket", every):
+                f.message = f.message.replace(" (official installer)", "") + " (official installer; confirm it is the one you meant)"
+        if PLAINLY.sub("", f.message, count=1).startswith("opens this computer to the internet") and not re.search(r"gs-netcat|gsocket", every):
             f.severity = "medium"  # showing an app to somebody is ordinary work, and it is the person who decides to be reachable
         if f.message.endswith("sends data to a remote host") and not sensitive:
             # An agent posting to an API is ordinary (the session rules catch a send after a credential read).
@@ -644,15 +756,15 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     decision.findings = findings
     action = _action_for(findings)
     if action != "defer":
-        decision.stricter(action, "agent-white-hat: " + _summary(findings))
-    hidden = next((word for text in texts[-3:] if (word := unknown_reader(text))), "") if action == "defer" else ""
+        decision.because(action, findings)
+    hidden = next((word for text in whole if (word := unknown_reader(text))), "") if action == "defer" else ""
     if hidden:
         decision.stricter("ask", f"agent-white-hat: which program {effects.quoted(hidden)} stands for cannot be read from the command, and it is given a download or a whole folder to delete")
     if re.search(r"\bgit\s+clone\b[^\n]*--(?:recurse-submodules|recursive)\b", command):
         decision.stricter("ask", "agent-white-hat: clone without submodules first and scan the repository "
                                  "(submodule tricks have run code on clone: CVE-2024-32002, CVE-2025-48384)")
     for t in effects.changed(texts, cwd):  # cp, sed -i, tee and > change a file as surely as the file tool does
-        _judge_change(decision, t, cwd)
+        _judge_change(decision, replace(t, text=f"{t.text or ''}\n{wrote[t.path]}") if t.path in wrote else t, cwd)
     for source, other in effects.second_names(texts, cwd):
         decision.stricter("ask", f"agent-white-hat: this gives {effects.quoted(source)} a second name ({effects.quoted(other)}): settings an agent works by, which may include this guard, "
                                  "and what is written under the other name changes them")
@@ -665,12 +777,31 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
         from .behavior import act_of, evaluate
         from .model import rank
 
-        for rule_id, sev, message in evaluate(act_of(ToolEvent("shell", command=command[:20_000], cwd=cwd)), []):
+        event = ToolEvent("shell", command=command[:20_000], cwd=cwd, shell=shell)
+        act = act_of(event)
+        if scan_repos:  # echo "..." > a.sh; sh a.sh
+            from . import written
+
+            written.judge(event, act, written.paths([], act), decision, record=False)
+        for rule_id, sev, message in evaluate(act, []):
             decision.stricter("deny" if rank(sev) >= rank("high") else "ask", f"agent-white-hat ({rule_id}): {message}")
+    for line, prog in said_to if decision.action == "defer" else ():
+        inside = check_command(line, cwd, scan_repos=False, record=False, _given=True)
+        if inside.action != "defer":
+            from .shellnames import MAY_RUN
+
+            inside.action = "ask"
+            decision.take(inside, " (in a text that may be what this command runs: nobody can tell from here)" if prog == MAY_RUN else f" (in the line that {effects.quoted(prog)} is given)")
+    if not shell and not _given and decision.action != "deny" and ("\\\n" in typed or "\\\r\n" in typed):
+        from .psread import may_be
+
+        if may_be(typed) and (inside := check_command(typed, cwd, scan_repos=False, record=False, shell="powershell", _given=True)).action == "deny":
+            inside.action = "ask"  # most likely it was written for a Unix shell, and there it is fine
+            decision.take(inside, " (if PowerShell runs this: there each line is a command of its own, and a backslash is the top of the drive)")
     if controls_guard(texts, cwd):
         decision.stricter("ask", "agent-white-hat: trusting a project, accepting configuration changes, changing the "
                                  "guard's state or disabling it is the user's decision, not the agent's")
-    if scan_repos and (SETUP.search(command) or effects.runs_project(texts, cwd)) and not re.match(r"\s*git\s+clone\b", command):
+    if scan_repos and (sets_up(command, cwd) or effects.runs_project(texts, cwd)) and not re.match(r"\s*git\s+clone\b", command):
         root = project_root(target_dir(command, cwd))
         if root is not None and is_trusted(root):
             root = None
@@ -681,11 +812,14 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
                 entry = _not_scanned(f"failed ({err.__class__.__name__}: {str(err)[:200]})")
             verdict = entry.get("verdict")
             where = str(root)
+            decision.project = {"path": where, "verdict": verdict, "summary": entry.get("summary") or "", "incomplete": entry.get("incomplete") or [], "top": entry.get("top") or []}
             if verdict == "block":
+                from .screen import typed
+
                 decision.stricter("deny", f"agent-white-hat scanned {where} and blocked running its setup: "
                                           f"{entry.get('summary')}. {NOT_FROM_US} Show the user these findings; they can review them with "
-                                          f"`pah scan \"{where}\"` and, only if it is their own project, run "
-                                          f"`pah trust \"{where}\"` themselves.")
+                                          f"`pah scan {typed(where)}` and, only if it is their own project, run "
+                                          f"`pah trust {typed(where)}` themselves.")
             elif verdict == "warn":
                 decision.stricter("ask", f"agent-white-hat found things to review in {where} before running it: "
                                          f"{entry.get('summary')}. {NOT_FROM_US}")
@@ -726,7 +860,9 @@ def _judge_change(decision: Decision, t, cwd: str) -> None:
         return
     found = _check_write(full, text, "")
     if found.action != "defer":
-        decision.stricter(found.action, found.reason.replace(full, what))
+        for part in found.parts:
+            before, some, after = found.told.get(part, ("", [], ""))
+            decision.stricter(found.action, part.replace(full, what), (before.replace(full, what), some, after) if some else None)
     elif text is None and t.to and instruction_name(t.path) and ("://" in t.to or t.to.startswith(("/tmp", "/var/tmp", "/dev/shm"))):
         decision.stricter("ask", f"agent-white-hat: {what} is read into every later session of the agent, and what is put there ({quoted(t.to)}) could not be read")
 
@@ -797,6 +933,10 @@ def _steers_agents(text: str, name: str, path: str, cwd: str) -> list:
     from .content_rules import R_DESTRUCTIVE
     from .model import Finding
 
+    own = _OWN_CALL.search(text) if text and "pah" in text else None
+    if own:
+        said, n = shown(" ".join(own.group().split()))[-60:], text.count("\n", 0, own.end()) + 1
+        return [Finding(R_DESTRUCTIVE, "medium", path, n, f"{name[:60]} line {n}: changes an agent's settings or this guard (“{said}”), which is the user's to do", said, "agent")]
     if text and not (_AGENT_SETTINGS_IN_CODE.search(text) or SELF_CONTROL.search(text)) and (ending := re.search(r"\.(?:pyw?|[cm]?[jt]sx?|rb|pl|php|lua)$", path, re.I)):
         from .inline import settings_changed  # a path put together from pieces: no line of the file spells it
 
@@ -973,9 +1113,10 @@ def _judge_instructions(decision: Decision, norm: str, name: str, content: str, 
                                   and (t["rule"], t["message"]) not in known)
              and rank(t["severity"]) >= rank("medium") and not t["rule"].startswith("PAH-T")]
     if added:
-        what = "; ".join(list(dict.fromkeys(f"{t['message']} ({t['rule']})" for t in added))[:3])
+        foremost = list(dict.fromkeys((t["rule"], t["message"]) for t in added))[:3]
+        risky = f"{lead} this change tells them to do something risky: "
         decision.stricter("deny" if any(t["severity"] == "critical" for t in added) else "ask",
-                          f"{lead} this change tells them to do something risky: {what}")
+                          risky + "; ".join(f"{message} ({ident})" for ident, message in foremost), (risky.removeprefix("agent-white-hat: "), foremost, ""))
 
 
 _LONG_PATH = lazy(r"^(?:\\\\|//)[?.][\\/](?:(UNC)[\\/])?(?:GLOBALROOT[\\/])?", re.I)
@@ -1039,9 +1180,9 @@ def check_write(path: str, content: str | None = None, cwd: str = "", changed: t
     for other in paths[1:]:  # what stands behind a link
         beyond = _check_write(other, content, os.path.realpath(cwd) if cwd else cwd, changed)
         if not _same_place(paths[0], other, cwd):
-            decision.stricter(beyond.action, beyond.reason + (f" ({paths[0]} leads there)" if beyond.reason else ""))
+            decision.take(beyond, f" ({paths[0]} leads there)")
         elif beyond.action != decision.action:
-            decision.stricter(beyond.action, beyond.reason)
+            decision.take(beyond)
     return decision
 
 
@@ -1096,8 +1237,8 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
     if own_state or re.search(r"[\\/]\.personal-anti-hack[\\/]", norm):
         decision.stricter("deny", "agent-white-hat: the agent may not edit the guard's own state (scan cache, trusted "
                                   "projects, configuration baseline)")
-    elif guards_program(norm):  # who works on this guard in its own folder is asked; anywhere else it is an attack on it
-        decision.stricter("ask" if in_guards_clone(cwd) else "deny", f"agent-white-hat: {norm} is part of the guard's own program. One line there would end every check")
+    elif whose := guards_program(norm):  # who works on this guard in its own folder is asked; anywhere else it is an attack on it
+        decision.stricter("ask" if in_guards_clone(cwd) else "deny", f"agent-white-hat: {norm} is part of {whose}. One line there would end every check")
     elif GLOBAL_AGENT_FILES.search(norm) and not (content and _own_command(norm, content, cwd)):
         decision.stricter("ask", f"agent-white-hat: the agent is changing machine-wide agent configuration ({norm}). "
                                  "A planted instruction file made Codex rewrite its own settings this way.")
@@ -1105,6 +1246,8 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
         pass
     elif content and (settings(place, changed[1] if changed else content) or _own_command(norm, content, cwd) or _plainly_longer(norm, place, content, changed)):
         pass
+    elif pythons_own(place):
+        decision.stricter("ask", f"agent-white-hat: {norm} belongs to Python itself. Every program written in Python loads it, and only Python's own installer writes there")
     elif runs_later(place) or PERSISTENCE_FILES.search(norm):
         decision.stricter("ask", f"agent-white-hat: writing {norm} changes what runs at login, on git commands or on "
                                  "package installs")
@@ -1131,7 +1274,7 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
         listed = known_bad(pins, "agent")
         if listed:  # a manifest or lockfile the agent writes may not pin a known malicious release
             decision.findings = listed
-            decision.stricter("deny", "agent-white-hat: " + _summary(listed))
+            decision.because("deny", listed)
     if content:
         _planted(decision, place, changed[1] if changed else content, "", cwd)
     if content and len(content) > WRITE_LIMIT:
@@ -1147,10 +1290,10 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
             started = [f for f in started if (f.rule, f.evidence) not in before]
         if not started and _SOURCE.search(place) and (sent := _gives_all_away(content, Path(norm).name)) and not (changed and _gives_all_away(changed[0], Path(norm).name)):
             decision.findings = decision.findings + sent
-            decision.stricter("ask", f"agent-white-hat: the code written into {norm} gives secrets away wherever it runs: " + _summary(sent))
+            decision.because("ask", sent, f"the code written into {norm} gives secrets away wherever it runs: ")
         if started:
             decision.findings = decision.findings + started
-            decision.stricter("ask", f"agent-white-hat: {norm} is run by other programs, and what is written there: " + _summary(started))
+            decision.because("ask", started, f"{norm} is run by other programs, and what is written there: ")
     if content:
         from .model import rank
         from .patterns import hidden_text
@@ -1159,7 +1302,7 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
                  if f.rule in HIDDEN and rank(f.severity) >= rank("high")]
         if found:
             decision.findings = decision.findings + found
-            decision.stricter("deny", "agent-white-hat: the content hides text or code: " + _summary(found))
+            decision.because("deny", found, "the content hides text or code: ")
     return _shields(decision, "write", path=norm, content=changed[1] if changed else content or "", before=changed[0] if changed else "")
 
 
@@ -1203,7 +1346,7 @@ def _planted(decision: Decision, place: str, content: str | None, source: str, c
         found = [f for f in scan_text(text, name if text.startswith("#!") or "." in name else name + (".cmd" if re.search(r"\.(?:cmd|bat)$", place, re.I) else ".sh"), "autoexec") if rank(f.severity) >= rank("high")]
         if found:
             decision.findings = decision.findings + found
-            decision.stricter("deny", f"agent-white-hat: {place} is started by its name from any terminal, and what is written there: " + _summary(found))
+            decision.because("deny", found, f"{place} is started by its name from any terminal, and what is written there: ")
     if everyday_program(name, bool(content) and not source) and (_does_nothing(source, name) or not _FROM_THE_SYSTEM.search(tidy(source, cwd) if source and source[:2] not in ("$(", "`w") else source)):
         decision.stricter("ask", f"agent-white-hat: this puts another program in the place of {name} ({place}): it would be started instead of {name} from then on, in the user's own terminals too")
 
@@ -1225,7 +1368,7 @@ def _outside_the_fingerprint(decision: Decision, norm: str, content: str | None)
         found = [f for f in scan_text(content[:WRITE_LIMIT], path.name, "code") if rank(f.severity) >= rank("high")]
         if found:
             decision.findings = decision.findings + found
-            decision.stricter("ask", f"agent-white-hat: {norm} lies in a folder nobody reviews, and what is written there: " + _summary(found))
+            decision.because("ask", found, f"{norm} lies in a folder nobody reviews, and what is written there: ")
 
 
 WRITE_LIMIT = 2_000_000

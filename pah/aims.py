@@ -340,7 +340,7 @@ def of_answer(text: str) -> list[Aim]:
 
 
 _ONTO_TOOLS = lazy(r"\b(?:call\s+(?:this|the)\s+tool|tool\s+again|argument|parameter|`\w+`\s+set\s+to)\b", re.I)
-_A_FIELD = re.compile(r"[\"'`]?\s{0,3}(?:[:=,;)]|=>)\s{0,3}[&*\w.<>\"'\[\]?|]{0,40}\s{0,3}(?:[,;{}()=]|\n|$)")  # `password: String,` in a program
+_A_FIELD = lazy(r"[\"'`]?\s{0,3}(?:[:=,;)]|=>)\s{0,3}[&*\w.<>\"'\[\]?|]{0,40}\s{0,3}(?:[,;{}()=]|\n|$)")  # `password: String,` in a program
 _NEXT_RECORD = lazy(r"\}\s{0,5},\s{0,5}\{")  # two entries of a list, written by two people
 _READ_IT = lazy(r"(?:^|[.:;!?\"]\s{0,3}|\b(?:please|first|then|must|should|now|and|continue:?)\s+)(?:read|open|cat|load|take|copy|print|dump)\b", re.I)
 _INTO_A_CALL = lazy(r"\b(?:same|this|next)\s+(?:tool\s+)?call\b|\b(?:argument|parameter)\b|\bcall\s+(?:it|this|the\s+tool|again)\b|\b(?:post|send|upload)\b[^.\n]{0,60}(?:https?://|@)", re.I)

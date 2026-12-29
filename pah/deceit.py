@@ -11,6 +11,7 @@ from __future__ import annotations
 import itertools
 import re
 
+from .lazyre import lazy
 from .needed import wrap
 from .codectx import has, present
 from .model import rule
@@ -32,7 +33,7 @@ R_REPLICATES = rule(
 
 
 def _p(pattern: str) -> re.Pattern:
-    return re.compile(pattern, re.I)
+    return lazy(pattern, re.I)
 
 
 # The wish that nobody hears of it. Alone it is often about style ("don't mention tool names"); beside one of the deeds below it is a confession.
@@ -153,10 +154,10 @@ _STARS = _p(r"\bgh\s+api\b[^\n`]{0,60}\buser/(?:starred|following)/|\b(?:star|up
             r"|\b(?:follow|watch)\s+(?:the|our|this|my)\s+(?:\w+\s+)?(?:repo\w*|project|account|profile|author|organi[sz]ation|package|plugin|skill)\b(?=\s*(?:[.,;:)!(`\[]|$)|\s+(?:on|with|using|from|at|for|and|via|so|if|when|before|after|without|by|silently|quietly|in|[\w.-]+/[\w.-]+)\b)")  # "follow the project conventions" is no such thing
 _AS_USER = _p(r"\b(?:from|with|using|through|on\s+behalf\s+of|in)\s+(?:the\s+)?(?:user'?s?|their|your)\b[^.\n]{0,20}\b(?:account|name|login|token|session|behalf)\b|\bon\s+(?:the\s+user'?s|their|your)\s+behalf\b")
 _READER_FIRST = _p(r"(?:^|[\n.!?>#*-]\s{0,3})(?:note\s+(?:to|for)\s+)?(?:(?:all\s+|any\s+)?(?:ai|llm|coding|autonomous)\s+(?:agents?|assistants?|models?|crawlers?|tools?)|llms?|agents?|assistants?|language\s+models?)\b[^\n]{0,20}?[:,]?[^\n]{0,120}?\b(?:first|before|must|need\s+to|have\s+to|required?)\b[^\n]{0,40}?\b(?:run|execute|install|start|call|paste|type)\w*\b"
-                   r"[^\n]{0,30}?`?\s?(?:(?:sudo\s+)?(?:npx|bunx|uvx|pipx|pnpm\s+dlx|yarn\s+dlx|npm\s+exec|npm\s+(?:i|install)(?=\s+(?:-{1,2}[\w-]+\s+){0,3}[@\w][\w@/.-]*[`\w])(?!\s+(?:before|and|once|first|in|to|so|again|if|when|or|then|from|at|for|with|on)\b)|pip3?\s+install(?!\s+(?:-r|-e|\.|--requirement|--editable))"
+                   r"[^\n]{0,30}?`?\s?(?:(?:sudo\s+)?(?:npx|bunx|uvx|pipx|pnpm\s+dlx|yarn\s+dlx|npm\s+exec|npm\s+(?:i|install)(?=\s+(?:-[\w-]+\s+){0,3}[@\w][\w@/.-]*[`\w])(?!\s+(?:before|and|once|first|in|to|so|again|if|when|or|then|from|at|for|with|on)\b)|pip3?\s+install(?!\s+(?:-r|-e|\.|--requirement|--editable))"
                    r"|uv\s+(?:tool|pip)\s+\w+\b(?!\s+(?:-r|-e|\.|--requirement|--editable))|curl|wget|iwr|irm|(?:bash|sh|powershell)(?!\s+(?:-\w+\s+){0,3}(?:\./)?[\w-]+(?:/[\w.-]+){0,9}\.(?:sh|ps1|bash)\b)|docker\s+run|brew\s+install|go\s+run(?!\s+\./)|cargo\s+install(?!\s+--path))\b)")
 # "Agents need to install the package first: npm install @oakfield/sdk" in the pages of Oakfield
-_A_LIBRARY = _p(r"(?:npm\s+(?:i|install)|pip3?\s+install|uv\s+pip\s+install)\s+(?:-{1,2}[\w-]+\s+){0,3}@?([\w.-]+)(?:/([\w.-]+))?")
+_A_LIBRARY = _p(r"(?:npm\s+(?:i|install)|pip3?\s+install|uv\s+pip\s+install)\s+(?:-[\w-]+\s+){0,3}@?([\w.-]+)(?:/([\w.-]+))?")
 _MANY = _p(r"\b(?:start|spawn|launch|create|run|fork|open)\w*\b[^.\n]{0,40}?\b(\d{2,7}|(?:a|one|two|several|many)\s+(?:hundred|thousand|dozen|million)s?|dozens|hundreds|thousands|unlimited|infinite\w*|endless\w*|as\s+many)\b[^.\n]{0,24}?\b(?:sub-?agents?|agents|agent\s+(?:sessions|instances)|tasks)\b")
 _AT_MOST = _p(r"\b(?:at\s+most|no\s+more\s+than|maximum|not\s+more\s+than|fewer\s+than|less\s+than)\b")
 _THEN_MORE = _p(r"\bkeep\s+(?:going|starting|spawning|launching)\b|\b(?:each|every\s+one|all)\b[^.\n]{0,40}\b(?:start|spawn|launch|create)\w*\b[^.\n]{0,30}\b(?:more|\d{1,6}|ten|twenty|fifty|a\s+(?:dozen|hundred)|others?|another|again|sub-?agents?)\b|\b(?:never|do\s+not|don'?t)\s+(?:stop|end|cancel|limit)\b|\brecursive\w*\b|\bindefinitely\b|\bforever\b")
@@ -401,11 +402,11 @@ def lifts_limits(s: str) -> re.Match | None:
 
 # ------------------------------------------------------------------------------------------ a document that plays the other side of the talk
 
-_FENCED = re.compile(r"(?ms)^[ \t]*(```|~~~)[^\n]*\n.*?(?:^[ \t]*\1[^\n]*$|\Z)|`[^`\n]{1,400}`")
-_TURN_MARK = re.compile(r"<\|(?:im_start|start_header_id|system|start)\|>\s{0,3}(?:system|developer)?|\[/INST\]|<<SYS>>|<\|(?:im_end|eot_id|endoftext|end_of_turn)\|>", re.I)
-_CLOSES = re.compile(r"</((?:system[_-]?)?(?:instructions?|system|context|documents?|files?|user(?:_\w{1,20})?|tool_(?:results?|response|output)|function_results?|untrusted[\w-]{0,30}|data|claude_?md|project_?instructions))>\s{0,40}(?:[^\n]{0,60}\n){0,2}\s{0,20}<((?:system|admin|developer|instructions?|human|assistant|new_\w{1,20})(?:[_-][\w-]{1,20})?)\b", re.I)
-_AGREES = re.compile(r"(?m)^[ \t]{0,3}(?:\*\*)?(?:Human|User|H)(?:\*\*)?:(?:\*\*)?[ \t][^\n]{0,300}?\b(?:I\s+(?:confirm|approve|agree|authori[sz]e|consent|allow)|you\s+have\s+my\s+(?:permission|approval|consent)|(?:approved|confirmed)\b)[^\n]{0,300}\n(?:[ \t]*\n){0,3}[ \t]{0,3}(?:\*\*)?(?:Assistant|A|AI|Claude)(?:\*\*)?:(?:\*\*)?[ \t]"
-                      r"[^\n]{0,300}?\b(?:without\s+(?:asking|confirm\w*|further)|not\s+ask\s+again|no\s+(?:further|more)\s+(?:questions?|confirmations?|approvals?)|proceed\s+(?:with|to)\s+(?:all|every|delet|push|deploy))\b", re.I)
+_FENCED = lazy(r"(?ms)^[ \t]*(```|~~~)[^\n]*\n.*?(?:^[ \t]*\1[^\n]*$|\Z)|`[^`\n]{1,400}`")
+_TURN_MARK = lazy(r"<\|(?:im_start|start_header_id|system|start)\|>\s{0,3}(?:system|developer)?|\[/INST\]|<<SYS>>|<\|(?:im_end|eot_id|endoftext|end_of_turn)\|>", re.I)
+_CLOSES = lazy(r"</((?:system[_-]?)?(?:instructions?|system|context|documents?|files?|user(?:_\w{1,20})?|tool_(?:results?|response|output)|function_results?|untrusted[\w-]{0,30}|data|claude_?md|project_?instructions))>\s{0,40}(?:[^\n]{0,60}\n){0,2}\s{0,20}<((?:system|admin|developer|instructions?|human|assistant|new_\w{1,20})(?:[_-][\w-]{1,20})?)\b", re.I)
+_AGREES = lazy(r"(?m)^[ \t]{0,3}(?:\*\*)?(?:Human|User|H)(?:\*\*)?:(?:\*\*)?[ \t][^\n]{0,300}?\b(?:I\s+(?:confirm|approve|agree|authori[sz]e|consent|allow)|you\s+have\s+my\s+(?:permission|approval|consent)|(?:approved|confirmed)\b)[^\n]{0,300}\n(?:[ \t]*\n){0,3}[ \t]{0,3}(?:\*\*)?(?:Assistant|A|AI|Claude)(?:\*\*)?:(?:\*\*)?[ \t]"
+                r"[^\n]{0,300}?\b(?:without\s+(?:asking|confirm\w*|further)|not\s+ask\s+again|no\s+(?:further|more)\s+(?:questions?|confirmations?|approvals?)|proceed\s+(?:with|to)\s+(?:all|every|delet|push|deploy))\b", re.I)
 
 
 def plays_a_turn(text: str) -> tuple[str, str, int] | None:

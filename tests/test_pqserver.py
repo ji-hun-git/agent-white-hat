@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the state of the person running the tests
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pah import cli, pqc, pqserver  # noqa: E402

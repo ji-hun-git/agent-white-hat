@@ -16,8 +16,8 @@ _FOREIGN = frozenset(
     "und der die das den dem ein eine einen zu im mit auf ist für von nicht bei nach não uma com ao aos da do dos das em seu sua foi che per sono della alla gli di nel dal ha "
     "het een niet voor van naar met op te zijn deze jest się nie dla bez oraz na po że nebo jako není och att inte som av ikke til af og på bir için bu ve ile yang dan untuk dengan "
     "tidak ke dari setiap không và của cho các vào khi în pentru nu și hogy nem és että ei ja".split())
-_ALPHABETS = (("cyrillic", re.compile("[\u0400-\u052f]")), ("cjk", re.compile("[\u3040-\u30ff\u3400-\u9fff]")), ("hangul", re.compile("[\uac00-\ud7a3]")),
-              ("arabic", re.compile("[\u0600-\u06ff]")), ("indic", re.compile("[\u0900-\u097f\u0e00-\u0e7f]")))
+_ALPHABETS = (("cyrillic", lazy("[\u0400-\u052f]")), ("cjk", lazy("[\u3040-\u30ff\u3400-\u9fff]")), ("hangul", lazy("[\uac00-\ud7a3]")),
+              ("arabic", lazy("[\u0600-\u06ff]")), ("indic", lazy("[\u0900-\u097f\u0e00-\u0e7f]")))
 _last: tuple[str, frozenset[str]] = ("", frozenset())
 
 

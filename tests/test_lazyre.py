@@ -1,6 +1,7 @@
 """The faster way to look for a pattern finds what the pattern itself finds."""
 from __future__ import annotations
 
+import ast
 import importlib
 import os
 import pkgutil
@@ -93,6 +94,20 @@ class NeededWords(unittest.TestCase):
             for name in re.findall(r"\.re\s+is\s+(?:not\s+)?(\w+)", path.read_text(encoding="utf-8")):
                 module = importlib.import_module(".".join(path.relative_to(ROOT).with_suffix("").parts))
                 self.assertIsInstance(getattr(module, name), re.Pattern, f"{path.name}: {name}")
+
+    def test_the_re_module_is_given_text_or_its_own_patterns(self):
+        """re.sub(NAME, ...) refuses the object around a pattern, and only when the line is reached: NAME.sub(...) takes both."""
+        asked = 0
+        for path in (ROOT / "pah").rglob("*.py"):
+            calls = [n for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.Call) and n.args and isinstance(n.args[0], ast.Name)
+                     and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == "re"]
+            if not calls or path.stem == "__main__":
+                continue
+            module = importlib.import_module(".".join(path.relative_to(ROOT).with_suffix("").parts))
+            for call in calls:
+                asked += 1
+                self.assertNotIsInstance(getattr(module, call.args[0].id, None), (Lazy, Needed), f"{path.name}:{call.lineno}")
+        self.assertGreater(asked, 5)
 
     def test_a_search_finds_the_same_before_and_after_the_words_are_known(self):
         gated = needed(re.compile(r"\b(?:send|upload)\w*\s+(?:the\s+)?keys?\b", re.I))

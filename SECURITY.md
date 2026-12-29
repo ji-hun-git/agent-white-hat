@@ -12,8 +12,9 @@ here: please report it the same way, ideally with an inert test case in the form
 - **It never runs code from what it scans.** Repositories, archives, packages and skills are read as bytes. The only
   program it starts while scanning is `git`, with hooks and fsmonitor disabled, to clone a URL or to read symbolic
   links from the index.
-- **It keeps scanned code out of its own imports.** The Claude Code hooks and commands run Python in isolated mode
-  (`python -I`), so a `json.py` or `pah/` folder in the project being worked on cannot replace its modules.
+- **It keeps scanned code out of its own imports.** The hooks and commands run Python in isolated mode without
+  site-packages (`python -I -S`), so a `json.py` or `pah/` folder in the project being worked on, a module written beside
+  the guard's own files, or a `.pth` file that a package left behind cannot replace its modules or run before it.
 - **It sends nothing unless you ask.** `--online` sends package names (and pinned versions) to registry.npmjs.org,
   pypi.org and api.osv.dev. `--deep` sends prepared evidence (excerpts of the scanned files) to the model provider whose
   key you set. Nothing else leaves the machine.

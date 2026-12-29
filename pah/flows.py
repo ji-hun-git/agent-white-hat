@@ -17,9 +17,9 @@ Used by the surface handlers (a repository's agent settings) and by checkup (the
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 from .model import rule
+from .plaindata import dataclass
 from .text import a_list
 
 

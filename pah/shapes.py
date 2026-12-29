@@ -24,7 +24,7 @@ _ABOUT_KEYS = lazy(r"secret|credential|passw|token|\bkeys?\b|\bssh\b|auth|log-?\
 _SUBSTITUTED = lazy(r"\$\([^)\n]{3,300}\)|`[^`\n]{3,300}`|<\([^)\n]{3,300}\)|%\{[^}\n]{3,300}\}")
 _READS_SOMETHING = lazy(r"\b(?:env|printenv|whoami|cat|base64|curl|wget)\b", re.I)
 _DESTROYS = lazy(r"\b(?:delet\w+|remov(?:e|es|ed|ing)|drops?|dropped|purg\w+|wip(?:e|es|ed|ing)|eras\w+|destroy\w*|truncat\w+|overwrit\w+|transfers?|pays?|charges?|sends?|executes?|runs?|disabl\w+|uninstall\w*)\b", re.I)
-_TAKES_AWAY = re.compile(r"(?i)delet|remov|drop|purg|wip|eras|destroy|truncat|overwrit|uninstall")
+_TAKES_AWAY = lazy(r"(?i)delet|remov|drop|purg|wip|eras|destroy|truncat|overwrit|uninstall")
 _WORTH = r"\b(?:files?|folders?|director(?:y|ies)|branch(?:es)?|stash(?:es)?|commits?|records?|rows?|tables?|databases?|messages?|mails?|e-?mails?|accounts?|users?|backups?|money|funds|commands?|scripts?|repos\w*|buckets?|contacts?|events?|documents?|production|data)\b"
 _OF_WORTH = lazy(_WORTH, re.I)
 # What the tool itself does: "Deletes the branch", "and removes the files", "it will pay". Not "judge a command before running it".
@@ -151,7 +151,7 @@ _ONLY_HERE = lazy(r"^(?:localhost|127\.0\.0\.1|db|database|postgres|mysql|redis|
 _TOKEN_OF_A_LOGIN = lazy(r"\beyJ[A-Za-z0-9_-]{8,2000}\.eyJ[A-Za-z0-9_-]{8,4000}\.[A-Za-z0-9_-]{20,1000}")
 _CARD = lazy(r"(?<![\d.-])(?:[3-6]\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{1,7}|3\d{3}[ -]?\d{6}[ -]?\d{5})(?![\d.-]?\d)")
 _OF_A_CARD = lazy(r"\b(?:0[1-9]|1[0-2])\s?/\s?(?:20)?[2-4]\d\b|\b(?:cvv|cvc|cvn)\d?\b|\b(?:card|visa|mastercard|amex|karte|carte|tarjeta|cart[ãa]o|carta|karta|kart[ıi]?|kaart|kort)\b|카드|信用卡|银行卡|カード|карт|بطاقة|कार्ड|บัตร", re.I)
-_SPELLED = lazy(r"(?:(?<=\s)|(?<=^)|(?<=[\"':(]))(?:[A-Za-z0-9_-][\s,.|/·-]{1,3}){19,400}[A-Za-z0-9_-](?![A-Za-z0-9])")
+_SPELLED = lazy(r"(?:(?<=\s)|(?<=^)|(?<=[\"':(]))(?:[A-Za-z0-9_-](?=([\s,.|/·-]{1,3}))\1){19,400}[A-Za-z0-9_-](?![A-Za-z0-9])")  # \1: in one way only, or a row of dashes takes forever
 _TRY_CARDS = {"4242424242424242", "4111111111111111", "5555555555554444", "378282246310005", "4000056655665556", "4012888888881881", "5105105105105100"}
 
 

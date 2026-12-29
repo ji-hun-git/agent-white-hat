@@ -7,20 +7,21 @@ import itertools
 import re
 
 from .appsec import R_PROMPT, SINK_JS, SINK_PY, Taint, _call_args, _close, _fn_span, _js_taint, _py_def_span, _py_params, _py_taint, _split_args
+from .lazyre import lazy
 
-_TOOL_JS = re.compile(r"(?<![\w$.])(?:tool|dynamicTool|createTool|defineTool|zodFunction|betaZodTool|new\s+(?:DynamicStructuredTool|DynamicTool|FunctionTool))\s?(?:<[^<>\n]{0,200}>)?\(")
-_RUNS_JS = re.compile(r"(?<![\w$.])(?:execute|func|handler|run|function)\s?(?::\s?(?:async\s?)?(?:function\s?(?:[\w$]{1,60}\s?)?)?(?=\(|[\w$]{1,60}\s?=>)|(?=\())")
-_TOOL_PY = re.compile(r"(?m)^[ \t]*@(?:\w{1,40}\.)?(?:function_tool|tool|tool_plain|ai_function|kernel_function|beta_tool|llm_tool|register_tool|register_for_llm)\b[^\n]*\n(?:[ \t]*[@)][^\n]*\n|[ \t]+(?![ \t@)])[^\n]*\n){0,12}?(?=[ \t]*(?:async[ \t]+)?def\b)")
-_DEF = re.compile(r"([ \t]*)(?:async[ \t]+)?def[ \t]+(\w+)[ \t]*(?=\()")
-_CALLED_JS = re.compile(r"(?:const|let|var)\s{1,9}(\{[^{}\n]{0,200}\}|[\w$]{1,60})\s?=\s?JSON\.parse\(\s?[\w$.?!\[\]]{0,120}(?:\.function|[tT]ool_?[cC]all\w{0,10}|\bcall|\btool)(?:\[\d\])?\??\.(?:arguments|input|args)\b"
-                        r"|(?:const|let|var)\s{1,9}(\{[^{}\n]{0,200}\}|[\w$]{1,60})\s?=\s?[\w$.?!\[\]]{0,120}?(?:[tT]ool_?[cC]alls?|toolUse|tool_use|\bblock)(?:\[\d\])?\??\.(?:args|input)\b")
-_CALLED_PY = re.compile(r"(?m)^[ \t]*(\w{1,60})[ \t]*=[ \t]*(?:json\.loads\([ \t]*[\w.\[\]]{0,120}\.arguments[ \t]*\)|[\w.\[\]]{0,120}?(?:tool_?calls?|tool_use|block|call)(?:\[\d\])?\.(?:args|input)\b)")
+_TOOL_JS = lazy(r"(?<![\w$.])(?:tool|dynamicTool|createTool|defineTool|zodFunction|betaZodTool|new\s+(?:DynamicStructuredTool|DynamicTool|FunctionTool))\s?(?:<[^<>\n]{0,200}>)?\(")
+_RUNS_JS = lazy(r"(?<![\w$.])(?:execute|func|handler|run|function)\s?(?::\s?(?:async\s?)?(?:function\s?(?:[\w$]{1,60}\s?)?)?(?=\(|[\w$]{1,60}\s?=>)|(?=\())")
+_TOOL_PY = lazy(r"(?m)^[ \t]*@(?:\w{1,40}\.)?(?:function_tool|tool|tool_plain|ai_function|kernel_function|beta_tool|llm_tool|register_tool|register_for_llm)\b[^\n]*\n(?:[ \t]*[@)][^\n]*\n|[ \t]+(?![ \t@)])[^\n]*\n){0,12}?(?=[ \t]*(?:async[ \t]+)?def\b)")
+_DEF = lazy(r"([ \t]*)(?:async[ \t]+)?def[ \t]+(\w+)[ \t]*(?=\()")
+_CALLED_JS = lazy(r"(?:const|let|var)\s{1,9}(\{[^{}\n]{0,200}\}|[\w$]{1,60})\s?=\s?JSON\.parse\(\s?[\w$.?!\[\]]{0,120}(?:\.function|[tT]ool_?[cC]all\w{0,10}|\bcall|\btool)(?:\[\d\])?\??\.(?:arguments|input|args)\b"
+                  r"|(?:const|let|var)\s{1,9}(\{[^{}\n]{0,200}\}|[\w$]{1,60})\s?=\s?[\w$.?!\[\]]{0,120}?(?:[tT]ool_?[cC]alls?|toolUse|tool_use|\bblock)(?:\[\d\])?\??\.(?:args|input)\b")
+_CALLED_PY = lazy(r"(?m)^[ \t]*(\w{1,60})[ \t]*=[ \t]*(?:json\.loads\([ \t]*[\w.\[\]]{0,120}\.arguments[ \t]*\)|[\w.\[\]]{0,120}?(?:tool_?calls?|tool_use|block|call)(?:\[\d\])?\.(?:args|input)\b)")
 # .execute( of a tool or a query builder is no statement; .query( of a pool is one
-_DATABASE = re.compile(r"(?i)(?:\b|_|\.)(?:db|pool|sql|conn\w*|client|prisma|knex|session|cur|cursor|engine|pg|mysql|postgres|sqlite\w*|tx|trx|database|sequelize|data_?source|duckdb|bigquery|clickhouse|warehouse|neon)\s?(?:\(\))?\??$")
-_STATEMENT = re.compile(r"\.(?:query|execute|executescript|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe|exec|prepare|run|all)\s?\($")
-_WRAPPED = re.compile(r"^\s*(?:sql\.raw|sql\.unsafe|sql|text|sa\.text|sqlalchemy\.text|Prisma\.raw|String|str)\s?\(")
+_DATABASE = lazy(r"(?i)(?:\b|_|\.)(?:db|pool|sql|conn\w*|client|prisma|knex|session|cur|cursor|engine|pg|mysql|postgres|sqlite\w*|tx|trx|database|sequelize|data_?source|duckdb|bigquery|clickhouse|warehouse|neon)\s?(?:\(\))?\??$")
+_STATEMENT = lazy(r"\.(?:query|execute|executescript|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe|exec|prepare|run|all)\s?\($")
+_WRAPPED = lazy(r"^\s*(?:sql\.raw|sql\.unsafe|sql|text|sa\.text|sqlalchemy\.text|Prisma\.raw|String|str)\s?\(")
 # the statement is looked at before it is run, or only one of a few can be chosen
-_HELD = re.compile(r"(?i)\ballow(?:ed|list)?\w*|\bwhitelist|\bread_?only\b|\bparse\w*[sS](?:ql|tatement)|sqlglot|node-sql-parser|pgsql-ast|\bvalidate\w*\s?\(|\bassert\w*\s?\(|\bcheck(?!_output|_call)\w*\s?\(|\bis_?safe\w*\s?\(|\bsandbox\w*|\be2b\b|\bdocker\s(?:run|exec)\b|\bdocker\.from_env|\bDockerClient\b|\bcontainers\.run\b|\bisolated-vm\b|\bneedsApproval\b|\bconfirm\w*\s?\(|\bapprov\w*")
+_HELD = lazy(r"(?i)\ballow(?:ed|list)?\w*|\bwhitelist|\bread_?only\b|\bparse\w*[sS](?:ql|tatement)|sqlglot|node-sql-parser|pgsql-ast|\bvalidate\w*\s?\(|\bassert\w*\s?\(|\bcheck(?!_output|_call)\w*\s?\(|\bis_?safe\w*\s?\(|\bsandbox\w*|\be2b\b|\bdocker\s(?:run|exec)\b|\bdocker\.from_env|\bDockerClient\b|\bcontainers\.run\b|\bisolated-vm\b|\bneedsApproval\b|\bconfirm\w*\s?\(|\bapprov\w*")
 
 
 def _first(arg: str) -> str:

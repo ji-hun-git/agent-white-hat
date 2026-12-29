@@ -4,10 +4,10 @@ list of what is allowed, quoting, and a look at where a path ends up all end the
 from __future__ import annotations
 
 import ast
-import re
 from typing import NamedTuple
 
 from ..deobfuscate import deobfuscate
+from ..lazyre import lazy
 from ..pyflow import parse
 
 GIVEN_TO_A_MODEL = frozenset(("tool", "resource", "prompt", "call_tool"))
@@ -32,7 +32,7 @@ RUNS_TEXT = frozenset(("-c", "-lc", "-ic", "-command", "-e", "/c", "/k", "-cl", 
 _OPENS_ITSELF = frozenset(("read_text", "read_bytes", "write_text", "write_bytes", "unlink", "rmdir", "touch", "iterdir", "rename", "hardlink_to", "symlink_to", "mkdir"))
 _OPENS_GIVEN = {"open": ("", "io", "aiofiles", "codecs", "gzip", "bz2", "lzma", "Image", "anyio", "os", "tarfile"), "remove": ("os",), "unlink": ("os",), "listdir": ("os",), "scandir": ("os",), "rmtree": ("shutil",), "copy": ("shutil",),
                 "copyfile": ("shutil",), "copy2": ("shutil",), "move": ("shutil",), "open_file": ("anyio",), "read_csv": ("pd", "pandas"), "read_excel": ("pd", "pandas"), "loadtxt": ("np", "numpy"), "FileResponse": ("",)}
-_A_DATABASE = re.compile(r"(?i)(?:^|_)(?:db|pool|sql|conn\w*|client|session|cur|cursor|engine|pg|mysql|postgres|sqlite\w*|tx|trx|database|data_?source|duckdb|bigquery|clickhouse|warehouse|neon)$")
+_A_DATABASE = lazy(r"(?i)(?:^|_)(?:db|pool|sql|conn\w*|client|session|cur|cursor|engine|pg|mysql|postgres|sqlite\w*|tx|trx|database|data_?source|duckdb|bigquery|clickhouse|warehouse|neon)$")
 _SHELL_META = set(";&|$`<>()'\"\n ")
 _MOST_STEPS = 400_000
 

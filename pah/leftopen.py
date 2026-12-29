@@ -20,15 +20,15 @@ from .lazyre import lazy
 # --------------------------------------------------------------------------------------------- the secret that signs sessions and tokens
 
 _TEXT = r"(['\"`])(?P<said>[^'\"`\n$]{1,200})\1"
-_SAID = re.compile(rf"\s{{0,40}}{_TEXT}\s{{0,40}}(?:as\s+\w{{1,60}}\s{{0,40}})?$")
-_ELSE_SAID = re.compile(rf"(?s)\s{{0,40}}(?:(?:\(\s{{0,9}})?(?:process\.env|import\.meta\.env|Deno\.env|Bun\.env|env)\b[^|?{{}};]{{1,120}}(?:\|\||\?\?)|(?:os\.)?(?:environ\.get|getenv|environ\[[^\]]{{1,60}}\]\s{{0,9}}or|environ\.get\([^()]{{1,60}}\)\s{{0,9}}or|getenv\([^()]{{1,60}}\)\s{{0,9}}or)\s{{0,9}}(?:\(\s{{0,40}}['\"]\w{{1,60}}['\"]\s{{0,9}},)?|(?:config|env|decouple\.config|envstr)\(\s{{0,40}}['\"]\w{{1,60}}['\"]\s{{0,9}},(?:\s{{0,40}}default\s{{0,9}}=)?)\s{{0,40}}{_TEXT}")
+_SAID = lazy(rf"\s{{0,40}}{_TEXT}\s{{0,40}}(?:as\s+\w{{1,60}}\s{{0,40}})?$")
+_ELSE_SAID = lazy(rf"(?s)\s{{0,40}}(?:(?:\(\s{{0,9}})?(?:process\.env|import\.meta\.env|Deno\.env|Bun\.env|env)\b[^|?{{}};]{{1,120}}(?:\|\||\?\?)|(?:os\.)?(?:environ\.get|getenv|environ\[[^\]]{{1,60}}\]\s{{0,9}}or|environ\.get\([^()]{{1,60}}\)\s{{0,9}}or|getenv\([^()]{{1,60}}\)\s{{0,9}}or)\s{{0,9}}(?:\(\s{{0,40}}['\"]\w{{1,60}}['\"]\s{{0,9}},)?|(?:config|env|decouple\.config|envstr)\(\s{{0,40}}['\"]\w{{1,60}}['\"]\s{{0,9}},(?:\s{{0,40}}default\s{{0,9}}=)?)\s{{0,40}}{_TEXT}")
 _JWT_JS = lazy(r"\b(?:jwt|jsonwebtoken|JWT|jsonWebToken)\.(?:sign|verify)\s*\(")
 _JWT_PY = lazy(r"\b(?:jwt|pyjwt|jose\.jwt)\.(?:encode|decode)\s*\(")
 _KEEPS_SESSION = lazy(r"(?<![\w$.])(?:session|expressSession|cookieSession)\s*\(\s*(?=\{)")
 _ENCODED = lazy(r"new\s+TextEncoder\(\)\.encode\s*\(|createSecretKey\s*\(\s*(?:Buffer\.from\s*\()?")
 _OF_FLASK = lazy(r"(?m)^[ \t]*(?:\w{1,40}\.secret_key|\w{1,40}\.config\[\s*['\"](?:SECRET_KEY|JWT_SECRET_KEY)['\"]\s*\]|SECRET_KEY|JWT_SECRET(?:_KEY)?)\s*(?::\s*str\s*)?=(?!=)\s*")
-_ASIDE = re.compile(r"(?i)(?:^|/)(?:examples?|samples?|demos?|docs?|documentation|scripts?|seeds?|fixtures?|benchmarks?|e2e|playground|templates?|stories|cookbook)(?:/|$)|\.(?:example|sample|test|spec|stories)\.")
-_ONLY_LOCAL = re.compile(r"(?i)NODE_ENV|is_?dev|is_?prod|\bDEBUG\b|environment|\btesting\b")
+_ASIDE = lazy(r"(?i)(?:^|/)(?:examples?|samples?|demos?|docs?|documentation|scripts?|seeds?|fixtures?|benchmarks?|e2e|playground|templates?|stories|cookbook)(?:/|$)|\.(?:example|sample|test|spec|stories)\.")
+_ONLY_LOCAL = lazy(r"(?i)NODE_ENV|is_?dev|is_?prod|\bDEBUG\b|environment|\btesting\b")
 _REFUSES = r"(?s)(?:if\s*\(?[^\n{{}}]{{0,200}}{0}[^\n]{{0,200}}\s*(?:\{{\s*|:\s*)?[^{{}}]{{0,300}}?\b(?:throw|raise|exit|abort)\b)"
 
 
@@ -121,7 +121,7 @@ def session_numbers(src, out) -> None:
 _PEOPLE = r"(?:user|owner|author|customer|patient|student|employee|member|buyer|seller|client|created_?by|sender|recipient)(?:_?id)?"
 _LISTS_JS = lazy(r"(?<![\w$.])([\w$.]{1,120})\s?\.\s?(findMany|findAll|findAndCountAll|find)\s?\(")
 _LISTS_PY = lazy(rf"(?i)(?<![\w.])([A-Z]\w{{0,60}})\.(?:query\.filter_by|objects\.filter)\(\s?{_PEOPLE}(?:__id)?\s?=\s?([\w.\[\]'\"()]{{1,120}})\s?\)|\bquery\(\s?(?:\w+\.)?([A-Z]\w{{0,60}})\s?\)\s?\.\s?filter\(\s?(?:\w+\.)?\3\.{_PEOPLE}\s?==\s?([\w.\[\]'\"()]{{1,120}})\s?\)")
-_ASKS_WHO_PY = re.compile(r"(?:==|!=|\bis\b|\bin\b)\s{0,9}(?:current_user|request\.user|g\.user|user\b|session\[)|(?:current_user|request\.user|g\.user|session\[[^\]]{1,40}\])[\w.\[\]'\"]{0,80}\s{0,9}(?:==|!=)|(?i:has_perm|permission|admin|staff|superuser|role|owner_only|authorize)")
+_ASKS_WHO_PY = lazy(r"(?:==|!=|\bis\b|\bin\b)\s{0,9}(?:current_user|request\.user|g\.user|user\b|session\[)|(?:current_user|request\.user|g\.user|session\[[^\]]{1,40}\])[\w.\[\]'\"]{0,80}\s{0,9}(?:==|!=)|(?i:has_perm|permission|admin|staff|superuser|role|owner_only|authorize)")
 
 
 def lists_of_others(h: Handler, project, out) -> None:
@@ -169,9 +169,9 @@ def lists_of_others(h: Handler, project, out) -> None:
 
 # --------------------------------------------------------------------------------------------- a tool that believes who the model says is asking
 
-_WHO_FIELD = re.compile(r"(?i)^(?:user|customer|account|patient|member|employee|client|student|owner)_?id$|^uid$")
-_READS_ROWS = re.compile(r"(?i)\bprisma\.|\bdb\b|\bsupabase\b|\.query\b|\bselect\b|\bcursor\b|\.execute\(|\.find(?:Many|One|First|Unique|_one)?\(|(?:Db|DB|Database|Repo|Repository|Store)\(|\bget_\w{0,60}(?:user|order|transaction|account|invoice|payment|message)\w{0,40}\(|\bconn\b")
-_KNOWS_WHO = re.compile(r"(?i)\bsession\.user|current_?user|\bctx\.|\bcontext\b|\bruntime\b|InjectedState|RunnableConfig|\bauth\(|get_?user\(|get_?session|\bstate\[|\bdeps\b|contextvar|authorize|permission|needsApproval")
+_WHO_FIELD = lazy(r"(?i)^(?:user|customer|account|patient|member|employee|client|student|owner)_?id$|^uid$")
+_READS_ROWS = lazy(r"(?i)\bprisma\.|\bdb\b|\bsupabase\b|\.query\b|\bselect\b|\bcursor\b|\.execute\(|\.find(?:Many|One|First|Unique|_one)?\(|(?:Db|DB|Database|Repo|Repository|Store)\(|\bget_\w{0,60}(?:user|order|transaction|account|invoice|payment|message)\w{0,40}\(|\bconn\b")
+_KNOWS_WHO = lazy(r"(?i)\bsession\.user|current_?user|\bctx\.|\bcontext\b|\bruntime\b|InjectedState|RunnableConfig|\bauth\(|get_?user\(|get_?session|\bstate\[|\bdeps\b|contextvar|authorize|permission|needsApproval")
 _FUNC_TOOL = lazy(r"\b(?:Tool|StructuredTool)\s*\([^()]{0,600}?\bfunc\s*=\s*(\w{1,60})|\bfrom_function\(\s*(?:func\s*=\s*)?(\w{1,60})")
 
 
@@ -199,7 +199,7 @@ def believed_ids(src, out, tools) -> None:
 # --------------------------------------------------------------------------------------------- forms and views of Django
 
 _MODEL_FORM = lazy(r"(?m)^class\s+(\w{1,80})\s*\([^)\n]{0,200}ModelForm\b[^)\n]{0,100}\)\s*:")
-_USERS = re.compile(r"\bmodel\s*=\s*(?:\w+\.)?(?:User|CustomUser|get_user_model\(\))\s*(?:\n|#|$)")
+_USERS = lazy(r"\bmodel\s*=\s*(?:\w+\.)?(?:User|CustomUser|get_user_model\(\))\s*(?:\n|#|$)")
 
 
 def forms_that_make_admins(src, project, out) -> None:
@@ -220,9 +220,9 @@ def forms_that_make_admins(src, project, out) -> None:
         out.add(R_MASS, "high" if uses else "medium", src, at, f"{m.group(1)} takes every column of the user it does not leave out, and is_superuser is not left out: whoever fills it in makes themselves an administrator. List the fields it may set")
 
 
-_ROLE_WORDS = re.compile(r"(?i)has_perm|is_superuser|is_staff|user_passes_test|\brole\b|in_group|groups\.filter|is_admin")
-_GIVES_ROLE = re.compile(r"\.(?:user_set|groups|user_permissions)\.(?:add|set|remove)\(|\.is_(?:staff|superuser|admin)\s*=(?!=)|\.role\s*=(?!=)")
-_POSTED = re.compile(r"(?m)^([ \t]+)if\s+request\.method\s*==\s*['\"]POST['\"]\s*:")
+_ROLE_WORDS = lazy(r"(?i)has_perm|is_superuser|is_staff|user_passes_test|\brole\b|in_group|groups\.filter|is_admin")
+_GIVES_ROLE = lazy(r"\.(?:user_set|groups|user_permissions)\.(?:add|set|remove)\(|\.is_(?:staff|superuser|admin)\s*=(?!=)|\.role\s*=(?!=)")
+_POSTED = lazy(r"(?m)^([ \t]+)if\s+request\.method\s*==\s*['\"]POST['\"]\s*:")
 
 
 def role_asked_when_shown(h: Handler, out) -> None:
@@ -235,15 +235,15 @@ def role_asked_when_shown(h: Handler, out) -> None:
     ends = re.compile(rf"(?m)^[ \t]{{0,{len(m.group(1))}}}\S").search(h.body, m.end())
     sent, shown = h.body[m.end():ends.start() if ends else len(h.body)], h.body[ends.start():] if ends else ""
     given = _GIVES_ROLE.search(sent)
-    if given and not _ROLE_WORDS.search(h.body[:m.start()] + re.sub(_GIVES_ROLE, " ", sent)) and re.search(r"has_perm|is_superuser|is_staff|is_admin|user_passes_test", shown):
+    if given and not _ROLE_WORDS.search(h.body[:m.start()] + _GIVES_ROLE.sub(" ", sent)) and re.search(r"has_perm|is_superuser|is_staff|is_admin|user_passes_test", shown):
         out.add(R_ADMIN, "high", h.src, h.start + m.end() + given.start(), f"{h.where} asks for the right when it shows the form and not when it takes it in: whoever sends the form gives out roles")
 
 
 # --------------------------------------------------------------------------------------------- values inside a script of the page
 
 _SCRIPT = lazy(r"(?is)<script(?![^>]{0,600}\bsrc\s*=)(?![^>]{0,600}\btype\s*=\s*['\"](?:application/|text/(?!javascript)))[^>]{0,600}>")
-_PUT_IN = re.compile(r"(?:=|\(|,|:|\[|\+|\breturn)\s*(?:<%=\s*([A-Za-z_]\w{0,60})\s*%>|\{\{\s*([A-Za-z_]\w{0,60})\s*\}\})\s*[;,)\]}\n]")
-_MADE_PLAIN = re.compile(r"\b(?:Number|parseInt|parseFloat|int|float|Boolean|bool|JSON\.stringify|json\.dumps|encodeURIComponent)\s*\(")
+_PUT_IN = lazy(r"(?:=|\(|,|:|\[|\+|\breturn)\s*(?:<%=\s*([A-Za-z_]\w{0,60})\s*%>|\{\{\s*([A-Za-z_]\w{0,60})\s*\}\})\s*[;,)\]}\n]")
+_MADE_PLAIN = lazy(r"\b(?:Number|parseInt|parseFloat|int|float|Boolean|bool|JSON\.stringify|json\.dumps|encodeURIComponent)\s*\(")
 
 
 def words_in_scripts(project, out) -> None:
@@ -287,8 +287,8 @@ def words_in_scripts(project, out) -> None:
 _FROM_LINK = lazy(r"\b(?:const|let|var)\s+([\w$]{1,60})\s?=\s?(?:decodeURIComponent\(\s?)?(?:[\w$.]{0,60}(?:[pP]arams|[qQ]uery|URLSearchParams\([^()\n]{0,80}\)|useSearchParams\(\)))\??\.get\(\s?['\"](\w{1,40})['\"]\s?\)")
 _HELD_LINK = lazy(r"\b(?:const|let|var)\s+([\w$]{1,60})\s?=\s?(?:new\s+URLSearchParams\(|useSearchParams\(|new\s+URL\([^\n;]{1,120}\)\.searchParams)")
 _OPENS = lazy(r"(?:\b(?:window|document|globalThis|self|top)\.)?\blocation(?:\.href)?\s?=(?!=)\s?([^;\n]{1,200})|\blocation\.(?:assign|replace)\s?\(\s?([^\n;]{1,200})|<a\b[^<>]{0,300}?\bhref=\{\s?([^{}\n]{1,120})\}")
-_LOOKED_OVER = re.compile(r"(?i)startsWith\(\s?['\"`/]|new URL\(|safe|sanitiz|valid|allow|whitelist|isRelative|isInternal|isLocal|\.origin\b|\.test\(|\.match\(|https?:/?/?['\"`]?\s?\)|includes\(|===\s?['\"]|\bswitch\b")
-_THEIRS = re.compile(r"(?i)^(?:[\w$]+\.)*(?:user|profile|author|member|candidate|seller|vendor|commenter|creator|employee|applicant|freelancer)(?:Data|Info|Profile)?\??\.(?:website|website_?url|web_?site|home_?page|portfolio|portfolio_?url|blog|blog_?url|personal_?site)$")
+_LOOKED_OVER = lazy(r"(?i)startsWith\(\s?['\"`/]|new URL\(|safe|sanitiz|valid|allow|whitelist|isRelative|isInternal|isLocal|\.origin\b|\.test\(|\.match\(|https?:/?/?['\"`]?\s?\)|includes\(|===\s?['\"]|\bswitch\b")
+_THEIRS = lazy(r"(?i)^(?:[\w$]+\.)*(?:user|profile|author|member|candidate|seller|vendor|commenter|creator|employee|applicant|freelancer)(?:Data|Info|Profile)?\??\.(?:website|website_?url|web_?site|home_?page|portfolio|portfolio_?url|blog|blog_?url|personal_?site)$")
 
 
 def _react(project) -> int:

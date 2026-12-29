@@ -22,13 +22,12 @@ import urllib.request
 from urllib.parse import unquote, urljoin, urlsplit
 
 from . import __version__
-from .gate import _META_VERSION, LONGEST as MOST, Gate, GateError, _error, _good_id, _key, _no_constant, _read, packed, parse, memory_of_the_user, second_look
+from .gate import _META_VERSION, ADDRESS, HEADER, LONGEST as MOST, Gate, GateError, _error, _good_id, _key, _no_constant, _read, packed, parse, memory_of_the_user, second_look
+from .lazyre import lazy
 
-HEADER = "PAH_GATE_HEADER_"
-ADDRESS = "PAH_GATE_ADDRESS"  # an address with a key in it is no more for the command line than a header is
-_TOKEN = re.compile(r"[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}")
+_TOKEN = lazy(r"[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}")
 _OURS = {"host", "content-length", "content-type", "accept", "connection", "transfer-encoding", "mcp-session-id", "mcp-protocol-version", "mcp-method", "mcp-name", "last-event-id"}
-_VARIABLE = re.compile(r"\$\{(?:env:)?([A-Za-z_]\w*)(?::-([^}]*))?\}")
+_VARIABLE = lazy(r"\$\{(?:env:)?([A-Za-z_]\w*)(?::-([^}]*))?\}")
 PATIENCE = 600  # seconds without a byte before a call is given up
 SHORTLY = 5  # seconds for a notice, which nobody waits for and which holds up what comes after it
 
@@ -280,8 +279,10 @@ class Remote:
             kind = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             if response.status in (401, 403):
                 if not self.worked:  # for the user, and not for the model, which would be asked to take its own guard away
+                    from .screen import typed
+
                     self.say("the gate cannot sign in for you (OAuth). If the server needs that, take the gate away from it: "
-                             f"pah gate uninstall {self.name} --yes" if not any(h.lower() == "authorization" for h in self.headers) else "the key in the server's headers may be wrong or too old")
+                             f"pah gate uninstall {typed(self.name, 'NAME')} --yes" if not any(h.lower() == "authorization" for h in self.headers) else "the key in the server's headers may be wrong or too old")
                 return f"the server refuses the call ({response.status}). The user has to look at how it is set up"
             if response.status == 404 and before and again and m["method"] != "initialize":
                 conn.close()

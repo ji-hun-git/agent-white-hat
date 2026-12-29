@@ -6,7 +6,6 @@ spelled out and every line in place, so the rules can run on it again.
 """
 from __future__ import annotations
 
-import ast
 import re
 import warnings
 from functools import lru_cache
@@ -44,10 +43,12 @@ FOLD_LIMIT = 2_000_000
 
 def _literal(lit: str) -> str:
     """The value of a quoted literal. JavaScript escapes Python does not know (\\[) would print a SyntaxWarning."""
+    from ast import literal_eval
+
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            value = ast.literal_eval(lit)
+            value = literal_eval(lit)
         return value if isinstance(value, str) else lit[1:-1]
     except (ValueError, SyntaxError):
         return lit[1:-1]
@@ -219,6 +220,24 @@ def _expand_shell(text: str, values: dict[str, str]) -> str:
     return text
 
 
+def _script_filled(text: str) -> list[str]:
+    """The lines of a shell script with what its variables hold where they are used, as far as that is known. Where a name may hold one
+    thing or another, or a part of it is not known, the line that names a tool the script does not name counts: `A=cu; B=rl; x && A=y; $A$B`,
+    `C="curl $OPTIONS"; $C`. An address or a folder with something unknown in it stays a name: it stands in the script for all to read."""
+    from .cmdread import MAX
+    from .varflow import by_line
+
+    if len(text) > MAX:
+        return _expand_shell(text, _shell_values(text)).split("\n")
+    out = []
+    for now, may_be in by_line(text):
+        for new in may_be:
+            if set(SHELL_TOOLS.findall(new)) - set(SHELL_TOOLS.findall(now)):
+                now = new
+        out.append(now)
+    return out
+
+
 def is_sensitive(value: str) -> bool:
     v = value.strip()
     return v.lower() in SENSITIVE_NAMES or "://" in v or bool(SECRET_PATHS.search(v)) or bool(SENSITIVE_TEXT.search(v))
@@ -293,12 +312,13 @@ def decoded_items(text: str, path: str) -> list[tuple[int, str, str]]:
         values = _shell_values(text)
         if values:
             whole = {v.strip().split(" ")[0] for v in values.values()}  # CURL=curl names the tool in one piece
-            for m in re.finditer(r"(?m)^[^\n]*\$\{?[A-Za-z_][^\n]*", text):
-                expanded = _expand_shell(m.group(), values)
-                tools = set(SHELL_TOOLS.findall(expanded)) - set(SHELL_TOOLS.findall(m.group())) - whole
+            at = 0
+            for line, expanded in zip(text.split("\n"), _script_filled(text), strict=True):
+                tools = set(SHELL_TOOLS.findall(expanded)) - set(SHELL_TOOLS.findall(line)) - whole if expanded != line else ()
                 if tools:
-                    items.append((m.start(), " ".join(sorted(tools)) + ": " + expanded.strip()[:120],
+                    items.append((at, " ".join(sorted(tools)) + ": " + expanded.strip()[:120],
                                   "assembles a command from shell variables"))
+                at += len(line) + 1
     return items
 
 
@@ -318,8 +338,6 @@ def deobfuscate(text: str, path: str) -> str:
     text = PY_GETATTR.sub(lambda m: f"{m.group(1)}.{m.group(3)}", text)
     if path.lower().endswith(JS_SUFFIXES):
         text = JS_BRACKET.sub(lambda m: "." + m.group(2), text)
-    if path.lower().endswith(SHELL_FILES):
-        values = _shell_values(text)
-        if values:
-            text = _expand_shell(text, values)
+    if path.lower().endswith(SHELL_FILES) and "$" in text and "=" in text:
+        text = "\n".join(_script_filled(text))
     return text

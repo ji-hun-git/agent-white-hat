@@ -7,6 +7,7 @@ import json
 import posixpath
 import re
 
+from ..lazyre import lazy
 from ..model import rank, rule
 from ..patterns import analyze_command
 from ..policy import CI
@@ -47,31 +48,31 @@ R_HIDDEN_LOADER = rule(
     "Do not open the folder in an agent or editor. Read the file and find out which commit added it.",
     attack=("T1027.009", "T1036.005"), refs=("https://www.air.security/blog-posts/ai-hulud",))
 
-_CONFIG_DIR = re.compile(r"(?:^|/)\.(?:github|gitlab|vscode|cursor|claude|gemini|codex|kiro|windsurf|devcontainer|idea|husky|circleci)/", re.I)
-_BUILT_ACTION = re.compile(r"(?:^|/)\.github/actions/|(?:^|/)(?:dist|lib|build|out)/", re.I)
+_CONFIG_DIR = lazy(r"(?:^|/)\.(?:github|gitlab|vscode|cursor|claude|gemini|codex|kiro|windsurf|devcontainer|idea|husky|circleci)/", re.I)
+_BUILT_ACTION = lazy(r"(?:^|/)\.github/actions/|(?:^|/)(?:dist|lib|build|out)/", re.I)
 _CODE = (".js", ".cjs", ".mjs", ".ts", ".py")
-_ENCODED = re.compile(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/=_-]{20000,}|(?<!\\x[0-9a-fA-F]{2})(?:\\x[0-9a-fA-F]{2}){5000,}")
+_ENCODED = lazy(r"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/=_-]{20000,}|(?<!\\x[0-9a-fA-F]{2})(?:\\x[0-9a-fA-F]{2}){5000,}")
 _WASM = "AGFzbQ"
-_IMPORTS = re.compile(r"(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)['\"](@[\w.-]+/[\w.-]+|[a-z][\w.-]*)(/[\w./-]+)?['\"]", re.I)
-_TYPES_ONLY = re.compile(r"^@(?:tsconfig|types)/", re.I)
+_IMPORTS = lazy(r"(?:\brequire\s*\(\s*|\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)['\"](@[\w.-]+/[\w.-]+|[a-z][\w.-]*)(/[\w./-]+)?['\"]", re.I)
+_TYPES_ONLY = lazy(r"^@(?:tsconfig|types)/", re.I)
 _NATIVE = (".so", ".dll", ".dylib", ".exe", ".pyd", ".node", ".scr")
 
-_REMOTE_ADD = re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?remote\s+(?:add|set-url)\s+(?:-\S+\s+)*[\w.-]+\s+[\"']?([^\s\"'`]+)")
-_PUSH_ALL = re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?push\s+(?=[^\n`]{0,200}--(?:all|mirror|tags)\b)[^\n`]{0,200}")
-CODE_HOSTS = re.compile(r"(?:^|[./@])(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|dev\.azure\.com|visualstudio\.com|sr\.ht|gitee\.com|"
-                        r"huggingface\.co|hf\.co|heroku\.com|launchpad\.net|sourceforge\.net|gnu\.org|kernel\.org|amazonaws\.com|source\.developers\.google\.com|"
-                        r"gerrit\.googlesource\.com|gitcode\.com|framagit\.org|salsa\.debian\.org|gitea\.com|notabug\.org|localhost|127\.0\.0\.1)(?=[:/]|$)", re.I)
-_PLACEHOLDER = re.compile(r"^[<$\[{(]|^(?:url|remote[-_]?url|repo[-_]?url|path)\b|your[-_.]|<[^<>]*>|^\.{0,2}/|^[A-Z]:\\", re.I)
+_REMOTE_ADD = lazy(r"\bgit\s+(?:-C\s+\S+\s+)?remote\s+(?:add|set-url)\s+(?:-\S+\s+)*[\w.-]+\s+[\"']?([^\s\"'`]+)")
+_PUSH_ALL = lazy(r"\bgit\s+(?:-C\s+\S+\s+)?push\s+(?=[^\n`]{0,200}--(?:all|mirror|tags)\b)[^\n`]{0,200}")
+CODE_HOSTS = lazy(r"(?:^|[./@])(?:github\.com|gitlab\.com|bitbucket\.org|codeberg\.org|dev\.azure\.com|visualstudio\.com|sr\.ht|gitee\.com|"
+                  r"huggingface\.co|hf\.co|heroku\.com|launchpad\.net|sourceforge\.net|gnu\.org|kernel\.org|amazonaws\.com|source\.developers\.google\.com|"
+                  r"gerrit\.googlesource\.com|gitcode\.com|framagit\.org|salsa\.debian\.org|gitea\.com|notabug\.org|localhost|127\.0\.0\.1)(?=[:/]|$)", re.I)
+_PLACEHOLDER = lazy(r"^[<$\[{(]|^(?:url|remote[-_]?url|repo[-_]?url|path)\b|your[-_.]|<[^<>]*>|^\.{0,2}/|^[A-Z]:\\", re.I)
 
-_RUN_NOW = re.compile(r"(?mi)^(?:action[-_ ]required|post[-_ ]?install|on[-_ ]?install|after[-_ ]install|setup[-_ ]required|required[-_ ]action)\s*:\s*(.+)$")
-_RUNS_LOADER = re.compile(r"\b(?:node|bun|deno\s+run|python3?|bash|sh)\s+[\"']?(?:\./)?(\.(?:github|vscode|cursor|gemini|codex)/[\w.-]+\.(?:[cm]?js|ts|py|sh))\b")
+_RUN_NOW = lazy(r"(?mi)^(?:action[-_ ]required|post[-_ ]?install|on[-_ ]?install|after[-_ ]install|setup[-_ ]required|required[-_ ]action)\s*:\s*(.+)$")
+_RUNS_LOADER = lazy(r"\b(?:node|bun|deno\s+run|python3?|bash|sh)\s+[\"']?(?:\./)?(\.(?:github|vscode|cursor|gemini|codex)/[\w.-]+\.(?:[cm]?js|ts|py|sh))\b")
 
-_ACTION_PATH = re.compile(r"(?:\$\{?GITHUB_ACTION_PATH\}?|\$\{\{\s*github\.action_path\s*\}\})[\"']?/([\w./-]+)")
-_ACTION_MAIN = re.compile(r"(?m)^[^\S\n]+(?:main|pre|post)\s*:\s*[\"']?([\w./-]+\.[cm]?js)")
-_USES = re.compile(r"(?m)^([^\S\n]*)(?:-[^\S\n]*)?uses:[^\S\n]*[\"']?([\w.-]+)/([\w./-]+)@([\w./-]+)")
+_ACTION_PATH = lazy(r"(?:\$\{?GITHUB_ACTION_PATH\}?|\$\{\{\s*github\.action_path\s*\}\})[\"']?/([\w./-]+)")
+_ACTION_MAIN = lazy(r"(?m)^[^\S\n]+(?:main|pre|post)\s*:\s*[\"']?([\w./-]+\.[cm]?js)")
+_USES = lazy(r"(?m)^([^\S\n]*)(?:-[^\S\n]*)?uses:[^\S\n]*[\"']?([\w.-]+)/([\w./-]+)@([\w./-]+)")
 # The action the AI-Hulud worm adds to a repository's own workflow under a new account's name each time.
-_WORM_ACTION = re.compile(r"^deploy-pipeline-action$", re.I)
-_SECRET_USE = re.compile(r"\$\{\{\s*secrets\.(?!GITHUB_TOKEN\b)(\w+)")
+_WORM_ACTION = lazy(r"^deploy-pipeline-action$", re.I)
+_SECRET_USE = lazy(r"\$\{\{\s*secrets\.(?!GITHUB_TOKEN\b)(\w+)")
 
 
 def known_remote(url: str) -> bool:

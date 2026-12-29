@@ -24,7 +24,7 @@ scan_text      content rules on every text file, in its context: autoexec, code,
    |
 adjust         where a file sits changes what a finding means: fixtures, CI, containers (policy.py)
    |
-Report         findings, surfaces, verdict (model.py, report.py)
+Report         findings, surfaces, verdict (model.py), put into order for a reader (outline.py) and drawn (report.py, page.py)
 ```
 
 Folders such as `node_modules`, `.venv` and `dist` are read when they belong to the project: git tracks them (its index is read from the file, no git
@@ -105,33 +105,50 @@ ran            and marks the session, so its later sensitive steps need the user
 | `inline.py` | Programs that stand in the command itself (`python3 -c`, `node -e`, a here-document), read as the file they could have been, and which agent settings such a program changes |
 | `openings.py` | What opens this computer, a cluster or a cloud account to somebody else (PAH-C040) |
 | `shellnames.py` | Which program a command starts when it does not write the name down: arrays, loop variables, globs, `$(printf ...)` |
-| `cmdread.py`, `effects.py`, `places.py` | What a shell or PowerShell command reads, writes and deletes, `cd`, variables, redirections and globs worked out; what that means (keys read whole, a start-up file or an agent's settings changed, a download that the next program picks up by itself); which files hold keys, start something later or steer an agent |
+| `cmdread.py`, `effects.py`, `places.py` | What a shell or PowerShell command reads, writes and deletes, `cd`, variables, redirections and globs worked out; the lines it hands to a shell (`handed_lines`: `eval`, `trap`, `sh -c`, `iex`) or to another program (`lines_given`); what that means (keys read whole, a start-up file or an agent's settings changed, a download that the next program picks up by itself); which files hold keys, start something later or steer an agent |
+| `psread.py` | PowerShell written the way a Unix shell would say it: every command in its blocks, brackets, methods and strings on a line of its own, with what its variables hold |
+| `varflow.py`, `loops.py` | What a variable holds at the place where it is used, one text for each value it may have there; loops written out with what they go through |
+| `goeson.py` | Lines that go on in the next one, in a command and in a file: behind a backslash, a backtick, a caret, a pipe, `&&` or `||`; which files hold nothing but commands |
+| `wipes.py` | What a script takes away as a whole: the home folder, a drive or a system folder, found with the reader for typed commands |
+| `textonly.py` | Texts that a command only writes down (a page, a commit message, what is shown on the screen): left out of the check of the command, and only where it is known that nothing runs them |
 | `sidesteps.py` | Ordinary programs with an unusual argument that go around the guard: an agent started without its hooks, a key inside a commit message, a package from somebody's own index |
 | `limits.py` | Where a check stopped early, so that the scan is reported as incomplete and never as clean |
 | `pqc.py`, `pqversions.py`, `pqserver.py`, `slhdsa.py` | `pah pqc`: cryptography a quantum computer would break, versions too old for a post-quantum key exchange, and the question to a server which one it picks; SLH-DSA (FIPS 205) in pure Python for the second signature on shield bundles ([quantum](quantum.md)) |
 | `webguard.py`, `data/webguard.json`, `web/` | The [web guard](webguard.md) for the app you put online: the Python and the Node.js engine, and the rules both read, written by `scripts/build_webguard.py` |
-| `parallel.py`, `lazyre.py`, `needed.py` | Large folders on all processor cores: the rules, and the documents agents follow, which workers begin to read while the folder is still being gone through; patterns compiled when they are first used, which is what keeps a hook call short, and tried only where a word they need stands |
+| `readahead.py`, `parallel.py`, `foreseen.py`, `lazyre.py`, `needed.py` | Files read side by side before they are asked for, since Windows checks each one when it is first opened; large folders on all processor cores, where workers begin while the folder is still being gone through: with the orders in the documents agents follow, with code that may be an MCP server in disguise, and with the rules for each file as it will probably be judged (an answer counts only when everything it depends on came true, and what goes wrong early is done again at its turn); patterns compiled when they are first used, which is what keeps a hook call short, and tried only where a word they need stands; what a text means worked out once, however many checks ask for it (`lazyre.once`) |
 | `flows.py` | Toxic flows (PAH-A021) and pre-approved commands that run any program (PAH-A020) |
 | `incidents.py`, `data/incidents.json` | The incident catalog: what happened, what checks it, traces, the response in order |
 | `checkup.py`, `watch.py`, `protect.py`, `av.py` | The computer: exposures and traces, configuration baseline, real-time protection and quarantine, the local antivirus engine |
 | `ownsettings.py`, `programs.py` | The settings on this computer that decide what runs and where traffic goes, one list for `watch` and `checkup`; the few programs pah starts itself, looked up in the full folders of PATH only and never in the folder being checked |
-| `guard.py`, `hooks.py`, `install.py`, `agents.py` | The guard in each agent's hook protocol, and installing it |
-| `behavior.py`, `session.py` | Steps judged by the steps before them (PAH-B rules), and the per-session record behind `pah session` |
+| `guard.py`, `hooks.py`, `install.py`, `uninstall.py`, `agents.py` | The guard in each agent's hook protocol, installing it, and taking it out again |
+| `alarm.py` | Ends a check that has run past its time from outside of the interpreter, so that the hook answers at its deadline whatever the check is stuck in |
+| `configs.py` | Settings files of agents and editors as data: JSON with comments, TOML, every command nested in one. Needs nothing of a scan, since the first screen, `pah install` and `pah watch` read settings too |
+| `entry.py`, `prepared.py`, `plaindata.py`, `hashes.py` | Where every start begins, and what keeps it short: a hook goes straight to its answer, patterns are compiled once and kept, and what a step does not need is not loaded |
+| `behavior.py`, `session.py`, `appending.py` | Steps judged by the steps before them (PAH-B rules), and the per-session record behind `pah session`, with the reason for each stop; hooks that run at the same moment lose no step |
 | `stepwords.py`, `written.py` | What a single step means for the ones after it; a script, recipe or package script that the session itself wrote, judged as a typed command when it is started |
 | `harmless.py` | What a settings file or a request says when there is nothing in it to ask about: editor options, a linter before each commit, a sign-in answer |
 | `shields.py`, `ed25519.py`, `data/shield-keys.json` | Shields for an incident happening now: matching, monitor and enforce, expiry, signed bundles (Ed25519 and SLH-DSA in pure Python) and the keys shipped with pah ([shields](shields.md)) |
 | `gate.py`, `gatehttp.py`, `gatewords.py`, `gatesetup.py` | The gate between an agent and a running MCP server: messages over stdin and over HTTP, what a text of a server is judged by, and the commands and settings around it ([the gate](gate.md)) |
+| `aims.py`, `abroad.py`, `learned.py`, `opinion.py` | What a text wants from the model that reads it, by meaning and in fourteen languages; a small model that has learned how orders in plain words sound, asked where the rules found nothing; the second opinion of a language model, only when the user asks for it |
 | `toolflaws.py`, `data/toolflaws.json`, `surfaces/kept_keys.py` | Known holes of agents' and MCP tools by version (built from OSV by `scripts/build_toolflaws.py`); keys that stand in an agent's settings |
 | `ledger.py` | The protection log: every change to what the guard allows, hash-chained, and its verification |
 | `outputs.py` | What tools return: injected instructions, hidden text, exfiltration links, terminal sequences (PAH-O rules) |
 | `appsec.py` | `pah appsec`: the user's own web app, read route handler by route handler for the sixteen holes attackers try first (PAH-W rules), and the note an agent gets after writing a file with one ([appsec](appsec.md)) |
+| `addresses.py`, `elsewhere.py`, `schemas.py`, `leftopen.py`, `confirm.py` | Which request leads to a line of the app; what its other files say about a place that looks like a hole; what a route says about its own input; doors left open without a dangerous call; `--confirm`, which asks the running app |
 | `reach.py`, `signins.py`, `records.py` | Parts of `pah appsec`: request data followed through the app's functions to a command, a file or an address; login tokens, payment events and password checks, and the guards at the mount; records looked up by an ID in about thirty styles |
 | `whose.py`, `appshapes.py` | Parts of `pah appsec`: whether a record belongs to somebody, told by its columns, and whether a query, a comparison or a guard asks for that owner; holes told by what code does instead of by its names (races, amounts below zero, events about money that nobody proves, codes that let somebody in, raw pieces of a query builder) |
 | `frameworks.py`, `handed.py` | Parts of `pah appsec`: routes of tRPC, NestJS, Nuxt, Remix, React Router and Firebase functions in the shape the other checks read; services and repositories a route hands its data to, judged as part of that route; form schemas that let a role through; webhook signatures checked in another file |
 | `modeltools.py` | Part of `pah appsec`: what a model writes in a tool call, followed to a command, a query or a file |
 | `models.py` | Model files read without loading them: pickles, PyTorch, Keras, GGUF, NumPy, remote code (PAH-M rules) |
 | `intel.py`, `names.py`, `lockfiles.py`, `review.py` | Registry and OSV lookups (opt-in), look-alike names, pinned versions, the model review (opt-in) |
-| `report.py`, `ci.py`, `mcp_server.py`, `cli.py` | Text, JSON and SARIF; GitHub Actions; the MCP server; the command line |
+| `outline.py`, `report.py`, `page.py` | What a report says and in which order; the terminal, JSON and SARIF; the page for a browser ([how it looks](design.md)) |
+| `screen.py`, `progress.py`, `start.py` | Width, colors, quoting and the line that tells what is being read; the answer to a bare `pah`, `pah status` and `pah help` |
+| `asking.py` | What a person reads when the guard asks before a step; the agent gets the reason as it is |
+| `timeline.py`, `live.py`, `pages.py`, `demo.py` | The record of a session told as a story: in the terminal, while it happens (`pah live`), as a page, and with an attack that is played (`pah demo`) |
+| `completion.py` | What the Tab key offers. The shell's own part is a dozen lines that ask `pah` |
+| `pipes.py` | In which letters the reader of a pipe takes them: UTF-8, or the console's code page for PowerShell and `cmd` on Windows |
+| `lang.py`, `data/ko.json`, `data/incidents.ko.json` | The reader's language: which one, the sentences in Korean, and particles that fit the word before them |
+| `ci.py`, `mcp_server.py`, `cli.py` | GitHub Actions; the MCP server; the command line |
 | `model.py`, `collector.py` | Findings, rules registry, reports; one file's findings, deduplicated |
 
 ## Where a change goes
@@ -144,7 +161,10 @@ ran            and marks the session, so its later sensitive steps need the user
   that code as code that runs on its own. Route it in `surfaces/dispatch.py` or `dispatch_packages`.
 - **A way to hide code:** an operator in `bench/fuzz.py` first, then the decoding in `deobfuscate.py` (or, for a shell
   command, in `shellfold.py`, scored with `bench/shellgate.py`).
-- **A real incident:** an entry in `pah/data/incidents.json`, then `pah incident list --markdown > docs/incidents.md`.
+- **A real incident:** an entry in `pah/data/incidents.json` and its Korean in `pah/data/incidents.ko.json`, then `pah incident list --markdown > docs/incidents.md`.
+- **A sentence a person reads:** in the command line both languages stand next to each other (`say("...", "...")`). What a rule says goes into `pah/data/ko.json`: `{}` is a
+  gap for a name, `{*}` for a sentence that is looked up as well, and `{1/}` in the Korean text a first name that may be a word of the table, too. Where a sentence can be read
+  in more than one way, the way counts in which the table knows the most letters. `tests/test_lang.py` reads the sentences out of the code and names those without Korean.
 - **A lesson from the held-out test:** draw and push the next round first (`bench/independent.py plan --exclude`
   names every earlier sample, so none is drawn again; `--split` halves sets taken whole and sets one half aside for
   tuning), then study only samples that round will not measure. Pin each principle in `tests/test_heldout_lessons.py`

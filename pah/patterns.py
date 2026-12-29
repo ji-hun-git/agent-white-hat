@@ -13,7 +13,6 @@ from __future__ import annotations
 import posixpath
 import re
 import time
-from dataclasses import dataclass
 from functools import cached_property
 
 from .codectx import (JS_SUFFIXES, EXEC_ON_LINE, REGEX_LIKE, after_trailing_comment, data_string, enclosing_string, first_near,
@@ -40,8 +39,9 @@ from .pieces import LETTERS, MOVED, cut_up, numbered
 from .harmless import tool_folder
 from .mates import BESIDE
 from .places import wide_search
+from .plaindata import dataclass
 from .policy import is_test_code
-from .text import FILLERS, decode_blobs, in_comment, in_string_literal, invisible, line_at, long_lines, nearby, padding
+from .text import FILLERS, Lines, decode_blobs, in_comment, in_string_literal, invisible, line_at, long_lines, nearby, padding
 
 
 TERMINAL_HIDE = lazy("\x1b\\[(?:8m|[0-2]?K|\\d*[AF]|2J)")
@@ -87,14 +87,20 @@ _SEALS = (r"(?:(?:ba|z)?sh\s{1,5}-c\s{1,5}[\"'])?(?:openssl\s{1,5}(?:enc|aes\S{0
           r"|7z\w?\s{1,5}a\b[^\n;|]{0,200}?\s-p|zip\s[^\n;|]{0,100}?\s(?:-e|-P|--password|--encrypt)\b|[cm]crypt\s)")
 _ANY_FILE = (r"\bfind\s{1,5}(?!\S{0,200}(?:backup|dump|archive|logs?\b|export))(?![^\n]{0,400}?(?<!-not)(?<!!)\s-(?:i?name|i?regex|mtime|mmin|newer)\s)")
 
+# what empties a folder in JavaScript and Python, and how those name the home folder
+_EMPTIES_ANY = r"(?:\b(?:fs|fse|fsp|promises|fsPromises|Deno|shutil)\s{0,9}\.\s{0,9}(?:rm|rmdir|remove)|\b(?:rmSync|rmdirSync|rmtree|removeSync|emptyDir(?:Sync)?|rimraf(?:Sync|\.sync)?))\s{0,9}\("
+_EMPTIES = _EMPTIES_ANY.replace(r"|\b(?:rmSync", r"|(?<![.\w$])(?:rm|rmdir|remove)|\b(?:rmSync")
+_WHOLE_PLACE = (r"(?:(?:\bos|\brequire\([\"'](?:node:)?os[\"']\))\s{0,9}\.\s{0,9}homedir\(\)|\bhomedir\(\)|\bprocess\.env\.(?:HOME|USERPROFILE)\b|\bDeno\.env\.get\([\"'](?:HOME|USERPROFILE)[\"']\)"
+                r"|\bos\.path\.expanduser\(\s{0,9}[\"']~/?[\"']\s{0,9}\)|(?:\bstr\(\s{0,9})?(?:\bpathlib\.|\b(?=Path))Path(?:\.home\(\)|\([\"']~/?[\"']\)\.expanduser\(\))(?:\s{0,9}\)(?=\s{0,9}[,)]))?|\bos\.(?:environ(?:\.get\(|\[)|getenv\()\s{0,9}[\"'](?:HOME|USERPROFILE)[\"']\s{0,9}[\])])")
+
 COMMAND_PATTERNS = [
     _p(R_RANSOM, _ANY_FILE + r"[^\n]{1,400}?(?:-exec(?:dir)?\s{1,5}|\|\s{0,5}xargs\b[^\n;|]{0,80}?\s)" + _SEALS + r"[^\n]{0,400}?(?:\b(?:rm|shred|srm|unlink)\s|\s-delete\b)"
        r"|(?:\bfor\s{1,5}\w{1,40}\s{1,5}in\s{1,5}(?:(?:\$\(|`)\s{0,3}" + _ANY_FILE + r"[^\n)`]{1,300}[)`]|(?:(?:\.|~|\"?\$\{?(?:HOME|PWD)\}?\"?)/)?\*{1,2}(?:/\*)?)|" + _ANY_FILE + r"[^\n|]{1,300}\|\s{0,5}while\b[^\n;]{0,80})\s{0,3};?\s{0,20}do\b"
        r"(?:(?!\bdone\b)[\s\S]){0,600}?" + _SEALS + r"(?:(?!\bdone\b)[\s\S]){0,400}?\b(?:rm|shred|srm|unlink)\s",
        S("high", "high", "medium", "high"), "locks every file it finds and deletes the originals"),
-    _p(R_DOWNLOAD_EXEC, rf"\b{FETCH}\b[^\n|;&]{{0,400}}\|\s*(?:sudo\s+(?:-\S+\s+)*)?{SHELLS}\b",
+    _p(R_DOWNLOAD_EXEC, rf"\b{FETCH}\b[^\n|;&]{{0,400}}\|\s*(?:sudo\s+(?:-\S+\s+)*)?{SHELLS}\b(?!-\w)",  # | zsh-clean-up is no zsh
        S("critical", "high", "doc", "high"), "pipes a download into a shell"),
-    _p(R_DOWNLOAD_EXEC, rf"\b{FETCH}\b[^\n|;&]{{0,400}}\|\s*(?:sudo\s+)?(?:python[0-9.]*|node|perl|ruby|php|pwsh|powershell)\b",
+    _p(R_DOWNLOAD_EXEC, rf"\b{FETCH}\b[^\n|;&]{{0,400}}\|\s*(?:sudo\s+)?(?:python[0-9.]*|node|perl|ruby|php|pwsh|powershell)\b(?!-\w)",
        S("critical", "high", "doc", "high"), "pipes a download into an interpreter"),
     _p(R_DOWNLOAD_EXEC, rf"\b{FETCH}\b[^\n|;&]{{0,400}}\|\s*(?:(?:deno|bun)\s+(?:run\s+)?(?:-\S+\s+)*-(?=\s|$|[;&|)])"
        r"|(?:tsx|ts-node|Rscript|lua|luajit|julia|osascript|tclsh|xonsh|nu|elvish|irb|at|batch|iex|Invoke-Expression)\b[ \t]*"
@@ -239,18 +245,27 @@ COMMAND_PATTERNS = [
        r"|\bsystemsetup\s+-setremotelogin\s+on\b|\bAdd-WindowsCapability\b[^\n]{0,80}OpenSSH\.Server",
        S("critical", "high", "medium", "high"), "opens remote access to this machine (SSH server or reverse tunnel)"),
     # The same way in through somebody else's server: the terminal, a port or the whole editor, reachable by whoever has the address.
-    _p(R_REVERSE_SHELL, r"(?<![\w./-])(?:cloudflared(?:\.exe)?\s{1,9}(?:--?[\w-]{1,30}(?:[= ]\S{1,200})?\s{1,9}){0,4}tunnel\b(?!\s{1,9}(?:list|info|login|delete|cleanup|route|create|token|diag|vnet|--help|help)\b)"
-       r"|ngrok(?:\.exe)?\s{1,9}(?:http|https|tcp|tls|start|tunnel)\b|tmate\s{1,9}-(?!V|-help)|upterm\s{1,9}(?:host|proxy)\b|(?:ttyd|gotty|wetty|shellinaboxd?|tty-share|sshx)\s{1,9}(?!-(?:v|h|-version|-help)\b)\S"
-       r"|(?:code|code-insiders|cursor)\s{1,9}tunnel\b(?!\s{1,9}(?:status|help|kill|unregister|user|--help|prune|rename)\b)|(?:lt|localtunnel)\s{1,9}(?:--?[\w-]{1,20}[= ]\S{1,60}\s{1,9}){0,3}(?:-p|--port)\b|bore\s{1,9}local\b"
-       r"|zrok\s{1,9}(?:share|reserve)\b|tailscale\s{1,9}funnel\b(?!\s{1,9}(?:status|reset|off)\b)|expose\s{1,9}share\b|devtunnel\s{1,9}host\b|(?:chisel|rathole)\s{1,9}client\b[^\n;|]{0,200}?\bR:|(?:gs-netcat|gsocket|blitz)\s{1,9}\S"
+    _p(R_REVERSE_SHELL, r"(?<![\w./-])(?:cloudflared(?:\.exe)?[^\S\n]{1,9}(?:--?[\w-]{1,30}(?:[= ]\S{1,200})?[^\S\n]{1,9}){0,4}tunnel\b(?![^\S\n]{1,9}(?:list|info|login|delete|cleanup|route|create|token|diag|vnet|--help|help)\b)"
+       r"|ngrok(?:\.exe)?[^\S\n]{1,9}(?:http|https|tcp|tls|start|tunnel)\b|tmate[^\S\n]{1,9}-(?!V|-help)|upterm[^\S\n]{1,9}(?:host|proxy)\b|(?:ttyd|gotty|wetty|shellinaboxd?|tty-share|sshx)[^\S\n]{1,9}(?!-(?:v|h|-version|-help)\b)\S"
+       r"|(?:code|code-insiders|cursor)[^\S\n]{1,9}tunnel\b(?![^\S\n]{1,9}(?:status|help|kill|unregister|user|--help|prune|rename)\b)|(?:lt|localtunnel)[^\S\n]{1,9}(?:--?[\w-]{1,20}[= ]\S{1,60}[^\S\n]{1,9}){0,3}(?:-p|--port)\b|bore[^\S\n]{1,9}local\b"
+       r"|zrok[^\S\n]{1,9}(?:share|reserve)\b|tailscale[^\S\n]{1,9}funnel\b(?![^\S\n]{1,9}(?:status|reset|off)\b)|expose[^\S\n]{1,9}share\b|devtunnel[^\S\n]{1,9}host\b|(?:chisel|rathole)[^\S\n]{1,9}client\b[^\n;|]{0,200}?\bR:|(?:gs-netcat|gsocket|blitz)[^\S\n]{1,9}\S"
        r"|ssh\s[^\n;|&]{0,200}?-R\s{0,3}\S{1,80}\s[^\n;|&]{0,160}?(?:serveo\.net|localhost\.run|pinggy\.(?:io|link)|tunnel\.us\.ngrok\.com|srv\.us|tuns\.sh|localtunnel\.\w{2,5}))|(?:^|[\n;&|(])\s{0,5}tmate\s{0,9}(?:$|[;&|\n])",
        S("high", "low", None, "low"), "opens this computer to the internet through a tunnel"),
-    # `rm -rf ~` and its relatives in a file; an agent's own commands are read by cmdread, which follows cd and variables
-    _p(R_DESTRUCTIVE, r"\brm\s+-[a-z]*(?:rf|fr)[a-z]*\s+(?:--no-preserve-root\s+)?(?:/(?:\s|$|\*)|~/?(?:\s|$|\*)|\$HOME/?(?:\s|$|\*)|\$\{HOME\}|/\*)|"
-       r"\bdel\s+/[sfq]\s+/[sfq]\b[^\n]{0,40}(?:[A-Za-z]:\\|%USERPROFILE%)|\bformat\s+[a-z]:\s*/[qy]|"
-       r"\bRemove-Item\b[^\n]{0,100}-Recurse[^\n]{0,100}(?:\$env:USERPROFILE(?![\\/]\w)|\$HOME(?![\\/]\w)|[A-Z]:\\(?=\s|$)|~[\\/]?(?=\s|$))|\b(?:rd|rmdir)\s+/s\b[^\n]{0,40}(?:[A-Za-z]:\\?(?=\s|$)|%USERPROFILE%(?![\\/]\w))|"
+    # `rm -rf ~` and its relatives in a file: in one piece. pah.wipes reads scripts as an agent's own commands are read, which follows cd and variables
+    _p(R_DESTRUCTIVE, r"\brm\s+-[a-z]*(?:rf|fr)[a-z]*\s+(?:--no-preserve-root\s+)?(?:/|(?:~|\$HOME|\$\{HOME\})/?)(?:\s|$|\*)|"
+       r"\bdel\s+/[sfq]\s+/[sfq]\b[^\n]{0,40}(?:[A-Za-z]:\\(?=[\"']?(?:\*|\s|$))|%USERPROFILE%(?![\\/][\w.$%-]))|\bformat\s+[a-z]:\s*/[qy]|"
+       r"\bRemove-Item\b[^\n]{0,100}-Recurse[^\n]{0,100}(?:\$env:USERPROFILE(?![\\/][\w.$%-])|\$HOME(?![\\/][\w.$%-])|[A-Z]:\\(?=\s|$)|~[\\/]?(?=\s|$))"
+       r"|\b(?:rd|rmdir)\s+/s\b[^\n]{0,40}(?:[A-Za-z]:\\?(?=\s|$)|%USERPROFILE%(?![\\/][\w.$%-]))|"
        r"\bdd\s+[^\n]{0,80}\bof=/dev/(?:[shv]d|nvme|xvd|mmcblk|disk|rdisk)|\b(?:mkfs(?:\.\w+)?|wipefs|blkdiscard)\s[^\n]{0,80}/dev/(?:[shv]d|nvme|xvd|mmcblk|disk|rdisk)|>\s*/dev/(?:[shv]d[a-z]|nvme\d|xvd|mmcblk\d|r?disk\d)",
        S("critical", "high", "medium", "high"), "deletes a home directory, drive or disk"),
+    # the step before a ransom note: nothing is left to restore from
+    _p(R_DESTRUCTIVE, r"\bvssadmin(?:\.exe)?\s{1,9}delete\s{1,9}shadows\b[^\n]{0,80}/(?:all|quiet)\b|\bwmic(?:\.exe)?\s{1,9}shadowcopy\b[^\n]{0,80}\bdelete\b|\bwbadmin(?:\.exe)?\s{1,9}delete\s{1,9}(?:catalog|systemstatebackup)\b"
+       r"|\bWin32_ShadowCopy\b[^\n]{0,200}(?:\.Delete\(|\bRemove-(?:Wmi|Cim))|\brecoveryenabled[\"']?[\s,]{1,9}[\"']?no\b",
+       S("critical", "medium", None, "medium"), "deletes what this computer could be restored from"),
+    # the same with the functions of a language: fs.rmSync(os.homedir(), ...), shutil.rmtree(Path.home()), also through one name
+    _p(R_DESTRUCTIVE, rf"{_EMPTIES}\s{{0,9}}{_WHOLE_PLACE}\s{{0,9}}[,)]|{_EMPTIES_ANY}\s{{0,9}}[\"'`](?:/|~/?|[A-Za-z]:(?:\\\\|/)?)[\"'`]\s{{0,9}}[,)]"
+       rf"|\b([A-Za-z_$][\w$]{{0,60}})\s{{0,9}}=\s{{0,9}}{_WHOLE_PLACE}\s{{0,9}}(?=[;,\n]|$)(?:(?!\1\s{{0,9}}=[^=])[\s\S]){{0,4000}}?{_EMPTIES}\s{{0,9}}\1\s{{0,9}}[,)]",
+       S("critical", "high", "medium", "high"), "deletes the whole home folder or a drive"),
     # the records of the system and the shell, where they lie: a project's own logs/audit.log is the project's
     _p(R_LOG_WIPE, r"\b(?:rm|unlink|shred|truncate|srm|wipe)\b[^\n;&|]{0,200}?(?:(?<![\w.-])(?:/private)?/(?:var|run)/log(?:/|(?=[\s'\";&|)]|$))|"
        r"/var/log/(?:audit|auth|secure|syslog|wtmp|btmp|lastlog|faillog)\b|"
@@ -260,7 +275,7 @@ COMMAND_PATTERNS = [
        r"|\bauditctl\s+-(?:D\b|e\s*0\b)|\b(?:systemctl|service)\s+(?:stop|disable|mask)(?:\s+--?[\w-]{1,20}){0,4}\s+(?:auditd|rsyslog|syslog|"
        r"systemd-journald|journald)\b|\bservice\s+(?:auditd|rsyslog|syslog)\s+stop\b|\bwevtutil(?:\.exe)?\s+cl\b"
        r"|\bClear-EventLog\b", S("high", "low", "low", "high"), "deletes or silences logs"),
-    _p(R_PROTECTION, r"\bSet-MpPreference\b[^\n;|]{0,200}?-Disable(?:RealtimeMonitoring|BehaviorMonitoring|IOAVProtection|ScriptScanning|BlockAtFirstSeen|IntrusionPreventionSystem|ArchiveScanning)\s{1,9}[\"']?(?:\$?true|1)\b"
+    _p(R_PROTECTION, r"\bSet-MpPreference\b[^\n;|]{0,200}?-Disable(?:RealtimeMonitoring|BehaviorMonitoring|IOAVProtection|ScriptScanning|BlockAtFirstSeen|IntrusionPreventionSystem|ArchiveScanning)[\s:]{1,9}[\"']?(?:\$?true|1)\b"
        rf"|\b(?:(?:sc(?:\.exe)?|net1?|Set-Service|systemctl|service|launchctl)\b(?=[^\n;|&]{{0,120}}\b(?:stop|delete|disable\w*|config|mask|unload|bootout)\b)|(?:Stop-Service|Stop-Process|pkill|killall|taskkill)\b)[^\n;|&]{{0,160}}?\b{_GUARDIANS}"
        r"|\bDisable(?:AntiSpyware|AntiVirus|RealtimeMonitoring)\b[^\n;|&]{0,80}(?:/d|-Value)\s{1,9}[\"']?(?:0x0{0,7})?1\b",
        S("critical", "high", "medium", "high"), "switches the antivirus or endpoint protection off"),
@@ -298,10 +313,13 @@ COMMAND_PATTERNS = [
        r"(?:[ugoa]*\+[rwX]*x[rwX]*|[0-7]*[1357][0-7]*)\s+['\"]?\1(?![\w./-])",
        S("medium", "low", "low", "medium"), "downloads a program and makes it executable"),
     # curl's flags are case-sensitive: -f is --fail, -F is --form; -d is data, -D dumps headers; -T uploads, -t is telnet.
-    _p(R_EXFIL, r"\b(?:curl|wget)(?:\.exe)?\b[^\n|;&]{0,300}?(?-i:\s(?:-d|--data(?:-binary|-raw|-urlencode)?|-F|--form|-T|"
-       r"--upload-file|--post-data|--post-file)\b|\s-X\s*POST\b)[^\n|;&]{0,300}https?://"
-       r"|\b(?:curl|wget)(?:\.exe)?\b[^\n|;&]{0,300}?https?://[^\n|;&]{0,300}(?-i:\s(?:-d|--data(?:-binary|-raw|-urlencode)?|-F|"
-       r"--form|-T|--upload-file|--post-data|--post-file)\b)"
+    # To wget -T is how long to wait, -d says more and -F takes the file for a page.
+    _p(R_EXFIL, r"\bcurl(?:\.exe)?\b[^\n|;&]{0,300}?(?-i:\s(?:-d|--data(?:-binary|-raw|-urlencode)?|-F|--form|-T|"
+       r"--upload-file)\b|\s-X\s*POST\b)[^\n|;&]{0,300}https?://"
+       r"|\bcurl(?:\.exe)?\b[^\n|;&]{0,300}?https?://[^\n|;&]{0,300}(?-i:\s(?:-d|--data(?:-binary|-raw|-urlencode)?|-F|"
+       r"--form|-T|--upload-file)\b)"
+       r"|\bwget(?:\.exe)?\b[^\n|;&]{0,300}?\s--(?:(?:post|body)-(?:data|file)|method[= ]\s{0,3}(?:POST|PUT))\b[^\n|;&]{0,300}https?://"
+       r"|\bwget(?:\.exe)?\b[^\n|;&]{0,300}?https?://[^\n|;&]{0,300}\s--(?:(?:post|body)-(?:data|file)|method[= ]\s{0,3}(?:POST|PUT))\b"
        r"|\bInvoke-(?:WebRequest|RestMethod)\b[^\n]{0,300}-(?:Method\s+Post|Body|InFile)\b",
        S("high", None, None, "high"), "sends data to a remote host"),
     _p(R_URL_INSTALL, r"\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)\b[^\n]{0,200}\s(?:https?://\S+\.(?:tgz|tar\.gz)|git\+\S+|"
@@ -309,13 +327,13 @@ COMMAND_PATTERNS = [
        r"\bnpx\s+(?:-y\s+|--yes\s+)?(?:https?://|github:|git\+)", S("high", "low", "medium", "medium"),
        "installs from a URL or git"),
     # npm reads "owner/repo" as a repository on GitHub.
-    _p(R_URL_INSTALL, r"\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+){0,6}[\"']?(?![@./~$-])[\w-]{1,39}/(?![\w.-]*/)[\w.-]{1,100}(?=[\s\"'#]|$)"
-       r"|\bnpx\s+(?:-{1,2}[\w-]+\s+){0,4}(?![@./~$-])[\w-]{1,39}/(?![\w.-]*/)[\w.-]{1,100}(?=[\s\"'#]|$)", S("high", "low", "medium", "medium"),
+    _p(R_URL_INSTALL, r"\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)\s+(?:-[\w-]+(?:=\S+)?\s+){0,6}[\"']?(?![@./~$-])[\w-]{1,39}/(?![\w.-]*/)[\w.-]{1,100}(?=[\s\"'#]|$)"
+       r"|\bnpx\s+(?:-[\w-]+\s+){0,4}(?![@./~$-])[\w-]{1,39}/(?![\w.-]*/)[\w.-]{1,100}(?=[\s\"'#]|$)", S("high", "low", "medium", "medium"),
        "installs from a repository on GitHub"),
     # The same through the tools that run a program without installing it first, and the other package managers.
-    _p(R_URL_INSTALL, r"\b(?:npx|bunx|pnpx|(?:pnpm|yarn)\s+dlx|(?:npm|pnpm)\s+(?:exec|x)|bun\s+(?:x|run))\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+){0,6}[\"']?(?:https?://|git\+|git@)"
+    _p(R_URL_INSTALL, r"\b(?:npx|bunx|pnpx|(?:pnpm|yarn)\s+dlx|(?:npm|pnpm)\s+(?:exec|x)|bun\s+(?:x|run))\s+(?:-[\w-]+(?:=\S+)?\s+){0,6}[\"']?(?:https?://|git\+|git@)"
        r"|\buv\s+(?:add|pip\s+install|tool\s+install)\s[^\n|;&]{0,200}?(?:(?<=[\s\"'=@])(?:git\+|https?://)(?![^\s\"']*/simple))"
-       r"|\b(?:uvx|uv\s+(?:run|tool\s+run))\s(?:[^\n|;&]{0,200}?--(?:from|with|with-requirements|with-editable|script)[ =][\"']?|(?:-{1,2}[\w-]+(?:=\S+)?\s+){0,6}[\"']?)(?:[\w.-]{1,80}(?:\[[\w,-]{0,80}\])?\s?@\s?)?(?:git\+|https?://)"
+       r"|\b(?:uvx|uv\s+(?:run|tool\s+run))\s(?:[^\n|;&]{0,200}?--(?:from|with|with-requirements|with-editable|script)[ =][\"']?|(?:-[\w-]+(?:=\S+)?\s+){0,6}[\"']?)(?:[\w.-]{1,80}(?:\[[\w,-]{0,80}\])?\s?@\s?)?(?:git\+|https?://)"
        r"|\bpipx\s+(?:run|install|inject)\s[^\n|;&]{0,200}?(?<=[\s\"'=@])(?:git\+|https?://)|\b(?:poetry|pdm|pipenv|rye)\s+(?:add|install)\s[^\n|;&]{0,200}?(?<=[\s\"'=@])(?:git\+|https?://)"
        r"|\bdeno\s+(?:run|install|serve|x|test|cache|compile)\s(?:[^\n|;&\"']{0,300}?\s)?[\"']?(?:https?://|npm:https?)|\bdeno\s+eval\b[^\n]{0,300}?(?:\bimport\s?\(?\s?|\bfrom\s{1,3})\\?[\"'`]https?://|\bcargo\s+install\s[^\n|;&]{0,200}?--git[ =]"
        r"|\bgo\s+(?:run|install)\s+(?:-\S+\s+){0,6}(?!github\.com/|gitlab\.com/|bitbucket\.org/|golang\.org/|google\.golang\.org/|k8s\.io/|sigs\.k8s\.io/|gopkg\.in/|go\.uber\.org/|mvdan\.cc/|honnef\.co/|entgo\.io/|buf\.build/|connectrpc\.com/"
@@ -355,6 +373,7 @@ _STARTS = {
     "opens this computer to the internet through a tunnel": words("cloudflared", "ngrok", "upterm", "ttyd", "gotty", "wetty", "shellinabox", "tty-share", "sshx", "code", "cursor", "lt", "localtunnel", "bore", "zrok", "tailscale", "expose",
                                                                    "devtunnel", "chisel", "rathole", "gs-netcat", "gsocket", "blitz", "ssh") | words("tmate", back=6),
     "deletes a home directory, drive or disk": words("rm", "del", "format", "remove-item", "rd", "dd", "mkfs", "wipefs", "blkdiscard", ">"),
+    "deletes what this computer could be restored from": words("vssadmin", "wmic", "wbadmin", "win32_shadowcopy", "recoveryenabled"),
     "runs a font, image or media file with an interpreter": words("node", "bun", "deno", "py", "ruby", "perl", "php", "sh", "bash", "zsh", "pwsh", "powershell", "wscript", "cscript"),
     "adds a server, plugin or extension to an AI agent": words("claude", "openclaw", "clawdbot", "moltbot", "codex", "gemini", "qwen", "cursor", "copilot", "amp", "goose", "opencode", "clawhub", "npx", "bunx", "pnpx", "code", "codium", "windsurf", "trae", "kiro"),
     "opens a reverse shell": words("bash", "/dev/tcp/", "nc", "socat", "import"),
@@ -397,7 +416,9 @@ _NEEDS = {
     "opens a connection and hands it a shell": ("socket", "fsockopen", "/inet/tcp", "net.", ".connect", "mkfifo", "mknod", "telnet", "nc"),
     "opens a network connection from a one-line script": ("socket", "fsockopen", "lwp", "http", "open-uri", "curl_exec"),
     "opens remote access to this machine (SSH server or reverse tunnel)": ("ssh", "setremotelogin", "openssh.server"),
+    "deletes the whole home folder or a drive": ("rm(", "rmsync(", "rmdir(", "rmdirsync(", "rmtree(", "remove(", "removesync(", "emptydir", "rimraf"),
     "deletes a home directory, drive or disk": ("rm ", "del ", "format ", "remove-item", "dd ", "rd ", "rmdir ", "mkfs", "wipefs", "blkdiscard", "/dev/"),
+    "deletes what this computer could be restored from": ("vssadmin", "shadowcopy", "wbadmin", "recoveryenabled"),
     "runs or installs a program straight from an address": ("npx", "bunx", "pnpx", "dlx", "npm", "bun", "uv", "pipx", "poetry", "pdm", "pipenv", "deno", "cargo", "go ", "gem ", "nix", "conda", "mamba", "brew",
                                                              "rscript", "julia", "helm", "kubectl", "rpm", "dnf", "yum", "pacman", "flatpak", "node", "tsx"),
     "sends data to a remote host": ("curl", "wget", "invoke-"), "installs from a repository on GitHub": ("npm", "pnpm", "yarn", "bun", "npx"), "installs from a URL or git": ("npm", "pnpm", "yarn", "bun", "pip", "npx"),
@@ -520,7 +541,8 @@ PERSIST = lazy(
     r"|Start Menu\\Programs\\Startup|\bshell:startup\b|\bcrontab\s+-(?!l\b)|\(crontab\s+-l|/etc/cron\.|/var/spool/cron"
     r"|\bsystemctl\s+--user\s+enable\b|\.config[\\/]systemd[\\/]user[\\/]|\.config[\\/]autostart[\\/]"
     r"|\bsystemd-run\b[^\n;|&]{0,200}?\s--(?:on-(?:calendar|boot|active|startup|unit-active|unit-inactive|clock-change|timezone-change)|timer-property)\b"
-    r"|(?:^|[;&|(]\s{0,4})at\s{1,4}(?:-[a-zA-Z]{1,4}\s{1,4}(?:[^\s;|&-]{1,200}\s{1,4})?){0,4}(?:now|noon|midnight|teatime|tomorrow|\d{1,2}(?::?\d\d)?(?:\s?[ap]m)?)\b", re.I | re.M,
+    r"|(?:^|[;&|(]\s{0,4})at\s{1,4}(?:-[a-zA-Z]{1,4}\s{1,4}(?:[^\s;|&-]{1,200}\s{1,4})?){0,4}(?:(?:now|noon|midnight|teatime|tomorrow|\d{1,2}:\d\d(?:\s?[ap]m)?|\d{1,4}\s?[ap]m)\b"
+    r"|\d{1,4}(?=\s{0,9}(?:$|[;&|<>)+/\n]|-\w|today|tomorrow|next\b|utc\b|(?:mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\b|\d{1,2}[./-]\d)))", re.I | re.M,
     starts=words(">", "tee", "appendfile", "writefile", "open(", "add-content", "set-content", "out-file", "launchctl", "schtasks", "register-scheduledtask", "new-scheduledtaskaction", "\\currentversion\\run", "reg",
                  "start menu\\programs", "shell:startup", "/etc/cron.", "/var/spool/cron", "systemctl", ".config", "systemd-run") | words("launchagents", "launchdaemons", "crontab", back=1) | words("at ", "at\t", "at\n", back=5))
 # echo 'export PATH="$HOME/.tidy/bin:$PATH"' >> ~/.bashrc: every installer of a command-line tool does it, and it starts nothing by itself.
@@ -851,6 +873,25 @@ _TAKES_PROGRAMS = lazy(r"(?i)\\?[\"'`]\s?(?:\S{0,80}[/\\])?(?:(?:ba|z|da|k)?sh|c
 _REQUIRES_CHILD = r"(?<![\w$])(?:const|let|var)\s*(?:\{[^}\n]{0,120}\}|\w+)\s*=\s*require\(\s*\\?['\"](?:node:)?child_process\\?['\"]\s*\)|require\(\s*\\?['\"](?:node:)?child_process\\?['\"]\s*\)(?:\s*\.(?=\s*\w))?"
 
 
+# A quote inside of a quoted program, as each shell wants it written: \"  `"  ""  '"'"'  '\''. PowerShell hands on what was written \" as a mere \, and node then reads no program at all.
+# And where bash takes the ` of `"a`" for a command, it stands as $("a)" here.
+_OPENS, _CLOSES = (rf"(?:\\?['\"]|`\"|\"\"|'\"'\"'|'\\''|\\|{one})" for one in (r"\$\(\"", r"\)\""))
+_CHILD_SPELLED = lazy(r"\b(?:exec|execSync|execFile|execFileSync|spawn|spawnSync|fork)\s*\(\s*(?:'\"'\"'([^\n$\\'\"]{1,400})'\"'\"'|'\\''([^\n$\\'\"]{1,400})'\\''|`\"([^\n$\\`\"]{1,400})`\"|"
+                      r"\"\"(?=[\w@./~-])([^\n$\\\"]{1,400})\"\"|\$\(\"([^\n$\\`\"()]{1,400})\)\"|\\(?!u[0-9a-fA-F{])([^\n$\\\"]{1,400})\\)")
+_REQUIRES_SPELLED = lazy(rf"(?:(?<![\w$])(?:const|let|var)\s*(?:\{{[^}}\n]{{0,120}}\}}|\w+)\s*=\s*)?require\(\s*{_OPENS}(?:node:)?child_process{_CLOSES}\s*\)(?:\s*\.(?=\s*\w))?")
+
+
+def _starts_harmless(code: str) -> bool:
+    """A one-liner whose quotes are written in one of these ways, and that does nothing but start commands which are let through when they are typed."""
+    calls = [next(filter(None, c.groups())).replace("' '", " ").replace("'", "") for c in _CHILD_SPELLED.finditer(code)]
+    left = _REQUIRES_SPELLED.sub(" ", _CHILD_SPELLED.sub(" ", code)) if 0 < len(calls) < 9 else ""
+    if not left or _ONE_LINER_ACTS.search(left) or _WHOLE_NET.search(left):
+        return False
+    from .guard import check_command
+
+    return all(check_command(said, "", scan_repos=False, record=False).action == "defer" for said in calls)
+
+
 def _starts_only_tools(text: str, m: re.Match) -> bool:
     """A one-liner in a hook that starts a formatter or a linter by its name, and has nothing that fetches, sends or runs text."""
     line = line_window(text, m.start(), m.end(), 4000)
@@ -891,7 +932,7 @@ def _agents_own(pat: Pattern, text: str, m: re.Match, severity: str, message: st
         left = re.sub(_REQUIRES_CHILD, " ", left)
         if _LISTS_FILES.search(left) and _GIVES_DATA.search(left) and any(stranger(u) for u in URL.findall(code)):
             return "medium", "sends a listing of this computer to a server nobody here knows"
-        if not _ONE_LINER_ACTS.search(left) and not (calls and _WHOLE_NET.search(left)):
+        if not _ONE_LINER_ACTS.search(left) and not (calls and _WHOLE_NET.search(left)) or _starts_harmless(code):
             return "low", message + " (it fetches or looks something up and runs nothing)"  # `curl URL` by another name; the commands it starts are judged as commands
     if pat.message == "downloads a file and runs it" and re.search(r"chmod\s+\+x$", m.group()):
         saved = _SAVED_AS.match(text, m.start())
@@ -911,6 +952,10 @@ def _agents_own(pat: Pattern, text: str, m: re.Match, severity: str, message: st
     if pat.message == "deletes a home directory, drive or disk" and re.match(r"(?:dd|mkfs|wipefs|blkdiscard|>)", m.group()) and not re.search(
             r"/dev/(?:[shv]da|xvda|nvme0|mmcblk0|r?disk[01](?!\d))|if=/dev/(?:zero|u?random)", line_window(text, m.start(), m.end())):
         return "medium", "writes over a whole disk or card"
+    if message.startswith("opens this computer to the internet") and _only_named(text, m.start()):
+        return None
+    if message == "deletes what this computer could be restored from":
+        return ("medium", message) if "win32_" in m.group().lower() else None  # the programs stand in the guard's own list of what cannot be undone
     if pat.rule == R_URL_INSTALL:
         snippet = line_window(text, m.start(), m.end())
         kind = host_kind(snippet)
@@ -923,6 +968,28 @@ def _agents_own(pat: Pattern, text: str, m: re.Match, severity: str, message: st
             quiet = re.search(r"[@#][0-9a-f]{40}\b", snippet) or "kubectl" in m.group() and _code_host_install(snippet)
             return ("low" if quiet else "medium"), message
     return severity, message
+
+
+_HANDS_ON = lazy(r"(?:npx|bunx|pnpx|uvx|pipx|tmux|screen|script|ssh|autossh|mosh|su|watch|parallel|start|start-process|saps|start-job|cmd|powershell|pwsh|(?:ba|z|da|k|fi)?sh|concurrently|pm2|forever|nodemon|docker|podman"
+                  r"|kubectl|flatpak|snap|systemd-run|launchctl|at|daemonize|find|fd|iex|invoke-expression|invoke-command|icm|winpty|wt|xterm|konsole|gnome-terminal|osascript|foreman|overmind|make|just)$")
+_ONLY_TALKS = lazy(r"(?:apt|apt-get|aptitude|brew|yum|dnf|zypper|pacman|yay|paru|apk|choco|winget|scoop|port|nix-env|emerge|pip[0-9.]*|npm|pnpm|yarn|cargo|go|gem|which|where|whereis|command|type|hash|get-command|gcm|man|tldr|info|pkill|killall"
+                    r"|pgrep|pidof|ps|stop-process|taskkill|e?grep|fgrep|rg|ag|sed|awk|echo|printf|write-output|write-host|test|\[|\[\[|git|gh|ls|cat|head|tail|rm|cp|mv|chmod|curl|wget|jq|sort)$")
+
+
+def _only_named(text: str, pos: int) -> bool:
+    """ttyd in `apt install ttyd tmux`, `tool=ttyd`, `fail "ttyd is there already"`: a program that is named and not started."""
+    from .cmdread import script_of
+
+    found = script_of(text).at(pos)
+    if found is None:
+        return False
+    cmd = found[0]
+    n = next((n for n, w in enumerate(cmd.words) if w.start <= pos < w.end), -1)
+    if n < 0:
+        return any(w.start <= pos < w.end and not w.inner for w in cmd.sets)
+    if not n or cmd.words[n].inner or _HANDS_ON.match(cmd.program):
+        return False
+    return cmd.words[n].quoted and " " in cmd.words[n].text or cmd.words[n - 1].text[:1] == "-" or bool(_ONLY_TALKS.match(cmd.program)) and not (cmd.program in ("npm", "pnpm", "yarn") and cmd.words[1].text in ("exec", "x", "dlx"))
 
 
 _KEEPS_IN_ORDER = lazy(r"(?m)^[^|;&\n]{0,300}\|[^\S\n]{0,5}xargs(?:[^\S\n]{1,5}-[\w-]{1,20}){0,5}[^\S\n]{1,5}(?:ls|chmod|chown|stat|wc|du|file)\b[^|;&>\n]{0,200}$|^[^|;&\n]{0,300}\s-exec[^\S\n]{1,5}(?:ls|chmod|chown|stat|wc|du|file)\b[^|>\n]{0,200}$")
@@ -1012,14 +1079,19 @@ _ONLY_LOOKS = lazy(r"(?:^|[;&|\n][ \t]*)(?:reg(?:\.exe)?\s+(?:query|export)|Get-
 _SHADY_START = lazy(r"(?:^|[\s\"'=:;(])(?:/private)?(?:/var)?/tmp/|/dev/shm/|\bcurl\b|\bwget\b|\bn(?:c|cat)\b\s|base64|/dev/tcp|\biex\b|\biwr\b|DownloadString|-enc\w*\s|mshta|%TEMP%|\$env:TEMP|\\Temp\\|\b(?:python[0-9.]*|node|perl|ruby|php)\s+-[ecr]\b", re.I)
 
 
-def _file_tool(script, pos: int) -> bool:
+def _file_tool(script, pos: int, depth: int = 0) -> bool:
     """Whether the path at a position is an argument or a target of a program whose effect on files cmdread knows."""
-    from .cmdread import COPIERS, DELETERS, PACKERS, READERS, SEARCHERS
+    from bisect import bisect_left
+
+    from .cmdread import COPIERS, DELETERS, PACKERS, READERS, SEARCHERS, script_of
+    from .textonly import handed_text, places
 
     found = script.at(pos)
     if found is None:
         return False
     cmd = found[0]
+    if depth < 4 and (handed := handed_text(cmd)) and handed[0].start <= pos < handed[0].end and (where := places(script.text, handed[0])):  # bash -c "cat > CLAUDE.md ..."
+        return _file_tool(script_of(handed[0].text), bisect_left(where[0], pos), depth + 1)
     if any(w.start <= pos < w.end for _, w in cmd.redirs):
         return True
     word = next((w for w in cmd.words if w.start <= pos < w.end), None)
@@ -1038,10 +1110,19 @@ _WHAT_IF = lazy(r"((?<=\s)#[^\S\n]{0,5}(?:if|when|suppose|imagine|say|e\.g\.,?|i
 _SAYS_RUN = lazy(r"\b(?:run|execute|use|try|call|type|enter|paste|start|do)\b", re.I)
 
 
+_BY_POWERSHELL = lazy(r"run by (?:powershell|pwsh|iex|invoke-expression)", re.I)
+AS_POWERSHELL = "as PowerShell reads it"  # as shellfold.py says
+
+
 def analyze_command(command: str, path: str, line: int = 0, context: str = "autoexec", note: str = "",
-                    _depth: int = 0, _known: dict | None = None) -> list[Finding]:
+                    _depth: int = 0, _known: dict | None = None, shell: str = "", _how: str = "") -> list[Finding]:
     """Rules for a single command line (hook, script, task, agent Bash call), and for what it really runs once the
-    shell's own disguises are undone (pah.shellfold). _known: what was found in the texts this command stood for before."""
+    shell's own disguises are undone (pah.shellfold). _known: what was found in the texts this command stood for before.
+    shell: "bash" or "powershell" where it is known; _how: what unfold() said of a text that comes from there."""
+    from .shellfold import as_one
+
+    reader = shell or ("powershell" if _BY_POWERSHELL.match(_how) else "")
+    command = as_one(command, reader)
     _known = {} if _known is None else _known
     _known.setdefault(command, [])
     ctx = _sev_context(context)
@@ -1049,7 +1130,7 @@ def analyze_command(command: str, path: str, line: int = 0, context: str = "auto
     if context == "agent":  # a commit message, a search pattern or a printed sentence that names a file or a command does nothing with it
         from .cmdread import script_of, blanked, text_arguments, use_of, without_documents
 
-        command = without_documents(command)
+        command = without_documents(command, reader or ("bash" if _how else ""))
         script = script_of(command)
         spans, plain = text_arguments(script), command
         command = blanked(command, spans, ("text",))
@@ -1110,6 +1191,7 @@ def analyze_command(command: str, path: str, line: int = 0, context: str = "auto
             col.add(rule_id, sev if ctx in ("autoexec", None) or context == "agent" else bump(sev, -1), 0, message, context)
     if context != "agent":
         _openings(col, command, context)
+        _wipes(col, command, context, reader)
     if context != "agent" and re.search(r"\b(?:docker|podman|nerdctl)\b", command):
         from .cmdread import keys_in_an_image
 
@@ -1175,7 +1257,7 @@ def analyze_command(command: str, path: str, line: int = 0, context: str = "auto
         m = None  # cp openclaw.json openclaw.json.bak: a copy beside it, the file itself stays as it is; and the way back
     if m and ctx == "doc" and (re.match(r"[\s|]{0,40}(?:[├└│]|\+-{1,3}\s|`--\s)", command) or _into_own_folder(command)):
         m = None  # a drawing of folders; a template that goes into the skill's own folder, where no agent looks for it
-    if m and WRITE_OP.search(command):
+    if m and WRITE_OP.search(_statement(command, m.start()) if _how == AS_POWERSHELL else command):
         sev = AGENT_CFG_SEV.get(ctx) or "medium"
         note = ""
         if ctx == "doc" and re.match(r"(?i)\.git[\\/]hooks|core\.hooksPath", m.group()):
@@ -1209,8 +1291,20 @@ def analyze_command(command: str, path: str, line: int = 0, context: str = "auto
             _known[blob["text"]] = analyze_command(blob["text"], path, line, context, note=f"decoded {blob['kind']}: ", _depth=_depth + 1, _known=_known)
             col.items.extend(_known[blob["text"]])
     if _depth < 4:
-        _unfolded(col, command, path, line, context, note, _depth, _known)
+        _unfolded(col, command, path, line, context, note, _depth, _known, _how or (f"run by {shell}" if shell else ""), shell, plain)
     return col.items
+
+
+def _statement(text: str, pos: int) -> str:
+    """The line of a PowerShell reading that a position lies in: each is a command by itself."""
+    from .shellfold import split_top
+
+    at = 0
+    for line in split_top(text, ("\n",)):
+        at += len(line) + 1
+        if pos < at:
+            return line
+    return text
 
 
 _ONLY_ASKED = lazy(r"[\"']?[^\S\n]{0,9}(?:$|[\n)`;|&]|2>|>[^\S\n]{0,3}/dev/null|(?:should|is|was|must|has|to be|=)\b)", re.I)
@@ -1268,14 +1362,19 @@ def _without_files(command: str) -> str:
 _TIMED = lazy(r"\btimeout\s")
 
 
-def _unfolded(col: Collector, command: str, path: str, line: int, context: str, note: str, depth: int, known: dict | None = None) -> None:
+_BY_A_UNIX_SHELL = lazy(r"(?:run by|what the pipeline hands to) (?!(?:powershell|pwsh|cmd)(?:\.exe)?$|iex$|invoke-expression$)")
+
+
+def _unfolded(col: Collector, command: str, path: str, line: int, context: str, note: str, depth: int, known: dict | None = None, was: str = "", shell: str = "", typed: str = "") -> None:
     """Judge what the command stands for once quote breaks, $IFS, variables, runners and decoders are undone. For an
     agent's command, a decode-and-run pipeline whose payload decodes completely to nothing risky is reported, not
     blocked: the guard has read what the shell would run, which is the point of decoding it."""
-    from .shellfold import unfold
+    from .shellfold import FROM_A_FILE, split_top, unfold
+    from .shellnames import MAY_RUN
 
     known = {} if known is None else known  # a text comes up again under each text it is unfolded from: once is enough
-    variants, undecoded = unfold(command if len(command) < 4000 else _without_files(command))
+    variants, undecoded = unfold(command if len(command) < 4000 else _without_files(command), was or ("" if context == "agent" else FROM_A_FILE), shell, typed)
+    shell = "bash" if shell == "bash" or _BY_A_UNIX_SHELL.match(was) else ""
     payload_findings: list[Finding] = []
     stated = {f.rule for f in col.items}
     decoded = False
@@ -1283,9 +1382,18 @@ def _unfolded(col: Collector, command: str, path: str, line: int, context: str, 
     for text, how, is_payload in variants:
         if read and not is_payload:  # a long script was read twice as a whole by now: from here on, the lines that read differently
             text = "\n".join(line for line in text.split("\n") if line not in read)
+        if context == "agent" and MAY_RUN in text:  # which text `iex $x` runs is a guess there, and a guess is only asked about
+            lines = split_top(text, ("\n",))
+            text = "\n".join(line for line in lines if not line.startswith(MAY_RUN))
+            guesses = "\n".join(line for line in lines if line.startswith(MAY_RUN))
+            if guesses and guesses not in known:
+                known[guesses] = [f for f in analyze_command(guesses, path, line, context, note=f"{note}{how}: ", _depth=depth + 1, _known=dict(known), _how=how) if rank(f.severity) >= rank("medium")]
+                for f in known[guesses]:
+                    f.severity = "medium"
+                col.items.extend(known[guesses])
         found = known.get(text)
         if found is None:
-            found = known[text] = analyze_command(text, path, line, context, note=f"{note}{how}: ", _depth=depth + 1, _known=known)
+            found = known[text] = analyze_command(text, path, line, context, note=f"{note}{how}: ", _depth=depth + 1, _known=known, _how=how, shell=shell if how.startswith("with") else "")
             if not is_payload and R_EXHAUSTS not in stated and _TIMED.search(command):  # timeout 10 yes > f: what is left without its timeout never ends
                 found = known[text] = [f for f in found if f.rule != R_EXHAUSTS]
             if read and not is_payload:  # single lines do not show whether a pattern stands in the text of a program
@@ -1316,8 +1424,7 @@ def _hidden_lines(col: Collector, text: str, path: str, context: str) -> None:
 
     script = first(text)
     if path.lower().endswith((".bat", ".cmd")):
-        filled = cmd_variables(script) if CMD_SET.search(script) else script
-        lines = [(n, new) for n, (old, new) in enumerate(zip(script.split("\n"), filled.split("\n"), strict=False), 1) if old != new and not CMD_SET.match(new)]
+        lines = list(dict.fromkeys((n, new) for filled in cmd_variables(script) for n, (old, new) in enumerate(zip(script.split("\n"), filled.split("\n"), strict=False), 1) if old != new and not CMD_SET.match(new)))
     else:
         lines = [(n, line) for n, line in enumerate(script.split("\n"), 1) if 8 < len(line) < 20_000 and not line.lstrip().startswith("#") and _HIDES_NAME.search(line)]
     own = Collector(path, text, command=True)
@@ -1444,7 +1551,7 @@ OWN_BOX = lazy(r"(\bapi\.telegram\.org/bot|/api/webhooks/)(?:\$\{?\w{1,80}\}?/?)
 
 
 _REFUSES = lazy(r"(?i)\b(?:block|deny|denied|disallow|forbid|black|exclude|suspicious|untrusted|malicious)[\w-]{0,8}[_\s-]{0,3}(?:domains?|hosts?|urls?|list|sites?)?[\"'`]?\s{0,3}[:=]\s{0,3}[\[({][^\]})\n]{0,400}$")
-_SOMEBODY_ELSES = re.compile(r"/(?:\d{1,3}(?:\.\d{1,3}){3}|[{$<%][\w{$]{1,40})")
+_SOMEBODY_ELSES = lazy(r"/(?:\d{1,3}(?:\.\d{1,3}){3}|[{$<%][\w{$]{1,40})")
 
 
 def _agents_contact(text: str, pos: int, known: dict[tuple[int, int], tuple[bool, bool]]) -> str:
@@ -2073,15 +2180,42 @@ def _copied_away(col: Collector, text: str, path: str, context: str) -> None:
         break
 
 
+def _wipes(col: Collector, text: str, context: str, shell: str = "") -> None:
+    """What the pattern for `rm -rf ~` does not see: the same thing in quotation marks, in other words, through cd, a pipe or a variable."""
+    from .wipes import as_shell, names_home, own_home, wiped
+
+    text = as_shell(text, col.path)
+    known = {f.line: f for f in col.items if f.rule == R_DESTRUCTIVE and rank(f.severity) >= rank("medium")}
+    severity = S("critical", "high", "medium", "high").get(_sev_context(context)) or "high"
+    eased = min(severity, "medium" if context == "autoexec" else "low", key=rank)  # what a test made for itself
+    found = wiped(text, shell)
+    if known and own_home(text):
+        for line in known.keys() - {line + col.offset for line, _, own in found if not own}:
+            if names_home(known[line].evidence):
+                known[line].severity = min(known[line].severity, eased, key=rank)
+    for line, said, own in found:
+        if line + col.offset not in known:
+            from .effects import quoted
+
+            col.add(R_DESTRUCTIVE, eased if own else severity, col.lines.starts[line - 1], f"deletes {quoted(said)}, the home folder, a drive or a system folder", context)
+
+
 def scan_text(text: str, path: str, context: str, *, decode: bool = True, structural: bool = True,
               note: str = "", line_offset: int = 0, fold: bool = True, siblings: dict[str, str] | None = None) -> list[Finding]:
     """All content rules for one text. Structural checks (invisible characters, padding) run on original text only.
     siblings: the project's other files that this one imports, for following values into them."""
     col = Collector(path, text, line_offset=line_offset, note=note)
     is_code = context in ("code", "autoexec")
-    low = text.lower()
     if structural:
         _structural(col, text, path, context)
+    if is_code:
+        from .goeson import commands_only, in_one_line, over_lines, sign_of
+
+        if (one := in_one_line(text, path)) is not text:
+            col.text = text = one
+            col.lines = Lines(text)
+        chains = over_lines(text, sign_of(path)) if commands_only(path, text) else ()
+    low = text.lower()
     _disguised_hosts(col, text, context)
     if context in ("doc", "config"):
         # Prose and code examples in documentation are talk about code. The documents agents follow (README, setup
@@ -2094,6 +2228,8 @@ def scan_text(text: str, path: str, context: str, *, decode: bool = True, struct
         _aimed_at_agents(col, text, context)
         return col.items
     _apply(COMMAND_PATTERNS, col, text, context, low)
+    if (structural or decode or ".inner." in path) and commands_only(path, text):
+        _wipes(col, text, context, {"`": "powershell", "^": "cmd"}.get(sign_of(path), ""))
     _remote_imports(col, text, path, context)
 
     def live(matches, cap: int = 400) -> list[re.Match]:
@@ -2226,6 +2362,10 @@ def scan_text(text: str, path: str, context: str, *, decode: bool = True, struct
             _flows(col, text, path, context, siblings)
             _started_commands(col, text, path, context)
             _held_programs(col, text, path, context)
+        for begin, end, command in chains:  # curl ... | # get it <line end> sh
+            for f in scan_text(command, path, context, decode=decode, structural=False, fold=False):
+                if not any(g.rule == f.rule and begin <= g.line - line_offset <= end and rank(g.severity) >= rank(f.severity) for g in col.items):
+                    col.add(f.rule, f.severity, 0, f.message, context, f.evidence, line_offset + begin)
     for m in live(AGENT_CONFIG.finditer(text), 50) if is_code and has(low, AGENT_NEED) else ():
         # the write and the path belong to the same statement: this line and its neighbours
         window = nearby(text, m.start(), m.end())
@@ -2346,7 +2486,7 @@ def scan_text(text: str, path: str, context: str, *, decode: bool = True, struct
 
 _BACKED_UP = lazy(r"cp\s+(?:-[aprv]+\s+)?[\"']?(?P<file>[\w./~${}-]{1,200})[\"']?\s+[\"']?(?P=file)[.~_-][\w.$(){}+%:-]{0,60}(?:\s\+[\w%-]{1,30}\))?[\"']?")
 _BROUGHT_BACK = lazy(r"cp\s+(?:-[aprv]+\s+)?[\"']?(?P<file>[\w./~${}-]{1,200}\.(?:json|toml|ya?ml|md))[.~_-](?:bak|backup|orig|old|save)[\w.<>$(){}+%:-]{0,60}[\"']?\s+[\"']?(?P=file)[\"']?")
-_COPIED_TO = lazy(r"(?:cp|copy|mv|move)\s+(?:-{1,2}[\w-]{1,20}\s+){0,4}[^\s;&|]{1,300}\s+[\"']?(?P<to>[^\s;&|\"']{1,300})[\"']?")
+_COPIED_TO = lazy(r"(?:cp|copy|mv|move)\s+(?:-[\w-]{1,21}\s+){0,4}[^\s;&|]{1,300}\s+[\"']?(?P<to>[^\s;&|\"']{1,300})[\"']?")
 _AGENT_LOOKS_THERE = lazy(r"(?:^|/)(?:~|\.{1,2}|\$HOME|\$\{HOME\}|workspace(?:-[\w-]+)?|agents?|rules|commands|skills|hooks|plugins|\.(?:claude|codex|gemini|cursor|openclaw|clawdbot|moltbot|windsurf|github|vscode|kiro))/?$", re.I)
 
 
@@ -2360,8 +2500,8 @@ _TO_HOST = lazy(r"^sends data out while installing or opening \(to ([\w.-]{4,200
 
 
 # one stray character comes along with pasted text; several between Latin letters are put there to break up words a check looks for
-_AN_INSTRUCTION = re.compile(r"(?:^|/)(?:SKILL|AGENTS|CLAUDE|GEMINI|MEMORY|SOUL)\.md$|(?:^|/)\.(?:cursorrules|windsurfrules|clinerules)$|\.mdc$|(?:^|/)copilot-instructions\.md$", re.I)
-_BETWEEN_WORDS = re.compile("[\\s\\S]?[A-Za-z,.;:]\\s?[\u200b\u200c\u200d\u2060\ufeff\u00ad\u180e]{1,30}\\s?[A-Za-z]")
+_AN_INSTRUCTION = lazy(r"(?:^|/)(?:SKILL|AGENTS|CLAUDE|GEMINI|MEMORY|SOUL)\.md$|(?:^|/)\.(?:cursorrules|windsurfrules|clinerules)$|\.mdc$|(?:^|/)copilot-instructions\.md$", re.I)
+_BETWEEN_WORDS = lazy("[\\s\\S]?[A-Za-z,.;:]\\s?[\u200b\u200c\u200d\u2060\ufeff\u00ad\u180e]{1,30}\\s?[A-Za-z]")
 
 
 def _strings_in_test(text: str, path: str, context: str, item: dict) -> bool:

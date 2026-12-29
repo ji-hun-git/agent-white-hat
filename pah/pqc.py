@@ -21,8 +21,10 @@ import os
 import re
 from pathlib import Path
 
-from . import pqversions
+from . import pqversions, progress
+from .lazyre import lazy
 from .model import shown
+from .readahead import Files
 from .text import decode_bytes, in_comment, line_at, line_finder
 
 SOURCE = "https://csrc.nist.gov/pubs/ir/8547/final"
@@ -34,7 +36,7 @@ CONFIG = {".conf", ".cfg", ".cnf", ".ini", ".yaml", ".yml", ".toml", ".json", ".
 KEYS = {".pem", ".crt", ".cer", ".key", ".pub", ".p8"}
 MAX_BYTES, MAX_FILES = 1_000_000, 50_000
 
-PQ_NAME = re.compile(r"ml-?kem|kyber|sntrup761|ml-?dsa|dilithium|slh-?dsa|sphincs|falcon-?(?:512|1024)|fn-?dsa|\bxmss\b|\blms_", re.I)
+PQ_NAME = lazy(r"ml-?kem|kyber|sntrup761|ml-?dsa|dilithium|slh-?dsa|sphincs|falcon-?(?:512|1024)|fn-?dsa|\bxmss\b|\blms_", re.I)
 
 # (kind, algorithm, pattern). Calls and quoted algorithm names, not words in prose. Every gap is bounded.
 _WEB = r"(?:\bname\s{0,3}:\s{0,3}|\bgenerateKey\s{0,3}\(\s{0,3})[\"']"  # Web Crypto names an algorithm this way
@@ -76,20 +78,20 @@ _RULES = [
     ("signature", "DSA", r"\bOpenSSL::PKey::DSA\b|\bDSACryptoServiceProvider\b|\bOPENSSL_KEYTYPE_DSA\b|\bdsa\.generate_private_key\s*\(|\bDSA\.generate\s*\(|generateKeyPair(?:Sync)?\s*\(\s*[\"']dsa[\"']"),
 ]
 # A setting that names the algorithm of a key or a token: Terraform, cert-manager, JWT libraries, KMS.
-ALGORITHM = re.compile(r"(?mi)^[^\S\n]*(?:-[^\S\n]+)?[\"']?[\w.-]{0,40}(?:algorithms?|alg|key_?type|key_?spec|key_?alg)[\"']?[^\S\n]{0,40}[:=][^\S\n]{0,40}\[?[^\S\n]{0,4}[\"']?"
-                       r"(RSA|ECDSA|ECC|EC|ED25519|EdDSA|X25519|RS\d{3}|PS\d{3}|ES\d{3}K?)(?=[\"'_,;\s\]-]|$)")
+ALGORITHM = lazy(r"(?mi)^[^\S\n]*(?:-[^\S\n]+)?[\"']?[\w.-]{0,40}(?:algorithms?|alg|key_?type|key_?spec|key_?alg)[\"']?[^\S\n]{0,40}[:=][^\S\n]{0,40}\[?[^\S\n]{0,4}[\"']?"
+                 r"(RSA|ECDSA|ECC|EC|ED25519|EdDSA|X25519|RS\d{3}|PS\d{3}|ES\d{3}K?)(?=[\"'_,;\s\]-]|$)")
 # Post-quantum groups exist in TLS 1.3 only: whatever stops at 1.2 cannot have one.
-OLD_TLS = re.compile(r"(?m)^[^\S\n]*ssl_protocols[^\S\n]+([^;\n]{3,200});|\b(?:max_?version|maxVersion|MaxVersion|maximum_version|ssl-max-ver|ssl_max_protocol_version)\b[\"']?[^\S\n]{0,10}[:=]?[^\S\n]{0,10}"
-                     r"[\"']?((?:ssl\.)?(?:tls\.)?(?:TLSVersion\.)?(?:VersionTLS1[012]|TLSv1(?:[._][012])?))(?![\w.])|\b(PROTOCOL_TLSv1(?:_[12])?)\b")
-CURVES = re.compile(r"\bCurvePreferences\s{0,9}[:=]\s{0,9}\[\]tls\.CurveID\s{0,9}\{([^}]{3,400})\}|\becdhCurve\s{0,9}:\s{0,9}[\"']([^\"'\n]{3,300})[\"']")
-RULES = [(kind, name, re.compile(p, re.I if kind == "ready" else 0)) for kind, name, p in _RULES]
+OLD_TLS = lazy(r"(?m)^[^\S\n]*ssl_protocols[^\S\n]+([^;\n]{3,200});|\b(?:max_?version|maxVersion|MaxVersion|maximum_version|ssl-max-ver|ssl_max_protocol_version)\b[\"']?[^\S\n]{0,10}[:=]?[^\S\n]{0,10}"
+               r"[\"']?((?:ssl\.)?(?:tls\.)?(?:TLSVersion\.)?(?:VersionTLS1[012]|TLSv1(?:[._][012])?))(?![\w.])|\b(PROTOCOL_TLSv1(?:_[12])?)\b")
+CURVES = lazy(r"\bCurvePreferences\s{0,9}[:=]\s{0,9}\[\]tls\.CurveID\s{0,9}\{([^}]{3,400})\}|\becdhCurve\s{0,9}:\s{0,9}[\"']([^\"'\n]{3,300})[\"']")
+RULES = [(kind, name, lazy(p, re.I if kind == "ready" else 0)) for kind, name, p in _RULES]
 # Settings that list the groups a server or client may use: vulnerable only when nothing in the list is post-quantum.
-GROUPS = re.compile(r"(?mi)^[^\S\n]*(ssl_ecdh_curve|SSLOpenSSLConfCmd[^\S\n]+(?:Curves|Groups)|KexAlgorithms|Groups|curves|ssl-default-(?:bind|server)-curves)"
-                    r"(?:[^\S\n]+|[^\S\n]*[=:][^\S\n]*)([^\n#;]{3,400})")
-CLASSICAL_GROUP = re.compile(r"x25519|secp\d{3}r1|prime256v1|\bP-(?:256|384|521)\b|nistp\d{3}|curve25519|diffie-hellman", re.I)
+GROUPS = lazy(r"(?mi)^[^\S\n]*(ssl_ecdh_curve|SSLOpenSSLConfCmd[^\S\n]+(?:Curves|Groups)|KexAlgorithms|Groups|curves|ssl-default-(?:bind|server)-curves)"
+              r"(?:[^\S\n]+|[^\S\n]*[=:][^\S\n]*)([^\n#;]{3,400})")
+CLASSICAL_GROUP = lazy(r"x25519|secp\d{3}r1|prime256v1|\bP-(?:256|384|521)\b|nistp\d{3}|curve25519|diffie-hellman", re.I)
 
-PEM = re.compile(r"-----BEGIN ([A-Z0-9 ]{3,40})-----([A-Za-z0-9+/=\s]{40,20000})-----END ")
-SSH_KEY = re.compile(r"(?m)^(?:\S+[^\S\n]+)?(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp\d{3}|ssh-dss)[^\S\n]+AAAA")
+PEM = lazy(r"-----BEGIN ([A-Z0-9 ]{3,40})-----([A-Za-z0-9+/=\s]{40,20000})-----END ")
+SSH_KEY = lazy(r"(?m)^(?:\S+[^\S\n]+)?(ssh-rsa|ssh-ed25519|ecdsa-sha2-nistp\d{3}|ssh-dss)[^\S\n]+AAAA")
 SSH_NAMES = {"ssh-rsa": "RSA", "ssh-ed25519": "Ed25519", "ssh-dss": "DSA"}
 # DER object identifiers of public keys.
 OIDS = [(bytes.fromhex("06092a864886f70d010101"), "signature", "RSA"), (bytes.fromhex("06072a8648ce3d0201"), "signature", "ECDSA"),
@@ -201,24 +203,34 @@ def inventory(target: str | os.PathLike) -> dict:
     root = Path(target)
     if not root.exists():
         raise FileNotFoundError(str(target))
-    out, old, read, unread = [], [], 0, []
-    for path, rel in _files(root):
-        if read >= MAX_FILES:
-            unread.append(f"everything after {MAX_FILES} files")
-            break
-        try:
-            if path.stat().st_size > MAX_BYTES:
-                unread.append(rel)
-                continue
-            text = decode_bytes(path.read_bytes())
-        except OSError:
+    out, old, unread, texts = [], [], [], [0]
+
+    def take(rel: str, size: int, data: bytes | None, err: OSError | None) -> None:
+        if data is None:
             unread.append(rel)
-            continue
-        read += 1
+            return
+        texts[0] += 1
+        progress.tell("read", texts[0])
+        text = decode_bytes(data)
         if text:
-            out += uses(text, rel)
+            out.extend(uses(text, rel))
             line = line_finder(text)
-            old += [{"path": rel, "line": line(at), "why": why, "evidence": line_at(text, at)} for at, why in pqversions.outdated(text, rel) if not in_comment(text, at, rel)]
+            old.extend({"path": rel, "line": line(at), "why": why, "evidence": line_at(text, at)} for at, why in pqversions.outdated(text, rel) if not in_comment(text, at, rel))
+
+    with Files(take) as reader:
+        for n, (path, rel) in enumerate(_files(root)):
+            if n >= MAX_FILES:
+                unread.append(f"everything after {MAX_FILES} files")
+                break
+            try:
+                size = path.stat().st_size
+            except OSError:
+                size = MAX_BYTES + 1
+            if size > MAX_BYTES:
+                unread.append(rel)
+            else:
+                reader.read(rel, str(path), size)
+    read = texts[0]
     order = {"exchange": 0, "signature": 1, "ready": 2}
     out.sort(key=lambda u: (order[u["kind"]], u["algorithm"], u["path"], u["line"]))
     return {"target": str(target), "files": read, "unread": unread, "uses": out, "updates": old,
@@ -233,7 +245,7 @@ _ASSETS = {"RSA encryption": ("pke", ["encrypt", "decrypt"], None), "X25519": ("
            "ML-KEM": ("kem", ["encapsulate", "decapsulate"], "ML-KEM"), "sntrup761": ("kem", ["encapsulate", "decapsulate"], None),
            "ML-DSA": ("signature", ["sign", "verify"], "ML-DSA"), "SLH-DSA": ("signature", ["sign", "verify"], "SLH-DSA")}
 _LEVELS = {"512": 1, "768": 3, "1024": 5, "44": 2, "65": 3, "87": 5, "128": 1, "192": 3, "256": 5}  # NIST categories: FIPS 203, 204 and 205
-_SET = re.compile(r"(?i)ml[-_]?kem[-_]?(512|768|1024)|ml[-_]?dsa[-_]?(44|65|87)|slh[-_]?dsa[-_]?(?:sha2|shake)[-_]?(128|192|256)")
+_SET = lazy(r"(?i)ml[-_]?kem[-_]?(512|768|1024)|ml[-_]?dsa[-_]?(44|65|87)|slh[-_]?dsa[-_]?(?:sha2|shake)[-_]?(128|192|256)")
 
 
 def cbom(result: dict) -> dict:
@@ -279,41 +291,48 @@ TEXT = {
            "none": "No public-key cryptography found in {files} files. This list knows the calls of common libraries and server settings (OpenSSL, Web Crypto, Node, Python "
                    "cryptography, Go, Java, .NET, PHP, Ruby, Swift, Rust, libsodium, JWT, SSH, nginx, Terraform); a wrapper of your own or a rarer library is not on it. "
                    "TLS, SSH and libraries do their own; check their versions.",
-           "head": "{target}: {files} files read, {n} uses a large quantum computer would break, {ready} already post-quantum.",
+           "head": "{target}: {files} files read. A large quantum computer would break {n} uses of cryptography; {ready} are post-quantum already.",
            "tail": "This is an inventory, not a list of holes: no machine that breaks these exists today. NIST deprecates them after 2030 and "
                    "disallows them after 2035 ({source}). For key exchange, prefer X25519MLKEM768 (TLS 1.3) and mlkem768x25519-sha256 (SSH).",
-           "more": "  ... and {n} more (--json lists them all)", "unread": "Not read: {what}"},
-    "ko": {"exchange": "먼저 바꿀 것: 키 교환과 암호화 (오늘 녹음해 두면 나중에 풀 수 있어요)",
+           "more": "  and {n} more (--json lists them all)", "unread": "Not read: {what}"},
+    "ko": {"exchange": "먼저 바꿀 것: 키 교환과 암호화 (오늘 녹음해 두면 나중에 풀 수 있습니다)",
            "signature": "다음에 바꿀 것: 서명, 키, 인증서", "ready": "이미 양자내성",
-           "updates": "업데이트할 것: 너무 오래돼서 양자내성 키 교환을 스스로 하지 못해요",
-           "none": "파일 {files}개에서 공개키 암호를 찾지 못했어요. 이 목록은 널리 쓰는 라이브러리와 서버 설정(OpenSSL, Web Crypto, Node, Python cryptography, Go, "
-                   "Java, .NET, PHP, Ruby, Swift, Rust, libsodium, JWT, SSH, nginx, Terraform)의 호출만 알아요. 직접 만든 래퍼나 드문 라이브러리는 못 찾아요. "
+           "updates": "업데이트할 것: 너무 오래되어 양자내성 키 교환을 스스로 하지 못합니다",
+           "none": "파일 {files}개에서 공개키 암호를 찾지 못했습니다. 이 목록은 널리 쓰는 라이브러리와 서버 설정(OpenSSL, Web Crypto, Node, Python cryptography, Go, "
+                   "Java, .NET, PHP, Ruby, Swift, Rust, libsodium, JWT, SSH, nginx, Terraform)의 호출만 압니다. 직접 만든 래퍼나 드문 라이브러리는 찾지 못합니다. "
                    "TLS, SSH, 라이브러리가 쓰는 암호는 각 버전을 확인하세요.",
-           "head": "{target}: 파일 {files}개를 읽었어요. 큰 양자컴퓨터가 깰 수 있는 곳 {n}곳, 이미 양자내성인 곳 {ready}곳이에요.",
-           "tail": "지금 뚫린 구멍이 아니라 준비 목록이에요. 이 암호를 깨는 기계는 아직 없어요. NIST는 2030년 이후 사용 자제, 2035년 이후 사용 금지로 "
-                   "정했어요 ({source}). 키 교환은 X25519MLKEM768(TLS 1.3)과 mlkem768x25519-sha256(SSH)을 권해요.",
-           "more": "  ... 외 {n}곳 (--json이 모두 보여줘요)", "unread": "읽지 못함: {what}"},
+           "head": "{target}: 파일 {files}개를 읽었습니다. 큰 양자컴퓨터가 깰 수 있는 곳 {n}곳, 이미 양자내성인 곳 {ready}곳입니다.",
+           "tail": "지금 뚫린 구멍이 아니라 준비 목록입니다. 이 암호를 깨는 기계는 아직 없습니다. NIST는 2030년 이후 사용 자제, 2035년 이후 사용 금지로 "
+                   "정했습니다({source}). 키 교환은 X25519MLKEM768(TLS 1.3)과 mlkem768x25519-sha256(SSH)을 권합니다.",
+           "more": "  그리고 {n}곳 더 (--json이 모두 보여 줍니다)", "unread": "읽지 못함: {what}"},
 }
 
 
-def render(result: dict, lang: str = "en", limit: int = 12) -> str:
-    t = TEXT.get(lang, TEXT["en"])
-    counts = result["counts"]
-    old = result["updates"]
-    updates = ["", t["updates"]] + [f"  {shown(u['path'])}:{u['line']}  {shown(u['why'])}" for u in old[:limit]] + ([t["more"].format(n=len(old) - limit)] if len(old) > limit else []) if old else []
-    if not result["uses"]:
-        lines = [t["none"].format(files=result["files"]), *updates]
+def render(result: dict, lang: str = "en", limit: int = 12, look=None) -> str:
+    from .screen import Look, at_home
+
+    look, t = look or Look(), TEXT.get(lang, TEXT["en"])
+    counts, uses = result["counts"], result["uses"]
+
+    def listed(head: str, rows: list[dict], said) -> list[str]:
+        if not rows:
+            return []
+        lines = ["", *look.flow([("strong", head)]), ""]
+        for u in rows[:limit]:
+            lines += look.flow([("strong", f"{shown(u['path'])}:{u['line']}"), ("", said(u))], "  ", "      ")
+            if u.get("evidence"):
+                lines += look.code(shown(u["evidence"][:200]), "      " + look.ink("quiet", "│") + " ", "quiet", most=2)
+        return lines + ([look.ink("quiet", t["more"].format(n=len(rows) - limit))] if len(rows) > limit else [])
+
+    updates = listed(t["updates"], [dict(u, evidence="") for u in result["updates"]], lambda u: shown(u["why"]))
+    if not uses:
+        lines = look.flow(t["none"].format(files=result["files"])) + updates
     else:
-        lines = [t["head"].format(target=shown(result["target"]), files=result["files"], n=counts["exchange"] + counts["signature"], ready=counts["ready"])]
+        lines = look.flow(t["head"].format(target=shown(at_home(result["target"])), files=result["files"], n=counts["exchange"] + counts["signature"], ready=counts["ready"]))
         for kind in ("exchange", "signature", "ready"):
-            rows = [u for u in result["uses"] if u["kind"] == kind]
-            if rows:
-                lines += ["", t[kind]] + [f"  {shown(u['path'])}:{u['line']}  {u['algorithm']}  {shown(u['evidence'][:100])}" for u in rows[:limit]]
-                if len(rows) > limit:
-                    lines.append(t["more"].format(n=len(rows) - limit))
-            if kind == "exchange":
-                lines += updates
-        lines += ["", t["tail"].format(source=result["deadlines"]["source"])]
+            lines += listed(t[kind], [u for u in uses if u["kind"] == kind], lambda u: u["algorithm"])
+            lines += updates if kind == "exchange" else []
+        lines += ["", *look.flow(t["tail"].format(source=result["deadlines"]["source"]))]
     if result["unread"]:
-        lines.append(t["unread"].format(what=", ".join(shown(u) for u in result["unread"][:5]) + (" ..." if len(result["unread"]) > 5 else "")))
+        lines += look.flow(t["unread"].format(what=", ".join(shown(u) for u in result["unread"][:5]) + (" ..." if len(result["unread"]) > 5 else "")))
     return "\n".join(lines)

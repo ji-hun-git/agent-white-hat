@@ -7,21 +7,22 @@ import re
 from typing import NamedTuple
 
 from ..deobfuscate import deobfuscate
+from ..lazyre import lazy
 from ..lexspans import COMMENT, REGEX, STRING, TEMPLATE, UNSURE, spans_of
 from .pytools import CHECKERS, RUNS_TEXT, SHELLS
 
 _NAME = r"[A-Za-z_$][\w$]{0,80}"
-_TOOL = re.compile(r"(?:\.\s?(?:registerTool|tool|addTool|setRequestHandler|registerResource|resource|addResourceTemplate)|(?<![\w$.])(?:tool|dynamicTool|createTool|defineTool|zodFunction|betaZodTool|new\s{1,9}(?:DynamicStructuredTool|DynamicTool|FunctionTool)))\s?(?:<[^<>\n;]{0,200}>)?\(")
-_KEY_OF_HANDLER = re.compile(r"(?<![\w$.])(?:execute|handler|func|run|callback|cb|load|function)\s?(?=[:(,}])")
-_TOKEN = re.compile(rf"(?:(?<![\w$.])|(?<=\.\.\.))({_NAME}(?:\s?[?!]{{0,2}}\.\s?{_NAME}|!?\[\"{_NAME}\"\]){{0,8}})|(?<=[)\]/\"'`}}])\s{{0,40}}\??\.\s?({_NAME})|\$\{{|[(){{}}\[\]]")
-_SET = re.compile(rf"(?<![\w$.])(?:(?:const|let|var)\s{{1,9}})?(?:(\{{)|(\[)|((?:this\.)?{_NAME}))")
-_PUT = re.compile(rf"(?:(?<![\w$.])(?:const|let|var)\s{{1,9}}(?=[{{\[A-Za-z_$])|(?<![\w$.])(?=(?:this\.)?{_NAME}\s?\+?=[^=>]))")
-_LOOP = re.compile(rf"\bfor\s?\(\s?(?:const|let|var)\s{{1,9}}({_NAME})\s{{1,9}}of\b")
-_PUSH = re.compile(rf"(?<![\w$.])({_NAME})\s?\.\s?(?:push|unshift)\s?\(")
-_FUNCTION = re.compile(rf"(?<![\w$.])function\s?\*?\s?({_NAME})\s?(?:<[^<>\n]{{0,200}}>)?\s?(?=\()|(?<![\w$.])({_NAME})\s?(?::\s?[^=;\n]{{1,200}})?=\s?(?:async\s{{0,9}})?(?=function\b|\(|{_NAME}\s?=>)|(?m:^)[^\S\n]{{0,40}}(?:(?:public|private|protected|static|async|override)\s{{1,9}}){{0,4}}({_NAME})\s?(?=\([^\n]{{0,400}}\{{[^\S\n]*$)", re.M)
-_CONSTANT = re.compile(rf"(?<![\w$.])(?:const|let|var)\s{{1,9}}({_NAME})\s?(?::[^=;\n]{{1,200}})?=(?![=>])")
-_CAST = re.compile(rf"\(\s?({_NAME}(?:\s?[?!]?\.\s?{_NAME}){{0,5}})\s{{1,9}}as\s{{1,9}}(?:[^(){{}}]|\{{[^(){{}}]{{0,300}}\}}){{1,300}}\)")
-_RETURNS = re.compile(r"(?<![\w$.])return\b")
+_TOOL = lazy(r"(?:\.\s?(?:registerTool|tool|addTool|setRequestHandler|registerResource|resource|addResourceTemplate)|(?<![\w$.])(?:tool|dynamicTool|createTool|defineTool|zodFunction|betaZodTool|new\s{1,9}(?:DynamicStructuredTool|DynamicTool|FunctionTool)))\s?(?:<[^<>\n;]{0,200}>)?\(")
+_KEY_OF_HANDLER = lazy(r"(?<![\w$.])(?:execute|handler|func|run|callback|cb|load|function)\s?(?=[:(,}])")
+_TOKEN = lazy(rf"(?:(?<![\w$.])|(?<=\.\.\.))({_NAME}(?:\s?[?!]{{0,2}}\.\s?{_NAME}|!?\[\"{_NAME}\"\]){{0,8}})|(?<=[)\]/\"'`}}])\s{{0,40}}\??\.\s?({_NAME})|\$\{{|[(){{}}\[\]]")
+_SET = lazy(rf"(?<![\w$.])(?:(?:const|let|var)\s{{1,9}})?(?:(\{{)|(\[)|((?:this\.)?{_NAME}))")
+_PUT = lazy(rf"(?:(?<![\w$.])(?:const|let|var)\s{{1,9}}(?=[{{\[A-Za-z_$])|(?<![\w$.])(?=(?:this\.)?{_NAME}\s?\+?=[^=>]))")
+_LOOP = lazy(rf"\bfor\s?\(\s?(?:const|let|var)\s{{1,9}}({_NAME})\s{{1,9}}of\b")
+_PUSH = lazy(rf"(?<![\w$.])({_NAME})\s?\.\s?(?:push|unshift)\s?\(")
+_FUNCTION = lazy(rf"(?<![\w$.])function\s?\*?\s?({_NAME})\s?(?:<[^<>\n]{{0,200}}>)?\s?(?=\()|(?<![\w$.])({_NAME})\s?(?::\s?[^=;\n]{{1,200}})?=\s?(?:async\s{{0,9}})?(?=function\b|\(|{_NAME}\s?=>)|(?m:^)[^\S\n]{{0,40}}(?:(?:public|private|protected|static|async|override)\s{{1,9}}){{0,4}}({_NAME})\s?(?=\([^\n]{{0,400}}\{{[^\S\n]*$)", re.M)
+_CONSTANT = lazy(rf"(?<![\w$.])(?:const|let|var)\s{{1,9}}({_NAME})\s?(?::[^=;\n]{{1,200}})?=(?![=>])")
+_CAST = lazy(rf"\(\s?({_NAME}(?:\s?[?!]?\.\s?{_NAME}){{0,5}})\s{{1,9}}as\s{{1,9}}(?:[^(){{}}]|\{{[^(){{}}]{{0,300}}\}}){{1,300}}\)")
+_RETURNS = lazy(r"(?<![\w$.])return\b")
 _NO_METHODS = frozenset(("if", "for", "while", "switch", "catch", "return", "function", "with", "constructor", "super", "await"))
 
 _PASSES = frozenset(("trim", "trimStart", "trimEnd", "toLowerCase", "toUpperCase", "replace", "replaceAll", "slice", "substring", "substr", "split", "join", "concat", "String", "toString", "resolve", "normalize", "filter", "map", "flat",
@@ -31,13 +32,13 @@ _ONE_NAME = frozenset(("basename",))
 _MEMBER = frozenset(("test", "includes", "has", "indexOf", "match", "matchAll", "exec", "hasOwn", "hasOwnProperty", "isInteger", "isUUID", "isAlphanumeric", "isNaN"))
 _EXECS = frozenset(("exec", "execSync", "execAsync", "execPromise", "execP"))
 _SPAWNS = frozenset(("spawn", "spawnSync", "execFile", "execFileSync", "execa", "execaSync", "execFileAsync", "spawnAsync"))
-_OPENS = re.compile(r"^(?:readFile|writeFile|appendFile|unlink|createReadStream|createWriteStream|rm|readdir|opendir|open|rename|copyFile|readTextFile|writeTextFile|readJson|writeJson|outputFile|cp|mkdir)(?:Sync)?$")
+_OPENS = lazy(r"^(?:readFile|writeFile|appendFile|unlink|createReadStream|createWriteStream|rm|readdir|opendir|open|rename|copyFile|readTextFile|writeTextFile|readJson|writeJson|outputFile|cp|mkdir)(?:Sync)?$")
 _FILE_HOLDERS = frozenset(("fs", "fsp", "fsPromises", "promises", "fse", "Deno", "fs_1", "promises_1", "nodeFs", "node_fs_1", "fsExtra", "fsSync"))
-_BARE_OPENS = re.compile(r"^(?:readFile|writeFile|appendFile|unlink|createReadStream|createWriteStream|readdir|readTextFile|writeTextFile|copyFile)(?:Sync)?$")
-_ONLY_NUMBERS = re.compile(r"(?<![\w$])([\w$]{1,60})\??\s?:\s?(?:number|boolean|Date|bigint)\b(?!\s?\[)")
-_BOUNDED_KIND = re.compile(r"\bz\w{0,3}\s?\.\s?(?:coerce\s?\.\s?)?(?:number|boolean|enum|nativeEnum|literal|int|uuid|date|bigint|iso)\b|\.\s?(?:regex|uuid|datetime|ip|cuid2?|nanoid)\s?\(|^\s*(?:Type|t)\s?\.\s?(?:Number|Integer|Boolean|Literal|Enum)\b")
-_FREE_KIND = re.compile(r"\bz\w{0,3}\s?\.\s?(?:string|any|unknown|record)\b")
-_USED_AS_QUESTION = re.compile(r"\s{0,20}(?:\?(?![.?])|[!=]==?|&&|[<>]=?(?!=))")
+_BARE_OPENS = lazy(r"^(?:readFile|writeFile|appendFile|unlink|createReadStream|createWriteStream|readdir|readTextFile|writeTextFile|copyFile)(?:Sync)?$")
+_ONLY_NUMBERS = lazy(r"(?<![\w$])([\w$]{1,60})\??\s?:\s?(?:number|boolean|Date|bigint)\b(?!\s?\[)")
+_BOUNDED_KIND = lazy(r"\bz\w{0,3}\s?\.\s?(?:coerce\s?\.\s?)?(?:number|boolean|enum|nativeEnum|literal|int|uuid|date|bigint|iso)\b|\.\s?(?:regex|uuid|datetime|ip|cuid2?|nanoid)\s?\(|^\s*(?:Type|t)\s?\.\s?(?:Number|Integer|Boolean|Literal|Enum)\b")
+_FREE_KIND = lazy(r"\bz\w{0,3}\s?\.\s?(?:string|any|unknown|record)\b")
+_USED_AS_QUESTION = lazy(r"\s{0,20}(?:\?(?![.?])|[!=]==?|&&|[<>]=?(?!=))")
 
 
 class Risk(NamedTuple):
@@ -163,10 +164,10 @@ class _Source:
         return params, opened, self.expression(opened, end)
 
 
-_STOP = re.compile(r"[,;({\[]")
-_EXPRESSION_STOP = re.compile(r"[,;(){}\[\]\n]")
-_SKIP = re.compile(r"\s*")
-_FUNCTION_HEAD = re.compile(rf"\s{{0,99}}(?:async\b\s{{0,9}})?(?:function\b\s?\*?\s?(?:{_NAME}\s?)?(?:<[^<>\n]{{0,200}}>)?\s?\(|(?:<[^<>\n]{{0,200}}>)?\s?\(|({_NAME})\s?=>)")
+_STOP = lazy(r"[,;({\[]")
+_EXPRESSION_STOP = lazy(r"[,;(){}\[\]\n]")
+_SKIP = lazy(r"\s*")
+_FUNCTION_HEAD = lazy(rf"\s{{0,99}}(?:async\b\s{{0,9}})?(?:function\b\s?\*?\s?(?:{_NAME}\s?)?(?:<[^<>\n]{{0,200}}>)?\s?\(|(?:<[^<>\n]{{0,200}}>)?\s?\(|({_NAME})\s?=>)")
 
 
 class _Server:

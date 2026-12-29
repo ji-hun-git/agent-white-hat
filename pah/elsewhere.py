@@ -12,10 +12,10 @@ from .lazyre import lazy
 
 # --------------------------------------------------------------------------------------------- is this file an address?
 
-_NEXT_FILE = re.compile(r"^(?:(?P<root>.{0,300}?)/)?app/.{0,300}[^/]\.[cm]?[jt]sx?$")
-_NEXT_ROUTE = re.compile(r"(?:^|/)app/(?:.{0,300}/)?route\.[cm]?[jt]sx?$")
+_NEXT_FILE = lazy(r"^(?:(?P<root>.{0,300}?)/)?app/.{0,300}[^/]\.[cm]?[jt]sx?$")
+_NEXT_ROUTE = lazy(r"(?:^|/)app/(?:.{0,300}/)?route\.[cm]?[jt]sx?$")
 _NEXT_SPECIAL = frozenset(("route", "page", "layout", "template", "default", "loading", "error", "global-error", "not-found", "opengraph-image", "sitemap", "robots", "manifest"))
-_ONLY_PASSES_ON = re.compile(r"\A\s*(?:(?:import[^;\n]{0,300}|export\s*(?:\*|\{[^{}]{0,400}\})\s*from\s*['\"][^'\"\n]{1,200}['\"]|export\s+const\s+(?:runtime|dynamic|maxDuration|revalidate|config|preferredRegion|fetchCache)\b[^;\n]{0,200}|['\"]use \w+['\"])(?:\s*;)?\s*)+\Z")
+_ONLY_PASSES_ON = lazy(r"\A\s*(?:(?:import[^;\n]{0,300}|export\s*(?:\*|\{[^{}]{0,400}\})\s*from\s*['\"][^'\"\n]{1,200}['\"][^\S\n]*|export\s+const\s+(?:runtime|dynamic|maxDuration|revalidate|config|preferredRegion|fetchCache)\b[^;\n]{0,200}|['\"]use \w+['\"][^\S\n]*)(?:[;\n]\s*|\Z))+\Z")
 
 
 def no_address(src, project) -> bool:
@@ -29,7 +29,7 @@ def no_address(src, project) -> bool:
     return bool(m) and any(_NEXT_ROUTE.search(r) and r.startswith((m.group("root") + "/") if m.group("root") else "") for r in project.srcs)
 
 
-_EXPORTED = re.compile(r"(?m)^\s{0,4}export\s+(?:default\s+)?(?:async\s+)?(?:function|const|class|let)\s+([\w$]{6,80})|^\s{0,4}export\s*\{([^{}]{1,400})\}")
+_EXPORTED = lazy(r"(?m)^\s{0,4}export\s+(?:default\s+)?(?:async\s+)?(?:function|const|class|let)\s+([\w$]{6,80})|^\s{0,4}export\s*\{([^{}]{1,400})\}")
 
 
 def _exports(text: str) -> set[str]:
@@ -82,7 +82,7 @@ def for_machines(code: str) -> bool:
     return False
 
 
-_USED = re.compile(r"(?<![\w$])(?:app|router|api|server|route|hono)\w{0,20}\s?\.\s?use\s?\(\s?(?:['\"`](?:\*|/\*?|/api/\*)['\"`]\s?,\s?)?(?:async\s?)?\(")
+_USED = lazy(r"(?<![\w$])(?:app|router|api|server|route|hono)\w{0,20}\s?\.\s?use\s?\(\s?(?:['\"`](?:\*|/\*?|/api/\*)['\"`]\s?,\s?)?(?:async\s?)?\(")
 
 
 def stands_before(src) -> str:
@@ -94,7 +94,7 @@ def stands_before(src) -> str:
     return "\n".join(_call_args(src.text, src.text.find("(", m.start()))[:4000] for m in itertools.islice(_USED.finditer(src.text), 10))
 
 
-_KEY_KEPT = re.compile(r"\b(?:hashed_?(?:api_?)?(?:key|token)|(?:api_?)?(?:key|token)_?hash|api_?key)\b['\"]?\s?:\s?[\w$.]+", re.I)
+_KEY_KEPT = lazy(r"\b(?:hashed_?(?:api_?)?(?:key|token)|(?:api_?)?(?:key|token)_?hash|api_?key)\b['\"]?\s?:\s?[\w$.]+", re.I)
 
 
 def _enclosing(body: str, pos: int) -> list[str]:
@@ -116,9 +116,9 @@ def _enclosing(body: str, pos: int) -> list[str]:
 
 
 _READ_ONLY = frozenset(("select", "include", "where", "omit", "with", "columns", "orderBy", "expand", "_count"))
-_WRITES = re.compile(r"(?i)update|upsert|insert|create|set|save|write|put|patch|grant|activate|mark|unlock|give|fulfil")
-_WRITES_NOT = re.compile(r"(?i)redirect|response|json|url|log|track|event|email|session")
-_A_TYPE = re.compile(r"\s{0,40}(?:string|number|boolean|unknown|any|z\.|Plan)")
+_WRITES = lazy(r"(?i)update|upsert|insert|create|set|save|write|put|patch|grant|activate|mark|unlock|give|fulfil")
+_WRITES_NOT = lazy(r"(?i)redirect|response|json|url|log|track|event|email|session")
+_A_TYPE = lazy(r"\s{0,40}(?:string|number|boolean|unknown|any|z\.|Plan)")
 
 
 def set_paid(body: str, paid: re.Pattern, python: bool) -> re.Match | None:
@@ -140,7 +140,7 @@ def set_paid(body: str, paid: re.Pattern, python: bool) -> re.Match | None:
     return None
 
 
-_MIDDLEWARE = re.compile(r"\bexport\s+const\s+(?:unstable_)?(?:client)?[mM]iddleware\b[^=\n]{0,120}=\s{0,9}\[([^\[\]]{0,600})\]")
+_MIDDLEWARE = lazy(r"\bexport\s+const\s+(?:unstable_)?(?:client)?[mM]iddleware\b[^=\n]{0,120}=\s{0,9}\[([^\[\]]{0,600})\]")
 
 
 def layout_asks(h, project, role) -> bool:
@@ -161,8 +161,8 @@ def layout_asks(h, project, role) -> bool:
 
 # --------------------------------------------------------------------------------------------- is this HTML at all?
 
-_TAG = re.compile(r"<[A-Za-z!/][^<>]{0,400}>")
-_BLOCK = re.compile(r"\{%[^%\n]{0,300}%\}|\{#[^#\n]{0,300}#\}|\{\{[^{}\n]{0,300}\}\}")
+_TAG = lazy(r"<[A-Za-z!/][^<>]{0,400}>")
+_BLOCK = lazy(r"\{%[^%\n]{0,300}%\}|\{#[^#\n]{0,300}#\}|\{\{[^{}\n]{0,300}\}\}")
 
 
 def plain_text(src, project) -> bool:
@@ -174,7 +174,7 @@ def plain_text(src, project) -> bool:
     return not any(s is not src and s.lang == "tmpl" and _TAG.search(s.text) and takes.search(s.text) for s in project.srcs.values())
 
 
-_NO_BROWSER = re.compile(r"['\"](?:cheerio|jsdom|linkedom|happy-dom|node-html-parser|htmlparser2|parse5)['\"/]")
+_NO_BROWSER = lazy(r"['\"](?:cheerio|jsdom|linkedom|happy-dom|node-html-parser|htmlparser2|parse5)['\"/]")
 
 
 def parsed_on_the_server(text: str) -> bool:
@@ -182,8 +182,8 @@ def parsed_on_the_server(text: str) -> bool:
     return bool(_NO_BROWSER.search(text))
 
 
-_WHOLE_ANSWER = re.compile(r"(?:success\s?:\s?(?:async\s)?(?:function\s?\w{0,40}\s?)?\(\s?|\.(?:done|success)\(\s?(?:function\s?)?\(?\s?|\$\.(?:get|post|ajax)\([^()]{0,300}?(?:function\s?)?\(\s?)([\w$]{1,40})\s?[,)]")
-_AS_TEXT = re.compile(r"\.text\(\s?\)\s?\)?\s?\.then\(\s?(?:async\s?)?\(?\s?([\w$]{1,40})|(?:const|let|var)\s+([\w$]{1,40})\s?=\s?await\s[^;\n]{0,160}\.text\(\s?\)|\.then\(\s?(?:async\s?)?\(?\s?([\w$]{1,40})\s?\)?\s?=>\s?\1?[\w$]{1,40}\.text\(\s?\)")
+_WHOLE_ANSWER = lazy(r"(?:success\s?:\s?(?:async\s)?(?:function\s?\w{0,40}\s?)?\(\s?|\.(?:done|success)\(\s?(?:function\s?)?\(?\s?|\$\.(?:get|post|ajax)\([^()]{0,300}?(?:function\s?)?\(\s?)([\w$]{1,40})\s?[,)]")
+_AS_TEXT = lazy(r"\.text\(\s?\)\s?\)?\s?\.then\(\s?(?:async\s?)?\(?\s?([\w$]{1,40})|(?:const|let|var)\s+([\w$]{1,40})\s?=\s?await\s[^;\n]{0,160}\.text\(\s?\)|\.then\(\s?(?:async\s?)?\(?\s?([\w$]{1,40})\s?\)?\s?=>\s?\1?[\w$]{1,40}\.text\(\s?\)")
 
 
 def servers_own_markup(value: str, text: str, at: int) -> bool:
@@ -196,11 +196,11 @@ def servers_own_markup(value: str, text: str, at: int) -> bool:
     return any(name in m.groups() for rx in (_WHOLE_ANSWER, _AS_TEXT) for m in rx.finditer(near))
 
 
-_CLEANS = re.compile(r"(?i)^(?:esc|h|e|he\.encode|\w{0,40}(?:escape|sanitiz|purif|encode)\w{0,40}|codeToHtml|codeToHast|highlight(?:Code)?|hljs\.\w+|Prism\.highlight|katex\.renderToString|renderToStaticMarkup|renderToString|renderSVG|to_?svg|QRCode\.\w+|qrcode\.\w+)$")
-_OF_THE_PAGE = re.compile(r"(?i)\bJSON\.stringify\(\s?(?:[\w$.]{0,60}(?:locale|lang(?:uage)?|nonce|env|theme|version|dir)|[\w$.]{0,60}(?:nonce|locale)\s?\?\?\s?['\"]{2})\s?\)")
-_DRAWN = re.compile(r"\bmermaid\b")
-_NUMBER = re.compile(r"(?:new\s+Date\(\s?\)\.getFullYear\(\s?\)|(?:Number|parseInt|parseFloat)\([^()]{0,200}\)|Math\.\w+\([^()]{0,200}\)|[\w$.\[\]]{1,120}\.(?:toFixed|getFullYear|toPrecision)\(\s?\w{0,20}\s?\)|[\w$.\[\]]{1,120}\.(?:length|size|byteLength)(?![\w$(])|\([^()]{1,160}\)\.toFixed\(\s?\d?\s?\))")
-_TEXTS = re.compile(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"")
+_CLEANS = lazy(r"(?i)^(?:esc|h|e|he\.encode|\w{0,40}(?:escape|sanitiz|purif|encode)\w{0,40}|codeToHtml|codeToHast|highlight(?:Code)?|hljs\.\w+|Prism\.highlight|katex\.renderToString|renderToStaticMarkup|renderToString|renderSVG|to_?svg|QRCode\.\w+|qrcode\.\w+)$")
+_OF_THE_PAGE = lazy(r"(?i)\bJSON\.stringify\(\s?(?:[\w$.]{0,60}(?:locale|lang(?:uage)?|nonce|env|theme|version|dir)|[\w$.]{0,60}(?:nonce|locale)\s?\?\?\s?['\"]{2})\s?\)")
+_DRAWN = lazy(r"\bmermaid\b")
+_NUMBER = lazy(r"(?:new\s+Date\(\s?\)\.getFullYear\(\s?\)|(?:Number|parseInt|parseFloat)\([^()]{0,200}\)|Math\.\w+\([^()]{0,200}\)|[\w$.\[\]]{1,120}\.(?:toFixed|getFullYear|toPrecision)\(\s?\w{0,20}\s?\)|[\w$.\[\]]{1,120}\.(?:length|size|byteLength)(?![\w$(])|\([^()]{1,160}\)\.toFixed\(\s?\d?\s?\))")
+_TEXTS = lazy(r"'(?:[^'\\\n]|\\.)*'|\"(?:[^\"\\\n]|\\.)*\"")
 
 
 def escaped(value: str, text: str, depth: int = 0) -> bool:
@@ -227,7 +227,7 @@ def escaped(value: str, text: str, depth: int = 0) -> bool:
 
 
 # html.replace(/"/g, "&quot;"), rows.join(""): changes nothing about what may stand in it, unless it brings the signs back
-_CHANGED = re.compile(r"\.(?:replace(?:All)?\(\s?(?:/(?!&)(?:[^/\\\n]|\\.){1,60}/\w{0,4}|'(?!&)[^'\n]{1,40}'|\"(?!&)[^\"\n]{1,40}\")\s?,\s?(?:'[^'<\n]{0,40}'|\"[^\"<\n]{0,40}\")\s?\)|join\(\s?(?:'[^'\n]{0,40}'|\"[^\"\n]{0,40}\"|`[^`$]{0,40}`)\s?\)|trim\(\s?\))")
+_CHANGED = lazy(r"\.(?:replace(?:All)?\(\s?(?:/(?!&)(?:[^/\\\n]|\\.){1,60}/\w{0,4}|'(?!&)[^'\n]{1,40}'|\"(?!&)[^\"\n]{1,40}\")\s?,\s?(?:'[^'<\n]{0,40}'|\"[^\"<\n]{0,40}\")\s?\)|join\(\s?(?:'[^'\n]{0,40}'|\"[^\"\n]{0,40}\"|`[^`$]{0,40}`)\s?\)|trim\(\s?\))")
 _IN_A_TABLE = r"[A-Z][A-Z0-9_]*(?:\.\w{1,60}|\[[^\[\]\n]{1,120}\])"
 
 
@@ -377,9 +377,9 @@ def told_safe(name: str, text: str) -> bool | None:
 
 # --------------------------------------------------------------------------------------------- an SQL query put together from one's own words
 
-_MARK_LIST = re.compile(r"[\w$.()\[\]]{1,120}\??\s{0,20}\.\s?map\(\s?(?:\(\s?[\w$, :]{0,60}\)|[\w$]{1,40})\s?=>\s?(?P<q>['\"`])(?P<piece>(?:(?!\$\{)[^'\"`\\]){0,300})(?P=q)\s?,?\s?\)\s{0,20}\.\s?join\(\s?(['\"`])[^'\"`$]{0,20}\3\s?,?\s?\)")
-_META = re.compile(r"[\w.]{0,80}\b(?:_meta\.(?:db_table|pk\.column)|quote_name\([^()\n]{0,120}\)|__tablename__)")
-_REPEATED = re.compile(r"(?:new\s+)?Array\([^()\n]{0,120}\)\s?\.fill\(\s?(['\"`])[^'\"`$]{0,200}\1\s?\)\s?\.join\(\s?(['\"`])[^'\"`$]{0,20}\2\s?\)|(['\"`])[^'\"`$]{0,60}\3\.repeat\([^()\n]{0,80}\)")
+_MARK_LIST = lazy(r"[\w$.()\[\]]{1,120}\??\s{0,20}\.\s?map\(\s?(?:\(\s?[\w$, :]{0,60}\)|[\w$]{1,40})\s?=>\s?(?P<q>['\"`])(?P<piece>(?:(?!\$\{)[^'\"`\\]){0,300})(?P=q)\s?,?\s?\)\s{0,20}\.\s?join\(\s?(['\"`])[^'\"`$]{0,20}\3\s?,?\s?\)")
+_META = lazy(r"[\w.]{0,80}\b(?:_meta\.(?:db_table|pk\.column)|quote_name\([^()\n]{0,120}\)|__tablename__)")
+_REPEATED = lazy(r"(?:new\s+)?Array\([^()\n]{0,120}\)\s?\.fill\(\s?(['\"`])[^'\"`$]{0,200}\1\s?\)\s?\.join\(\s?(['\"`])[^'\"`$]{0,20}\2\s?\)|(['\"`])[^'\"`$]{0,60}\3\.repeat\([^()\n]{0,80}\)")
 
 
 def own_sql(expr: str, text: str, depth: int = 0) -> bool:
@@ -419,7 +419,7 @@ def own_sql(expr: str, text: str, depth: int = 0) -> bool:
         return _a_number(re.match(r"[\w$]+", e).group(), text)
     call = re.fullmatch(r"([A-Za-z_$][\w$]{0,60})\((.*)\)", e)
     if call and re.search(rf"(?:function\s+{re.escape(call.group(1))}\s?\(|(?:const|let)\s+{re.escape(call.group(1))}\s?=)", text):
-        return bool(re.fullmatch(r"\s?(?:(?:'[^'\n]{0,200}'|\"[^\"\n]{0,200}\"|\d+|[A-Z][A-Z0-9_]*)\s?,?\s?)*", call.group(2)))
+        return bool(re.fullmatch(r"\s?(?:(?:'[^'\n]{0,200}'|\"[^\"\n]{0,200}\"|\d+|[A-Z][A-Z0-9_]*)\s?(?:,\s?|$))*", call.group(2)))
     return False
 
 
@@ -661,7 +661,7 @@ def fixed_text(name: str, src, project) -> bool:
     return given > 0
 
 
-_NOT_SERVED = re.compile(r"(?:^|/)(?:scripts?|seeds?|seeders?|migrations?|benchmarks?|bench|fixtures|tools|devtools|one-?off|backfills?)/", re.I)
+_NOT_SERVED = lazy(r"(?:^|/)(?:scripts?|seeds?|seeders?|migrations?|benchmarks?|bench|fixtures|tools|devtools|one-?off|backfills?)/", re.I)
 
 
 def never_served(rel: str) -> bool:
@@ -671,7 +671,7 @@ def never_served(rel: str) -> bool:
 
 # --------------------------------------------------------------------------------------------- migrations
 
-_CREATES = re.compile(r"(?i)\bcreate\s+table\s+(if\s+not\s+exists\s+)?((?:\"?\w+\"?\.)?\"?\w+\"?)|\bdrop\s+table\s+(?:if\s+exists\s+)?((?:\"?\w+\"?\.)?\"?\w+\"?(?:\s*,\s*(?:\"?\w+\"?\.)?\"?\w+\"?)*)|\brename\s+to\s+(\"?\w+\"?)")
+_CREATES = lazy(r"(?i)\bcreate\s+table\s+(if\s+not\s+exists\s+)?((?:\"?\w+\"?\.)?\"?\w+\"?)|\bdrop\s+table\s+(?:if\s+exists\s+)?((?:\"?\w+\"?\.)?\"?\w+\"?(?:\s*,\s*(?:\"?\w+\"?\.)?\"?\w+\"?)*)|\brename\s+to\s+(\"?\w+\"?)")
 
 
 def cannot_apply(order) -> set[str]:
@@ -703,7 +703,7 @@ def cannot_apply(order) -> set[str]:
     return out
 
 
-_FUNCTION = re.compile(r"(?i)\bcreate\s+(?:or\s+replace\s+)?function\s+((?:\"?\w+\"?\.)?\"?\w+\"?)\s?\(")
+_FUNCTION = lazy(r"(?i)\bcreate\s+(?:or\s+replace\s+)?function\s+((?:\"?\w+\"?\.)?\"?\w+\"?)\s?\(")
 
 
 def replaced_later(rel: str, at: int, order) -> bool:

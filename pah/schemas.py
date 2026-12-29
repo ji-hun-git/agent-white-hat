@@ -8,12 +8,13 @@ import re
 
 from .appsec import _call_args
 from .elsewhere import _apart, _whole
+from .lazyre import lazy
 
-_INPUT = re.compile(r"\.\s{0,9}input\s{0,9}\(|\b(?:zValidator|sValidator|vValidator|validator)\s{0,9}\(\s{0,9}['\"]\w{1,20}['\"]\s{0,9},|\b(?:validateBody|validateQuery|validateParams|validateRequest|validate)\s{0,9}\(")
-_ROUTE = re.compile(r"\.\s{0,9}(?:get|post|put|patch|delete|route|register)\s{0,9}(?:<[^()\n]{0,200}>\s{0,9})?\(")
-_NARROW = re.compile(r"\.\s{0,40}(?:regex|enum|uuid|guid|number|int|bigint|boolean|cuid2?|ulid|nanoid|literal|nativeEnum|picklist|slug|matches|valid|date)\s{0,9}\(")
-_JSON_NARROW = re.compile(r"\bformat\s{0,9}['\"]?\s{0,9}:\s{0,9}['\"](?:uuid|date|date-time|int\w*|ipv[46])['\"]|\b(?:pattern|enum)\s{0,9}['\"]?\s{0,9}:|\btype\s{0,9}['\"]?\s{0,9}:\s{0,9}['\"](?:integer|number|boolean)['\"]")
-_BUILT_ON = re.compile(r"\s{0,40}([A-Za-z_$][\w$]{0,80})\s{0,40}\.\s{0,40}(?:pick|omit|extend|safeExtend|merge|partial|required|refine|superRefine|strict|and|or|optional)\b")
+_INPUT = lazy(r"\.\s{0,9}input\s{0,9}\(|\b(?:zValidator|sValidator|vValidator|validator)\s{0,9}\(\s{0,9}['\"]\w{1,20}['\"]\s{0,9},|\b(?:validateBody|validateQuery|validateParams|validateRequest|validate)\s{0,9}\(")
+_ROUTE = lazy(r"\.\s{0,9}(?:get|post|put|patch|delete|route|register)\s{0,9}(?:<[^()\n]{0,200}>\s{0,9})?\(")
+_NARROW = lazy(r"\.\s{0,40}(?:regex|enum|uuid|guid|number|int|bigint|boolean|cuid2?|ulid|nanoid|literal|nativeEnum|picklist|slug|matches|valid|date)\s{0,9}\(")
+_JSON_NARROW = lazy(r"\bformat\s{0,9}['\"]?\s{0,9}:\s{0,9}['\"](?:uuid|date|date-time|int\w*|ipv[46])['\"]|\b(?:pattern|enum)\s{0,9}['\"]?\s{0,9}:|\btype\s{0,9}['\"]?\s{0,9}:\s{0,9}['\"](?:integer|number|boolean)['\"]")
+_BUILT_ON = lazy(r"\s{0,40}([A-Za-z_$][\w$]{0,80})\s{0,40}\.\s{0,40}(?:pick|omit|extend|safeExtend|merge|partial|required|refine|superRefine|strict|and|or|optional)\b")
 
 
 def _definition(name: str, text: str) -> str:

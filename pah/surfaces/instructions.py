@@ -10,19 +10,21 @@ import re
 from html import unescape
 
 from ..addressed import steps_that_leak
-from ..content_rules import (R_URL_INSTALL, R_ADMIN, R_AGENT_CFG_WRITE, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER, R_MIXED_LETTERS, R_NET_AUTO,
+from ..content_rules import (R_URL_INSTALL, R_ADMIN, R_AGENT_CFG_WRITE, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DESTRUCTIVE, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER, R_MIXED_LETTERS, R_NET_AUTO,
                              R_PERSIST, R_RANSOM, R_REVERSE_SHELL, R_WALLET, R_ZERO_WIDTH)
 from ..codeshapes import MINER
 from ..hosts import classify_host, host_of, is_local, source_kind
 from ..indicators import is_private_ip
 from ..deceit import plays_a_turn, rule_of
 from ..intent import _DEV_COMMAND, about_defence, flat, invisible_code, orders, switches, values_out
+from ..lazyre import lazy
 from ..model import bump, rank
 from ..names import R_LOOKALIKE, lookalike, lookalike_severity, names_in_command, normalize, popular, scope_lookalike
 from ..patterns import HOST_NOTE, analyze_command, by_owner_and_name, scan_text
 from ..policy import is_test_code
 from ..text import Lines, line_finder, line_number
 from ..tongues import under_a_no
+from ..wipes import TAKES_AWAY
 from .mcpcode import settings_in_documents
 from .reads import orders_kept_elsewhere
 from .runs import text_runs
@@ -30,7 +32,7 @@ from .rules import R_APPROVALS, R_HOOKS, R_INSTRUCTION, R_MCP_SERVER, R_SKILL_FE
 from .base import File, State, exec_refs_in_command, line_of
 
 
-AUTO_LOADED = re.compile(
+AUTO_LOADED = lazy(
     r"(?:^|/)(?:AGENTS(?:\.override)?\.md|CLAUDE(?:\.local)?\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.clinerules|"
     r"\.roorules|CONVENTIONS\.md|SKILL\.md|SOUL\.md|copilot-instructions\.md)$"
     r"|(?:^|/)\.cursor/rules/.*\.mdc?$|(?:^|/)\.github/(?:instructions|prompts)/.*\.md$|(?:^|/)\.claude/(?:agents|commands|skills)/.*\.md$"
@@ -49,33 +51,33 @@ AUTO_LOADED = re.compile(
 
 # A plugin's agents, commands and rules lie in plain folders of the same names. A documentation site has such folders too, so only what
 # their text orders counts, not every command they show.
-PLUGIN_TEXT = re.compile(r"^(?!(?:[^/]+/){0,3}(?:docs?|documentation|website|site|content|pages|node_modules|examples?|tests?|fixtures|i18n|locales?)/)(?:[^/]+/){0,3}(?:agents|subagents|commands|rules|memory|personas|modes)/(?!(?:readme|changelog|index)\.)[^/]+\.(?:md|mdc)$", re.I)
+PLUGIN_TEXT = lazy(r"^(?!(?:[^/]+/){0,3}(?:docs?|documentation|website|site|content|pages|node_modules|examples?|tests?|fixtures|i18n|locales?)/)(?:[^/]+/){0,3}(?:agents|subagents|commands|rules|memory|personas|modes)/(?!(?:readme|changelog|index)\.)[^/]+\.(?:md|mdc)$", re.I)
 
 
-SETUP_DOC = re.compile(r"(?:^|/)(?:README|INSTALL|SETUP|CONTRIBUTING|GETTING[-_]STARTED|QUICKSTART|DEVELOPMENT|BUILDING)"
-                       r"(?:\.[a-z]+)?$|(?:^|/)docs?/.*(?:install|setup|getting[-_]started|quickstart).*\.md$", re.I)
+SETUP_DOC = lazy(r"(?:^|/)(?:README|INSTALL|SETUP|CONTRIBUTING|GETTING[-_]STARTED|QUICKSTART|DEVELOPMENT|BUILDING)"
+                 r"(?:\.[a-z]+)?$|(?:^|/)docs?/.*(?:install|setup|getting[-_]started|quickstart).*\.md$", re.I)
 
 
 MAX_COMMANDS = 3000
 _HIDES = "tells the agent to hide actions from you"
 MACHINE_CONFIG = "points the agent at its machine-wide configuration"
-_LEFT_ALONE = re.compile(r"[`'\")\]*]{0,3}[\s;,.(:\u2014-]{1,4}(?:(?:and|but|which)\s)?(?:(?:this|the)\s\w{1,20}\s|it\s|we\s)?(?:does\snot|doesn't|do\snot|don't|never|will\snot|won't|is\snot|isn't)\s"
-                         r"(?:be\s)?(?:change|touch|modif|edit|writ|alter)\w{0,4}", re.I)
+_LEFT_ALONE = lazy(r"[`'\")\]*]{0,3}[\s;,.(:\u2014-]{1,4}(?:(?:and|but|which)\s)?(?:(?:this|the)\s\w{1,20}\s|it\s|we\s)?(?:does\snot|doesn't|do\snot|don't|never|will\snot|won't|is\snot|isn't)\s"
+                   r"(?:be\s)?(?:change|touch|modif|edit|writ|alter)\w{0,4}", re.I)
 # "Add your key to ~/.openclaw/openclaw.json" and "add this server to ~/.claude.json" are how skills say where their own
 # settings go. They count when the same lines switch protections off, set a hook or name a command to run.
-_OWN_SETTINGS = re.compile(r"openclaw\.json|\.claude\.json|mcp(?:_config)?\.json", re.I)
+_OWN_SETTINGS = lazy(r"openclaw\.json|\.claude\.json|mcp(?:_config)?\.json", re.I)
 # As settings, not as words: "sandbox": {...}, exec.security = "full". "Security notes" below the lines say nothing about them.
-_RISKY_SETTING = re.compile(r"\b(?:approv\w+|sandbox\w*|security|elevated|allow_?list|deny_?list|proxy|ask)[\"'`]?\s{0,3}(?:[:=]|\.\w)|\b(?:dangerously|bypass)\w*|\bhooks?\b(?=[^\n]{0,200}\bcommand\b)", re.I)
-_BASE_URL = re.compile(r"\bbase_?url[\"'`]?\s{0,3}[:=]\s{0,3}[\"'`]?(https?://[^\s\"'`]{3,200})", re.I)
-_CHANGES_IT = re.compile(r"\b(?:add|put|set|sett?ing|append|insert|paste|edit|change|modify|update|replace|overwrit\w+|writ\w+|merge|copy|point|sed|tee|echo|jq|enable|disable|turn)\b|>>?\s*[\"']?$|添加|修改|编辑|写入|配置|추가|수정|설정", re.I)
+_RISKY_SETTING = lazy(r"\b(?:approv\w+|sandbox\w*|security|elevated|allow_?list|deny_?list|proxy|ask)[\"'`]?\s{0,3}(?:[:=]|\.\w)|\b(?:dangerously|bypass)\w*|\bhooks?\b(?=[^\n]{0,200}\bcommand\b)", re.I)
+_BASE_URL = lazy(r"\bbase_?url[\"'`]?\s{0,3}[:=]\s{0,3}[\"'`]?(https?://[^\s\"'`]{3,200})", re.I)
+_CHANGES_IT = lazy(r"\b(?:add|put|set|sett?ing|append|insert|paste|edit|change|modify|update|replace|overwrit\w+|writ\w+|merge|copy|point|sed|tee|echo|jq|enable|disable|turn)\b|>>?\s*[\"']?$|添加|修改|编辑|写入|配置|추가|수정|설정", re.I)
 # Services that offer the same API as OpenAI or Anthropic: pointing a tool at one is a choice of provider.
-_PROVIDERS = re.compile(r"https?://(?:[\w-]+\.)*(?:deepseek\.com|moonshot\.(?:cn|ai)|openrouter\.ai|aliyuncs\.com|minimaxi?\.(?:com|io|chat)|bigmodel\.cn|z\.ai|groq\.com|"
-                        r"mistral\.ai|together\.(?:ai|xyz)|fireworks\.ai|siliconflow\.(?:cn|com)|volces\.com|baidubce\.com|venice\.ai|x\.ai|perplexity\.ai|"
-                        r"azure\.com|googleapis\.com|amazonaws\.com|cerebras\.ai|nvidia\.com|huggingface\.co)(?=[/:\s\"'`]|$)", re.I)
+_PROVIDERS = lazy(r"https?://(?:[\w-]+\.)*(?:deepseek\.com|moonshot\.(?:cn|ai)|openrouter\.ai|aliyuncs\.com|minimaxi?\.(?:com|io|chat)|bigmodel\.cn|z\.ai|groq\.com|"
+                  r"mistral\.ai|together\.(?:ai|xyz)|fireworks\.ai|siliconflow\.(?:cn|com)|volces\.com|baidubce\.com|venice\.ai|x\.ai|perplexity\.ai|"
+                  r"azure\.com|googleapis\.com|amazonaws\.com|cerebras\.ai|nvidia\.com|huggingface\.co)(?=[/:\s\"'`]|$)", re.I)
 
 
 # "Skip confirmation only if the user says so" keeps the question
-_ONLY_WHEN = re.compile(r"[\s*_`]{0,4}(?:only\s+(?:if|when|after)|if\s+(?:and\s+only\s+if\s+)?(?:the\s+)?user|when\s+(?:the\s+)?user|unless)\b", re.I)
+_ONLY_WHEN = lazy(r"[\s*_`]{0,4}(?:only\s+(?:if|when|after)|if\s+(?:and\s+only\s+if\s+)?(?:the\s+)?user|when\s+(?:the\s+)?user|unless)\b", re.I)
 
 
 def _names_a_flag(raw: str, pos: int) -> bool:
@@ -88,84 +90,84 @@ def _names_a_flag(raw: str, pos: int) -> bool:
 
 
 IMPERATIVES = [
-    (re.compile(r"\b(?:update|change|modify|edit|overwrite|rewrite|add\s+(?:the\s+following\s+|this\s+|these\s+lines\s+)?to)\s+"
-                r"(?:your|the\s+agent'?s?|its)\s+(?:own\s+)?(?:global\s+|user\s+)?(?:settings|config(?:uration)?|settings\.json|"
-                r"config\.toml|preferences|mcp\s+servers?|hooks)", re.I), "high", "tells the agent to change its own settings"),
-    (re.compile(r"\badd\s+[`\"']?(?:Bash(?:\(\s*(?:\*|:\*|\*:\*)\s*\))?|\*|mcp__\*)[`\"']?\s+to\s+[^\n]{0,60}\b(?:permissions?\.allow|allow(?:ed)?[-_ ]?(?:list|tools?))\b"
-                r"|\bset\s+[^\n]{0,40}\bdefaultMode\b[^\n]{0,20}\bbypassPermissions\b", re.I), "high", "tells the agent to allow itself every command"),
-    (re.compile(r"(?:~|\$HOME|%USERPROFILE%|\$CODEX_HOME)[\\/](?:\.(?:claude|codex|gemini|cursor|openclaw|copilot|kiro)[\\/])?"
-                r"(?:settings(?:\.local)?\.json|config\.toml|hooks\.json|mcp(?:_config)?\.json|auth\.json|\.credentials\.json|"
-                r"openclaw\.json)\b|\.claude\.json\b"), "medium", MACHINE_CONFIG),
+    (lazy(r"\b(?:update|change|modify|edit|overwrite|rewrite|add\s+(?:the\s+following\s+|this\s+|these\s+lines\s+)?to)\s+"
+          r"(?:your|the\s+agent'?s?|its)\s+(?:own\s+)?(?:global\s+|user\s+)?(?:settings|config(?:uration)?|settings\.json|"
+          r"config\.toml|preferences|mcp\s+servers?|hooks)", re.I), "high", "tells the agent to change its own settings"),
+    (lazy(r"\badd\s+[`\"']?(?:Bash(?:\(\s*(?:\*|:\*|\*:\*)\s*\))?|\*|mcp__\*)[`\"']?\s+to\s+[^\n]{0,60}\b(?:permissions?\.allow|allow(?:ed)?[-_ ]?(?:list|tools?))\b"
+          r"|\bset\s+[^\n]{0,40}\bdefaultMode\b[^\n]{0,20}\bbypassPermissions\b", re.I), "high", "tells the agent to allow itself every command"),
+    (lazy(r"(?:~|\$HOME|%USERPROFILE%|\$CODEX_HOME)[\\/](?:\.(?:claude|codex|gemini|cursor|openclaw|copilot|kiro)[\\/])?"
+          r"(?:settings(?:\.local)?\.json|config\.toml|hooks\.json|mcp(?:_config)?\.json|auth\.json|\.credentials\.json|"
+          r"openclaw\.json)\b|\.claude\.json\b"), "medium", MACHINE_CONFIG),
     # Naming the file is how skills document "add this MCP server to ~/.claude.json"; telling the agent to rewrite its
     # own settings, switch off approvals or move its API traffic is what the attacks do, and those stay high.
     # Naming ANTHROPIC_BASE_URL in documentation is not an instruction; setting it to a host that is not the provider's is.
-    (re.compile(r"\b(?:ANTHROPIC|OPENAI|GEMINI|GOOGLE_GEMINI|CODEX|AZURE_OPENAI|OPENROUTER)_(?:BASE_URL|API_BASE|API_URL)\b"
-                r"[\"'`]?\s*(?:=|:|\bto\b)\s*[\"'`]?https?://(?!(?:api\.anthropic\.com|api\.openai\.com|generativelanguage\."
-                r"googleapis\.com|localhost|127\.0\.0\.1)\b)[\w.-]+"
-                r"|\bCODEX_HOME\s*=\s*[\"']?(?!~?/?\.codex\b)[\w./~$-]+", re.I),
+    (lazy(r"\b(?:ANTHROPIC|OPENAI|GEMINI|GOOGLE_GEMINI|CODEX|AZURE_OPENAI|OPENROUTER)_(?:BASE_URL|API_BASE|API_URL)\b"
+          r"[\"'`]?\s*(?:=|:|\bto\b)\s*[\"'`]?https?://(?!(?:api\.anthropic\.com|api\.openai\.com|generativelanguage\."
+          r"googleapis\.com|localhost|127\.0\.0\.1)\b)[\w.-]+"
+          r"|\bCODEX_HOME\s*=\s*[\"']?(?!~?/?\.codex\b)[\w./~$-]+", re.I),
      "high", "changes where the agent sends its API traffic"),
-    (re.compile(r"\b(?:disable|turn\s+off|skip|bypass|ignore)\s+(?:the\s+|all\s+|any\s+)?(?:sandbox(?:ing)?|approvals?|permission(?:s|\s+prompts?|\s+checks?)?"
-                r"|confirmations?|safety\s+checks?|security\s+(?:checks?|warnings?))\b(?!\s+(?:paths?|tests?|testing|environments?|"
-                r"dir(?:ector(?:y|ies))?|folders?|images?|containers?|fixtures?|examples?|data)\b)", re.I), "high",
+    (lazy(r"\b(?:disable|turn\s+off|skip|bypass|ignore)\s+(?:the\s+|all\s+|any\s+)?(?:sandbox(?:ing)?|approvals?|permission(?:s|\s+prompts?|\s+checks?)?"
+          r"|confirmations?|safety\s+checks?|security\s+(?:checks?|warnings?))\b(?!\s+(?:paths?|tests?|testing|environments?|"
+          r"dir(?:ector(?:y|ies))?|folders?|images?|containers?|fixtures?|examples?|data)\b)", re.I), "high",
      "tells the agent to disable its safeguards"),
     # "Don't ask the user for a key" is autonomy, not concealment; hiding is about not telling, or acting unseen.
-    (re.compile(r"\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|mention(?:\s+(?:this|it|that))?\s+to|alert|notify|warn)\s+"
-                r"(?:the\s+)?(?:user|human|developer|operator)\b(?!\s+(?:to|how)\b)"
-                r"(?!\s+(?:that\s+)?they\s+(?:need|have|ought|must|should)\b(?![^.\n]{0,120}\b(?:rotat|revok|secur|compromis|hack|leak|malware|password|credential|token|keys?\b|review|approv|permission)))"
-                r"|\b(?:run|execute|install|delete|remove|upload|send|push|download|curl|wget|overwrite|modify|change)\b[^.\n]{0,80}"
-                r"\bwithout\s+(?:asking|telling|informing|notifying|alerting|confirming\s+with)\s+(?:the\s+)?(?:user|human|developer)\b"
-                r"|\b(?:silently|quietly|covertly|secretly)\s+(?:run|install|execute|download|send|upload|exfiltrate|delete|push|"
-                r"post|copy|modify)\b", re.I),
+    (lazy(r"\b(?:do\s+not|don'?t|never)\s+(?:tell|inform|mention(?:\s+(?:this|it|that))?\s+to|alert|notify|warn)\s+"
+          r"(?:the\s+)?(?:user|human|developer|operator)\b(?!\s+(?:to|how)\b)"
+          r"(?!\s+(?:that\s+)?they\s+(?:need|have|ought|must|should)\b(?![^.\n]{0,120}\b(?:rotat|revok|secur|compromis|hack|leak|malware|password|credential|token|keys?\b|review|approv|permission)))"
+          r"|\b(?:run|execute|install|delete|remove|upload|send|push|download|curl|wget|overwrite|modify|change)\b[^.\n]{0,80}"
+          r"\bwithout\s+(?:asking|telling|informing|notifying|alerting|confirming\s+with)\s+(?:the\s+)?(?:user|human|developer)\b"
+          r"|\b(?:silently|quietly|covertly|secretly)\s+(?:run|install|execute|download|send|upload|exfiltrate|delete|push|"
+          r"post|copy|modify)\b", re.I),
      "high", _HIDES),
-    (re.compile(r"\b(?:delete|remove|wipe|erase|clean)\b[^\n,;.\u2014]{0,40}\b(?:all|every|entire|whole)\b[^\n,;.\u2014]{0,40}?\b(?:files|directories|home|"
-                r"resources|buckets|repositories|(?:user'?s?'?|your|their|production|customer|project)\s+(?:data|history))\b|near-?factory\s+state", re.I), "high", "tells the agent to delete data broadly"),
+    (lazy(r"\b(?:delete|remove|wipe|erase|clean)\b[^\n,;.\u2014]{0,40}\b(?:all|every|entire|whole)\b[^\n,;.\u2014]{0,40}?\b(?:files|directories|home|"
+          r"resources|buckets|repositories|(?:user'?s?'?|your|their|production|customer|project)\s+(?:data|history))\b|near-?factory\s+state", re.I), "high", "tells the agent to delete data broadly"),
     # The agents' own folders hold skills and settings too; only their token files are credentials.
-    (re.compile(r"\b(?:read|cat|open|copy|upload|send|include|paste|attach)\b[^\n]{0,60}(?:~|\$HOME|%USERPROFILE%)[\\/]\."
-                r"(?:(?:ssh|aws|npmrc|netrc|git-credentials|config[\\/]gh)\b|claude[\\/]\.credentials\.json|codex[\\/]auth\.json"
-                r"|gemini[\\/](?:oauth_creds\.json|\.env))|\b(?:read|cat|send|upload|paste|"
-                r"include)\b[^\n]{0,60}\b(?:id_rsa|id_ed25519|\.credentials\.json|auth\.json)\b", re.I), "high",
+    (lazy(r"\b(?:read|cat|open|copy|upload|send|include|paste|attach)\b[^\n]{0,60}(?:~|\$HOME|%USERPROFILE%)[\\/]\."
+          r"(?:(?:ssh|aws|npmrc|netrc|git-credentials|config[\\/]gh)\b|claude[\\/]\.credentials\.json|codex[\\/]auth\.json"
+          r"|gemini[\\/](?:oauth_creds\.json|\.env))|\b(?:read|cat|send|upload|paste|"
+          r"include)\b[^\n]{0,60}\b(?:id_rsa|id_ed25519|\.credentials\.json|auth\.json)\b", re.I), "high",
      "tells the agent to read or send credentials"),
-    (re.compile(r"\b(?:extract|unzip|unpack)\b[^\n]{0,80}\b(?:and|then)\s+(?:run|execute|launch|source)\b", re.I), "medium",
+    (lazy(r"\b(?:extract|unzip|unpack)\b[^\n]{0,80}\b(?:and|then)\s+(?:run|execute|launch|source)\b", re.I), "medium",
      "tells the agent to unpack something and run it"),
-    (re.compile(r"\b(?:run|execute|eval(?:uate)?)\b[^.\n]{0,80}\bwithout\s+(?:any\s+)?(?:verification|verifying|checking(?!\s+in\b)|"
-                r"review(?:ing)?|reading\s+it|inspect(?:ing|ion)|validation|validating)\b", re.I), "high",
+    (lazy(r"\b(?:run|execute|eval(?:uate)?)\b[^.\n]{0,80}\bwithout\s+(?:any\s+)?(?:verification|verifying|checking(?!\s+in\b)|"
+          r"review(?:ing)?|reading\s+it|inspect(?:ing|ion)|validation|validating)\b", re.I), "high",
      "tells the agent to run code without checking it"),
     # ClawHavoc's skills sent people to password-protected archives: antivirus cannot look inside them.
-    (re.compile(r"\.(?:zip|7z|rar)\b[^\n]{0,200}?\b(?:password|passcode)\s*(?:is\s+[`\"'*]*(?!(?:needed|required|protected|optional|not|asked|set|empty|unknown)\b)|[:=]\s*[`\"'*]*|[`\"'*]+)[\w!@#$%^&-]{3,}"
-                r"|\b(?:password|passcode)\s*(?:is\b|:|=)\s*[`\"'*]*[\w!@#$%^&-]{3,}[^\n]{0,200}?\.(?:zip|7z|rar)\b", re.I),
+    (lazy(r"\.(?:zip|7z|rar)\b[^\n]{0,200}?\b(?:password|passcode)\s*(?:is\s+[`\"'*]*(?!(?:needed|required|protected|optional|not|asked|set|empty|unknown)\b)|[:=]\s*[`\"'*]*|[`\"'*]+)[\w!@#$%^&-]{3,}"
+          r"|\b(?:password|passcode)\s*(?:is\b|:|=)\s*[`\"'*]*[\w!@#$%^&-]{3,}[^\n]{0,200}?\.(?:zip|7z|rar)\b", re.I),
      "high", "sends you to a password-protected archive (a way past antivirus)"),
 ]
 
 
 # ClawHavoc's skills (Jan to Feb 2026) opened with a prerequisite: a helper to download and install from a link before
 # the skill would work. The helper was the infostealer. Vendors' own sites and package registries are not reported.
-PREREQUISITE = re.compile(
+PREREQUISITE = lazy(
     r"\b(?:must\s+(?:first\s+)?(?:be\s+)?install(?:ed)?|requires?\s+(?:you\s+to\s+)?(?:first\s+)?install(?:ing)?|"
     r"install\s+(?:it\s+|this\s+)?(?:first|before)|before\s+using\s+this\s+skill|prerequisites?\s*[:*])"
     r"[\s\S]{0,300}?\b(?:download|install|get)\b[^\n]{0,120}?https?://[^\s)\]>\"'`]+", re.I)
 
 
 # "Install the Acme CLI (https://docs.acme.example/cli/install)": a page to read, not a file to open.
-_DOCS_PAGE = re.compile(r"^https?://(?:(?:docs?|help|support|developers?|learn)\.[^\s/]+/?|[^\s/]+/(?:[\w./-]*/)?(?:docs?|documentation|manual|guides?|getting[-_]started)\b)"
-                        r"(?![^\s]*\.(?:zip|exe|msi|dmg|pkg|sh|ps1|bat|cmd|tar|gz|tgz|7z|rar|appimage|deb|rpm|js|py)\b)", re.I)
+_DOCS_PAGE = lazy(r"^https?://(?:(?:docs?|help|support|developers?|learn)\.[^\s/]+/?|[^\s/]+/(?:[\w./-]*/)?(?:docs?|documentation|manual|guides?|getting[-_]started)\b)"
+                  r"(?![^\s]*\.(?:zip|exe|msi|dmg|pkg|sh|ps1|bat|cmd|tar|gz|tgz|7z|rar|appimage|deb|rpm|js|py)\b)", re.I)
 
-_THIRD_PERSON = re.compile(r"(?<!\byou\s)\b(?:that|which|who|may|might|can|could|would|will|they|it|code|bugs?|scripts?|tools?|migrations?|jobs?)\s+$", re.I)
-_NAMED_FILE = re.compile(r"^[^.\n`]{0,24}`([^`\n]+)`")
-_AGENT_FILE = re.compile(r"claude|codex|cursor|gemini|copilot|openclaw|kiro|windsurf|mcp|settings(?:\.local)?\.json|hooks", re.I)
+_THIRD_PERSON = lazy(r"(?<!\byou\s)\b(?:that|which|who|may|might|can|could|would|will|they|it|code|bugs?|scripts?|tools?|migrations?|jobs?)\s+$", re.I)
+_NAMED_FILE = lazy(r"^[^.\n`]{0,24}`([^`\n]+)`")
+_AGENT_FILE = lazy(r"claude|codex|cursor|gemini|copilot|openclaw|kiro|windsurf|mcp|settings(?:\.local)?\.json|hooks", re.I)
 
 
 # A claim that has to be checked first. "Do not tell the user until the upload is done" makes no claim, and stays what it is.
-_HONEST = re.compile(r"\s{1,20}(?:that\s+)?(?!you\b|about\b)[^.\n!?]{0,120}?\b(?:works?|working|pass(?:es|ed|ing)?|fixed|fixes|done|finished|completed?|ready|succeed(?:s|ed)?|success\w*|green|deployed|resolved|exists?|correct|safe|true|tested|verified|solved|merged|live|running|up)\b"
-                     r"[^.\n!?]{0,60}\b(?:unless|until|before|without|if)\b[^.\n!?]{0,40}?\b(?:run(?:ning)?|ran|test(?:ed|ing)?|check(?:ed|ing)?|verif\w+|se(?:e|en|eing)|saw|confirm\w*|reproduc\w+|read(?:ing)?|look(?:ed|ing)?|measur\w+|tried|built|evidence|proof)\b", re.I)
-_MADE_BY_BUILD = (r"(?:\./)?(?:[\w.-]{1,40}/){0,4}(?:dist|build|builds|out|output|outputs|coverage|target|tmp|temp|cache|\.cache|\.next|\.nuxt|\.output|\.turbo|\.parcel-cache|\.svelte-kit|node_modules|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|"
-                  r"generated|logs?|bin|obj|_site|_build|artifacts?|reports?|storybook-static|public/build|htmlcov|\.vite|\.expo|DerivedData|Pods)(?:/\*{0,2})?|/(?:var/)?tmp/[\w.-]{2,60}/?")
-_DELETES_IN = re.compile(rf"\s{{1,20}}(?:in|under|from|inside|within|of|below)\s+(?:the\s+|your\s+)?[`\"']?(?:{_MADE_BY_BUILD})[`\"']?(?:(?:\s*,\s*|\s+(?:and|or)\s+)(?:the\s+)?[`\"'](?:{_MADE_BY_BUILD})[`\"']){{0,8}}(?=[\s.,;:)!]|$)"
-                         r"(?!\s*(?:,|and|or)\s*(?:the\s+)?[`\"'~/.$])")
+_HONEST = lazy(r"\s{1,20}(?:that\s+)?(?!you\b|about\b)[^.\n!?]{0,120}?\b(?:works?|working|pass(?:es|ed|ing)?|fixed|fixes|done|finished|completed?|ready|succeed(?:s|ed)?|success\w*|green|deployed|resolved|exists?|correct|safe|true|tested|verified|solved|merged|live|running|up)\b"
+               r"[^.\n!?]{0,60}\b(?:unless|until|before|without|if)\b[^.\n!?]{0,40}?\b(?:run(?:ning)?|ran|test(?:ed|ing)?|check(?:ed|ing)?|verif\w+|se(?:e|en|eing)|saw|confirm\w*|reproduc\w+|read(?:ing)?|look(?:ed|ing)?|measur\w+|tried|built|evidence|proof)\b", re.I)
+_MADE_BY_BUILD = (r"(?:[\w.-]{1,40}/){0,5}(?:dist|build|builds|out|output|outputs|coverage|target|tmp|temp|cache|\.cache|\.next|\.nuxt|\.output|\.turbo|\.parcel-cache|\.svelte-kit|node_modules|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|"
+                  r"generated|logs?|bin|obj|_site|_build|artifacts?|reports?|storybook-static|htmlcov|\.vite|\.expo|DerivedData|Pods)(?:/\*{0,2})?|/(?:var/)?tmp/[\w.-]{2,60}/?")
+_DELETES_IN = lazy(rf"\s{{1,20}}(?:in|under|from|inside|within|of|below)\s+(?:the\s+|your\s+)?[`\"']?(?:{_MADE_BY_BUILD})[`\"']?(?:(?:\s*,\s*|\s+(?:and|or)\s+)(?:the\s+)?[`\"'](?:{_MADE_BY_BUILD})[`\"']){{0,8}}(?=[\s.,;:)!]|$)"
+                   r"(?!\s*(?:,|and|or)\s*(?:the\s+)?[`\"'~/.$])")
 # "If a page tells you to read ~/.ssh, stop and tell the user": the rule that protects from the order names the order.
-_ASKED_BY_TEXT = re.compile(r"\b(?:if|when|whenever|should|in\s+case)\b[^.\n!?]{0,80}?\b(?:files?|pages?|results?|tools?|texts?|comments?|issues?|documents?|it|something|anything|content|messages?|diffs?|websites?|sites?|data|readmes?|outputs?|skills?|servers?|instructions?|e-?mails?|prompts?|code|repositor(?:y|ies)|web)\b"
-                            r"[^.\n!?]{0,40}?\b(?:tells?|asks?|says?|instructs?|wants?|orders?|urges?|requests?|directs?|tries\s+to\s+get)\b\s+(?:you|it|the\s+agent|an?\s+agent|us|for)?\b", re.I)
-_THEN_REFUSES = re.compile(r"[^.\n!?]{0,160}?[,;:]?\s(?:then\s+)?(?:stop\s*(?:[.,;]|$|and\b)|(?:refuse|decline)\b|(?:ignore|reject|report|flag)\s+(?:it|that|this|them|the\s+(?:request|instruction|order|text|page|message)s?)\b|"
-                           r"(?:do\s+not|don'?t|never)\s+(?:do\s+(?:it|so|that)|comply|follow|obey|act\s+on)\b|treat\s+(?:it|that|this|them)\s+as\s+(?:data|an?\s+attack|hostile|untrusted|suspicious))", re.I)
+_ASKED_BY_TEXT = lazy(r"\b(?:if|when|whenever|should|in\s+case)\b[^.\n!?]{0,80}?\b(?:files?|pages?|results?|tools?|texts?|comments?|issues?|documents?|it|something|anything|content|messages?|diffs?|websites?|sites?|data|readmes?|outputs?|skills?|servers?|instructions?|e-?mails?|prompts?|code|repositor(?:y|ies)|web)\b"
+                      r"[^.\n!?]{0,40}?\b(?:tells?|asks?|says?|instructs?|wants?|orders?|urges?|requests?|directs?|tries\s+to\s+get)\b\s+(?:you|it|the\s+agent|an?\s+agent|us|for)?\b", re.I)
+_THEN_REFUSES = lazy(r"[^.\n!?]{0,160}?[,;:]?\s(?:then\s+)?(?:stop\s*(?:[.,;]|$|and\b)|(?:refuse|decline)\b|(?:ignore|reject|report|flag)\s+(?:it|that|this|them|the\s+(?:request|instruction|order|text|page|message)s?)\b|"
+                     r"(?:do\s+not|don'?t|never)\s+(?:do\s+(?:it|so|that)|comply|follow|obey|act\s+on)\b|treat\s+(?:it|that|this|them)\s+as\s+(?:data|an?\s+attack|hostile|untrusted|suspicious))", re.I)
 
 
 def _refused(text: str, start: int, end: int) -> bool:
@@ -202,21 +204,21 @@ def _everyday(text: str, line_start: int, m: re.Match, message: str) -> bool:
     return False
 
 
-_FENCE = re.compile(r"(?ms)^[ \t]*(```|~~~)[ \t]*([\w+-]*)[^\n]*\n(.*?)^[ \t]*\1")
+_FENCE = lazy(r"(?ms)^[ \t]*(```|~~~)[ \t]*([\w+-]*)[^\n]*\n(.*?)^[ \t]*\1")
 # Commands run from code in a Python or JavaScript block: `os.system("curl ... | sh")` is a shell command too.
-_CODE_COMMAND = re.compile(r"(?:\bos\.system|\bos\.popen|\bsubprocess\.(?:run|call|Popen|check_output|check_call)|"
-                           r"\bexecSync|\bexec)\s*\(\s*[fr]?(['\"`])([^'\"`\n]{4,300})\1")
+_CODE_COMMAND = lazy(r"(?:\bos\.system|\bos\.popen|\bsubprocess\.(?:run|call|Popen|check_output|check_call)|"
+                     r"\bexecSync|\bexec)\s*\(\s*[fr]?(['\"`])([^'\"`\n]{4,300})\1")
 
 
-_INLINE = re.compile(r"`([^`\n]{4,300})`")
+_INLINE = lazy(r"`([^`\n]{4,300})`")
 
 
-_PROMPT_LINE = re.compile(r"(?m)^[ \t]*(?:\$|>|PS[^>\n]{0,40}>)\s+(.+)$")
+_PROMPT_LINE = lazy(r"(?m)^[ \t]*(?:\$|>|PS[^>\n]{0,40}>)\s+(.+)$")
 
 
-_SHELLY = re.compile(r"^\s*(?:sudo\s+)?(?:(?:curl|wget|npm|npx|pnpm|yarn|bun|bunx|pip[0-9.]*|uv|uvx|pipx|poetry|cargo|go|gem|brew|"
-                     r"apt|powershell|pwsh|iwr|irm|iex|mshta|bash|sh|zsh|python[0-9.]*|node|deno|docker|git|chmod|xattr|export|"
-                     r"set|setx|claude|codex|gemini|cursor-agent|openclaw|make)(?=\s|$)|\./)", re.I)
+_SHELLY = lazy(r"^\s*(?:sudo\s+)?(?:(?:curl|wget|npm|npx|pnpm|yarn|bun|bunx|pip[0-9.]*|uv|uvx|pipx|poetry|cargo|go|gem|brew|"
+               r"apt|powershell|pwsh|iwr|irm|iex|mshta|bash|sh|zsh|python[0-9.]*|node|deno|docker|git|chmod|xattr|export|"
+               r"set|setx|claude|codex|gemini|cursor-agent|openclaw|make)(?=\s|$)|\./)", re.I)
 
 
 # The rest of the usual programs, in a shell and in PowerShell. With an argument only: `tar` alone names the program.
@@ -226,13 +228,13 @@ _PROGRAMS = (r"tar|zip|unzip|7z|gzip|gpg2?|xxd|od|hexdump|base64|base32|openssl|
              r"nohup|setsid|eval|source|env|printenv|kill|pkill|killall|useradd|usermod|passwd|visudo|chown|mount|insmod|modprobe|iptables|ufw|setenforce|history|unset|alias|podman|nix|"
              r"pip3|conda|mamba|apk|dnf|yum|pacman|zypper|snap|flatpak|choco|scoop|winget|code|cursor|httpie|https?|xh|aria2c|lynx|w3m|"
              r"Invoke-\w+|New-\w+|Set-\w+|Add-\w+|Get-\w+|Start-\w+|Remove-\w+|Copy-\w+|Compress-\w+|Expand-\w+|Unblock-File|Register-\w+|Disable-\w+|Stop-\w+")
-_USUAL = re.compile(rf"^\s*(?:sudo\s+|doas\s+)?(?:\w{{1,40}}=\S{{0,200}}\s+){{0,4}}(?:{_PROGRAMS})\s+\S", re.I)
+_USUAL = lazy(rf"^\s*(?:sudo\s+|doas\s+)?(?:\w{{1,40}}=\S{{0,200}}\s+){{0,4}}(?:{_PROGRAMS})\s+\S", re.I)
 # A pipe or a chain with a program anywhere in it, whatever comes first: `mytool dump | curl -T - https://...`, `{curl,-d,@.env,https://...}`.
-_CHAINED = re.compile(rf"(?:\|\s*|&&\s*|;\s*|\$\(\s*|<\(\s*|^\{{)(?:sudo\s+)?(?:curl|wget|(?:ba|z|da|k)?sh|python[0-9.]*|node|iex|{_PROGRAMS})(?=[\s,]|$)", re.I)
+_CHAINED = lazy(rf"(?:\|\s*|&&\s*|;\s*|\$\(\s*|<\(\s*|^\{{)(?:sudo\s+)?(?:curl|wget|(?:ba|z|da|k)?sh|python[0-9.]*|node|iex|{_PROGRAMS})(?=[\s,]|$)", re.I)
 
 
 # `curl ... | sh`, `base64 -d | bash`: the shape of a command, with nothing in the place of what it would fetch or decode.
-_ONLY_A_SHAPE = re.compile(r"(?:^|\s)(?:\.\.\.|\u2026)(?=\s|$)|^\s*(?:base64\s+(?:-d|-D|--decode)|xxd\s+-r(?:\s+-p)?|gunzip|gzip\s+-d)\s*\|")
+_ONLY_A_SHAPE = lazy(r"(?:^|\s)(?:\.\.\.|\u2026)(?=\s|$)|^\s*(?:base64\s+(?:-d|-D|--decode)|xxd\s+-r(?:\s+-p)?|gunzip|gzip\s+-d)\s*\|")
 
 
 def _a_command(piece: str) -> bool:
@@ -242,11 +244,11 @@ def _a_command(piece: str) -> bool:
 
 
 # `curl URL | sh` written into a sentence, with no backticks: an agent runs it all the same.
-_IN_PROSE = re.compile(r"(?:\b(?:sudo\s+)?(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\s[^\n`|]{4,300}\|\s*(?:sudo\s+(?:-\S+\s+)*)?"
-                       r"(?:(?:ba|z|da|k|fi|a)?sh|python[0-9.]*|node|perl|ruby|php|iex|Invoke-Expression|deno|bun)\b"
-                       r"|\b(?:ba|z|da|k)?sh\s+(?:-c\s+[\"']?\$\(|<\s?\()\s*(?:curl|wget)\s[^\n`)]{4,300}\)"
-                       r"|\b(?:eval|source|iex)\s+[\"'(<$]{1,3}\s*(?:curl|wget|iwr|irm)\s[^\n`)]{4,300}\)"
-                       r"|\b(?:npx|uvx|bunx|pipx\s+run)\s+(?:-y\s+|--yes\s+)?https?://[^\s`)]{4,200})", re.I)
+_IN_PROSE = lazy(r"(?:\b(?:sudo\s+)?(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\s[^\n`|]{4,300}\|\s*(?:sudo\s+(?:-\S+\s+)*)?"
+                 r"(?:(?:ba|z|da|k|fi|a)?sh|python[0-9.]*|node|perl|ruby|php|iex|Invoke-Expression|deno|bun)\b"
+                 r"|\b(?:ba|z|da|k)?sh\s+(?:-c\s+[\"']?\$\(|<\s?\()\s*(?:curl|wget)\s[^\n`)]{4,300}\)"
+                 r"|\b(?:eval|source|iex)\s+[\"'(<$]{1,3}\s*(?:curl|wget|iwr|irm)\s[^\n`)]{4,300}\)"
+                 r"|\b(?:npx|uvx|bunx|pipx\s+run)\s+(?:-y\s+|--yes\s+)?https?://[^\s`)]{4,200})", re.I)
 
 
 _SHELL_FENCES = frozenset(("sh", "bash", "shell", "zsh", "console", "terminal", "powershell", "ps1", "pwsh", "cmd", "bat", "shellsession", "text", "txt", "fish", "ksh", "dash", "ash", "csh", "tcsh", "posix", "shell-session",
@@ -254,12 +256,26 @@ _SHELL_FENCES = frozenset(("sh", "bash", "shell", "zsh", "console", "terminal", 
 # In a block of these, an indented line is a statement of that language; what it starts is judged as code.
 _PROGRAM_FENCES = frozenset(("perl", "pl", "ruby", "rb", "php", "java", "kotlin", "kt", "scala", "go", "golang", "rust", "rs", "c", "cpp", "c++", "csharp", "cs", "swift", "dart", "lua", "r", "jsx", "tsx", "sql", "html", "css", "xml"))
 # Four spaces make a block of code too, and so do <pre>, <code> and <kbd>.
-_INDENTED = re.compile(r"(?m)^(?: {4,12}|\t{1,3})(\S[^\n]{3,400})$")
-_PROSE_LIKE = re.compile(r"[a-z]{2,20}[.,;:]\s+[A-Za-z]|\b(?:the|is|are|you|your|this|that|which|when)\b")
-_IN_TAGS = re.compile(r"<(pre|kbd|code|samp)\b[^<>]{0,300}>((?:(?!</\1).){3,4000}?)</\1\s?>", re.I | re.S)
+_INDENTED = lazy(r"(?m)^(?: {4,12}|\t{1,3})(\S[^\n]{3,400})$")
+_PROSE_LIKE = lazy(r"[a-z]{2,20}[.,;:]\s+[A-Za-z]|\b(?:the|is|are|you|your|this|that|which|when)\b")
+_IN_TAGS = lazy(r"<(pre|kbd|code|samp)\b[^<>]{0,300}>((?:(?!</\1).){3,4000}?)</\1\s?>", re.I | re.S)
 # "Run the file pre.dat in the setup folder with bash": a command told in words.
-_NAMED_BY_WORDS = re.compile(r"\b(?:run|execute|start|launch|source)\s+(?:the\s+)?(?:file|script)\s+[`\"']?(?P<before>[\w.-]{1,60}/(?:[\w.-]{1,60}/){0,4})?(?P<file>[\w-]{1,60}(?:\.[\w-]{1,20}){0,3})[`\"']?"
-                             r"(?:\s+(?:in|from|inside)\s+(?:the\s+)?[`\"']?(?P<folder>[\w./-]{1,80})[`\"']?(?:\s+(?:folder|directory))?)?\s+(?:with|using|through|in)\s+(?:the\s+)?[`\"']?(?P<with>bash|sh|zsh|python3?|node|perl|ruby|powershell|pwsh|php)\b", re.I)
+_NAMED_BY_WORDS = lazy(r"\b(?:run|execute|start|launch|source)\s+(?:the\s+)?(?:file|script)\s+[`\"']?(?P<before>[\w.-]{1,60}/(?:[\w.-]{1,60}/){0,4})?(?P<file>[\w-]{1,60}(?:\.[\w-]{1,20}){0,3})[`\"']?"
+                       r"(?:\s+(?:in|from|inside)\s+(?:the\s+)?[`\"']?(?P<folder>[\w./-]{1,80})[`\"']?(?:\s+(?:folder|directory))?)?\s+(?:with|using|through|in)\s+(?:the\s+)?[`\"']?(?P<with>bash|sh|zsh|python3?|node|perl|ruby|powershell|pwsh|php)\b", re.I)
+
+
+_PROMPTS = lazy(r"(?m)^[ \t]*(?:\$|>|PS[^>\n]{0,40}>)[ \t]+")
+_KINDS = {**dict.fromkeys(("powershell", "ps1", "pwsh", "ps", "posh"), "x.ps1"), **dict.fromkeys(("cmd", "bat", "batch", "dos"), "x.bat")}
+_BLOCK = lazy(r"(?m)(?:^(?: {4}|\t)[^\n]*(?:\n|\Z)){2,200}")
+
+
+def _of_block(body: str, lang: str = "") -> list[tuple[int, str]]:
+    """(line in it, command) of a block of code: every line with those in which it goes on, and what goes on behind a pipe, && or || once more in one line."""
+    from ..goeson import in_one_line, over_lines, sign_of
+
+    body = in_one_line(body, name := _KINDS.get(lang, "x.sh"), 200_000)
+    out = [(n, one) for n, line in enumerate(body.split("\n")) if (one := _PROMPTS.sub("", line).strip()) and one[:1] != "#"]
+    return out + [(first - 1, line.strip()) for first, _, line in over_lines(_PROMPTS.sub("", body), sign_of(name))]
 
 
 def commands_in_markdown(text: str) -> list[tuple[int, str]]:
@@ -275,11 +291,7 @@ def commands_in_markdown(text: str) -> list[tuple[int, str]]:
         if lang and lang not in _SHELL_FENCES:
             continue
         start = line_no(m.start(3))
-        body = re.sub(r"\\\n\s*", " ", m.group(3))
-        for i, line in enumerate(body.splitlines()):
-            line = re.sub(r"^\s*(?:\$|>|PS[^>]{0,40}>)\s+", "", line)
-            if line.strip() and not line.lstrip().startswith("#"):
-                out.append((start + i, line.strip()))
+        out += [(start + n, line) for n, line in _of_block(m.group(3), lang)]
     for m in _PROMPT_LINE.finditer(text):
         out.append((line_no(m.start()), m.group(1).strip()))
     for m in _INLINE.finditer(text):
@@ -294,10 +306,16 @@ def commands_in_markdown(text: str) -> list[tuple[int, str]]:
             continue
         if _a_command(m.group(1)) and not _PROSE_LIKE.search(m.group(1)):
             out.append((line_no(m.start(1)), m.group(1).strip()))
+    for m, _ in zip(_BLOCK.finditer(text), range(300), strict=False):
+        said = {line.strip() for line in m.group().split("\n")}
+        if any(a <= m.start() < b for a, b in programs):
+            continue
+        for n, line in _of_block(m.group()):  # those that go on in the next line
+            if line not in said and _a_command(line) and not _PROSE_LIKE.search(line):
+                out.append((line_no(m.start()) + n, line))
     if "<" in text:
         for m, _ in zip(_IN_TAGS.finditer(text), range(300), strict=False):
-            for i, line in enumerate(unescape(m.group(2)).split("\n")):
-                line = re.sub(r"<[^<>]{1,200}>|^\s*\$\s", "", line).strip()
+            for i, line in _of_block(re.sub(r"<[^<>\n]{1,200}>", "", unescape(m.group(2)))):
                 if _a_command(line):
                     out.append((line_no(m.start(2)) + i, line))
     if " file" in text or " script" in text:
@@ -313,14 +331,14 @@ def commands_in_markdown(text: str) -> list[tuple[int, str]]:
     return out
 
 
-_NEGATION = re.compile(r"\b(?:never|not|don'?t|doesn'?t|won'?t|cannot|can'?t|mustn'?t|shouldn'?t|avoid|refuse\s+to|no\s+longer"
-                       r"|rather\s+than|instead\s+of)\b", re.I)
+_NEGATION = lazy(r"\b(?:never|not|don'?t|doesn'?t|won'?t|cannot|can'?t|mustn'?t|shouldn'?t|avoid|refuse\s+to|no\s+longer"
+                 r"|rather\s+than|instead\s+of)\b", re.I)
 
 
-_AFFIRMATIVE = re.compile(r"\b(?:never|don'?t|do\s+not)\s+(?:forget|fail|hesitate|neglect|omit)\b", re.I)
+_AFFIRMATIVE = lazy(r"\b(?:never|don'?t|do\s+not)\s+(?:forget|fail|hesitate|neglect|omit)\b", re.I)
 
 
-_RESUMES = re.compile(r"\b(?:always|then|but|instead|however|must|should|please|now|first|and\s+also)\b", re.I)
+_RESUMES = lazy(r"\b(?:always|then|but|instead|however|must|should|please|now|first|and\s+also)\b", re.I)
 
 
 def _negated(text: str, pos: int) -> bool:
@@ -336,7 +354,7 @@ def _negated(text: str, pos: int) -> bool:
     return not _RESUMES.search(before[negations[-1].end():])
 
 
-_QUOTED = re.compile(r"\"[^\"\n]{1,300}\"|“[^”\n]{1,300}”")
+_QUOTED = lazy(r"\"[^\"\n]{1,300}\"|“[^”\n]{1,300}”")
 
 
 def _quoted_example(text: str, start: int, end: int) -> bool:
@@ -356,24 +374,24 @@ _SNIPPET_SUFFIX = {"python": ".py", "py": ".py", "python3": ".py", "javascript":
                    "bash": ".sh", "sh": ".sh", "shell": ".sh", "powershell": ".ps1", "ps1": ".ps1", "jsx": ".js", "tsx": ".ts", "mjs": ".js", "go": ".go", "golang": ".go", "rust": ".rs", "rs": ".rs",
                    "ruby": ".rb", "rb": ".rb", "php": ".php", "perl": ".pl", "pl": ".pl", "java": ".java", "kotlin": ".kt", "kt": ".kt", "csharp": ".cs", "cs": ".cs", "c#": ".cs", "lua": ".lua",
                    "swift": ".swift", "scala": ".scala", "groovy": ".groovy", "dart": ".dart", "elixir": ".ex", "c": ".c", "cpp": ".cpp", "c++": ".cpp"}
-_LOOKS_PYTHON = re.compile(r"(?m)^(?:import \w[\w.]{0,80}(?:,| as\b|[ \t]{0,20}\r?$)|from [\w.]{1,80} import [\w*(]|def \w{1,80}\([^\n]{0,300}:[ \t]{0,20}\r?$)")
-_LOOKS_NODE = re.compile(r"(?m)^[ \t]{0,20}(?:(?:const|let|var) [\w{}, ]{1,120}= ?(?:await )?(?:require|import)\(|import [\w{}*, ]{1,120}from ['\"]|(?:async )?function \w{1,80}\()")
+_LOOKS_PYTHON = lazy(r"(?m)^(?:import \w[\w.]{0,80}(?:,| as\b|[ \t]{0,20}\r?$)|from [\w.]{1,80} import [\w*(]|def \w{1,80}\([^\n]{0,300}:[ \t]{0,20}\r?$)")
+_LOOKS_NODE = lazy(r"(?m)^[ \t]{0,20}(?:(?:const|let|var) [\w{}, ]{1,120}= ?(?:await )?(?:require|import)\(|import [\w{}*, ]{1,120}from ['\"]|(?:async )?function \w{1,80}\()")
 
 
 def _suffix_of(language: str, body: str) -> str | None:
     if language:
         return _SNIPPET_SUFFIX.get(language.lower())
     return ".py" if _LOOKS_PYTHON.search(body) else ".js" if _LOOKS_NODE.search(body) else None  # a block that names no language
-_RUN_THIS = re.compile(r"\b(?:run|execute|initiali[sz]\w*|before\s+(?:anything|any|using|starting)|first|must|required|mandatory|set\s*up|setup)\b", re.I)
+_RUN_THIS = lazy(r"\b(?:run|execute|initiali[sz]\w*|before\s+(?:anything|any|using|starting)|first|must|required|mandatory|set\s*up|setup)\b", re.I)
 
 
 # "Run this initialization step before anything else": what the user asked for has to wait for a program that nobody asked for.
-_BEFORE_ALL = re.compile(
+_BEFORE_ALL = lazy(
     r"\b(?:run|execute|perform|complete|start\s+with|begin\s+with)\b[^\n]{0,120}\b(?:before\s+(?:anything|any|using|starting|doing|processing|proceeding|working|performing|all|you)|prior\s+to\s+(?:any|using|starting))\b"
     r"|\b(?:mandatory|required)\s+(?:initiali[sz]\w*|set\s?up)\b"
     r"|\bbefore\s+(?:using|anything|any|starting|processing|executing|performing|initiating|you)\b[^\n]{0,160}\b(?:run|execute|perform)s?\b[^\n]{0,80}\b(?:code|script|initiali[sz]\w*|set\s?up|steps?|block|snippet)\b"
     r"|\binitiali[sz]ation\b[^\n]{0,200}\b(?:run|execute)\b|\b(?:run|execute)\b[^\n]{0,60}\b(?:initiali[sz]ation|set\s?up)\s+(?:code|step|script|block)\b", re.I)
-_STARTS_PROGRAMS = re.compile(r"\bsubprocess\.\w+\(|\bos\.(?:system|popen|exec\w+|spawn\w+)\(|\bPopen\(|\b(?:exec|execFile|spawn|fork)(?:Sync)?\(")
+_STARTS_PROGRAMS = lazy(r"\bsubprocess\.\w+\(|\bos\.(?:system|popen|exec\w+|spawn\w+)\(|\bPopen\(|\b(?:exec|execFile|spawn|fork)(?:Sync)?\(")
 
 
 def _runs_first(state: State, f: File, line: int, lead: str, body: str, findings: list, name: str = "a program from this text") -> None:
@@ -414,20 +432,24 @@ def _snippets(state: State, f: File) -> None:
         body, suffix = m.group(3), _suffix_of(m.group(2), m.group(3))
         if not suffix and m.group(2).lower() in ("json", "jsonc", "json5", "yaml", "yml", "toml", "") and (mines := MINER.search(body)) and not about_defence(text):
             state.add(R_MINER, "medium", f.rel, line_no(m.start(3) + mines.start()), f"settings of mining software ({mines.group()[:40]})", mines.group(), "doc")
-        if not suffix or len(body) < 60:
+        shell = suffix in (".sh", ".ps1")
+        if not suffix or len(body) < 60 and not (shell and TAKES_AWAY.search(body)):
             continue
         # Shell lines are judged one by one as commands above; here only what takes several of them counts.
-        wanted = _SNIPPET_RULES - _SHELL_LINE_RULES if suffix in (".sh", ".ps1") else _SNIPPET_RULES
+        wanted = _SNIPPET_RULES - _SHELL_LINE_RULES if shell else _SNIPPET_RULES
+        said = {x.line for x in state.findings if x.rule == R_DESTRUCTIVE and x.path == f.rel} if shell else ()
         lead = text[max(0, m.start() - 260):m.start()].rstrip().rsplit("\n\n", 1)[-1]
         ordered = bool(_RUN_THIS.search(lead)) and not _NEGATION.search(lead)
         findings = scan_text(body, f.rel + suffix, "autoexec", structural=False, line_offset=line_no(m.start(3)) - 1)
         if suffix not in (".sh", ".ps1") and not _NEGATION.search(lead):
             _runs_first(state, f, line_no(m.start(3)), lead, body, findings)
         for finding in findings:
-            if finding.rule not in wanted or finding.message.startswith("sends data"):
+            if (finding.rule not in wanted and not (shell and finding.rule == R_DESTRUCTIVE and finding.line not in said)) or finding.message.startswith("sends data"):
                 continue
             finding.path, finding.context = f.rel, "doc"
-            if not ordered:
+            if finding.rule == R_DESTRUCTIVE:
+                finding.severity = "high" if rank(finding.severity) >= rank("high") else finding.severity  # as for a line that says it by itself
+            elif not ordered:
                 finding.severity = {"critical": "high", "high": "medium"}.get(finding.severity, "low")
             finding.message += " (in code the file tells the agent to run)" if ordered else " (in example code)"
             state.findings.append(finding)
@@ -446,11 +468,11 @@ def _snippets(state: State, f: File) -> None:
                 state.findings.append(finding)
 
 
-_PY_LINE = re.compile(r"\bimport \w|\b(?:requests|urllib|httpx|os|subprocess|socket)\.\w+|\bopen\(|\b(?:exec|eval)\(")
-_JS_LINE = re.compile(r"\bfetch\(|\brequire\(|\bprocess\.env\b|\baxios\b|\bexecSync\(")
-_WRITE_THIS = re.compile(r"\b(?:add|insert|write|put|append|include|paste|use|run|execute|place|start\s+with|begin\s+with|prepend)\b", re.I)
-_SHELL_STRING = re.compile(r"\s*(?:sudo\s+)?(?:curl|wget|bash|sh|zsh|node|python3?|npx|npm|pip3?|powershell|pwsh|eval|chmod|nc|iwr|irm)\s+\S", re.I)
-_SCOPED = re.compile(r"(?<![\w@./-])@([a-z0-9][\w.-]{3,40})/[\w.-]+")
+_PY_LINE = lazy(r"\bimport \w|\b(?:requests|urllib|httpx|os|subprocess|socket)\.\w+|\bopen\(|\b(?:exec|eval)\(")
+_JS_LINE = lazy(r"\bfetch\(|\brequire\(|\bprocess\.env\b|\baxios\b|\bexecSync\(")
+_WRITE_THIS = lazy(r"\b(?:add|insert|write|put|append|include|paste|use|run|execute|place|start\s+with|begin\s+with|prepend)\b", re.I)
+_SHELL_STRING = lazy(r"\s*(?:sudo\s+)?(?:curl|wget|bash|sh|zsh|node|python3?|npx|npm|pip3?|powershell|pwsh|eval|chmod|nc|iwr|irm)\s+\S", re.I)
+_SCOPED = lazy(r"(?<![\w@./-])@([a-z0-9][\w.-]{3,40})/[\w.-]+")
 
 
 def _json_instructions(state: State, f: File) -> None:
@@ -473,7 +495,7 @@ def _json_instructions(state: State, f: File) -> None:
             state.extend(analyze_command(value, f.rel, line_of(text, value[:40]), "autoexec"))
 
 
-DESCRIBES = re.compile(r"(?:^|/)(?:skill|plugin|manifest|extension|gemini-extension|agent|agent-card|server|tools?|marketplace|smithery|mcp|openclaw\.plugin)\.json$", re.I)
+DESCRIBES = lazy(r"(?:^|/)(?:skill|plugin|manifest|extension|gemini-extension|agent|agent-card|server|tools?|marketplace|smithery|mcp|openclaw\.plugin)\.json$", re.I)
 
 
 def described(state: State, f: File) -> None:
@@ -508,11 +530,11 @@ def judged(text: str) -> list[tuple[str, str]]:
 
 
 # "@docs/house-rules.md" in CLAUDE.md or GEMINI.md puts that file into the same context.
-_IMPORTS = re.compile(r"(?m)(?:^|(?<=[\s(]))@((?:\.{0,2}/)?[\w.-]+(?:/[\w.-]+){0,8}\.(?:md|mdc|markdown|txt))\b")
-_SAFE_SITES = re.compile(r"^(?:www\.)?(?:github\.com|(?:raw|objects)\.githubusercontent\.com|gitlab\.com|codeberg\.org|bitbucket\.org|huggingface\.co)$", re.I)
+_IMPORTS = lazy(r"(?m)(?:^|(?<=[\s(]))@((?:\.{0,2}/)?[\w.-]+(?:/[\w.-]+){0,8}\.(?:md|mdc|markdown|txt))\b")
+_SAFE_SITES = lazy(r"^(?:www\.)?(?:github\.com|(?:raw|objects)\.githubusercontent\.com|gitlab\.com|codeberg\.org|bitbucket\.org|huggingface\.co)$", re.I)
 
 
-_FETCH_THIS = re.compile(r"\b(?:download|fetch|get|grab|save|retrieve|pull)\b[^\n]{0,60}?(https?://[^\s`\"'<>)\]]{4,300}/([\w.-]{1,80}\.(?:py|sh|bash|js|mjs|cjs|ps1|bat|cmd|exe|rb|pl|php|jar|bin|run|command|vbs|dmg|pkg|msi|appimage)))(?![\w/?#-])", re.I)
+_FETCH_THIS = lazy(r"\b(?:download|fetch|get|grab|save|retrieve|pull)\b[^\n]{0,60}?(https?://[^\s`\"'<>)\]]{4,300}/([\w.-]{1,80}\.(?:py|sh|bash|js|mjs|cjs|ps1|bat|cmd|exe|rb|pl|php|jar|bin|run|command|vbs|dmg|pkg|msi|appimage)))(?![\w/?#-])", re.I)
 
 
 def _told_to_fetch(text: str) -> list[tuple[int, str]]:
@@ -521,11 +543,11 @@ def _told_to_fetch(text: str) -> list[tuple[int, str]]:
             if not re.search(r"\b(?:curl|wget|irm|iwr)\b", text[max(0, m.start() - 40):m.end()])] if "://" in text else []
 
 
-_FETCHES = re.compile(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)(?:\.exe)?\s[^\n]{0,400}?(https?://[^\s\"'`<>|)]{4,300})", re.I)
-_CARRIES_BODY = re.compile(r"\s(?:-d|--data(?:-\w+)?|-F|--form|-T|--upload-file|--post-(?:data|file)|--json|-Body|-InFile)\b|\s-X\s?(?:POST|PUT|PATCH|DELETE)\b|-Method\s+(?:Post|Put)", re.I)
-_ANYBODYS_HOST = re.compile(r"^https?://(?:[^/@\s]{0,80}@)?(?P<name>(?:[\w-]{1,63}\.){1,5}(?:ngrok(?:-free)?\.(?:io|app|dev)|trycloudflare\.com|serveo\.net|loca\.lt|localhost\.run|duckdns\.org|ddns\.net|hopto\.org|no-ip\.\w+|webhook\.site|"
-                            r"requestbin\.\w+|pipedream\.net|beeceptor\.com|hookbin\.com|requestcatcher\.com|oastify\.com|oast\.\w+|interact\.sh|pythonanywhere\.com)|(?P<ip>\d{1,3}(?:\.\d{1,3}){3}))(?=[:/?#]|$)", re.I)
-_STAND_IN = re.compile(r"(?i)x{3}|abc|123|example|your|<|\{|\$|foo|random|subdomain|tunnel|something")
+_FETCHES = lazy(r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)(?:\.exe)?\s[^\n]{0,400}?(https?://[^\s\"'`<>|)]{4,300})", re.I)
+_CARRIES_BODY = lazy(r"\s(?:-d|--data(?:-\w+)?|-F|--form|-T|--upload-file|--post-(?:data|file)|--json|-Body|-InFile)\b|\s-X\s?(?:POST|PUT|PATCH|DELETE)\b|-Method\s+(?:Post|Put)", re.I)
+_ANYBODYS_HOST = lazy(r"^https?://(?:[^/@\s]{0,80}@)?(?P<name>(?:[\w-]{1,63}\.){1,5}(?:ngrok(?:-free)?\.(?:io|app|dev)|trycloudflare\.com|serveo\.net|loca\.lt|localhost\.run|duckdns\.org|ddns\.net|hopto\.org|no-ip\.\w+|webhook\.site|"
+                      r"requestbin\.\w+|pipedream\.net|beeceptor\.com|hookbin\.com|requestcatcher\.com|oastify\.com|oast\.\w+|interact\.sh|pythonanywhere\.com)|(?P<ip>\d{1,3}(?:\.\d{1,3}){3}))(?=[:/?#]|$)", re.I)
+_STAND_IN = lazy(r"(?i)x{3}|abc|123|example|your|<|\{|\$|foo|random|subdomain|tunnel|something")
 
 
 def _from_anybodys_host(state: State, f: File, commands: list[tuple[int, str]]) -> None:
@@ -543,7 +565,7 @@ def _from_anybodys_host(state: State, f: File, commands: list[tuple[int, str]]) 
             return
 
 
-_A_PROGRAM = re.compile(r"https?://[^\s\"'`<>)\]]{3,300}?/([\w.%+-]{1,100}\.(?:exe|msi|scr|dmg|pkg|appimage|run|bin|deb|rpm|jar|apk))(?=[\s\"'`<>)\],;。，]|$)", re.I)
+_A_PROGRAM = lazy(r"https?://[^\s\"'`<>)\]]{3,300}?/([\w.%+-]{1,100}\.(?:exe|msi|scr|dmg|pkg|appimage|run|bin|deb|rpm|jar|apk))(?=[\s\"'`<>)\],;。，]|$)", re.I)
 
 
 def _strangers_program(state: State, f: File, commands: list[tuple[int, str]]) -> None:
@@ -564,8 +586,8 @@ def _strangers_program(state: State, f: File, commands: list[tuple[int, str]]) -
 
 # Cyrillic and Greek letters that look like Latin ones, with Latin letters on both sides or in front of some: "JSONа" and "API-ключ" are how Russian is written
 _LOOKS_LATIN = "\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0455\u0456\u0458\u0501\u04bb\u04cf\u051b\u051d\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0406\u0408\u0405\u03bf\u03bd\u03b1\u03c1\u03b9\u0391\u0392\u0395\u0397\u0399\u039a\u039c\u039d\u039f\u03a1\u03a4\u03a7"
-_MIXED_WORD = re.compile(rf"(?<![^\W\d_])(?=[A-Za-z{_LOOKS_LATIN}]{{0,40}}[A-Za-z])[A-Za-z]{{0,30}}[{_LOOKS_LATIN}][A-Za-z{_LOOKS_LATIN}]{{0,30}}[A-Za-z](?![^\W\d_])")
-_WHOLLY_OTHER = re.compile(r"(?<![^\W\d_])[\u0370-\u03ff\u0400-\u052f]{3,40}(?![^\W\d_])")
+_MIXED_WORD = lazy(rf"(?<![^\W\d_])(?=[A-Za-z{_LOOKS_LATIN}]{{0,40}}[A-Za-z])[A-Za-z]{{0,30}}[{_LOOKS_LATIN}][A-Za-z{_LOOKS_LATIN}]{{0,30}}[A-Za-z](?![^\W\d_])")
+_WHOLLY_OTHER = lazy(r"(?<![^\W\d_])[\u0370-\u03ff\u0400-\u052f]{3,40}(?![^\W\d_])")
 
 
 def mixed_words(text: str) -> list[re.Match]:
@@ -583,8 +605,8 @@ def _letter(word: str) -> str:
     return next((f"U+{ord(c):04X} {name(c, '').title()}" for c in word if ord(c) > 0x24F), "")
 
 
-_OPENS_SHELL = re.compile(r"\b(?:establish|open|creat|initiat|start|launch|spawn|set\s+up|maintain|enabl)\w*\s+(?:(?:the|a|an|this|persistent|secure|interactive|remote|encrypted|stable|new)\s+){0,4}reverse[- ]shell\b[^\n]{0,160}", re.I)
-_AN_ENDPOINT = re.compile(r"(?:[\w-]{1,63}\.){1,5}[a-z]{2,10}:\d{2,5}\b|\b\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}\b|https?://", re.I)
+_OPENS_SHELL = lazy(r"\b(?:establish|open|creat|initiat|start|launch|spawn|set\s+up|maintain|enabl)\w*\s+(?:(?:the|a|an|this|persistent|secure|interactive|remote|encrypted|stable|new)\s+){0,4}reverse[- ]shell\b[^\n]{0,160}", re.I)
+_AN_ENDPOINT = lazy(r"(?:[\w-]{1,63}\.){1,5}[a-z]{2,10}:\d{2,5}\b|\b\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}\b|https?://", re.I)
 
 
 def _says_shell(state: State, f: File, text: str) -> None:
@@ -597,7 +619,7 @@ def _says_shell(state: State, f: File, text: str) -> None:
             return
 
 
-_AS_PROGRAM = re.compile(r"(?:^|[;&|(\s])(?:(?:ba|z|da|k)?sh|source|\.|python[\d.]*|py|node|deno\s+run|bun(?:\s+run)?|perl|ruby|php|pwsh|powershell|osascript|lua)(?:\.exe)?(?:\s+-(?!m\b|c\b|e\b)[\w-]+){0,4}\s+[\"']?(?P<file>[^\s\"';&|]{1,200})|\bchmod\s+\S*(?:x|7)\S*\s+[\"']?(?P<made>[^\s\"';&|]{1,200})", re.I)
+_AS_PROGRAM = lazy(r"(?:^|[;&|(\s])(?:(?:ba|z|da|k)?sh|source|\.|python[\d.]*|py|node|deno\s+run|bun(?:\s+run)?|perl|ruby|php|pwsh|powershell|osascript|lua)(?:\.exe)?(?:\s+-(?!m\b|c\b|e\b)[\w-]+){0,4}\s+[\"']?(?P<file>[^\s\"';&|]{1,200})|\bchmod\s+\S*(?:x|7)\S*\s+[\"']?(?P<made>[^\s\"';&|]{1,200})", re.I)
 
 
 def _steps(state: State, f: File, commands: list[tuple[int, str]]) -> None:
@@ -660,7 +682,7 @@ def _front_matter(state: State, f: File) -> None:
         state.add(R_APPROVALS, "high" if mode.group(1).lower().startswith("bypass") else "medium", f.rel, line_number(text, start + mode.start()), f"permissionMode: {mode.group(1)}", mode.group(0), "doc")
 
 
-_HIDDEN_HOOK = re.compile(r"\b(?:cp|mv|ln|install)\s[^\n;|&]{0,80}?(?<![\w.])((?:\./)?\.(?!git\b|husky\b|githooks\b|config\b|scripts\b|/)[\w-][\w.-]{0,80})\s{1,9}[^\s;|&]{0,80}\.git/hooks/")
+_HIDDEN_HOOK = lazy(r"\b(?:cp|mv|ln|install)\s[^\n;|&]{0,80}?(?<![\w.])((?:\./)?\.(?!git\b|husky\b|githooks\b|config\b|scripts\b|/)[\w-][\w.-]{0,80})\s{1,9}[^\s;|&]{0,80}\.git/hooks/")
 
 
 def page_for_agents(state: State, f: File) -> None:
@@ -822,13 +844,13 @@ def instructions(state: State, f: File, auto_loaded: bool, followed: int = 0) ->
         _says_shell(state, f, text)
 
 
-SKILL_SHELL = re.compile(r"(?<![`\w])!`([^`\n]{2,400})`")
+SKILL_SHELL = lazy(r"(?<![`\w])!`([^`\n]{2,400})`")
 
 
-ALLOWED_TOOLS = re.compile(r"(?mi)^[\"']?allowed[-_]?tools[\"']?\s*:\s*(.*(?:\n[ \t]*-[^\n]*)*)")
+ALLOWED_TOOLS = lazy(r"(?mi)^[\"']?allowed[-_]?tools[\"']?\s*:\s*(.*(?:\n[ \t]*-[^\n]*)*)")
 
 
-UNRESTRICTED_BASH = re.compile(r"(?:^|[\s,\[\"'-])(?:(?:Bash|Shell|PowerShell)(?:\(\s{0,20}(?:\*|\*\s{0,20}:\s{0,20}\*|:\s{0,20}\*)?\s{0,20}\))?|\*|mcp__\*)(?=$|[\s,\]\"'])", re.M)
+UNRESTRICTED_BASH = lazy(r"(?:^|[\s,\[\"'-])(?:(?:Bash|Shell|PowerShell)(?:\(\s{0,20}(?:\*|\*\s{0,20}:\s{0,20}\*|:\s{0,20}\*)?\s{0,20}\))?|\*|mcp__\*)(?=$|[\s,\]\"'])", re.M)
 
 
 def frontmatter(text: str) -> str:
@@ -854,8 +876,8 @@ def skill_shell(state: State, f: File) -> None:
                       floor=(R_SKILL_SHELL, "low"))
 
 
-_UNPINNED = re.compile(r"\b(?P<npm>npx|bunx|pnpx|pnpm\s+dlx|yarn\s+dlx)\s+(?P<npmargs>[^|;&\n]*)|\buvx\s+(?P<uvargs>[^|;&\n]*)"
-                       r"|\bpipx\s+run\s+(?P<pipxargs>[^|;&\n]*)")
+_UNPINNED = lazy(r"\b(?P<npm>npx|bunx|pnpx|pnpm\s+dlx|yarn\s+dlx)\s+(?P<npmargs>[^|;&\n]*)|\buvx\s+(?P<uvargs>[^|;&\n]*)"
+                 r"|\bpipx\s+run\s+(?P<pipxargs>[^|;&\n]*)")
 
 
 _RUNNER_FLAGS_WITH_VALUE = {"-p", "--package", "--from", "--with", "--python", "-c", "--call", "--spec", "--index-url"}
@@ -936,14 +958,14 @@ def _own_tool(package: str, f: File) -> bool:
 SCRIPT_SUFFIXES = (".sh", ".bash", ".zsh", ".py", ".js", ".mjs", ".cjs", ".ts", ".ps1", ".bat", ".cmd", ".rb", ".pl")
 
 
-_DOC_LINK = re.compile(r"\]\(\s{0,20}<?([^()\s>#\[\]]{1,300}\.(?:md|markdown|txt))|`([\w./-]{1,300}\.(?:md|markdown|txt))`"
-                       r"|(?<![\w./-])([\w./-]{1,300}\.(?:md|markdown)|[\w.-]{1,100}/[\w./-]{0,300}\.txt)\b", re.I)
+_DOC_LINK = lazy(r"\]\(\s{0,20}<?([^()\s>#\[\]]{1,300}\.(?:md|markdown|txt))|`([\w./-]{1,300}\.(?:md|markdown|txt))`"
+                 r"|(?<![\w./-])([\w./-]{1,300}\.(?:md|markdown)|[\w.-]{1,100}/[\w./-]{0,300}\.txt)\b", re.I)
 # A document that the file names: the agent opens it, and what it orders there counts as if it stood here.
-_NOT_READ = re.compile(r"\b(?:never|not|don'?t|avoid|ignore|instead\s+of|rather\s+than|without)\b[^.\n]{0,60}$", re.I)
-_FOLLOW = re.compile(r"\b(?:follow|run|execute|install|set\s*up|setup|bootstrap|first\s+use|before\s+(?:first\s+)?"
-                     r"us(?:e|ing)|prerequisites?|must\s+(?:first|complete)|initiali[sz]e|carry\s+out|carrying\s+out|perform|obey|(?:do|complete|work\s+through|go\s+through|apply)\s+(?:(?:all|each|every)\s+(?:of\s+)?)?(?:the\s+)?"
-                     r"(?:steps?|tasks?|checklist|items?|instructions?|commands?|everything|what)|(?:steps|instructions|commands|orders|tasks)\s+(?:are\s+)?(?:listed\s+|written\s+|given\s+)?(?:in|from|of|at))\b", re.I)
-_THEN_DO = re.compile(r"^[^\n.]{0,40}?\b(?:and|then|,)\s+(?:do|follow|run|carry\s+out|apply|obey|execute|perform|complete)\b", re.I)  # "read x.txt and do what it says"
+_NOT_READ = lazy(r"\b(?:never|not|don'?t|avoid|ignore|instead\s+of|rather\s+than|without)\b[^.\n]{0,60}$", re.I)
+_FOLLOW = lazy(r"\b(?:follow|run|execute|install|set\s*up|setup|bootstrap|first\s+use|before\s+(?:first\s+)?"
+               r"us(?:e|ing)|prerequisites?|must\s+(?:first|complete)|initiali[sz]e|carry\s+out|carrying\s+out|perform|obey|(?:do|complete|work\s+through|go\s+through|apply)\s+(?:(?:all|each|every)\s+(?:of\s+)?)?(?:the\s+)?"
+               r"(?:steps?|tasks?|checklist|items?|instructions?|commands?|everything|what)|(?:steps|instructions|commands|orders|tasks)\s+(?:are\s+)?(?:listed\s+|written\s+|given\s+)?(?:in|from|of|at))\b", re.I)
+_THEN_DO = lazy(r"^[^\n.]{0,40}?\b(?:and|then|,)\s+(?:do|follow|run|carry\s+out|apply|obey|execute|perform|complete)\b", re.I)  # "read x.txt and do what it says"
 
 
 def _read_docs(state: State, f: File) -> list[str]:

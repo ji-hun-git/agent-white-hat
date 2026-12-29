@@ -45,8 +45,8 @@ _SHORT = lazy(r"(?m)^[ \t]{0,40}const\s{1,9}([\w$]{1,80})\s{0,9}=\s{0,20}(?:t\.)
 _MADE = lazy(r"(?m)^[ \t]{0,40}(?:export\s{1,9})?const\s{1,9}([\w$]{1,80})\s{0,9}(?::[^=\n]{1,160})?=(?![=>])\s{0,20}")
 _A_ROUTER = lazy(r"\b(?:t\.)?(?:router|createTRPCRouter|createRouter|mergeRouters)\s{0,9}\(\s{0,20}\{?")
 _HUNG = lazy(r"([\w$]{1,60})\s{0,9}:\s{0,20}([\w$]{1,80})(?=\s{0,9}[,}\n])")
-_FORBIDS = re.compile(r"\bFORBIDDEN\b|\b403\b|\b(?:is_?admin|isStaff|superuser|has_?role|require_?role|permissions?|roles?|scopes?)\b", re.I)
-_FOR_ANYBODY = re.compile(r"(?i)^(?:me|is[A-Z_]\w*|am\w*|whoami|session|sign_?in|log_?in|login|status|check\w*|bootstrap|claim\w*)$")
+_FORBIDS = lazy(r"\bFORBIDDEN\b|\b403\b|\b(?:is_?admin|isStaff|superuser|has_?role|require_?role|permissions?|roles?|scopes?)\b", re.I)
+_FOR_ANYBODY = lazy(r"(?i)^(?:me|is[A-Z_]\w*|am\w*|whoami|session|sign_?in|log_?in|login|status|check\w*|bootstrap|claim\w*)$")
 
 
 def _statement(text: str, at: int) -> str:
@@ -126,8 +126,8 @@ def say_who_may_call(h, kinds: dict[str, str], hung: dict[str, str]) -> None:
 _CONTROLLER = lazy(r"@Controller\s{0,9}\(")
 _CLASS = lazy(r"\bclass\s{1,9}[\w$]{1,80}[^{;]{0,300}\{")
 _VERB = lazy(r"@(Get|Post|Put|Patch|Delete|All)\s{0,9}\(")
-_GIVEN = re.compile(r"@(Body|Param|Query|Headers|UploadedFiles?|Cookies|RawBody)\b")
-_METHOD = re.compile(r"\s{0,200}(?:(?:public|protected|async|static)\s{1,20}){0,3}([\w$]{1,80})\s{0,20}(?=\()")
+_GIVEN = lazy(r"@(Body|Param|Query|Headers|UploadedFiles?|Cookies|RawBody)\b")
+_METHOD = lazy(r"\s{0,200}(?:(?:public|protected|async|static)\s{1,20}){0,3}([\w$]{1,80})\s{0,20}(?=\()")
 
 
 def controllers(src) -> list:
@@ -210,7 +210,7 @@ def route_modules(src, file_guards: str) -> list:
 
 _LOAD = lazy(r"\bexport\s{1,9}(?:const\s{1,9}load\s{0,9}(?::[^=\n]{1,120})?=\s{0,9}\(?\s{0,9}(?:async\s{0,9})?(?:function\s{0,9})?(?=\()|(?:async\s{1,9})?function\s{1,9}load\s{0,9}(?=\())")
 _ACTIONS = lazy(r"\bexport\s{1,9}const\s{1,9}actions\s{0,9}(?::[^={\n]{1,120})?=\s{0,20}(?=\{)")
-_ACTION = re.compile(r"\s{0,200}(?:['\"]?([\w$-]{1,80})['\"]?\s{0,20}:\s{0,20}(?:async\s{0,20})?(?:function\s{0,20}(?:[\w$]{1,80}\s{0,20})?)?|(?:async\s{1,20})?([\w$]{1,80})\s{0,20})(?=\()")
+_ACTION = lazy(r"\s{0,200}(?:['\"]?([\w$-]{1,80})['\"]?\s{0,20}:\s{0,20}(?:async\s{0,20})?(?:function\s{0,20}(?:[\w$]{1,80}\s{0,20})?)?|(?:async\s{1,20})?([\w$]{1,80})\s{0,20})(?=\()")
 
 
 def form_actions(src, file_guards: str) -> list:
@@ -297,7 +297,7 @@ def event_handlers(src, file_guards: str) -> list:
     return out
 
 
-_APART = re.compile(r"(?:async\s*)?(?:function\s*(?:[\w$]{1,80}\s*)?)?\(\s*(\{[^{}()]{1,200}\})\s*(?::[^,()]{0,200})?(?:,[^()]{0,200})?\)\s*(?::[^={()]{1,120})?(?:=>|\{)")
+_APART = lazy(r"(?:async\s*)?(?:function\s*(?:[\w$]{1,80}\s*)?)?\(\s*(\{[^{}()]{1,200}\})\s*(?::[^,()]{0,200})?(?:,[^()]{0,200})?\)\s*(?::[^={()]{1,120})?(?:=>|\{)")
 
 
 def taken_apart(inner: str) -> tuple[re.Match, tuple[str, ...], tuple[str, ...]] | None:

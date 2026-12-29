@@ -8,23 +8,24 @@ import re
 
 from .appsec import (CODE_PATH, FULFIL, _close, JS_FILE_GUARD, JS_ROUTE, PROVIDER_CHECK, PY_DEF, R_CODE, R_PAYMENT, R_TOKEN, VERIFY, file_guards, _call_args,
                      _py_def_span, _resolve, _says, _split_args, js_functions, limited)
+from .lazyre import lazy
 
 # --------------------------------------------------------------------------------------------- tokens
 
-_DECODES_JS = re.compile(r"(?<![\w$.])(?:(?:jwt|jose|jsonwebtoken|JWT|jsonWebToken)\.(?:decode|decodeJwt)|decodeJwt|jwt_?[dD]ecode|decodeJWT)\s*(?:(?:<[^<>\n]{1,80}>)\s*)?\(\s*([^\n]{1,300})"
-                         r"|\bJSON\.parse\(\s*(?:Buffer\.from|atob|decodeURIComponent|base64\w*|new\s+TextDecoder)\b([^\n]{0,200}\.split\(\s*['\"]\.['\"]\s*\)\s*\[\s*1\s*\][^\n]{0,120})")
-_DECODES_PY = re.compile(r"\b(?:jwt|jose_jwt|pyjwt)\.(?:get_unverified_claims|decode_complete|decode)\s*\(|(?<![\w.])get_unverified_claims\s*\(")
+_DECODES_JS = lazy(r"(?<![\w$.])(?:(?:jwt|jose|jsonwebtoken|JWT|jsonWebToken)\.(?:decode|decodeJwt)|decodeJwt|jwt_?[dD]ecode|decodeJWT)\s*(?:(?:<[^<>\n]{1,80}>)\s*)?\(\s*([^\n]{1,300})"
+                   r"|\bJSON\.parse\(\s*(?:Buffer\.from|atob|decodeURIComponent|base64\w*|new\s+TextDecoder)\b([^\n]{0,200}\.split\(\s*['\"]\.['\"]\s*\)\s*\[\s*1\s*\][^\n]{0,120})")
+_DECODES_PY = lazy(r"\b(?:jwt|jose_jwt|pyjwt)\.(?:get_unverified_claims|decode_complete|decode)\s*\(|(?<![\w.])get_unverified_claims\s*\(")
 # const [, payload] = token.split('.'); JSON.parse(Buffer.from(payload, 'base64url')) - and payload = token.split('.')[1]; json.loads(b64decode(payload))
-_BY_HAND = re.compile(r"\bJSON\.parse\(\s*(?:(?:Buffer\.from|atob|decodeURIComponent|base64\w*(?:\.\w+)?|new\s+TextDecoder\(\)\.decode)\(\s*){1,3}([\w$]{1,60})|\bjson\.loads\(\s*(?:(?:base64\.)?(?:urlsafe_|standard_)?(?:b64decode|b64_decode|base64url_decode)\(\s*)(\w{1,60})")
-_UNSIGNED_PY = re.compile(r"[\"']verify_signature[\"']\s*:\s*False|\bverify\s*=\s*False|\balgorithms\s*=\s*(?:\[\s*)?[\"'][nN]one[\"']")
-_UNSIGNED_JS = re.compile(r"\b(?:jwt|jsonwebtoken|jose|JWT)?\.?(?:verify|jwtVerify)\s*\(")
-_NO_ALGORITHM = re.compile(r"algorithms\s*:\s*\[[^\]]{0,80}['\"]none['\"]", re.I)
-_VERIFIES = re.compile(r"\bjwtVerify\s*\(|\b(?:jwt|jsonwebtoken|jose|JWT)\.verify\s*\(|\bverify(?:Id)?Token\s*\(|\bverify(?:Jwt|JWT|AccessToken|SessionToken|Session)\w{0,20}\s*\(|\bcompactVerify\s*\(|\bsubtle\.verify\s*\(|\bcreateHmac\s*\(|\bcreateVerify\s*\("
-                       r"|\bhmac\.(?:new|compare_digest)\b|\bverify_(?:id_|oauth2_|access_)?token\s*\(|\bverify_signature\b[\"']?\s*:\s*True")
-_FROM_REQUEST = re.compile(r"(?i)authorization|\b(?:get|get_?signed_?|use)?cookies?\b|\bheaders?\b|\bbearer|\bcredentials\b|x-access-token|\breq(?:uest)?\b")
-_IDENTITY = re.compile(r"\.(?:sub|user_?[iI]d|uid|role|roles|email|username|is_?[aA]dmin|scope|permissions|tenant_?[iI]d|org_?[iI]d)\b|\[\s*['\"](?:sub|user_?id|uid|role|roles|email|username|is_admin|scope)['\"]\s*\]|\.get\(\s*['\"](?:sub|user_?id|uid|role|roles|email|username|is_admin)['\"]"
-                       r"|\{[^{}\n]{0,120}\b(?:sub|user_?[iI]d|uid|role|email)\b[^{}\n]{0,120}\}\s*="
-                       r"|\b(?:req|request|ctx|context|locals|state|socket|g)\.(?:user|auth|session|claims|current_?[uU]ser|user_?[iI]d)\s*=(?!=)|\b(?:c|ctx|context)\.set\(\s*['\"](?:user|auth|session|claims|jwtPayload|userId)['\"]")
+_BY_HAND = lazy(r"\bJSON\.parse\(\s*(?:(?:Buffer\.from|atob|decodeURIComponent|base64\w*(?:\.\w+)?|new\s+TextDecoder\(\)\.decode)\(\s*){1,3}([\w$]{1,60})|\bjson\.loads\(\s*(?:(?:base64\.)?(?:urlsafe_|standard_)?(?:b64decode|b64_decode|base64url_decode)\(\s*)(\w{1,60})")
+_UNSIGNED_PY = lazy(r"[\"']verify_signature[\"']\s*:\s*False|\bverify\s*=\s*False|\balgorithms\s*=\s*(?:\[\s*)?[\"'][nN]one[\"']")
+_UNSIGNED_JS = lazy(r"\b(?:jwt|jsonwebtoken|jose|JWT)?\.?(?:verify|jwtVerify)\s*\(")
+_NO_ALGORITHM = lazy(r"algorithms\s*:\s*\[[^\]]{0,80}['\"]none['\"]", re.I)
+_VERIFIES = lazy(r"\bjwtVerify\s*\(|\b(?:jwt|jsonwebtoken|jose|JWT)\.verify\s*\(|\bverify(?:Id)?Token\s*\(|\bverify(?:Jwt|JWT|AccessToken|SessionToken|Session)\w{0,20}\s*\(|\bcompactVerify\s*\(|\bsubtle\.verify\s*\(|\bcreateHmac\s*\(|\bcreateVerify\s*\("
+                 r"|\bhmac\.(?:new|compare_digest)\b|\bverify_(?:id_|oauth2_|access_)?token\s*\(|\bverify_signature\b[\"']?\s*:\s*True")
+_FROM_REQUEST = lazy(r"(?i)authorization|\b(?:get|get_?signed_?|use)?cookies?\b|\bheaders?\b|\bbearer|\bcredentials\b|x-access-token|\breq(?:uest)?\b")
+_IDENTITY = lazy(r"\.(?:sub|user_?[iI]d|uid|role|roles|email|username|is_?[aA]dmin|scope|permissions|tenant_?[iI]d|org_?[iI]d)\b|\[\s*['\"](?:sub|user_?id|uid|role|roles|email|username|is_admin|scope)['\"]\s*\]|\.get\(\s*['\"](?:sub|user_?id|uid|role|roles|email|username|is_admin)['\"]"
+                 r"|\{[^{}\n]{0,120}\b(?:sub|user_?[iI]d|uid|role|email)\b[^{}\n]{0,120}\}\s*="
+                 r"|\b(?:req|request|ctx|context|locals|state|socket|g)\.(?:user|auth|session|claims|current_?[uU]ser|user_?[iI]d)\s*=(?!=)|\b(?:c|ctx|context)\.set\(\s*['\"](?:user|auth|session|claims|jwtPayload|userId)['\"]")
 
 
 def _functions(src) -> list[tuple[int, int, str, str]]:
@@ -105,9 +106,9 @@ def unverified_tokens(src, out, project=None) -> None:
 
 # --------------------------------------------------------------------------------------------- payment events
 
-_PAID_EVENT = re.compile(r"[\"'`](?:checkout\.session\.(?:completed|async_payment_succeeded)|payment_intent\.succeeded|invoice\.(?:paid|payment_succeeded)|charge\.succeeded|customer\.subscription\.(?:created|updated|deleted)"
-                         r"|order_created|subscription_(?:created|updated|payment_success)|PAYMENT\.(?:CAPTURE|SALE)\.COMPLETED|CHECKOUT\.ORDER\.(?:APPROVED|COMPLETED)|BILLING\.SUBSCRIPTION\.\w+|transaction\.(?:completed|paid)|subscription\.(?:activated|created|charged)"
-                         r"|payment\.(?:captured|succeeded|authorized)|order\.paid|PAYMENT_STATUS_CHANGED|charge\.success|payment_link\.paid)[\"'`]")
+_PAID_EVENT = lazy(r"[\"'`](?:checkout\.session\.(?:completed|async_payment_succeeded)|payment_intent\.succeeded|invoice\.(?:paid|payment_succeeded)|charge\.succeeded|customer\.subscription\.(?:created|updated|deleted)"
+                   r"|order_created|subscription_(?:created|updated|payment_success)|PAYMENT\.(?:CAPTURE|SALE)\.COMPLETED|CHECKOUT\.ORDER\.(?:APPROVED|COMPLETED)|BILLING\.SUBSCRIPTION\.\w+|transaction\.(?:completed|paid)|subscription\.(?:activated|created|charged)"
+                   r"|payment\.(?:captured|succeeded|authorized)|order\.paid|PAYMENT_STATUS_CHANGED|charge\.success|payment_link\.paid)[\"'`]")
 
 
 def _named_event(h):
@@ -124,7 +125,7 @@ def _named_event(h):
     return None
 
 
-_KEPT = re.compile(r"(?m)^(?:export[ \t]+)?(?:(?:const|let|var)[ \t]+)?([A-Za-z_$][\w$]{1,60})[ \t]*(?::[^=\n]{1,120})?=(?![=>])[ \t]*")
+_KEPT = lazy(r"(?m)^(?:export[ \t]+)?(?:(?:const|let|var)[ \t]+)?([A-Za-z_$][\w$]{1,60})[ \t]*(?::[^=\n]{1,120})?=(?![=>])[ \t]*")
 
 
 def _in_its_value(text: str, start: int, at: int) -> bool:
@@ -149,10 +150,10 @@ def unsigned_events(h, out, helpers=None, others=()) -> None:
 
 # --------------------------------------------------------------------------------------------- passwords
 
-_TRIES = re.compile(r"\bcheck_password_hash\s*\(|\bbcrypt(?:js)?\.(?:compare(?:Sync)?|checkpw|verify)\s*\(|\bargon2\.(?:verify|verifySync)\s*\(|\b(?:hasher|ph|pwd_context|password_hasher|password_hash|pwd|crypt_context|crypto_context|password_context)\.verify\s*\("
-                    r"|\b(?:verify|check|compare|validate|match)_?(?:the_?)?[pP]assword(?:_?[hH]ash)?\s*\(|\.check_password\s*\(|\bpassword[vV]erify\s*\(|(?<![\w.])authenticate\s*\(\s*(?:request\s*,\s*)?(?:username|email)\s*="
-                    r"|(?i:\bwhere\s[^;\"`]{0,120}\b(?:password|passwd|pwd)\w{0,10}\s{0,3}=\s{0,3}(?:\?|%s|:\w|\$|@|'))")
-_SIGNED_IN = re.compile(r"(?i)\b(?:current|old|existing)_?password\b|change_?password|delete_?account|confirm_?password")
+_TRIES = lazy(r"\bcheck_password_hash\s*\(|\bbcrypt(?:js)?\.(?:compare(?:Sync)?|checkpw|verify)\s*\(|\bargon2\.(?:verify|verifySync)\s*\(|\b(?:hasher|ph|pwd_context|password_hasher|password_hash|pwd|crypt_context|crypto_context|password_context)\.verify\s*\("
+              r"|\b(?:verify|check|compare|validate|match)_?(?:the_?)?[pP]assword(?:_?[hH]ash)?\s*\(|\.check_password\s*\(|\bpassword[vV]erify\s*\(|(?<![\w.])authenticate\s*\(\s*(?:request\s*,\s*)?(?:username|email)\s*="
+              r"|(?i:\bwhere\s[^;\"`]{0,120}\b(?:password|passwd|pwd)\w{0,10}\s{0,3}=\s{0,3}(?:\?|%s|:\w|\$|@|'))")
+_SIGNED_IN = lazy(r"(?i)\b(?:current|old|existing)_?password\b|change_?password|delete_?account|confirm_?password")
 
 
 def endless_logins(h, project, out) -> None:
@@ -168,11 +169,11 @@ def endless_logins(h, project, out) -> None:
 
 # --------------------------------------------------------------------------------------------- guards at the mount
 
-_INCLUDES = re.compile(r"\binclude_router\s*\(")
-_APPS = re.compile(r"\b(?:FastAPI|Starlette|Litestar)\s*\(")
-_DEPENDS = re.compile(r"\bdependencies\s*=\s*\[")
-_USES = re.compile(r"(?<![\w$])[\w$]{1,40}\.use\s*\(")
-_JS_NAMES = re.compile(r"(?:import\s{1,9}(?:\*\s{1,9}as\s{1,9})?([\w$]{1,60})?(?:\s{0,9},)?\s{0,9}(?:\{([^{}]{0,300})\}\s{0,9})?from\s{0,9}|(?:const|let|var)\s{1,9}(?:([\w$]{1,60})|\{([^{}]{0,300})\})\s{0,9}=\s{0,9}require\(\s{0,9})['\"`]([.@~#$/\w][^'\"`\n]{1,200})['\"`]")
+_INCLUDES = lazy(r"\binclude_router\s*\(")
+_APPS = lazy(r"\b(?:FastAPI|Starlette|Litestar)\s*\(")
+_DEPENDS = lazy(r"\bdependencies\s*=\s*\[")
+_USES = lazy(r"(?<![\w$])[\w$]{1,40}\.use\s*\(")
+_JS_NAMES = lazy(r"(?:import\s{1,9}(?:\*\s{1,9}as\s{1,9})?([\w$]{1,60})?(?:\s{0,9},)?\s{0,9}(?:\{([^{}]{0,300})\}\s{0,9})?from\s{0,9}|(?:const|let|var)\s{1,9}(?:([\w$]{1,60})|\{([^{}]{0,300})\})\s{0,9}=\s{0,9}require\(\s{0,9})['\"`]([.@~#$/\w][^'\"`\n]{1,200})['\"`]")
 
 
 def _py_module(name: str, src, project):
@@ -245,8 +246,8 @@ def mounted_guards(project) -> dict[str, str]:
     return {rel: "\n" + g for rel, g in out.items() if g}
 
 
-_SCOPED = re.compile(r"(?<![\w$])([\w$]{1,40})\s?\.\s?(register|addHook)\s?(?=\()")
-_SHARED_PLUGIN = re.compile(r"\b(?:fp|fastifyPlugin|plugin)\s?\(|skip-override")
+_SCOPED = lazy(r"(?<![\w$])([\w$]{1,40})\s?\.\s?(register|addHook)\s?(?=\()")
+_SHARED_PLUGIN = lazy(r"\b(?:fp|fastifyPlugin|plugin)\s?\(|skip-override")
 
 
 def _registered(s, project) -> list[tuple[str, str, str]]:

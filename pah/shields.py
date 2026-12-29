@@ -21,9 +21,7 @@ rest of the guard from working.
 """
 from __future__ import annotations
 
-import base64
 import fnmatch
-import hashlib
 import json
 import os
 import re
@@ -31,6 +29,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import ledger
+from .appending import append
+from .hashes import sha256
 from .lazyre import lazy
 
 MAX_DAYS = 90
@@ -135,7 +135,7 @@ def active() -> list[dict]:
 
 def sha(shield: dict) -> str:
     body = {k: shield.get(k) for k in SHA_FIELDS}
-    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
                           .encode("utf-8")).hexdigest()
 
 
@@ -312,7 +312,7 @@ def stalls(pattern: str) -> bool:
 
     code = "import json,re,sys\np,t=json.load(sys.stdin)\nr=re.compile(p,re.I)\nfor x in t:r.search(x)"
     try:
-        done = subprocess.run([sys.executable, "-I", "-c", code], input=json.dumps([pattern, probes[:400] + probes[400:][-200:]]).encode(), timeout=3, capture_output=True, check=False)
+        done = subprocess.run([sys.executable, "-I", "-S", "-c", code], input=json.dumps([pattern, probes[:400] + probes[400:][-200:]]).encode(), timeout=3, capture_output=True, check=False)
     except (OSError, subprocess.SubprocessError):
         return True
     return done.returncode != 0
@@ -323,7 +323,7 @@ MANY_REPEATS = 5
 
 def _repeats(pattern: str) -> int:
     """How many repeats of a pattern can match more than one length. A few are quick on the pieces a command is read in, whatever stands there."""
-    return len(re.findall(r"(?<!\\)[*+?]|\{\d*,\d*\}", re.sub(r"\\.|\[(?:\\.|[^\]])*\]|\(\?[:=!<P]", "x", pattern)))
+    return len(re.findall(r"(?<!\\)[*+?]|\{\d*,\d*\}", re.sub(r"\\.|\[(?:\\.|[^\]\\])*\]|\(\?[:=!<P]", "x", pattern)))
 
 
 def _finds(pattern: str, pieces: list[str]) -> bool | None:
@@ -338,7 +338,7 @@ def _finds(pattern: str, pieces: list[str]) -> bool | None:
 
     code = "import json,re,sys\np,t=json.load(sys.stdin)\nr=re.compile(p,re.I)\nsys.exit(7 if any(r.search(x) for x in t) else 0)"
     try:
-        done = subprocess.run([sys.executable, "-I", "-c", code], input=json.dumps([pattern, pieces]).encode(), timeout=5, capture_output=True, check=False)
+        done = subprocess.run([sys.executable, "-I", "-S", "-c", code], input=json.dumps([pattern, pieces]).encode(), timeout=5, capture_output=True, check=False)
     except (OSError, subprocess.SubprocessError):
         return None
     return {0: False, 7: True}.get(done.returncode)
@@ -752,7 +752,7 @@ def _reaches(host: str, texts: list[str]) -> bool:
     return False
 
 
-_FROM_LOCK = lazy(r"\b(?:npm|pnpm|yarn|bun)(?:\.cmd)?\s{1,9}(?:ci|i|install)\s{0,9}(?:-{1,2}[\w=-]{1,40}\s{0,9}){0,6}(?:$|[;&|\n])|(?:^|[;&|\n])\s{0,9}(?:yarn|bun)\s{0,9}(?:$|[;&|\n])|\b(?:uv\s{1,9}sync|poetry\s{1,9}install|pdm\s{1,9}(?:install|sync)|pipenv\s{1,9}(?:install|sync))\b"
+_FROM_LOCK = lazy(r"\b(?:npm|pnpm|yarn|bun)(?:\.cmd)?\s{1,9}(?:ci|i|install)(?:\s{1,9}-[\w=-]{1,41}){0,6}\s{0,9}(?:$|[;&|\n])|(?:^|[;&|\n])\s{0,9}(?:yarn|bun)\s{0,9}(?:$|[;&|\n])|\b(?:uv\s{1,9}sync|poetry\s{1,9}install|pdm\s{1,9}(?:install|sync)|pipenv\s{1,9}(?:install|sync))\b"
                   r"|\bpip[0-9.]*\s{1,9}install\s[^\n;&|]{0,300}?-r\s{0,3}([^\s;&|]{1,300})")
 
 
@@ -839,8 +839,7 @@ def _record_hit(shield: dict, kind: str, subject: str, before: str, why: str) ->
         row = {"t": fmt_time(_now()), "shield": shield.get("id"), "mode": shield.get("mode"),
                "action": shield.get("action"), "kind": kind, "before": before, "why": ledger.clean(why, 240),
                "subject": ledger.clean(subject, 240)}
-        with target.open("a", encoding="utf-8", newline="\n") as fh:
-            fh.write(json.dumps(row) + "\n")
+        append(target, (json.dumps(row) + "\n").encode())
     except OSError:
         pass
 
@@ -859,7 +858,7 @@ def apply(decision, kind: str, *, record: bool = True, texts=(), path: str = "",
         if not why:
             continue
         decision.shields.append({"id": s["id"], "mode": s["mode"], "action": s["action"], "why": why,
-                                 "title": s.get("title", ""), "expires": s.get("expires", "")})
+                                 "title": s.get("title", ""), "reason": s.get("reason", ""), "ref": s.get("ref", ""), "expires": s.get("expires", "")})
         if record:
             _record_hit(s, kind, subject, was, why)
         if s["mode"] == "enforce":
@@ -915,7 +914,7 @@ PQ_CONTEXT = b"pah-shield-bundle"
 
 
 def key_id(public: bytes) -> str:
-    return hashlib.sha256(bytes(public)).hexdigest()[:16]
+    return sha256(bytes(public)).hexdigest()[:16]
 
 
 def key_alg(public: bytes) -> str:
@@ -1044,6 +1043,8 @@ def _check_format(bundle) -> None:
 
 
 def sign_bundle(bundle: dict, secret: bytes) -> dict:
+    from base64 import b64encode
+
     from . import ed25519, slhdsa
 
     _check_format(bundle)
@@ -1052,14 +1053,16 @@ def sign_bundle(bundle: dict, secret: bytes) -> dict:
     body = {k: v for k, v in bundle.items() if k != "signature"}
     pub = bytes.fromhex(public_hex(secret))
     data = bundle_bytes(body)
-    signature = {"alg": key_alg(pub), "key": key_id(pub), "sig": base64.b64encode(ed25519.sign(secret[:32], data)).decode("ascii")}
+    signature = {"alg": key_alg(pub), "key": key_id(pub), "sig": b64encode(ed25519.sign(secret[:32], data)).decode("ascii")}
     if key_alg(pub) == HYBRID:
-        signature["pq"] = base64.b64encode(slhdsa.sign(secret[32:], data, PQ_CONTEXT, os.urandom(16))).decode("ascii")
+        signature["pq"] = b64encode(slhdsa.sign(secret[32:], data, PQ_CONTEXT, os.urandom(16))).decode("ascii")
     return dict(body, signature=signature)
 
 
 def verify_bundle(bundle: dict) -> dict:
     """The trusted key that signed the bundle, or ShieldError saying why it cannot be trusted."""
+    from base64 import b64decode
+
     from . import ed25519, slhdsa
 
     _check_format(bundle)
@@ -1076,8 +1079,8 @@ def verify_bundle(bundle: dict) -> dict:
     if sig["alg"] != key_alg(public):
         raise ShieldError(f"key {key['id']} ({key.get('name')}) signs with {key_alg(public)}, but this bundle carries only {sig['alg']}")
     try:
-        raw_sig = base64.b64decode(str(sig.get("sig", "")), validate=True)
-        pq_sig = base64.b64decode(str(sig.get("pq", "")), validate=True)
+        raw_sig = b64decode(str(sig.get("sig", "")), validate=True)
+        pq_sig = b64decode(str(sig.get("pq", "")), validate=True)
     except ValueError:
         raise ShieldError("the signature is not base64") from None
     data = bundle_bytes(bundle)
@@ -1180,12 +1183,12 @@ def import_bundle(bundle: dict, *, allow_unsigned: bool = False, enforce: bool =
         if issued and fmt_time(issued) > (_newest().get(key_ref) or ""):
             _write_json(_issued_path(), {**_newest(), key_ref: fmt_time(issued)})
             ledger.record("shield-import", publisher=publisher, key=key_ref, ids=[], mode=mode,
-                          bundle=hashlib.sha256(bundle_bytes(bundle)).hexdigest(), issued=fmt_time(issued))
+                          bundle=sha256(bundle_bytes(bundle)).hexdigest(), issued=fmt_time(issued))
         return []
     if issued:
         _write_json(_issued_path(), {**_newest(), key_ref: fmt_time(issued)})
     ledger.record("shield-import", publisher=publisher, key=key_ref, ids=[s["id"] for s in prepared], mode=mode,
-                  bundle=hashlib.sha256(bundle_bytes(bundle)).hexdigest(), **({"issued": fmt_time(issued)} if issued else {}))
+                  bundle=sha256(bundle_bytes(bundle)).hexdigest(), **({"issued": fmt_time(issued)} if issued else {}))
     for s in gone:
         remove(s["id"])
         if withdrawn is not None:

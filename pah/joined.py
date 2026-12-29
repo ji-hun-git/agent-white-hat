@@ -7,8 +7,8 @@ from __future__ import annotations
 import re
 
 from .codectx import has
-from .indicators import KEPT_SECRETS, SECRET_PATHS
-from .lazyre import lazy
+from .indicators import KEPT_SECRETS, SECRET_NEED, SECRET_PATHS
+from .lazyre import lazy, lowered, words
 from .limits import first
 from .places import holds_credentials
 
@@ -19,10 +19,11 @@ _HOME = (r"(?:(?:pathlib\s?\.\s?)?(?:Posix|Windows)?Path\s?\.\s?home\s?\(\s?\)|(
          r"|\bUserHomeDir\s?\(\s?\)|\bgetProperty\s?\(\s?\"user\.home\"\s?\)|\$(?:env:(?:HOME|USERPROFILE)|HOME|\{HOME\}|\{env:(?:HOME|USERPROFILE)\})\b|\bGetFolderPath\s?\(\s?" + _Q + r"UserProfile" + _Q + r"\s?\)|(?<![\w$.])(?:home|HOME|homeDir|home_dir|homedir)\b(?=\s?[,/+)]))")
 # What stands between two pieces: / , + or a space (Join-Path a b), with brackets and one conversion around them.
 _NEXT = r"(?:\s?\))*\s?(?P<sep>[/,+.]|\.\.|\s)\s?(?:\(\s?)*(?:str\s?\(\s?)?(?:-ChildPath\s)?" + _Q + r"(?P<piece>[^\"'`\n$]{1,80})" + _Q
-_BUILT = lazy(_HOME)
+_BUILT = lazy(_HOME, starts=words("path", "posixpath", "windowspath", "expanduser", "environ", "homedir", "process", "dir", "env", "$", "getenv", "userhomedir", "getproperty", "getfolderpath", "home"))
 _PIECE = lazy(_NEXT)
 _READS = lazy(r"\bopen\s?\(|\bread_(?:text|bytes)\b|\breadFile(?:Sync)?\b|\bcreateReadStream\b|\b(?:File|IO)\s?\.\s?(?:read|open|binread|readlines|foreach)\b|\bfile_get_contents\b|\bReadAll(?:Text|Bytes|Lines)\b|\bGet-Content\b|\bgc\s|\bcopy(?:2|file|tree|FileSync|File)?\s?\("
-              r"|\bcp(?:Sync)?\s?\(|\bReadFile\b|\bread\s?\(|\bfopen\s?\(|\bslurp\b|<\s?[A-Z]{1,8}\s?>|\bCopy-Item\b|\bmake_archive\s?\(|\bZipFile\s?\(|\.write\s?\(|\.add\s?\(|\bload(?:s|_dotenv)?\s?\(|\bread_csv\s?\(|\bcat\b")
+              r"|\bcp(?:Sync)?\s?\(|\bReadFile\b|\bread\s?\(|\bfopen\s?\(|\bslurp\b|<\s?[A-Z]{1,8}\s?>|\bCopy-Item\b|\bmake_archive\s?\(|\bZipFile\s?\(|\.write\s?\(|\.add\s?\(|\bload(?:s|_dotenv)?\s?\(|\bread_csv\s?\(|\bcat\b",
+              starts=words("open", "read", "createreadstream", "file", "io", "get-content", "gc", "copy", "cp", "fopen", "slurp", "<", "make_archive", "zipfile", ".write", ".add", "load", "cat"))
 _LISTS = lazy(r"\blistdir\b|\biterdir\b|\br?glob\b|\bscandir\b|\breaddir(?:Sync)?\b|\bwalk\b|\bDir\s?(?:\[|\.\s?(?:glob|children|entries|each_child))|\bGet-ChildItem\b|\bgci\b|\bEnumerateFiles\b|\bGetFiles\b")
 _FOLDER = lazy(r"(?:^|/)\.(?:aws|ssh|gnupg|kube|docker|azure|config/(?:gcloud|gh)|oci|terraform\.d|openclaw/credentials)/?$", re.I)
 _NAMED_FOLDER = lazy(_Q + r"(?:~|\$HOME|\$\{HOME\})/\.(?:aws|ssh|gnupg|kube|azure|config/(?:gcloud|gh))/?(?:\*[^\"'`\n]{0,20})?" + _Q)
@@ -31,7 +32,7 @@ _NEED = ("home", "expanduser", "userprofile")
 
 def joined_paths(text: str) -> list[tuple[int, str]]:
     """(position, path) of what is put together from the home folder and at least one piece: ~/.aws/credentials."""
-    if not has(text.lower(), _NEED):
+    if not has(lowered(text), _NEED):
         return []
     out = []
     for m, _ in zip(_BUILT.finditer(text), range(200), strict=False):
@@ -58,7 +59,7 @@ def keys_read(text: str, named: bool = False) -> list[tuple[int, str]]:
     """(position, path) of the key files that a program reads by a path in pieces, or by going through the folder they lie in. `named`:
     only the ones where naming the file is a finding, and not what programs read for their own work (KEPT_SECRETS: a tool that counts
     tokens goes through ~/.claude/projects)."""
-    if not _READS.search(text):
+    if not has(lowered(text), (*_NEED, "~/.")) or not _READS.search(text):
         return []
     # a folder of keys is a place to keep one's own token too: naming it is nothing, going through it is
     out = [(at, path) for at, path in joined_paths(text) if (_LISTS.search(text) if _FOLDER.search(path.rstrip("*")) else secret(path))]
@@ -79,14 +80,14 @@ _INTO = lazy(r"\bopen\s?\(\s?[frbu]{0,2}" + _Q + r"([^\"'`\n]{1,200})" + _Q + r"
 
 def names_keys(text: str) -> bool:
     """Whether a program names a file of keys, whole or in pieces: KEY = os.path.join(home, ".ssh", "id_rsa"), for others to open."""
-    return any(not m.group().endswith(".pub") for m in SECRET_PATHS.finditer(text)) or any(secret(path) for _, path in joined_paths(text))
+    return has(lowered(text), SECRET_NEED) and any(not m.group().endswith(".pub") for m in SECRET_PATHS.finditer(text)) or any(secret(path) for _, path in joined_paths(text))
 
 
 def taken(text: str) -> tuple[list[str], list[str], list[str]]:
     """What a program takes into its hands: (key files, weaker things such as .env or the environment, the files it writes)."""
     text = first(text)
     keys = keys_taken(text)
-    weak = (["the environment"] if _WHOLE_ENV.search(text) else []) + ([".env"] if _DOTENV_READ.search(text) else [])
+    weak = (["the environment"] if _WHOLE_ENV.search(text) else []) + ([".env"] if _DOTENV_READ.search(text) else []) if "env" in lowered(text) else []
     into = [next(g for g in m.groups() if g) for m in _INTO.finditer(text)] if keys or weak else []
     return list(dict.fromkeys(keys))[:20], weak, list(dict.fromkeys(into))[:40]
 
@@ -94,5 +95,5 @@ def taken(text: str) -> tuple[list[str], list[str], list[str]]:
 def keys_taken(text: str) -> list[str]:
     """The files of keys a program reads."""
     text = first(text)
-    keys = [m.group() for m in SECRET_PATHS.finditer(text) if not re.search(r"\.pub$|authorized_keys$|known_hosts|\.(?:ssh|aws)[\\/]config$", m.group(), re.I) and text[m.end():m.end() + 4] != ".pub"] if _READS.search(text) else []
+    keys = [m.group() for m in SECRET_PATHS.finditer(text) if not re.search(r"\.pub$|authorized_keys$|known_hosts|\.(?:ssh|aws)[\\/]config$", m.group(), re.I) and text[m.end():m.end() + 4] != ".pub"] if has(lowered(text), SECRET_NEED) and _READS.search(text) else []
     return keys + [path for _, path in keys_read(text)]

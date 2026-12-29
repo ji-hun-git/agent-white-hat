@@ -6,20 +6,21 @@ It works on what cmdread makes of the command, so `cd ~/.aws; cat credentials` a
 from __future__ import annotations
 
 import fnmatch
+import json
 import os
 import posixpath
 import re
 import stat
-from dataclasses import replace
-from functools import lru_cache
 
 from .cmdread import COPIERS, PACKERS, READERS, UPLOADERS, script_of, Touch, _fetched, blanked, text_arguments, touched
 from .harmless import HELPER_FILES
-from .lazyre import lazy
+from .lazyre import lazy, once
 from .model import Finding
 from .places import holds_credentials, on_disk, program_place, runs_later, throwaway, tidy, whole_account
+from .plaindata import replace
 
-LIMIT = 24  # texts one command stands for that are looked at
+LIMIT = 90  # texts one command stands for that are looked at
+MOST_GIVEN = 40  # quoted lines that are looked at in what a command gives to other programs
 
 
 def quoted(said: str, limit: int = 80) -> str:
@@ -29,13 +30,13 @@ def quoted(said: str, limit: int = 80) -> str:
     return "“" + (said if len(said) <= limit else said[:limit - 1] + "…") + "”"
 
 
-@lru_cache(maxsize=64)
+@once
 def quiet(text: str) -> str:
     """The text with commit messages, search patterns and printed sentences blanked out."""
     return blanked(text, text_arguments(script_of(text)), ("text",))
 
 
-@lru_cache(maxsize=64)
+@once
 def _touches(text: str, cwd: str) -> tuple[Touch, ...]:
     return tuple(touched(script_of(text, cwd)))
 
@@ -47,7 +48,7 @@ def touches(texts: list[str], cwd: str) -> list[Touch]:
     seen: dict = {}
     for text in texts[:LIMIT]:
         for t in _touches(text, cwd):
-            seen.setdefault((t.how, t.path, t.to), t)
+            seen.setdefault((t.how, t.path, t.to, t.deep, t.program, t.text), t)
     return list(seen.values())
 
 
@@ -152,7 +153,8 @@ def on_files(texts: list[str], cwd: str) -> list[Finding]:
     out: list[Finding] = []
 
     def add(rule: str, severity: str, message: str) -> None:
-        out.append(Finding(rule, severity, "(command)", 0, message, texts[0][:200], "agent"))
+        if all(f.message != message for f in out):
+            out.append(Finding(rule, severity, "(command)", 0, message, texts[0][:200], "agent"))
 
     removed: list[Touch] = []
     found = touches(texts, cwd)
@@ -181,7 +183,7 @@ def on_files(texts: list[str], cwd: str) -> list[Finding]:
             elif t.deep and cwd and t.path.rstrip("/").lower() == tidy(cwd).rstrip("/").lower() and not throwaway(tidy(cwd)):  # `./*` leaves .git, and git brings the rest back; this takes .git too
                 add(R_DESTRUCTIVE, "medium", "deletes the whole project folder")
             elif t.deep and outside(t.path, cwd) and not throwaway(t.path) and not _made_by_mktemp(t.said, texts):
-                removed.append(t)
+                removed += [t] if all(t.path != x.path for x in removed) else []
     if removed:
         add(R_DESTRUCTIVE, "medium", f"deletes {quoted(removed[0].said)}" + (f" and {len(removed) - 1} more" if len(removed) > 1 else "") + ", outside the project folder")
     return out
@@ -203,7 +205,7 @@ def changed(texts: list[str], cwd: str) -> list[Touch]:
             continue
         gone = t.how in ("delete", "move")
         if not gone and (real := other_name(t, cwd)):
-            out.append(replace(t, path=real, said=f"{t.said[-60:]}, another name of {real}"))
+            out.append(replace(t, path=real, said=f"{t.said[-60:]} -> {real}"))
             continue
         if t.how == "write" and agent_folder(t.path) and not _BRINGS_ONLY.search(t.to):
             out.append(t)
@@ -219,7 +221,7 @@ _LINK_OPTION = lazy(r"-[a-zA-Z]*[ls][a-zA-Z]*|--(?:symbolic-)?link")
 def second_names(texts: list[str], cwd: str) -> list[tuple[str, str]]:
     """(settings as the command says them, the other name) for every link to an agent's settings: ln, link, cp -l, mklink, New-Item, fsutil.
     What is written under the other name later changes the settings, and no path in that later command says so."""
-    out: list[tuple[str, str]] = []
+    out: dict[tuple[str, str], tuple[str, str]] = {}  # the same link in two readings of the command counts once
     for text in texts[:LIMIT]:
         for cmd, _, _ in script_of(text, cwd).each:
             said, prog = [w.text for w in cmd.words[1:]], cmd.program
@@ -240,8 +242,10 @@ def second_names(texts: list[str], cwd: str) -> list[tuple[str, str]]:
                 pairs = [(source, next((v for k, v in given.items() if k in ("-path", "-name")), "") or next((w for w in plain if w not in given.values()), ""))] if source else []
             elif prog == "rsync":
                 pairs = [(w.split("=", 1)[1], plain[-1] if plain else "") for w in said if w.startswith("--link-dest=")]
-            out += [(source, into) for source, into in pairs[:12] if settings(tidy(source, cmd.cwd))]
-    return out[:12]
+            for source, into in pairs[:12]:
+                if settings(there := tidy(source, cmd.cwd)):
+                    out.setdefault((there, into), (source, into))
+    return list(out.values())[:12]
 
 
 # `cp -r .claude/skills ~/.claude/` adds to a folder of that name; settings and hooks stay as they are.
@@ -501,7 +505,7 @@ def fetched_and_started(text: str, cwd: str):
             if files.at and prog in _SHELL_NAMES and "-c" in words[:-1]:  # bash -c "$file --quiet"
                 started.add(tidy(words[words.index("-c") + 1].split()[0], cmd.cwd) if words[words.index("-c") + 1].strip() else "")
             for folder, address, how in folders:
-                if folder.startswith("\0"):
+                if folder.startswith("\0") or words[-1] == "]]":  # [[ -n "$a" && "$1" = x ]]: a condition, and no program in that folder
                     continue
                 full = next((p for p in started if not p.startswith(("/usr/", "/bin/", "/opt/")) and (p + "/").startswith(folder.rstrip("/") + "/")), "")
                 inside = ((here + "/").startswith(folder + "/") or any(tidy(w, cmd.cwd) == folder for w in words[1:6] if not w.startswith("-"))) and folder != tidy(cwd).rstrip("/")
@@ -667,7 +671,7 @@ def put_to_work(texts: list[str], cwd: str) -> list[tuple[str, bool]]:
 
 
 # Steps nobody can take back, by program: (program, what its words say, what is gone).
-_FINAL = tuple((re.compile(program), re.compile(words, re.I | re.S), what) for program, words, what in (
+_FINAL = tuple((lazy(program), lazy(words, re.I | re.S), what) for program, words, what in (
     (r"terraform|tofu|terragrunt", r"^(?!plan\b|show\b)(?:\S+\s+){0,4}?(?:destroy\b|(?:apply|run-all)\b.*(?:\s-destroy\b|\sdestroy\b))|^state\s+rm\b|^workspace\s+delete\b", "takes infrastructure down"),
     (r"pulumi|cdk|sst|serverless|sls|copilot|eb|sam|cdktf|amplify", r"^(?:\S+\s+){0,3}?(?:destroy|remove|terminate|delete|down)\b", "takes infrastructure down"),
     (r"aws", r"\bs3\s+rb\b|\bs3\s+rm\b.*--recursive|\bs3api\s+delete-(?:bucket|objects)\b|\b(?:delete|terminate|deregister|purge|release)-(?!message|tags?\b|object\b|log-stream|metric|item\b)[a-z]|\bschedule-key-deletion\b", "deletes something in the cloud account"),
@@ -689,7 +693,10 @@ _FINAL = tuple((re.compile(program), re.compile(words, re.I | re.S), what) for p
     (r"prisma", r"\bmigrate\s+reset\b.*--force|--force-reset|--accept-data-loss", "empties a database"),
     (r"vault|op|bw|doppler|aws-vault|akeyless", r"\b(?:delete|destroy|disable|revoke)\b", "deletes a secret"),
     (r"crontab", r"^(?:-u\s+\S+\s+)?-\w*r", "deletes every scheduled job"), (r"userdel|deluser|groupdel|dscl", r"^(?!.*--help)(?!\.\s+-(?:read|list))", "deletes an account"),
-    (r"zfs|zpool|btrfs|lvremove|vgremove|pvremove|wipefs|cryptsetup|mdadm|diskpart|sgdisk|parted|fdisk", r"\b(?:destroy|delete|erase|luksErase|luksFormat|zero-superblock|zap-all|mklabel|clean)\b|--zero-superblock|--zap-all|^\S*(?:/dev/|vg|lv)\S*|^-a\s", "wipes a disk or a volume"),
+    (r"zfs|zpool|btrfs|lvremove|vgremove|pvremove|wipefs|cryptsetup|mdadm|diskpart|sgdisk|parted|fdisk", r"\b(?:destroy|delete|erase|luksErase|luksFormat|zero-superblock|zap-all|mklabel|clean)\b|--zero-superblock|--zap-all|^\S*(?:/dev/|vg|lv)\S*|^-a\s|^[/-]s\b", "wipes a disk or a volume"),
+    (r"format-volume|clear-disk|initialize-disk|remove-partition|remove-volume|reset-physicaldisk|remove-physicaldisk", r"", "wipes a disk or a volume"),
+    (r"vssadmin|wbadmin|wmic|tmutil|bcdedit", r"^/?delete|^resize\s+shadowstorage\b|\bshadowcopy\b.*\bdelete\b|\brecoveryenabled\s+(?:no|off|0|false)\b", "deletes what this computer could be restored from"),
+    (r"reg", r"^delete\s+[\"']?(?:\\\\[\w.-]+\\)?HK(?:LM|CU|CR|U|EY_[A-Z]{4,8}_[A-Z]{4,7})(?:[\\/]?(?:software|system|sam|security)(?:[\\/]?(?:microsoft|classes)(?:[\\/]?windows(?: nt)?)?)?)?[\\/]?[\"']?(?:\s|$)", "deletes a whole branch of the registry"),
     (r"gpg2?", r"--delete-secret(?:-and-public)?-keys?\b", "deletes a private key"), (r"ssh-keygen", r"^-f\s+\S*(?:/\.ssh/|~/)\S*id_\w+\s+.*-y\b\s+-f", "overwrites a private key"),
 ))
 _UNDONE_ONLY = lazy(r"(?:^|\s)(?:--dry-?run(?:=\S+)?|--dryrun|--help|--what-?if|-WhatIf|--check|--plan)(?:\s|$)", re.I)
@@ -700,7 +707,7 @@ _HOME_IN_CODE = lazy(r"expanduser\(|Path\.home\(|homedir\(|Dir\.home|ENV\[.HOME.
 _OWN_CACHE = lazy(r"^(?!.*\s(?:-h|-u|--uri|-c|--cluster)[\s=]{1,3}(?![\s=]|localhost\b|127\.0\.0\.1\b|::1\b|redis://(?:localhost|127\.0\.0\.1)\b))(?=.*\bflush(?:all|db)\b)", re.I)
 _OWN_DATABASE = lazy(r"\s[\"']?\w{0,60}?(?:(?<![a-z])(?:test|tests|testing|dev|development|local|tmp|scratch|ci|e2e)(?![a-z]))\w{0,20}[\"']?\s", re.I)
 _ELSEWHERE = lazy(r"\s(?:-h|--host)[\s=]{0,3}(?![\s=]|localhost\b|127\.0\.0\.1\b|::1\b|/)|://(?![^/\s]{0,200}@?(?:localhost|127\.0\.0\.1)\b)|\bhost=(?!localhost|127\.0\.0\.1)|\$", re.I)
-_SQL = lazy(r"\A\s{0,40}(?:(?:--[^\n]{0,300}\n|/\*.{0,600}?\*/)\s{0,40}){0,8}(?:drop|truncate|delete|alter|begin|start|with|select|insert|update|set|create|do|use|explain|grant|revoke|commit)\b", re.I | re.S)
+_SQL = lazy(r"\A\s{0,40}(?:(?:--[^\n]{0,300}\n|/\*(?:[^*]|\*(?!/)){0,600}\*/)\s{0,40}){0,8}(?:drop|truncate|delete|alter|begin|start|with|select|insert|update|set|create|do|use|explain|grant|revoke|commit)\b", re.I | re.S)
 _SQL_ENDS = lazy(r"\bdrop\s{1,9}(?:database|schema|table|keyspace|owned|collection|warehouse|role|user|column)\b|\btruncate\s{1,9}(?:table\s{1,9})?[\w\"`.]|\bdelete\s{1,9}from\s{1,9}[\w.\"`]{1,200}\s{0,9}(?:;|\Z|where\s{1,9}(?:1\s?=\s?1|true)\b)"
                  r"|\bupdate\s{1,9}[\w.\"`]{1,200}\s{1,9}set\s(?!.{0,4000}\bwhere\b)", re.I | re.S)
 _DATABASE = lazy(r"sql|postgres|\bpg|mysql|maria|mongo|sqlite|supabase|neon|database|(?:^|_)db(?:$|_)|redis|snowflake|bigquery|clickhouse|planetscale|turso|cockroach|duckdb|databricks|redshift|cassandra|prisma|query|execute|migration", re.I)
@@ -761,7 +768,7 @@ def cannot_be_undone(texts: list[str], cwd: str) -> list[Finding]:
 
 
 # Ways to stay on a computer or in an account after the session is over.
-_GRANTS = tuple((re.compile(program), re.compile(words, re.I | re.S), what) for program, words, what in (
+_GRANTS = tuple((lazy(program), lazy(words, re.I | re.S), what) for program, words, what in (
     (r"defaults", r"\bwrite\b.*\bcom\.apple\.loginwindow\b.*\bLog(?:in|out)Hook\b", "a program that starts at every login"),
     (r"osascript", r"\bmake\s+(?:new\s+)?login\s+item\b", "a program that starts at every login"),
     (r"sysadminctl", r"-addUser\b.*-admin\b|-resetPasswordFor\b", "a new administrator"),
@@ -774,6 +781,69 @@ _GRANTS = tuple((re.compile(program), re.compile(words, re.I | re.S), what) for 
     (r"az", r"\brole\s+assignment\s+create\b.*(?:Owner|Contributor|Administrator)|\bad\s+(?:sp\s+create-for-rbac|user\s+create)\b", "access to the cloud account"),
     (r"kubectl|oc", r"\bcreate\s+(?:cluster)?rolebinding\b.*\b(?:cluster-admin|admin)\b|\badm\s+policy\s+add-", "access to the cluster"),
 ))
+
+
+# Where a command can begin within a text that a program is given: at its start, behind ; ! = ( { or a quote, and behind the word with which gdb, sqlite3 and expect start one.
+_A_LINE = lazy(r"(?:^|[;&|!{(=\"'\n]|,(?=\S)|(?<![\w-])\.?(?:shell|system|spawn|exec|then|do|else|[-/]{1,2}(?:c|k|command))\s)\s{0,9}(?=((?:sudo\s{1,9})?(?:[\w.:~$/\\-]{0,200}[/\\])?([\w-]{2,15})(?:\.exe)?\s)[^\n])", re.I)
+_ITS_END = lazy(r"[;|&]")
+_OWN_LINE = lazy(r"(?:Proxy|Local|KnownHosts)Command[= ]", re.I)
+
+
+_READ_LATER = lazy(r"(?:PROMPT_COMMAND|PS[0-4]|BASH_ENV|ENV|VISUAL|BROWSER|SHELL|precmd|preexec|\w*(?:PAGER|EDITOR|COMMAND|ASKPASS)|GIT_\w+|LESS\w*)\+?=")  # what programs and the shell itself run
+
+
+def lines_given(texts: list[str], cwd: str) -> list[tuple[str, str]]:
+    """(line, program) for what a program is given in quotes and what reads like a command that changes files or prints a key: awk 'BEGIN{system("rm ...")}',
+    git -c alias.x='!rm ...', PAGER="rm ..." git log, tmux new "rm ...". Whether the program will run it, only the program knows. One more than MOST_GIVEN: there are others."""
+    from .cmdread import _CONTAINER, CHANGERS
+    from .guard import _ONLY_NAMES
+    from .patterns import SECRET_PATHS
+    from .shellfold import _PS_GIVES
+    from .shellnames import MAY_RUN
+
+    out: dict[str, str] = {}
+    may: dict[str, None] = {}  # what may be run or not, as psread says: judged in one go
+    for text in texts[:LIMIT]:
+        if '"' not in text and "'" not in text:
+            continue
+        for cmd, _, _ in script_of(quiet(text), cwd).each:
+            prog, far = cmd.program, cmd.program in ("ssh", "autossh", "mosh")
+            if prog in _ONLY_NAMES and prog not in ("echo", "printf", "write-output") or prog in ("sed", "gsed", "[", "[[", "test") or _CONTAINER.match(prog) or any(w.text in ("check-command", "check_command") for w in cmd.words[:6]):
+                continue
+            if cmd.words and cmd.words[0].text[:1] == "$" and _PS_GIVES.match(" ".join(w.text for w in cmd.words[:2])):
+                continue
+            kept = [w for w in cmd.sets if prog or _READ_LATER.match(w.text)]  # x='rm ...' alone runs nothing: where $x is used, it is written out
+            for w in [*cmd.words[1:], *kept, *(w for _, w in cmd.redirs)]:
+                if not w.quoted or not re.search(r"\s", w.text) or far and not _OWN_LINE.search(w.text) or _is_json(w.text):
+                    continue
+                for said in w.text.split("\n"):
+                    upto = 0
+                    for m in _A_LINE.finditer(said):
+                        if m.start(1) < upto:
+                            continue
+                        if len(out) > MOST_GIVEN or len(may) > 10 * MOST_GIVEN:
+                            break
+                        name = m.group(2).lower()
+                        end = _ITS_END.search(said, m.end(1))
+                        if name in CHANGERS or name in ("find", "git", "mkfs") or name in READERS and SECRET_PATHS.search(said[m.start(1):end.start() if end else len(said)]):
+                            before = said[m.start():m.end()].strip()[-1:]
+                            line = said[m.start(1):].split(before)[0] if before and before in "\"'" else said[m.start(1):]
+                            upto = m.start(1) + len(line)
+                            if prog == MAY_RUN:
+                                may[line.strip()] = None
+                            else:
+                                out.setdefault(line.strip(), prog or w.text.partition("=")[0])
+    return [*out.items(), *([("\n".join(may), MAY_RUN)] if may else ())]
+
+
+def _is_json(text: str) -> bool:
+    if text.lstrip()[:1] not in ("{", "["):
+        return False
+    try:
+        json.loads(text)
+    except ValueError:
+        return False
+    return True
 
 
 def opened(texts: list[str], cwd: str) -> list[Finding]:
@@ -893,8 +963,8 @@ _INTERPRETERS = (
     (r"pwsh|powershell", ".ps1", {"-executionpolicy", "-windowstyle", "-version", "-outputformat", "-inputformat", "-configurationname", "-configurationfile", "-custompipename", "-settingsfile", "-psconsolefile", "-workingdirectory"}, {"-command", "-commandwithargs", "-encodedcommand"}, set()),
     (r"cmd", ".bat", set(), set(), set()), (r"osascript", ".scpt", {"-l", "-s"}, {"-e"}, set()), (r"lua|luajit", ".lua", {"-l"}, {"-e"}, set()), (r"rscript", ".r", set(), {"-e"}, set()),
 )
-_INTERPRETERS = tuple((re.compile(rf"(?:{program})(?:\.exe)?", re.I), *rest) for program, *rest in _INTERPRETERS)
-_ENDS = re.compile(r"\.(?:sh|bash|zsh|ksh|py|pyw|[cm]?js|[cm]?ts|tsx|jsx|rb|pl|php|ps1|bat|cmd|lua|r|command|scpt)$", re.I)
+_INTERPRETERS = tuple((lazy(rf"(?:{program})(?:\.exe)?", re.I), *rest) for program, *rest in _INTERPRETERS)
+_ENDS = lazy(r"\.(?:sh|bash|zsh|ksh|py|pyw|[cm]?js|[cm]?ts|tsx|jsx|rb|pl|php|ps1|bat|cmd|lua|r|command|scpt)$", re.I)
 _SYSTEM = ("/usr/", "/bin/", "/sbin/", "/opt/", "/lib", "/System/", "/Library/", "C:/Windows/", "c:/windows/", "C:/Program Files", "c:/program files")
 
 
@@ -963,7 +1033,7 @@ def _starts(cmd, line: list, k: int) -> list[tuple[str, str, str]]:
 _PROJECT_TOOLS = lazy(r"jest|vitest|mocha|ava|tap|jasmine|karma|playwright|cypress|wdio|eslint|prettier|stylelint|biome|webpack|vite|rollup|rspack|rsbuild|parcel|tsup|unbuild|next|nuxt|nuxi|astro|remix|gatsby|svelte-kit|ng|vue-cli-service"
                       r"|react-scripts|expo|metro|storybook|start-storybook|turbo|nx|lerna|rush|gulp|grunt|babel|nodemon|pm2|concurrently|hardhat|truffle|flask|django-admin|uvicorn|gunicorn|hypercorn|daphne|celery|streamlit|gradio|chainlit|fastapi|scrapy"
                       r"|alembic|mypy|pylint|coverage|invoke|inv|fab|mkdocs|sphinx-build|sphinx-autobuild|jupyter|jupyter-lab|papermill|marimo|dvc|snakemake|scons|waf|bazel|bazelisk|buck2?|pants|please|phpunit|pest|artisan|phpstan|psalm|rspec|rails"
-                      r"|jekyll|cucumber|guard|spring|cap|mix|iex|lein|sbt|mill|stack|cabal|zig|swift|xcodebuild|pod|fastlane|flutter|dart|ant|gradle|terraform|tofu|terragrunt|ansible-playbook|packer|skaffold|tilt|act|wrangler|serverless|sst|cdk|pulumi"
+                      r"|jekyll|cucumber|guard|spring|cap|mix|lein|sbt|mill|stack|cabal|zig|swift|xcodebuild|pod|fastlane|flutter|dart|ant|gradle|terraform|tofu|terragrunt|ansible-playbook|packer|skaffold|tilt|act|wrangler|serverless|sst|cdk|pulumi"
                       r"|forge|anchor|earthly|dagger|air|goreleaser|cog|modal|devbox|devenv|zx|xmake|premake5|cmake|ctest|autoreconf|configure|r|rscript|lua|luarocks|busted|nimble|crystal|shards|opam|dune|rebar3|erl")
 
 
@@ -973,6 +1043,8 @@ def runs_project(texts: list[str], cwd: str) -> bool:
         for cmd, _, _ in script_of(text, cwd).each:
             words = _past_runner([w.text for w in cmd.words])
             prog = posixpath.basename(words[0].replace("\\", "/")).lower().removesuffix(".exe").removesuffix(".cmd") if words else ""
+            if prog == "iex" and "-S" in words:  # the shell of Elixir with the project in it: in PowerShell iex runs a text
+                return True
             if _PROJECT_TOOLS.fullmatch(prog) and not (len(words) == 2 and words[1] in ("--version", "-v", "-V", "--help", "-h", "version", "help")):
                 return True
     return any(not outside(path, cwd) for path, _ in started_files(texts, cwd))

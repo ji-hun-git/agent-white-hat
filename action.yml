@@ -70,6 +70,6 @@ runs:
           echo "sarif=$PAH_ACTION_SARIF" >> "$GITHUB_OUTPUT"
         fi
         status=0
-        "$py" -I "$GITHUB_ACTION_PATH/pah_entry.py" "${args[@]}" || status=$?
+        "$py" -I -S "$GITHUB_ACTION_PATH/pah_entry.py" "${args[@]}" || status=$?
         if [ "$PAH_ACTION_FAIL_ON" = "none" ] && [ "$status" -lt 64 ]; then exit 0; fi
         exit "$status"

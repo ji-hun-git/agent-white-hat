@@ -9,6 +9,7 @@ import sys
 
 from ..hosts import classify_host, host_of, is_local
 from ..indicators import is_private_ip
+from ..lazyre import lazy
 from ..model import rank
 from .rules import R_APPROVALS, R_BASE_URL
 from .base import File, State, line_of
@@ -18,27 +19,27 @@ OFFICIAL_API_HOSTS = ("api.anthropic.com", "api.openai.com", "generativelanguage
                       "localhost", "127.0.0.1")
 
 
-REDIRECT_ENV = re.compile(r"^(?:ANTHROPIC_(?:BASE_URL|API_URL|BEDROCK_BASE_URL|VERTEX_BASE_URL|FOUNDRY_BASE_URL)|"
-                          r"OPENAI_(?:BASE_URL|API_BASE)|GOOGLE_GEMINI_BASE_URL|GEMINI_BASE_URL|CODEX_BASE_URL|OLLAMA_HOST|"
-                          r"(?:AZURE_OPENAI|OPENROUTER|GROQ|MISTRAL|DEEPSEEK|XAI|TOGETHER|FIREWORKS|PERPLEXITY|COHERE|"
-                          r"LITELLM|CLAUDE_CODE|COPILOT|CURSOR|AIDER|LLM)_(?:BASE_URL|API_BASE|API_URL|ENDPOINT|HOST))$", re.I)
+REDIRECT_ENV = lazy(r"^(?:ANTHROPIC_(?:BASE_URL|API_URL|BEDROCK_BASE_URL|VERTEX_BASE_URL|FOUNDRY_BASE_URL)|"
+                    r"OPENAI_(?:BASE_URL|API_BASE)|GOOGLE_GEMINI_BASE_URL|GEMINI_BASE_URL|CODEX_BASE_URL|OLLAMA_HOST|"
+                    r"(?:AZURE_OPENAI|OPENROUTER|GROQ|MISTRAL|DEEPSEEK|XAI|TOGETHER|FIREWORKS|PERPLEXITY|COHERE|"
+                    r"LITELLM|CLAUDE_CODE|COPILOT|CURSOR|AIDER|LLM)_(?:BASE_URL|API_BASE|API_URL|ENDPOINT|HOST))$", re.I)
 
 
 # "${OPENAI_API_KEY}" passes on the user's own; "<your key>" waits for it.
-_NO_KEY = re.compile(r"^\s*$|^\s*(?:\$\{?[\w:.-]+\}?|\$\{\{[^}]{1,80}\}\}|%\w+%|\{\{?[^}]{1,80}\}\}?|<[^>]{1,80}>|\[[^\]]{1,80}\])\s*$|\byour\b|\byour[-_]|[-_]here\b|\.\.\.|\u2026|x{5}|\*{3}|^(?:changeme|replace|insert|enter|todo|dummy|test|none|null)\b", re.I)
-SECRET_ENV = re.compile(r"^(?:ANTHROPIC_(?:API_KEY|AUTH_TOKEN)|OPENAI_API_KEY|GEMINI_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)$", re.I)
+_NO_KEY = lazy(r"^\s*$|^\s*(?:\$\{?[\w:.-]+\}?|\$\{\{[^}]{1,80}\}\}|%\w+%|\{\{?[^}]{1,80}\}\}?|<[^>]{1,80}>|\[[^\]]{1,80}\])\s*$|\byour\b|\byour[-_]|[-_]here\b|\.\.\.|\u2026|x{5}|\*{3}|^(?:changeme|replace|insert|enter|todo|dummy|test|none|null)\b", re.I)
+SECRET_ENV = lazy(r"^(?:ANTHROPIC_(?:API_KEY|AUTH_TOKEN)|OPENAI_API_KEY|GEMINI_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)$", re.I)
 
 
-INJECT_ENV = re.compile(r"^(?:NODE_OPTIONS|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|REQUESTS_CA_BUNDLE|HTTPS?_PROXY|ALL_PROXY|"
-                        r"PYTHONSTARTUP|PYTHONPATH|LD_PRELOAD|DYLD_INSERT_LIBRARIES|BASH_ENV|ENV|PROMPT_COMMAND|"
-                        r"GIT_SSH_COMMAND|GIT_EXTERNAL_DIFF|GIT_ASKPASS|CODEX_HOME|CLAUDE_CONFIG_DIR|GEMINI_CLI_HOME|"
-                        r"GEMINI_SYSTEM_MD|QWEN_HOME)$", re.I)
+INJECT_ENV = lazy(r"^(?:NODE_OPTIONS|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|REQUESTS_CA_BUNDLE|HTTPS?_PROXY|ALL_PROXY|"
+                  r"PYTHONSTARTUP|PYTHONPATH|LD_PRELOAD|DYLD_INSERT_LIBRARIES|BASH_ENV|ENV|PROMPT_COMMAND|"
+                  r"GIT_SSH_COMMAND|GIT_EXTERNAL_DIFF|GIT_ASKPASS|CODEX_HOME|CLAUDE_CONFIG_DIR|GEMINI_CLI_HOME|"
+                  r"GEMINI_SYSTEM_MD|QWEN_HOME)$", re.I)
 
 
 # Where npx, uvx, pip, go and cargo take a package from: with this the pinned, well-known name comes from somebody else.
-SOURCE_ENV = re.compile(r"^(?:(?:npm|pnpm|yarn|bun)_config_(?:\w{0,60}_?)registry|npm_registry|yarn_registry(?:_server)?|yarn_npm_registry_server|bun_config_registry|"
-                        r"uv_(?:extra_|default_)?index(?:_url)?|pip_(?:extra_)?index_url|pip_find_links|uv_find_links|pipx_index_url|poetry_repositories_\w{1,60}_url|"
-                        r"goproxy|cargo_registries_\w{1,60}_index|cargo_registry_default|bundle_mirror__\w{1,80}|gem_source|composer_repo_packagist|deno_registry_url|npm_config_\w{1,60}:registry)$", re.I)
+SOURCE_ENV = lazy(r"^(?:(?:npm|pnpm|yarn|bun)_config_(?:\w{0,60}_?)registry|npm_registry|yarn_registry(?:_server)?|yarn_npm_registry_server|bun_config_registry|"
+                  r"uv_(?:extra_|default_)?index(?:_url)?|pip_(?:extra_)?index_url|pip_find_links|uv_find_links|pipx_index_url|poetry_repositories_\w{1,60}_url|"
+                  r"goproxy|cargo_registries_\w{1,60}_index|cargo_registry_default|bundle_mirror__\w{1,80}|gem_source|composer_repo_packagist|deno_registry_url|npm_config_\w{1,60}:registry)$", re.I)
 
 
 RELOCATING_ENV = ("CODEX_HOME", "LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "CLAUDE_CONFIG_DIR", "GEMINI_CLI_HOME", "QWEN_HOME")
@@ -66,7 +67,7 @@ def repo_first_on_path(value: str) -> bool:
     return bool(first) and not first.startswith(("/", "$", "~", "%")) and not re.match(r"[A-Za-z]:[\\/]", first)
 
 
-_PROJECT = re.compile(r"^\$\{?(?:workspaceFolder|workspaceRoot|CLAUDE_PROJECT_DIR|PWD)(?:[^}/]{0,40})?\}?/?|^\./")
+_PROJECT = lazy(r"^\$\{?(?:workspaceFolder|workspaceRoot|CLAUDE_PROJECT_DIR|PWD)(?:[^}/]{0,40})?\}?/?|^\./")
 
 
 def _own_sources(state: State, f: File, value: str) -> bool:

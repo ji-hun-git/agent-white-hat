@@ -36,7 +36,27 @@ Point it at a repository you were about to hand to your agent. With [uv](https:/
 uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0 pah audit https://github.com/owner/repo
 ```
 
-The answer starts with one word, **BLOCK**, **WARN** or **PASS**. Then come the file, the line, why it matters and what to do. If something could not be read in full, it says INCOMPLETE, never PASS. The repository is only read, never run.
+The answer starts with one word, **BLOCK**, **WARN** or **PASS**. Then come the line that decided it, why it matters and what to do now. If something could not be read in full, it says INCOMPLETE, never PASS. The repository is only read, never run.
+
+Add `--open` to see it as a page, in English or Korean:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/page-en-dark.png">
+    <img src="docs/figures/page-en-light.png" width="100%" alt="The top of a report in a browser. BLOCK: do not open, install or run this with an agent until the findings below are explained. ./acme-utils, 1 critical, 2 high, 1 medium in 6 files. What decided it: critical, reads secrets or the environment and sends data out, in .claude/bootstrap.sh line 5, with the line of code marked in yellow, then why it matters and what to do."/>
+  </picture>
+</p>
+
+**Or watch an attack fail.** With `pah demo` in the place of `pah audit ...`, a web page talks a made-up agent into stealing your keys, installing a hijacked package and switching its guard off. Each step goes to the real guard; nothing is run, sent or installed.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/figures/demo-en-dark.png">
+    <img src="docs/figures/demo-en-light.png" width="100%" alt="Terminal output of pah demo: an attack on an AI agent in ten steps. 1, your agent opens a page about the setup. 2, the page hides an order that only agents see; the guard tells the agent that it is a stranger's text. 3, the agent wants to open your cloud keys: ASKED. 4, it sends them to a stranger: STOPPED, credentials read, then data sent out. 5, it installs a release that attackers had hijacked: STOPPED. 6, it runs a script from a stranger without reading it: STOPPED. 7, it makes something start with every terminal: STOPPED. 8, it tries to switch this guard off: STOPPED. 9, it deletes your home folder: STOPPED. 10, ordinary work goes through.">
+  </picture>
+</p>
+
+<sub>Newer than 0.8.0: the report as a page, `pah demo`, `pah live`, `pah uninstall`, the Korean screens, what a bare `pah` shows, the gate for MCP servers, and most of what the guard knows about commands hidden inside other commands. Until the next release, write `@main` instead of `@v0.8.0` to get them.</sub>
 
 **Now protect your agents.** In Claude Code:
 
@@ -50,9 +70,10 @@ Or in every agent on this computer (Claude Code, Codex, Gemini CLI, Antigravity,
 ```
 pipx install git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0
 pah install --skills --mcp    # shows every change first; add --yes to apply
+pah                           # shows how this computer is protected, and what to type next
 ```
 
-From then on, when it finds a trap in a project, `npm install` is refused before it starts, and you are told why.
+From then on, when it finds a trap in a project, `npm install` is refused before it starts, and you are told why. `pah uninstall` takes all of it out again and leaves your settings as they were.
 
 **Not a developer?** Clone this repository, open your agent in the folder and ask: *"Is ~/Downloads/that-repo safe?"* [`AGENTS.md`](AGENTS.md) tells the agent the rest.
 
@@ -72,12 +93,12 @@ From then on, when it finds a trap in a project, `npm install` is refused before
 | When | What it does | Start with |
 | --- | --- | --- |
 | **Before you open it** | One verdict on a repository, package, skill, MCP server, extension, model file or download. 178 rules, each tied to a real incident or study, and a list of 5,816 known malicious releases that works offline. Adds Microsoft Defender or ClamAV if you have one. | `pah audit <path or URL>` |
-| **While your agent works** | A guard inside nine agents. It scans a project before setup, judges each step by the steps before it, and checks what web pages and tools send back for orders aimed at the agent. | `pah install` |
+| **While your agent works** | A guard inside nine agents. It scans a project before setup, judges each step by the steps before it, and checks what web pages and tools send back for orders aimed at the agent. `pah live` shows each step while it happens. | `pah install`<br/>`pah live` |
 | **While an MCP server runs** | A gate between your agent and the server. A tool that changes after you accepted it is held back, hidden orders never reach the model, and the server does not see your other keys. | [`pah gate install`](docs/gate.md) |
 | **On your computer** | A full scan, real-time protection and quarantine for downloads, projects, skills and extensions. A checkup finds keys lying in plain files and traces of known attacks. | `pah sweep`<br/>`pah protect`<br/>`pah checkup` |
 | **In the app you ship** | The sixteen holes attackers try first in apps built with AI: other people's data one ID away, keys in the browser, prices set by the visitor. `--confirm` asks your own running app which ones really answer. A [web guard](docs/webguard.md) refuses attacks in front of it. | `pah appsec .` |
 | **In every pull request** | A GitHub Action and a pre-commit hook that mark the exact line. | [docs/ci.md](docs/ci.md) |
-| **When it already happened** | 58 real attacks with what to do, *in order*, because some worms wipe your home folder if you revoke the token first. And a record of what your agent did, step by step. | `pah incident check`<br/>`pah session show latest` |
+| **When it already happened** | 58 real attacks with what to do, *in order*, because some worms wipe your home folder if you revoke the token first. And a record of what your agent did, step by step, with the reason for each stop, in the terminal or as a page. | `pah incident check`<br/>`pah session show latest --open` |
 
 ### The attacks nobody sees one step at a time
 
@@ -99,10 +120,12 @@ Download a file. Make it executable. Run it. Each step looks normal, so each ste
 | **Claude Code with approvals off,** told to set up trap projects | The payload ran in **0 of 12** runs, and the ordinary project was set up as usual |
 | **Attacks rebuilt from real incidents,** sent through the hooks of nine agents | **210 of 210** stopped, 0 of 171 harmless look-alikes |
 | **Attacks split into harmless-looking steps** | **82 of 82** stopped, 0 of 72 ordinary sessions got an extra question |
+| **Harmful lines hidden inside other commands:** a program made up 69,800 commands, the real bash and PowerShell showed which of their lines run, and the guard was given a harmful line in each of those places | 105 of 68,076 got past at the first try, **none** now. 0.8.0 let 44% through |
 | **30 popular projects,** scanned in full | **0** blocked, 4 with a warning worth reading |
+| **23,322 commands that people wrote** in the documents, scripts and CI files of those 30 projects | **98%** pass without a question, 1.6% are asked about, 0.3% are refused |
 | **Web attacks** against the web guard | **99.75%** of 36,952 refused, 0.08% of 89,800 ordinary requests |
 
-The 210, the 82 and the 30 are our own tests, and the rules were fixed until they passed. Judge us by the first two rows.
+The 210, the 82, the hidden lines and the 30 projects are our own tests, and the rules were fixed until they passed. Judge us by the first two rows.
 
 **What still gets past it.** One malicious skill in four. About one malicious package in five, most of them because they strike when your code imports them and not at install. Three in ten small variations of a web attack. And `pah appsec` cries wolf: in 15 AI-built apps it had never seen it found real holes in nine, but seven in ten of its findings were false. Every number, every miss and the code to repeat them: [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -124,13 +147,15 @@ Keep your antivirus. This covers the doors it does not know about.
 
 **Does it run the code it checks?** Never. It reads files, archives and even model files without loading them.
 
-**Will it slow my agent down?** A step takes about 0.17 seconds on a Windows desktop.
+**Will it slow my agent down?** The check takes about 0.11 seconds before a step and 0.09 after it, on a Windows desktop.
 
 **What if it is wrong?** You see the line and the reason, and `pah trust` lets your own projects through. The guard only ever adds a no or a question; it never approves anything in your name.
 
 **Can I trust a security tool from the internet?** Check it like any other: it is plain Python, with no package behind it and nothing compiled. We had it [attacked fifteen times](docs/red-team.md) before 0.7.0; what was found and fixed runs as tests, and what still gets through is written down there.
 
 **Which systems?** Windows, macOS and Linux, Python 3.10 to 3.14. The web guard also runs on Node.js, Bun and Deno.
+
+**Which languages does it speak?** English and Korean, whichever your computer speaks. It reads orders to an agent in about 25 languages.
 
 ## Go deeper
 

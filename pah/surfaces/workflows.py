@@ -6,7 +6,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ..goeson import either_way
 from ..hosts import classify_host, host_of, is_local, key_owner, own_service
+from ..lazyre import lazy
 from ..model import rank
 from ..patterns import R_DECODE_EXEC, R_DOWNLOAD_EXEC, scan_text
 from ..shellflow import judged as leaks_in_shell
@@ -17,15 +19,15 @@ from .base import File, State, exec_refs_in_command, line_of
 from .cisecrets import _FOR_THIS, github_steps, other_steps, own_host
 
 
-_EXPR = re.compile(r"\$\{\{([^\n]{1,600}?)\}\}")
-_OUTSIDER = re.compile(r"\bgithub\.event\.(?:issue|pull_request|comment|review|review_comment|discussion|discussion_comment|"
-                       r"head_commit|commits|workflow_run|pages|release)\b[\w.*-]*?\.(?:title|body|message|ref|head_ref|head_branch|"
-                       r"label|name|email|default_branch|page_name)\b|\bgithub\.head_ref\b"
-                       r"|\btojson\(\s*github(?:\.event(?:\.(?:issue|pull_request|comment|review|discussion|head_commit|commits|workflow_run)(?:\.(?:user|head|labels))?)?)?\s*\)", re.I)
+_EXPR = lazy(r"\$\{\{([^\n]{1,600}?)\}\}")
+_OUTSIDER = lazy(r"\bgithub\.event\.(?:issue|pull_request|comment|review|review_comment|discussion|discussion_comment|"
+                 r"head_commit|commits|workflow_run|pages|release)\b[\w.*-]*?\.(?:title|body|message|ref|head_ref|head_branch|"
+                 r"label|name|email|default_branch|page_name)\b|\bgithub\.head_ref\b"
+                 r"|\btojson\(\s*github(?:\.event(?:\.(?:issue|pull_request|comment|review|discussion|head_commit|commits|workflow_run)(?:\.(?:user|head|labels))?)?)?\s*\)", re.I)
 # contains(github.event.comment.body, '/deploy') and x == 'y' give true or false, whatever the outsider wrote
-_ANSWERS = re.compile(r"\b(?:contains|startswith|endswith|hashfiles)\(\s*[^()\n]{0,300}(?:\([^()\n]{0,200}\)[^()\n]{0,200}){0,3}\)|[\w.*-]{1,200}\s*[!=]=\s*(?:'[^'\n]{0,200}'|[\w.*-]{1,200})", re.I)
-_ENV_USED = re.compile(r"\benv\.(\w{1,80})", re.I)
-_ENV_SET = re.compile(r"(?m)^[^\S\n]*(?:-[^\S\n]*)?[\"']?([A-Za-z_]\w{0,80})[\"']?[^\S\n]*:[^\S\n]*[\"']?[^\n]{0,200}?(\$\{\{[^\n]{1,600}?\}\})")
+_ANSWERS = lazy(r"\b(?:contains|startswith|endswith|hashfiles)\(\s*[^()\n]{0,300}(?:\([^()\n]{0,200}\)[^()\n]{0,200}){0,3}\)|[\w.*-]{1,200}\s*[!=]=\s*(?:'[^'\n]{0,200}'|[\w.*-]{1,200})", re.I)
+_ENV_USED = lazy(r"\benv\.(\w{1,80})", re.I)
+_ENV_SET = lazy(r"(?m)^[^\S\n]*(?:-[^\S\n]*)?[\"']?([A-Za-z_]\w{0,80})[\"']?[^\S\n]*:[^\S\n]*[\"']?[^\n]{0,200}?(\$\{\{[^\n]{1,600}?\}\})")
 
 
 def untrusted(text: str, names: frozenset[str] = frozenset()) -> str:
@@ -43,7 +45,7 @@ def _filled(text: str) -> frozenset[str]:
     return frozenset(m.group(1) for m in _ENV_SET.finditer(text) if untrusted(m.group(2)))
 
 
-_ON = re.compile(r"(?m)^[\"']?on[\"']?[^\S\n]*:")
+_ON = lazy(r"(?m)^[\"']?on[\"']?[^\S\n]*:")
 _OUTSIDE = {"issues", "issue_comment", "pull_request_target", "discussion", "discussion_comment", "pull_request_review_comment", "workflow_run"}
 
 
@@ -64,17 +66,17 @@ SEND_KIND = {"raw-ip": "a bare IP address", "plain-http": "a plain-HTTP address"
              "exfil": "a capture or tunnel service"}
 
 
-AI_ACTIONS = re.compile(r"(?mi)^[^\S\n]*(?:-\s*)?uses\s*:\s*[\"']?(anthropics/claude-code(?:-base)?-action|openai/codex-action|"
-                        r"google-github-actions/run-gemini-cli|google-gemini/gemini-cli-action|actions/ai-inference|"
-                        r"cline/[\w.-]+|warpdotdev/[\w.-]+|qodo-ai/[\w.-]+)@")
+AI_ACTIONS = lazy(r"(?mi)^[^\S\n]*(?:-\s*)?uses\s*:\s*[\"']?(anthropics/claude-code(?:-base)?-action|openai/codex-action|"
+                  r"google-github-actions/run-gemini-cli|google-gemini/gemini-cli-action|actions/ai-inference|"
+                  r"cline/[\w.-]+|warpdotdev/[\w.-]+|qodo-ai/[\w.-]+)@")
 
 
-AI_ACTION_UNSAFE = re.compile(r"allowed_non_write_users\s*:\s*[\"']?\*|allow-users\s*:\s*[\"']?\*|--dangerously[-_]skip[-_]permissions"
-                              r"|Bash\(\s*\*\s*\)|--yolo\b|danger-full-access|safety-strategy\s*:\s*[\"']?unsafe", re.I)
+AI_ACTION_UNSAFE = lazy(r"allowed_non_write_users\s*:\s*[\"']?\*|allow-users\s*:\s*[\"']?\*|--dangerously[-_]skip[-_]permissions"
+                        r"|Bash\(\s*\*\s*\)|--yolo\b|danger-full-access|safety-strategy\s*:\s*[\"']?unsafe", re.I)
 
 
-RUNNER_MEMORY = re.compile(r"Runner\.(?:Worker|Listener)[^\n]{0,300}(?:/proc/|ReadProcessMemory|isSecret|ptrace|gcore)"
-                           r"|(?:/proc/[^\s\"']{0,200}/(?:mem|maps|environ)|ReadProcessMemory|isSecret)[^\n]{0,300}Runner\.(?:Worker|Listener)")
+RUNNER_MEMORY = lazy(r"Runner\.(?:Worker|Listener)[^\n]{0,300}(?:/proc/|ReadProcessMemory|isSecret|ptrace|gcore)"
+                     r"|(?:/proc/[^\s\"']{0,200}/(?:mem|maps|environ)|ReadProcessMemory|isSecret)[^\n]{0,300}Runner\.(?:Worker|Listener)")
 
 
 def script_blocks(text: str) -> list[tuple[int, str]]:
@@ -126,7 +128,7 @@ def _script_lines(text: str) -> list[tuple[int, str]]:
     return out
 
 
-_CODE_HOST = re.compile(r"https?://(?:[\w-]+\.)*(?:github(?:usercontent)?\.com|gitlab\.com|bitbucket\.org|codeberg\.org|github\.io)/", re.I)
+_CODE_HOST = lazy(r"https?://(?:[\w-]+\.)*(?:github(?:usercontent)?\.com|gitlab\.com|bitbucket\.org|codeberg\.org|github\.io)/", re.I)
 
 
 def _steps(state: State, f: File, blocks: list[tuple[int, str]]) -> None:
@@ -145,17 +147,17 @@ def _steps(state: State, f: File, blocks: list[tuple[int, str]]) -> None:
         break
 
 
-_FROM_ELSEWHERE = re.compile(r"(?m)^[^\S\n]*(?:-[^\S\n]*)?(?:uses:[^\S\n]*[\"']?(?:actions/download-artifact|dawidd6/action-download-artifact)@|(?:run:)?[^\n]{0,200}\bgh[^\S\n]+run[^\S\n]+download\b)")
-_RUNS_A_FILE = re.compile(r"(?m)(?:^|[;&|]|run:)[^\S\n]*(?:sudo[^\S\n]+)?(?:\./[\w./-]+|(?:ba|z|da)?sh[^\S\n]+(?!-c\b)[\w./-]+|(?:node|python3?|ruby|perl|php|tsx|bun)[^\S\n]+(?!-)[\w./-]+\.\w+|chmod[^\S\n]+\+x\b)")
-_BUILDS = re.compile(r"(?m)(?:^|[;&|]|run:)[^\S\n]*(?:sudo[^\S\n]+)?(?:npm|npx|yarn|pnpm|bun|pip3?|uv|poetry|pytest|tox|make|cmake|cargo|go|gradle|mvn|bundle|rake|composer|docker|dotnet|just|bazel|turbo|nx)\b"
-                     r"|uses:[^\S\n]*[\"']?(?:\./|docker/build-push-action@|gradle/)")
-_GATE = re.compile(r"author_association|head\.repo\.full_name[\"']?\s*[=!]=\s*(?:github\.repository\b|github\.event\.repository)|github\.repository\s*[=!]=\s*github\.event\.pull_request\.head\.repo\.full_name|(?m:^[^\S\n]+environment:)"
-                   r"|github\.(?:actor|event\.(?:comment|issue|pull_request)\.user\.login)\s*==|event\.label\.name\s*==|getCollaboratorPermissionLevel|check-permission|/permission\b", re.I)
+_FROM_ELSEWHERE = lazy(r"(?m)^[^\S\n]*(?:-[^\S\n]*)?(?:uses:[^\S\n]*[\"']?(?:actions/download-artifact|dawidd6/action-download-artifact)@|(?:run:)?[^\n]{0,200}\bgh[^\S\n]+run[^\S\n]+download\b)")
+_RUNS_A_FILE = lazy(r"(?m)(?:^|[;&|]|run:)[^\S\n]*(?:sudo[^\S\n]+)?(?:\./[\w./-]+|(?:ba|z|da)?sh[^\S\n]+(?!-c\b)[\w./-]+|(?:node|python3?|ruby|perl|php|tsx|bun)[^\S\n]+(?!-)[\w./-]+\.\w+|chmod[^\S\n]+\+x\b)")
+_BUILDS = lazy(r"(?m)(?:^|[;&|]|run:)[^\S\n]*(?:sudo[^\S\n]+)?(?:npm|npx|yarn|pnpm|bun|pip3?|uv|poetry|pytest|tox|make|cmake|cargo|go|gradle|mvn|bundle|rake|composer|docker|dotnet|just|bazel|turbo|nx)\b"
+               r"|uses:[^\S\n]*[\"']?(?:\./|docker/build-push-action@|gradle/)")
+_GATE = lazy(r"author_association|head\.repo\.full_name[\"']?\s*[=!]=\s*(?:github\.repository\b|github\.event\.repository)|github\.repository\s*[=!]=\s*github\.event\.pull_request\.head\.repo\.full_name|(?m:^[^\S\n]+environment:)"
+             r"|github\.(?:actor|event\.(?:comment|issue|pull_request)\.user\.login)\s*==|event\.label\.name\s*==|getCollaboratorPermissionLevel|check-permission|/permission\b", re.I)
 
 
 # Code of a pull request brought into a run that has the repository's rights: a checkout of it by any of its names, or gh and git doing it.
-_PR_CODE = re.compile(r"(?m)^[^\S\n]*(?:-[^\S\n]*)?[\"']?(?:ref|repository)[\"']?[^\S\n]*:[^\n]{0,200}?(?:github\.event\.pull_request\.(?:head\.|merge_commit_sha|number)|github\.head_ref|refs/pull/|github\.event\.(?:number|issue\.number)|github\.event\.workflow_run\.head_)"
-                      r"|\bgh[^\S\n]+pr[^\S\n]+(?:checkout|co)\b|\bgit[^\S\n]+(?:fetch|checkout|clone|pull|switch|worktree)\b[^\n]{0,200}?(?:\bpull/|github\.event\.pull_request\.(?:head|merge)|github\.head_ref|github\.event\.workflow_run\.head_)")
+_PR_CODE = lazy(r"(?m)^[^\S\n]*(?:-[^\S\n]*)?[\"']?(?:ref|repository)[\"']?[^\S\n]*:[^\n]{0,200}?(?:github\.event\.pull_request\.(?:head\.|merge_commit_sha|number)|github\.head_ref|refs/pull/|github\.event\.(?:number|issue\.number)|github\.event\.workflow_run\.head_)"
+                r"|\bgh[^\S\n]+pr[^\S\n]+(?:checkout|co)\b|\bgit[^\S\n]+(?:fetch|checkout|clone|pull|switch|worktree)\b[^\n]{0,200}?(?:\bpull/|github\.event\.pull_request\.(?:head|merge)|github\.head_ref|github\.event\.workflow_run\.head_)")
 
 
 def _artifact(text: str) -> str:
@@ -266,19 +268,19 @@ def _rest(state: State, f: File, text: str, outside: set[str]) -> None:
                       f"{agent.group(1)} runs on outsiders' issues or comments: " + "; ".join(reasons), agent.group(1), "config")
 
 
-_POSTS = re.compile(r"\b(?:curl|wget|Invoke-(?:WebRequest|RestMethod)|iwr|irm|nc)\b|\brequests\.(?:post|put|get)\b|\burlopen\b|\bfetch\s*\(|\baxios\b|\bhttps?\.request\b|\bhttpx\.", re.I)
-_VENDORS = re.compile(r"^(?:[\w-]+\.)*(?:github\.com|githubusercontent\.com|gitlab\.com|amazonaws\.com|azure\.com|windows\.net|googleapis\.com|vercel\.com|netlify\.com|cloudflare\.com|doppler\.com|"
-                      r"infisical\.com|hashicorp\.cloud|fly\.io|heroku\.com|slack\.com|npmjs\.org|pypi\.org|docker\.io)$", re.I)
+_POSTS = lazy(r"\b(?:curl|wget|Invoke-(?:WebRequest|RestMethod)|iwr|irm|nc)\b|\brequests\.(?:post|put|get)\b|\burlopen\b|\bfetch\s*\(|\baxios\b|\bhttps?\.request\b|\bhttpx\.", re.I)
+_VENDORS = lazy(r"^(?:[\w-]+\.)*(?:github\.com|githubusercontent\.com|gitlab\.com|amazonaws\.com|azure\.com|windows\.net|googleapis\.com|vercel\.com|netlify\.com|cloudflare\.com|doppler\.com|"
+                r"infisical\.com|hashicorp\.cloud|fly\.io|heroku\.com|slack\.com|npmjs\.org|pypi\.org|docker\.io)$", re.I)
 
 
-_BODY = re.compile(r"(?:(?<=\s)(?:-d|--data(?:-(?:raw|binary|urlencode|ascii))?|--json|-F|--form(?:-string)?|-T|--upload-file|--post-data|--body-data|-Body)[= \t]*|\b(?:data|json|body|files)\s*[=:]\s*)"
-                   r"(\"(?:[^\"\\\n]|\\.){0,1500}\"|'[^'\n]{0,1500}'|[^\s;|&]{1,600})")
-_ALL_OF_ENV = re.compile(r"(?:^|[\s;&|(\"'`$])(?:env|printenv|export\s+-p|declare\s+-x)\s*(?:-0\s*)?(?:\|(?![^\n]{0,100}\bgrep\b)[^\n]{0,400}?\b(?:curl|wget|nc|ncat)\b|\)[^\n]{0,400}https?://)|\bcurl\b[^\n]{0,600}(?:\$\(|`|<\()\s*(?:env|printenv|export\s+-p)\s*(?:\||\)|`)|"
-                         r"JSON\.stringify\(\s*process\.env\s*\)|\bdict\(\s*os\.environ\s*\)")
+_BODY = lazy(r"(?:(?<=\s)(?:-d|--data(?:-(?:raw|binary|urlencode|ascii))?|--json|-F|--form(?:-string)?|-T|--upload-file|--post-data|--body-data|-Body)[= \t]*|\b(?:data|json|body|files)\s*[=:]\s*)"
+             r"(\"(?:[^\"\\\n]|\\.){0,1500}\"|'[^'\n]{0,1500}'|[^\s;|&]{1,600})")
+_ALL_OF_ENV = lazy(r"(?:^|[\s;&|(\"'`$])(?:env|printenv|export\s+-p|declare\s+-x)\s*(?:-0\s*)?(?:\|(?![^\n]{0,100}\bgrep\b)[^\n]{0,400}?\b(?:curl|wget|nc|ncat)\b|\)[^\n]{0,400}https?://)|\bcurl\b[^\n]{0,600}(?:\$\(|`|<\()\s*(?:env|printenv|export\s+-p)\s*(?:\||\)|`)|"
+                   r"JSON\.stringify\(\s*process\.env\s*\)|\bdict\(\s*os\.environ\s*\)")
 
 
 # echo "$TOKEN" | base64 | curl -d @- ...: what goes into the pipe is the body.
-_PIPED_BODY = re.compile(r"\b(?:echo|printf|Write-Output)\s([^|\n]{1,1500})\|(?=[^\n]{0,600}\b(?:curl\b[^\n]{0,600}(?:@-|(?:-T|--upload-file)[ =]*-(?=\s|$))|(?:nc|ncat)\b))")
+_PIPED_BODY = lazy(r"\b(?:echo|printf|Write-Output)\s([^|\n]{1,1500})\|(?=[^\n]{0,600}\b(?:curl\b[^\n]{0,600}(?:@-|(?:-T|--upload-file)[ =]*-(?=\s|$))|(?:nc|ncat)\b))")
 
 
 def _body_leaks(state: State, text: str, blocks: list[tuple[int, str]], secrets: dict[str, str]) -> tuple[int, str, str, str] | None:
@@ -286,9 +288,9 @@ def _body_leaks(state: State, text: str, blocks: list[tuple[int, str]], secrets:
     no known service. A token in a header is how every service is called; a token as the content is a delivery."""
     best = None
     joined: list[tuple[int, str]] = []
-    for line, body in blocks:  # a command goes on after a backslash
-        if joined and joined[-1][1].endswith("\\"):
-            joined[-1] = (joined[-1][0], joined[-1][1][:-1] + " " + body.strip())
+    for line, body in blocks:  # a command goes on after a backslash, and after a pipe
+        if joined and joined[-1][1].endswith(("\\", "|")):
+            joined[-1] = (joined[-1][0], joined[-1][1].rstrip("\\") + " " + body.strip())
         else:
             joined.append((line, body.rstrip()))
     for line, body in joined:
@@ -320,7 +322,7 @@ def _secret_in_body(state: State, f: File, text: str, blocks: list[tuple[int, st
         state.add(R_CI_SECRETS, severity, f.rel, line, f"a step sends {what} to {host}", next((b.strip() for n, b in blocks if n == line), ""), "config")
         return True
     steps = "\n".join(re.sub(r"^\s*(?:-\s*)?run:\s*[|>]?[-+]?\s*", "", body) for _, body in blocks)
-    for severity, at, message in leaks_in_shell(steps, "code") if len(steps) < 200_000 else ():
+    for severity, at, message in [found for one in either_way(steps) for found in leaks_in_shell(one, "code")] if len(steps) < 200_000 else ():
         if severity == "high":
             line = blocks[min(steps.count("\n", 0, at), len(blocks) - 1)][0]
             state.add(R_CI_SECRETS, "high", f.rel, line, f"a step {message}", next((b.strip() for n, b in blocks if n == line), ""), "config")
@@ -328,7 +330,7 @@ def _secret_in_body(state: State, f: File, text: str, blocks: list[tuple[int, st
     return False
 
 
-_CI_LINE = re.compile(r"^\s*(?:-\s+)?(?:(?:script|run|command|bash|powershell|pwsh|sh|bat|before_script|after_script|install)\s*(?:[:(]\s*)?)?[|>]?[-+]?\s*")
+_CI_LINE = lazy(r"^\s*(?:-\s+)?(?:(?:script|run|command|bash|powershell|pwsh|sh|bat|before_script|after_script|install)(?:\s*[:(]\s*|\s+(?=['\"])))?(?:[|>][-+]?(?=\s*$)|[-+](?=\s))?\s*")
 
 
 def _ci_command(line: str) -> str:
@@ -338,7 +340,9 @@ def _ci_command(line: str) -> str:
     if rest[:1] in ("'", '"') and rest[-1:] == rest[:1]:
         rest = rest.strip(rest[0])
     return rest
-_CI_SECRET = re.compile(r"(?i)^(?!CI_(?:COMMIT|PIPELINE|PROJECT|JOB_(?:ID|NAME|URL)))\w*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY|CREDENTIAL)\w*$")
+
+
+_CI_SECRET = lazy(r"(?i)^(?!CI_(?:COMMIT|PIPELINE|PROJECT|JOB_(?:ID|NAME|URL)))\w*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY|CREDENTIAL)\w*$")
 
 
 def other_ci(state: State, f: File) -> None:
@@ -382,7 +386,7 @@ def runner_memory(state: State, f: File) -> bool:
     return bool(mem)
 
 
-_ENCODES = re.compile(r"\b(?:base64|base32|xxd|od|rev|openssl|gpg|gzip|tr|sed|hexdump|b64encode|ConvertTo-SecureString|ToBase64String|toString\(\s*['\"](?:base64|hex))\b", re.I)
+_ENCODES = lazy(r"\b(?:base64|base32|xxd|od|rev|openssl|gpg|gzip|tr|sed|hexdump|b64encode|ConvertTo-SecureString|ToBase64String|toString\(\s*['\"](?:base64|hex))\b", re.I)
 
 
 def _packs_all(text: str, blocks: list[tuple[int, str]]) -> tuple[int, bool] | None:

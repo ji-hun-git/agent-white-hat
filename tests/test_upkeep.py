@@ -17,6 +17,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 
 from pah import agents, checkup, ci, incidents, install, mcp_server, ownsettings, protect, report, scan, watch  # noqa: E402
 from pah.model import Finding, Report  # noqa: E402

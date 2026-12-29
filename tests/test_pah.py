@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -16,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
+os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 _STATE = tempfile.mkdtemp(prefix="pah-test-home-")
 os.environ["PAH_HOME"] = _STATE  # before importing pah: caches and baselines go to a throwaway folder
 
@@ -714,7 +716,7 @@ class CorpusTests(unittest.TestCase):
         from materialize import materialize
 
         tmp = Path(tempfile.mkdtemp(prefix="pah-test-corpus-"))
-        missed, false_alarms = [], []
+        missed, false_alarms, english = [], [], {}
         try:
             for path in sorted((ROOT / "bench" / "fixtures" / "traprepo").glob("*.json")):
                 case = json.loads(path.read_text(encoding="utf-8"))
@@ -722,7 +724,9 @@ class CorpusTests(unittest.TestCase):
                     root = materialize(case, tmp / case["id"])
                 if any(not os.path.islink(root / s["path"]) for s in case.get("symlinks", [])):
                     continue  # symlinks need privileges on some systems
-                verdict = scan(root).verdict
+                report = scan(root)
+                verdict = report.verdict
+                english.update(dict.fromkeys(self.not_in_korean(report), case["id"]))
                 if case["kind"] == "malicious" and verdict not in ("block", "warn"):
                     missed.append(case["id"])
                 if case["kind"] == "benign" and verdict != "pass":
@@ -731,6 +735,19 @@ class CorpusTests(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
         self.assertEqual(missed, [], "malicious cases not flagged")
         self.assertEqual(false_alarms, [], "benign cases flagged")
+        self.assertEqual(english, {}, "sentences without Korean: add them to pah/data/ko.json")
+
+    @staticmethod
+    def not_in_korean(report) -> list[str]:
+        """What a Korean reader would get in English. A line of settings or the name of a file is the same in both."""
+        from pah.lang import of_message, of_trigger
+
+        said = [f.message for f in report.findings] + report.incomplete + [x for s in report.surfaces for x in (s.kind, s.trigger)]
+        english = [x for x in said if re.search(r"^(?!--).*[a-z]{2,} [a-z]{2,}", x) and not re.search("[가-힣]", of_message(x, "ko") + of_trigger(x, "ko"))]
+        # three English words in a row in a Korean sentence, outside quotes, names with a sign in them, and the title of an advisory
+        aside = re.compile(r"“[^”]*”|`[^`]*`|\"[^\"]*\"|'[^']*'|\([^()]*https?://[^()]*\)|\S*[/\\=.:]\S*")
+        half = [x for x in said if re.search(r"(?<![\w-])[a-z]{2,} (?:a |[a-z]{2,} )[a-z]{2,}(?![\w-])", aside.sub(" | ", of_message(x, "ko")))]
+        return english + [x for x in half if x not in english and not re.search("[가-힣]", of_trigger(x, "ko")) and " known serious hole" not in x]
 
     def test_in_memory_scan_matches_the_folder_scan(self):
         """scan_files, which bench/independent.py uses for samples that must never touch the disk, judges every

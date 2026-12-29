@@ -33,4 +33,4 @@ Related skills: **malware-audit** (find out what suspicious code really does), *
 
 ## Reading a report
 
-Each finding has a rule id (see `docs/rules.md`), a severity, a file and line, and the evidence. "Runs without being read" lists what would execute on its own and what triggers it. Explain findings in the user's language, cite the evidence, and do not soften a BLOCK.
+Each finding has a rule id (see `docs/rules.md`), a severity, a file and line, and the evidence. The first line is the verdict and what to do about it, "What decided it" holds the findings behind it, and "Runs on its own, without anybody reading it" lists what would execute and what triggers it. The text follows the language of the computer: `--lang en` gives English, and `--json` is the same everywhere. Explain findings in the user's language, cite the evidence, and do not soften a BLOCK.

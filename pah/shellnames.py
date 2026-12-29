@@ -12,6 +12,7 @@ import shlex
 
 from .lazyre import lazy
 
+MAY_RUN = "what-may-be-run"  # psread.as_shell() writes it before texts of which nobody can tell whether they are what `iex $made` runs
 LIMIT = 40_000  # longer texts are scripts with their own readers; an agent's command is far shorter
 WORDCHAR = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-./")
 _ESC = lazy(r"\\(?:([0-7]{1,3})|x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|c(.)|([abeEfnrtv\\'\"?]))", re.S)
@@ -28,6 +29,66 @@ def _escaped(body: str) -> str:
             return chr(int(code, 16)) if int(code, 16) < 0x110000 else ""
         return chr(ord(control) & 31) if control else _SIMPLE.get(simple, simple)
     return _ESC.sub(one, body)
+
+
+_MARKS = lazy(r"[\\'\"()}`]|\$\{|<<-?(?![<(])|(?<![^\s;&|({])#")
+_ANSI = lazy(r"(?:[^'\\]|\\.)*", re.S)
+_DOCUMENT_ENDS = lazy(r"[^\S\n]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|(\\)?([\w.+-]+))")
+
+
+def ticks_as_brackets(text: str, within: str = "(") -> str:
+    """`...` written as $(...), as a Unix shell reads it: what stands between has quotation marks of its own, and \\` \\$ \\\\ in it stand for ` $ \\.
+    within: "<" for the text of a here-document, in which a quotation mark is a letter like any other."""
+    if "`" not in text:
+        return text
+    out: list[str] = []
+    last = at = 0
+    stack: list[str] = [within]
+    document: tuple[int, int, int, bool] | None = None  # the line on which it is announced ends, it begins, it ends, and whether anything in it is filled in
+    while m := _MARKS.search(text, at):
+        if document and m.start() > document[0]:
+            _, begin, end, filled = document
+            if filled:
+                out += [text[last:begin], ticks_as_brackets(text[begin:end], "<")]
+                last = end
+            at, document = end, None
+            continue
+        sign, at, top = m.group(), m.end(), stack[-1]
+        code = top == "("
+        if sign == "\\":
+            at += 1
+        elif sign == "'":
+            if code:
+                at = _ANSI.match(text, at).end() if text[m.start() - 1:m.start()] == "$" else at
+                if (at := text.find("'", at) + 1) == 0:
+                    break
+        elif sign == '"':
+            if top == '"':
+                stack.pop()
+            elif top != "<":
+                stack.append(sign)
+        elif sign == "(" and (code or text[m.start() - 1:m.start()] == "$") or sign == "${":
+            stack.append(sign[-1])
+        elif len(stack) > 1 and (sign == ")" and code or sign == "}" and top == "{"):
+            stack.pop()
+        elif sign == "`":
+            end = at
+            while (end := text.find("`", end)) >= 0 and (len(text[at:end]) - len(text[at:end].rstrip("\\"))) % 2:
+                end += 1
+            if end < 0:
+                break
+            body = (_IN_QUOTES if '"' in stack else _IN_TICKS).sub(r"\1", text[at:end])
+            out += [text[last:m.start()], "$(", ticks_as_brackets(body), "\n)" if "#" in body else ")"]
+            last = at = end + 1
+        elif code and sign == "#":
+            if (at := text.find("\n", at)) < 0:
+                break
+        elif code and sign[:2] == "<<" and document is None and (word := _DOCUMENT_ENDS.match(text, at)):
+            line = text.find("\n", word.end())
+            end = text.find("\n" + (word.group(1) or word.group(2) or word.group(4)), line) if line >= 0 else -1
+            if end >= 0:
+                at, document = word.end(), (line, line + 1, max(end, line + 1), word.group(4) is not None and not word.group(3))
+    return "".join(out) + text[last:]
 
 
 def _quoted(text: str) -> str:
@@ -53,6 +114,9 @@ def plain_quotes(text: str) -> str:
             while j < n and text[j] != '"':
                 j += 2 if text[j] == "\\" else 1
             i = j + 1
+        elif c == "#" and (not i or text[i - 1] in " \t\n;&|("):  # don't
+            j = text.find("\n", i)
+            i = n if j < 0 else j
         elif c == "$" and text.startswith("$'", i):
             j = i + 2
             while j < n and text[j] != "'":
@@ -76,24 +140,33 @@ def _split(text: str) -> list[str]:
         return text.split()
 
 
+_IN_TICKS = lazy(r"\\([\\`$])")
+_IN_QUOTES = lazy(r"\\([\\`$\"])")
 _ARRAY = lazy(r"(?<![\w$])([A-Za-z_]\w{0,60})\+?=\(([^()\n]{0,2000})\)")
 _SET = lazy(r"(?<![\w-])set\s+--?\s+([^;&|\n]{1,2000})")
-_READ = lazy(r"(?<![\w-])read\s+(?:-\w+\s+){0,4}([A-Za-z_]\w*(?:[ \t]+[A-Za-z_]\w*){0,5})\s*<<<\s*(\"[^\"\n]{0,400}\"|'[^'\n]{0,400}'|[^\s;&|]{1,400})")
-_PUT = lazy(r"(?<![\w-])(?:export|local|readonly|(?:declare|typeset)(?:\s+-\w+)*)\s+([A-Za-z_]\w*)=(\"[^\"`\n]{0,400}\"|'[^'\n]{0,400}'|[^\s;&|\"'`]{0,400})")
 _FUNCTION = lazy(r"(?<![\w$-])(?:function\s+)?([A-Za-z_][\w-]{0,60})\s{0,5}\(\s{0,3}\)\s{0,5}\{([^{}]{0,4000}(?:\$\{[^{}]{0,80}\}[^{}]{0,4000}){0,20})\}")
 _LOOP = lazy(r"(?<![\w-])for\s+([A-Za-z_]\w*)\s+in\s+([^;\n]{1,400})[;\n]\s*do\b(.{0,4000}?)\bdone\b", re.S)
 _PRINTED = lazy(r"\$\(\s*((?:printf|echo|which|command\s+-v|type\s+-p)\s+[^()`$|;&\n]{1,200})\)|`\s*((?:printf|echo|which|command\s+-v)\s+[^()`$|;&\n]{1,200})`")
 _EXPANSION = lazy(r"\$\{(!?)([A-Za-z_]\w*|[1-9])(?:(:?[-=+])([^{}]{0,200})|:\s?(-?\d{1,4})(?::(-?\d{1,4}))?|(##?|%%?)([^{}]{1,100})|(//?)([^{}/]{1,100})/?([^{}]{0,100})|(\^\^?|,,?))?\}")
 _ALL_ARGS = lazy(r"\"?\$(?:\{[@*]\}|[@*])\"?")
-_ONE_ARG = lazy(r"\$(?:\{([1-9])\}|([1-9])(?!\d))")
+_ONE_ARG = lazy(r"(\")?\$(?:\{([1-9])\}|([1-9])(?!\d))(?(1)\")")
+_ITS_NAME = lazy(r"(\")?\$(?:\{0\}|0(?!\d))(?(1)\")")
 _GLOBBED = lazy(r"(?:(?<=[|;&(\n])|^)([^\S\n]{0,9}(?:(?:sudo|exec|command|env|nohup|time)[^\S\n]+)?)((?:/[\w.*?\[\]-]{1,60}){1,8})(?=[\s;|&)]|$)")
 # The programs a hidden name is hidden for.
 DANGEROUS = ("curl", "wget", "bash", "sh", "zsh", "dash", "rm", "nc", "ncat", "netcat", "python3", "python", "node", "perl", "ruby", "php", "base64", "eval", "cat", "dd", "scp", "ssh", "socat", "openssl", "sudo", "chmod", "crontab", "tar", "env")
 
 
-def _with_arguments(body: str, words: list[str]) -> str:
+def with_arguments(body: str, words: list[str], name: str = "") -> str:
+    """The body of a script or a function with $1, $2, "$@" and, when name says it, $0 filled in."""
+    if name:
+        body = _ITS_NAME.sub(lambda m: _quoted(name) if m.group(1) else name, body)
     body = _ALL_ARGS.sub(lambda m: " ".join(map(_quoted, words)), body)
-    return _ONE_ARG.sub(lambda m: _quoted(words[int(m.group(1) or m.group(2)) - 1]) if len(words) >= int(m.group(1) or m.group(2)) else "", body)
+
+    def one(m: re.Match) -> str:
+        n = int(m.group(2) or m.group(3)) - 1
+        word = words[n] if n < len(words) else ""
+        return _quoted(word) if m.group(1) or not set(word) & set(" \t") else word  # without quotation marks it falls apart into words
+    return _ONE_ARG.sub(one, body)
 
 
 def _expand(m: re.Match, values: dict[str, str]) -> str:
@@ -149,19 +222,10 @@ def _program(m: re.Match) -> str:
     return m.group(1) + found if found else m.group()
 
 
-def named(text: str, values: dict[str, str]) -> str:
-    """The text with program names and words filled in from arrays, positional parameters, functions, loops, read and expansions."""
+def named(text: str) -> str:
+    """The text with program names and words filled in from arrays, positional parameters, functions, loops and expansions. Variables are filled in before (varflow.py)."""
     if len(text) > LIMIT or not any(c in text for c in "$`*?["):
         return text
-    values = dict(values)
-    values.setdefault("BASH", "bash")
-    for m in _PUT.finditer(text) if "=" in text else ():
-        if "$" not in m.group(2):
-            values[m.group(1)] = m.group(2).strip("\"'")
-    for m in _READ.finditer(text) if "<<<" in text else ():
-        names, words = m.group(1).split(), m.group(2).strip("\"'").split()
-        for n, name in enumerate(names):
-            values[name] = " ".join(words[n:]) if n == len(names) - 1 else words[n] if n < len(words) else ""
     if "`" in text or "$(" in text:
         text = _PRINTED.sub(_printed, text)
     arrays = {m.group(1): _split(m.group(2)) for m in _ARRAY.finditer(text)} if "=(" in text else {}
@@ -175,21 +239,18 @@ def named(text: str, values: dict[str, str]) -> str:
         if not re.search(r"\$[\d@*{]", body):
             continue
         calls = list(re.finditer(rf"(?:(?<=[;&|\n(}}])|(?<=[;&|\n(}}] ))[^\S\n]*{re.escape(name)}[^\S\n]+([^;&|\n()]{{1,400}})", text[m.end():]))[:6]
-        text += "".join("\n" + _with_arguments(body, _split(call.group(1))).strip("; \n") for call in calls)
+        text += "".join("\n" + with_arguments(body, _split(call.group(1))).strip("; \n") for call in calls)
     m = _SET.search(text)
     if m:
-        text = text[:m.end()] + _with_arguments(text[m.end():], _split(m.group(1)))
+        text = text[:m.end()] + with_arguments(text[m.end():], _split(m.group(1)))
     for m in list(_LOOP.finditer(text))[:6]:
         name, words, body = m.groups()
         used = re.compile(rf"\$(?:\{{{name}\}}|{name}\b)")
         if re.search(rf"(?:^|[|;&(\n])[^\S\n]*\"?\$(?:\{{{name}\}}|{name}\b)", body):  # the loop goes over programs
             text += "".join("\n" + used.sub(lambda _, w=w: w, body).strip("; \n") for w in _split(words)[:6])
     if "${" in text:
-        text = _EXPANSION.sub(lambda m: _expand(m, values), text)
+        text = _EXPANSION.sub(lambda m: _expand(m, {"BASH": "bash"}), text)
     text = re.sub(r"\$BASH\b(?!_)", "bash", text)
-    for name, value in values.items():
-        if len(value) <= 400 and f"${name}" in text:
-            text = re.sub(rf"\${name}\b", lambda m, value=value: value, text)
     if re.search(r"/[\w.-]*[*?\[]", text):
         text = _GLOBBED.sub(_program, text)
     return text[:4 * LIMIT]

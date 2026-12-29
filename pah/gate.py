@@ -39,6 +39,8 @@ from .model import rank
 LONGEST = 64 * 1024 * 1024  # bytes of one message
 MOST_WAITING = 1000  # messages the server has not read yet
 INSTRUCTIONS = "(instructions)"  # no tool can have this name: gatewords.good_name
+HEADER = "PAH_GATE_HEADER_"  # and a number: a header for a server that is reached over HTTP
+ADDRESS = "PAH_GATE_ADDRESS"  # an address with a key in it is no more for the command line than a header is
 _META_VERSION = "io.modelcontextprotocol/protocolVersion"
 # Reasons for which a tool does not run, in words the model may read. Nothing the server wrote may stand in them, not even the name of a
 # parameter: the model would hear it in the gate's voice.
@@ -60,9 +62,9 @@ def folder() -> Path:
     return guard.HOME / "gate"
 
 
-_VERSION = re.compile(r"(?<=[\w)\]])(?:@|==|~=|>=)(?:v?\d[\w.+-]*|latest|next)$")
+_VERSION = lazy(r"(?<=[\w)\]])(?:@|==|~=|>=)(?:v?\d[\w.+-]*|latest|next)$")
 _RUNNERS = {"npx", "uvx", "pipx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "uv", "deno"}
-_SCRIPT = re.compile(r"(?:^\.{1,2})?[\\/]|\.(?:[cm]?[jt]sx?|pyw?|rb|sh|jar|exe|dll|ps1)$", re.I)
+_SCRIPT = lazy(r"(?:^\.{1,2})?[\\/]|\.(?:[cm]?[jt]sx?|pyw?|rb|sh|jar|exe|dll|ps1)$", re.I)
 
 
 def _plain_start(start: list[str]) -> list[str]:
@@ -769,7 +771,7 @@ class Gate:
 
 
 _PLACE = {"tools/call": "content", "tasks/result": "content", "prompts/get": "messages", "resources/read": "contents"}
-_BASE64 = re.compile(r"[A-Za-z0-9+/=_\s-]*")
+_BASE64 = lazy(r"[A-Za-z0-9+/=_\s-]*")
 
 
 def _texts_of(value) -> list[str]:
@@ -888,7 +890,7 @@ def environment(only: list[str] | None) -> tuple[dict[str, str], list[str]]:
     return {k: v for k, v in env.items() if k not in out}, sorted(out)
 
 
-_CMD_SPECIAL = re.compile(r"([()\][%!^\"`<>&|;, *?])")
+_CMD_SPECIAL = lazy(r"([()\][%!^\"`<>&|;, *?])")
 
 
 def command_line(program: str, args: list[str]) -> list[str] | str:
