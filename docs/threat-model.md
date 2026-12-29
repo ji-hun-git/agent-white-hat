@@ -101,6 +101,11 @@ tokens, which infostealers now collect on purpose.
   program, an agent's write to it is refused or put to you, and `pah watch check` shows when it changed. A program that
   already runs as you can still replace the note, the interpreter or the hook's registration; the launcher runs what it
   finds.
+- **A program can still work out a path that nobody can read in it.** What a command or a script does to an agent's settings
+  is seen when the path is written out, put together from pieces or kept in a name. A path that comes out of a file, an
+  argument or a calculation is not. A second name for the settings (a hard or symbolic link) is recognised when it is made by
+  a command, and later when a command or the file tool writes to it; a program that writes to it by itself is not seen, but
+  `pah watch check` shows that the settings changed.
 - **Trust is given to a folder, not to its content.** `pah trust` stops the scans of one project. It does not reach a
   repository cloned inside that project, a home folder or a drive, but files that arrive in the project's own folders
   later are covered: what a session writes there is still judged when it starts, what you unpack there yourself is not.

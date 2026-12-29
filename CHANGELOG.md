@@ -43,6 +43,11 @@ a trusted project and refuses a home folder or a drive: if you trusted a folder 
 **`pah log verify --anchor` lists every entry added since the anchor.** An entry that another program added in `pah`'s own form verified and was not mentioned; now you see each one and say which were you.
 An empty anchor used to be skipped with an OK and is now an error, and an entry with a line break or an unusual detail in it can no longer look like another entry or end `pah log` with an error.
 
+**Three ways to change an agent's settings without a question are closed.** A program typed into a command (`python3 -c`, `node -e`, a here-document, `echo ... | python3`) is now read as the file it could have
+been, so a path put together from pieces or quotes written with backslashes no longer hide what it does; the same goes for deleting a home folder or sending keys away from such a program. The guard asks before the
+settings get a second name (`ln`, `cp -l`, `mklink`, `New-Item`, `fsutil`), and when something is written to a second name that is there already. Reading the settings or copying them out stays quiet: of 1,500
+commands that agents had typed while working on this project, it asks about 3 more than before, all of them tests with samples of malware in them.
+
 **Fewer ways for a scan to pass what it did not read.** A file that a package runs when it is imported, and that is longer than some checks read, now makes the scan INCOMPLETE instead of PASS. Scripts
 saved as UTF-32 are read, and Python's encoding line is found behind a long first line. A repository that sets this guard's own switches in an editor's terminal settings, `.envrc` or `.env` is blocked
 (`PAH-A004`). The guard asks before an agent's settings file is emptied or renamed, a hook time limit that no clock can hold no longer ends the hook with an error, and a bundle that takes back a shield

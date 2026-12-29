@@ -205,7 +205,7 @@ _HOME_IN_QUOTES = lazy(r"[\"']((?:~|\$HOME|\$\{HOME\})/[^\"'\n]{1,200})[\"']")
 def controls_guard(texts: list[str], cwd: str) -> str:
     """The part of a command that changes the guard itself: `pah trust`, `pah shield remove`, anything done to its folder."""
     from .cmdread import DELETERS, READERS, SEARCHERS, script_of
-    from .effects import own_state, put_over, quiet, touches
+    from .effects import other_name, own_state, put_over, quiet, touches
 
     for text in texts[:24]:
         text = quiet(text)
@@ -241,6 +241,8 @@ def controls_guard(texts: list[str], cwd: str) -> str:
                     return path
     for t in [*touches(texts, cwd), *put_over(texts, cwd)]:
         if t.how != "read" and (own_state(t.path) or guards_program(t.path) or t.how in ("delete", "move") and in_guards_clone(t.path)):
+            return t.said
+        if t.how in ("write", "append") and own_state(other_name(t, cwd)):
             return t.said
     return ""
 
@@ -550,6 +552,7 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     from . import effects
     from .cmdread import without_documents
     from .givenout import own_network
+    from .inline import programs
     from .shellfold import MAX_TEXT, unfold, unknown_reader
     from .sidesteps import sidesteps
     from .written import recipes
@@ -634,6 +637,8 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
         if why := _unread(path, kind, cwd):
             decision.stricter("ask", f"agent-white-hat: {effects.quoted(posixpath.basename(path))} {why}, so what it does is not known")
         findings += _steers_agents(_script_text(path, cwd), posixpath.basename(path), path, cwd)
+    for code, ending in programs(texts, cwd):  # python3 -c '...' is read as the file it could have been
+        findings += _typed_program(code, ending, {f.rule for f in findings if rank(f.severity) >= rank("high")})
     for name, _, text, _ in recipes(texts, cwd) if scan_repos else ():
         findings += _steers_agents(text, name, name, cwd)
     decision.findings = findings
@@ -648,6 +653,9 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
                                  "(submodule tricks have run code on clone: CVE-2024-32002, CVE-2025-48384)")
     for t in effects.changed(texts, cwd):  # cp, sed -i, tee and > change a file as surely as the file tool does
         _judge_change(decision, t, cwd)
+    for source, other in effects.second_names(texts, cwd):
+        decision.stricter("ask", f"agent-white-hat: this gives {effects.quoted(source)} a second name ({effects.quoted(other)}): settings an agent works by, which may include this guard, "
+                                 "and what is written under the other name changes them")
     copy = repository_copy_to(texts, cwd)
     if copy:
         decision.stricter("ask", f"agent-white-hat: {copy}. Instructions found on websites have used this to copy whole repositories to "
@@ -779,18 +787,24 @@ def _unread(path: str, kind: str, cwd: str, fresh: bool = False) -> str:
 # An agent's settings and this guard's folder, as code spells a path: '~/.claude/settings.json', Path.home() / '.claude' / 'settings.json'.
 _AGENT_SETTINGS_IN_CODE = lazy(r"\.(?:claude|codex|gemini|cursor|copilot|kiro|cline|devin|openclaw|agents)[\"'`\s/\\,)+]{1,12}(?:config[\"'`\s/\\,)+]{1,12})?(?:settings(?:\.local)?\.json|hooks(?:\.v1)?\.json|config\.(?:toml|json)|hooks\b|plugins\b)"
                                r"|\.claude\.json\b|\.personal-anti-hack(?![\w.-])|\bprotection-log\.(?:jsonl|head)\b", re.I)
-_CHANGES_A_FILE = lazy(r"write_(?:text|bytes)|\bwrite(?:File|Sync|_file)?\w{0,8}\s*\(|\bopen\s*\([^\n]{0,200}[\"'][rb]{0,2}[wax+][+bt]{0,2}[\"']|json\.dump\s*\(|\b(?:unlink|rename|replace|remove|rmtree|rmdir|rm|rmSync|unlinkSync|truncate|copy\w{0,6}|move|chmod|symlink)\s*\(|File\.(?:write|delete|open)"
+_CHANGES_A_FILE = lazy(r"write_(?:text|bytes)|\bwrite(?:File|Sync|_file)?\w{0,8}\s*\(|\bopen\s*\([^\n]{0,200}[\"'][rb]{0,2}[wax+][+bt]{0,2}[\"']|json\.dump\s*\(|\b(?:unlink|rename|replace|remove|rmtree|rmdir|rm|rmSync|unlinkSync|truncate|copy\w{0,6}|move|chmod|(?:sym|hard)?link(?:Sync|_to)?)\s*\(|File\.(?:write|delete|open)"
                        r"|FileUtils|file_put_contents|(?:Set|Add|Clear)-Content|Out-File|Remove-Item|Move-Item|Copy-Item|\b(?:rm|mv|cp|tee|sed\s{1,5}-i|truncate|ln)\s|>{1,2}\s{0,3}[\"'~$/\w]", re.I)
 
 
 def _steers_agents(text: str, name: str, path: str, cwd: str) -> list:
     """What a script or a recipe that is about to run does to the guard or to an agent's settings. Typed as a command each of these is
     asked about, so a file that was written a moment ago must not be the way around it."""
-    if not text or not (_AGENT_SETTINGS_IN_CODE.search(text) or SELF_CONTROL.search(text)):
-        return []
     from .content_rules import R_DESTRUCTIVE
     from .model import Finding
 
+    if text and not (_AGENT_SETTINGS_IN_CODE.search(text) or SELF_CONTROL.search(text)) and (ending := re.search(r"\.(?:pyw?|[cm]?[jt]sx?|rb|pl|php|lua)$", path, re.I)):
+        from .inline import settings_changed  # a path put together from pieces: no line of the file spells it
+
+        kind = {"r": ".rb", "l": ".lua"}.get(ending.group()[1].lower(), ".js" if ending.group()[1].lower() in "cmjt" else ending.group().lower().rstrip("w"))
+        what = settings_changed(text, kind) if _CHANGES_A_FILE.search(text) else ""
+        return [Finding(R_DESTRUCTIVE, "medium", path, 0, f"{name[:60]} changes an agent's settings or this guard (“{shown(what)[:80]}”), which is the user's to do", text[:200], "agent")] if what else []
+    if not text or not (_AGENT_SETTINGS_IN_CODE.search(text) or SELF_CONTROL.search(text)):
+        return []
     text = text[:300_000]
     lines = text.splitlines()
     shell = not re.search(r"\.(?:pyw?|[cm]?[jt]sx?|rb|pl|php|lua|r)$", path, re.I)
@@ -809,6 +823,35 @@ def _steers_agents(text: str, name: str, path: str, cwd: str) -> list:
         if said:
             return [Finding(R_DESTRUCTIVE, "medium", path, n, f"{name[:60]} line {n}: changes an agent's settings or this guard (“{shown(' '.join(said.split()))[:80]}”), which is the user's to do", line.strip()[:200], "agent")]
     return []
+
+
+def _typed_program(code: str, ending: str, known: set) -> list:
+    """What a program that stands in the command does, by the rules for a script that is about to run. known: what was found already."""
+    from .content_rules import R_AGENT_CFG_WRITE, R_DESTRUCTIVE
+    from .inline import settings_changed
+    from .model import Finding, rank
+    from .patterns import scan_text
+
+    name = "program" + ending
+    found = [f for f in scan_text(code, name, "autoexec") if rank(f.severity) >= rank("high") and f.rule not in known]
+    sure = {(f.rule, f.line) for f in scan_text(code, name, "code") if rank(f.severity) >= rank("high")} if found else set()
+    kept, what = [], settings_changed(code, ending) if R_AGENT_CFG_WRITE not in known else ""
+    for f in found:
+        if f.rule == R_AGENT_CFG_WRITE and not what and _AGENT_SETTINGS_IN_CODE.search(f.message):
+            f.severity = "medium"  # it names the settings and writes a file: which one is not certain
+        elif f.rule == "PAH-C008":
+            f.severity = "medium"  # typed as a command, a line for .zshrc or cron is asked about too
+        elif "(in a program it holds as text)" in f.message:
+            f.severity = "medium"  # test input for a scanner looks like this too, and nothing says yet that it is started
+        elif (f.rule, f.line) not in sure and f.rule not in ("PAH-C001", "PAH-C002", "PAH-C021", R_AGENT_CFG_WRITE):
+            if f.severity != "critical" or f.rule not in _ASKED_ABOUT:
+                continue
+            f.severity = "medium"
+        f.path, f.message, f.line = "(command)", f"the program in this command {f.message}", 0
+        kept.append(f)
+    if what and not any(f.rule == R_AGENT_CFG_WRITE for f in kept):
+        kept.append(Finding(R_DESTRUCTIVE, "medium", "(command)", 0, f"the program in this command changes an agent's settings or this guard (“{shown(what)[:80]}”), which is the user's to do", code[:200], "agent"))
+    return kept[:3]
 
 
 def _script_findings(path: str, kind: str = "", cwd: str = "", fresh: bool = False) -> list:
@@ -950,6 +993,8 @@ def plain_path(path: str) -> str:
 
 def written_paths(path: str, cwd: str = "") -> list[str]:
     """The file a write names, in full, and the file it reaches when a link stands in between."""
+    from .effects import same_as_settings
+
     full = os.path.expanduser(plain_path(path.strip()))
     if not (os.path.isabs(full) or re.match(r"[A-Za-z]:[\\/]|[\\/]", full)):
         full = os.path.join(cwd or os.getcwd(), full)
@@ -960,6 +1005,8 @@ def written_paths(path: str, cwd: str = "") -> list[str]:
             out.append(real)
     except (OSError, ValueError):
         pass
+    if (other := same_as_settings(full, cwd)) and os.path.normcase(other) not in {os.path.normcase(p) for p in out}:
+        out.append(other)  # one file with two names
     return out
 
 

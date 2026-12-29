@@ -9,6 +9,7 @@ import fnmatch
 import os
 import posixpath
 import re
+import stat
 from dataclasses import replace
 from functools import lru_cache
 
@@ -56,6 +57,49 @@ _AGENT_FOLDER = lazy(r"(?:^|/)\.(?:claude|codex|gemini|cursor|copilot|kiro|cline
 def agent_folder(path: str) -> bool:
     """A folder that holds an agent's settings and hooks, as a whole."""
     return bool(_AGENT_FOLDER.search(path))
+
+
+_SETTINGS = lazy(r"(?:^|/)\.(?:claude|codex|gemini|cursor|copilot|kiro|cline|devin|openclaw|agents)/(?:config/)?(?:settings(?:\.local)?\.json|hooks(?:\.v1)?\.json|config\.(?:toml|json)|hooks(?:/|$)|plugins(?:/|$))|(?:^|/)\.claude\.json$", re.I)
+_SETTINGS_NAMES = ("settings.json", "settings.local.json", "hooks.json", "config.toml", "config.json")
+
+
+def settings(path: str) -> bool:
+    """A file or a folder that decides what an agent may do, also when a wildcard names it. Instructions, skills and commands are not."""
+    if agent_folder(path) or own_state(path) or _SETTINGS.search(path):
+        return True
+    folder, _, name = path.rpartition("/")
+    return bool(re.search(r"[*?\[]", name)) and agent_folder(folder) and any(fnmatch.fnmatch(n, name.lower()) for n in _SETTINGS_NAMES)
+
+
+_KEPT_IN = {".claude": ("settings.json", "settings.local.json"), ".codex": ("config.toml", "hooks.json"), ".gemini": ("settings.json",), ".cursor": ("mcp.json", "hooks.json"), ".copilot": ("config.json", "hooks.json"),
+            ".agents": ("hooks.json",), ".devin": ("config.json", "hooks.v1.json"), ".": (".claude.json", ".mcp.json")}
+
+
+def same_as_settings(full: str, cwd: str) -> str:
+    """The agent's settings, or the file of this guard, that lies under another name as well: a second name made with ln, by a program, or
+    before this guard was there. "" for every other file. The file system says so, whatever the two are called."""
+    from .guard import HOME
+
+    try:
+        this = os.stat(full)
+        if not stat.S_ISREG(this.st_mode):
+            return ""
+    except (OSError, ValueError):
+        return ""  # nothing there yet: a new file is nobody's second name
+    own = []
+    if this.st_nlink > 1:
+        try:
+            own = [str(HOME / name) for name in os.listdir(HOME)[:200]]
+        except OSError:
+            pass
+    known = [os.path.join(base, folder, name) for base in dict.fromkeys((os.path.expanduser("~"), cwd)) if base for folder, names in _KEPT_IN.items() for name in names]
+    for other in known + own:
+        try:
+            if os.path.samestat(this, os.stat(other)):
+                return os.path.normpath(other)
+        except (OSError, ValueError):
+            continue
+    return ""
 
 
 def own_state(path: str) -> bool:
@@ -143,6 +187,12 @@ def on_files(texts: list[str], cwd: str) -> list[Finding]:
     return out
 
 
+def other_name(t: Touch, cwd: str) -> str:
+    """The settings a command reaches by writing to a file with another name."""
+    full = on_disk(t.path, cwd)
+    return tidy(real) if not settings(t.path) and (real := same_as_settings(full if not cwd or os.path.isabs(full) else os.path.join(cwd, full), cwd)) else ""
+
+
 def changed(texts: list[str], cwd: str) -> list[Touch]:
     """Changes to files that start something later or steer an agent: the guard judges them as it judges a write by the file tool."""
     from .guard import GLOBAL_AGENT_FILES, PROJECT_AGENT_FILES, instruction_name
@@ -152,11 +202,45 @@ def changed(texts: list[str], cwd: str) -> list[Touch]:
         if t.how == "read":
             continue
         gone = t.how in ("delete", "move")
+        if not gone and (real := other_name(t, cwd)):
+            out.append(replace(t, path=real, said=f"{t.said[-60:]}, another name of {real}"))
+            continue
         if t.how == "write" and agent_folder(t.path) and not _BRINGS_ONLY.search(t.to):
             out.append(t)
-        elif own_state(t.path) or GLOBAL_AGENT_FILES.search(t.path) or PROJECT_AGENT_FILES.search(t.path) or gone and agent_folder(t.path) or not gone and (
+        elif own_state(t.path) or GLOBAL_AGENT_FILES.search(t.path) or PROJECT_AGENT_FILES.search(t.path) or gone and settings(t.path) or not gone and (
                 runs_later(t.path) or instruction_name(t.path) or program_place(t.path) or HELPER_FILES.search(t.path)):
             out.append(t)
+    return out[:12]
+
+
+_LINK_OPTION = lazy(r"-[a-zA-Z]*[ls][a-zA-Z]*|--(?:symbolic-)?link")
+
+
+def second_names(texts: list[str], cwd: str) -> list[tuple[str, str]]:
+    """(settings as the command says them, the other name) for every link to an agent's settings: ln, link, cp -l, mklink, New-Item, fsutil.
+    What is written under the other name later changes the settings, and no path in that later command says so."""
+    out: list[tuple[str, str]] = []
+    for text in texts[:LIMIT]:
+        for cmd, _, _ in script_of(text, cwd).each:
+            said, prog = [w.text for w in cmd.words[1:]], cmd.program
+            plain = [w for w in said if not w.startswith("-")]
+            pairs: list[tuple[str, str]] = []
+            if prog in ("ln", "gln", "link") or prog in ("cp", "gcp") and any(_LINK_OPTION.fullmatch(w) for w in said):
+                folder = next((said[i + 1] for i, w in enumerate(said[:-1]) if w in ("-t", "--target-directory")), "") or next((w.split("=", 1)[1] for w in said if w.startswith("--target-directory=")), "")
+                sources = [w for w in plain if w != folder] if folder else plain[:-1] if len(plain) > 1 else plain
+                pairs = [(w, folder or (plain[-1] if len(plain) > 1 else ".")) for w in sources]
+            elif prog == "mklink":
+                names = [w for w in said if not re.fullmatch(r"/[a-zA-Z]", w)]
+                pairs = [(names[1], names[0])] if len(names) > 1 else []
+            elif prog == "fsutil" and [w.lower() for w in said[:2]] == ["hardlink", "create"] and len(said) > 3:
+                pairs = [(said[3], said[2])]
+            elif prog in ("new-item", "ni") and re.search(r"(?i)hardlink|symboliclink|junction", " ".join(said)):
+                given = {said[i].lower().rstrip(":"): said[i + 1] for i in range(len(said) - 1) if said[i].startswith("-")}
+                source = next((v for k, v in given.items() if len(k) > 1 and ("-target".startswith(k) or "-value".startswith(k))), "")
+                pairs = [(source, next((v for k, v in given.items() if k in ("-path", "-name")), "") or next((w for w in plain if w not in given.values()), ""))] if source else []
+            elif prog == "rsync":
+                pairs = [(w.split("=", 1)[1], plain[-1] if plain else "") for w in said if w.startswith("--link-dest=")]
+            out += [(source, into) for source, into in pairs[:12] if settings(tidy(source, cmd.cwd))]
     return out[:12]
 
 

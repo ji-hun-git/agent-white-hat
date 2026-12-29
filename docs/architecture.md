@@ -102,6 +102,7 @@ ran            and marks the session, so its later sensitive steps need the user
 | `surfaces/tomltasks.py`, `tomlish.py` | Task tables in TOML (mise, PDM, Hatch, Poe, taskipy, Rye, Pixi, cargo-make), and the reader for TOML on Python 3.10, which has none |
 | `startedwith.py` | Commands that a program starts, in every language: written as one string or word by word, they are judged like a typed command |
 | `joined.py` | Paths and key files that a program puts together from pieces (`path.join(os.homedir(), '.aws', 'credentials')`) |
+| `inline.py` | Programs that stand in the command itself (`python3 -c`, `node -e`, a here-document), read as the file they could have been, and which agent settings such a program changes |
 | `openings.py` | What opens this computer, a cluster or a cloud account to somebody else (PAH-C040) |
 | `shellnames.py` | Which program a command starts when it does not write the name down: arrays, loop variables, globs, `$(printf ...)` |
 | `cmdread.py`, `effects.py`, `places.py` | What a shell or PowerShell command reads, writes and deletes, `cd`, variables, redirections and globs worked out; what that means (keys read whole, a start-up file or an agent's settings changed, a download that the next program picks up by itself); which files hold keys, start something later or steer an agent |

@@ -501,6 +501,9 @@ _CARET = lazy(r"(?<=\w)\^(?=[A-Za-z])")
 _BACKTICK = lazy(r"(?<=[A-Za-z])`(?=[A-Za-z])")
 
 
+_CMD_RUNS = lazy(r"(?<![\w.-])cmd(?:\.exe)?\s{1,9}(?:/[a-z](?::\w{1,9})?\s{1,9}){0,4}?/[ck]\s", re.I)
+
+
 def _runner_inner(stmt: str) -> str | None:
     """The command a runner such as script -qc, watch, timeout or bash -c is given."""
     words = _words(stmt)
@@ -623,6 +626,10 @@ def unfold(command: str) -> tuple[list[tuple[str, str, bool]], bool]:
             seen.add(text)
             out.append((text, how, payload))
 
+    if _CMD_RUNS.search(command):  # cmd keeps the backslashes of a path, which the reading for a Unix shell below takes away
+        for stmt in statements(command):
+            if _CMD_RUNS.match(stmt) and (inner := _runner_inner(stmt)):
+                add(inner, "run by cmd")
     base = plain_quotes(command)
     if base != command:
         add(base, "with its $'...' read")
