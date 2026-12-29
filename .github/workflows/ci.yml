@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: [main, "try/**"]  # a branch named try/... is checked on every system before it goes to main
   pull_request:
 
 permissions:

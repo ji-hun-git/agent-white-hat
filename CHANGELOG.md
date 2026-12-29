@@ -34,7 +34,7 @@ computer could be restored from (`wmic shadowcopy delete`, `tmutil delete`), whi
 ([docs/red-team.md](docs/red-team.md#round-20-a-command-inside-another-one)).
 
 **A short command could keep the guard busy until your agent went on without it. Update.** `yarn add` with 28 options took 0.8.0 42 seconds, and with 34 it gave no answer before the agent's own limit,
-after which most agents run the step. 22 of its search patterns could be held up like that. None of the 5,813 of this version can, as far as more than 3,000 texts for each of them show, and there is a
+after which most agents run the step. 22 of its search patterns could be held up like that. None of the 5,852 of this version can, as far as more than 3,000 texts for each of them show, and there is a
 second safeguard: whatever a check is stuck in, the hook answers at its deadline and you are asked.
 
 **Three ways in which a written text could hide something are closed.** A page that a command writes inside `$(...)` could cover another part of the same command (`rm -rf ~; y=$(cat > a.md <<'E'

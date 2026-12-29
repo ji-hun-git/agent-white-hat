@@ -26,6 +26,8 @@ python -I pah_entry.py scan . --fail-on block # the repository passes its own sc
 
 Lint the way CI does: `ruff check --select F,E9,B,UP --ignore UP007,B904 --target-version py310 .`
 
+CI runs all of this on Linux, macOS and Windows for each pull request, and for a branch whose name begins with `try/`.
+
 ## Adding or changing a rule
 
 - Tie it to something real: the incident, CVE or paper goes in the rule's `refs`.

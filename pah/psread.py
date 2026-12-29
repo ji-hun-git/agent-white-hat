@@ -2352,7 +2352,7 @@ class _Reader:
                 self.out.append(" ".join([self.plain(_told(first) or "$_"), *(_told(x) or "" for x in [_in_table(table, "arguments") or _in_table(table, "argumentlist")] if x)]))
         to = 0
         if (m := _COPIES_IT.search(before)) and len(self.groups) > (to := int(not m.group(1))):  # [IO.File]::Copy('a', 'b'), $file.CopyTo('b')
-            words = [self.plain(a) if a else "".join(map(self.word_out, g)) for a, g in zip(args, self.groups)]
+            words = [self.plain(a) if a else "".join(map(self.word_out, g)) for a, g in zip(args, self.groups, strict=False)]
             self.out.append(" ".join(["cp", words[0] if to else "$_", words[to]]))
         self.step(begin, method="writes" if m or _WRITES_IT.search(before) else "looks" if _ONLY_LOOKS.search(name) or _ONLY_GIVES.search(before) else "runs", path=self.groups[to] if len(self.groups) > to else [])
         if _STARTS_IT.search(before) and args and args[0]:

@@ -75,7 +75,7 @@ class OutputTests(unittest.TestCase):
         order = ["### agent-white-hat: BLOCK", "**Do not open, install or run this with an agent", "1 high, 1 medium, 1 low in 4 files", "#### What decided it", "PAH-C004", "**Why:**", "**Fix:**",
                  "#### Also worth a look", "PAH-A001", "<summary>Why, and what to do</summary>", "#### Runs on its own", "npm postinstall script", "Small things", "PAH-C003"]
         at = [text.find(x) for x in order]
-        self.assertEqual(at, sorted(at), dict(zip(order, at)))
+        self.assertEqual(at, sorted(at), dict(zip(order, at, strict=True)))
         self.assertNotIn(-1, at)
         self.assertIn("[<code>sub/scripts/post,install.js:6</code>](https://github.com/o/r/blob/abc/sub/scripts/post%2Cinstall.js#L6)", text)  # one click to the line
         self.assertNotIn("/blob/abc", ci.summary(sample(), None, code="https://github.com/o/r/blob/abc"))  # what was checked is not part of the checkout
