@@ -56,7 +56,8 @@ def _command() -> str | None:
 
     name = "pah.exe" if os.name == "nt" else "pah"
     places = (sysconfig.get_path("scripts"), sysconfig.get_path("scripts", sysconfig.get_preferred_scheme("user")))
-    return shutil.which("pah") or next((str(p) for p in (Path(place, name) for place in places if place) if p.is_file()), None)
+    found = shutil.which("pah") or next((str(p) for p in (Path(place, name) for place in places if place) if p.is_file()), None)
+    return found and re.sub(r"\.exe$", ".exe", found, flags=re.I)  # Windows finds it as pah.EXE, in the letters of PATHEXT
 
 
 @functools.cache
@@ -134,7 +135,7 @@ def _load_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-_OURS = lazy(r"""(?:pah_entry\.py|(?<![\w-])pah(?:\.exe|[\\/]{1,2}entry\.py)?)["']?(?:\s+|,\s*["'])hook(?:\s+|["'],\s*["'])(?:pre|post|session-start)(?![\w-])""")
+_OURS = lazy(r"""(?:pah_entry\.py|(?<![\w-])pah(?:\.exe|[\\/]{1,2}entry\.py)?)["']?(?:\s+|,\s*["'])hook(?:\s+|["'],\s*["'])(?:pre|post|session-start)(?![\w-])""", re.I)
 
 
 def _is_ours(obj) -> bool:
@@ -175,13 +176,22 @@ def _merge_json(plan: Plan, path: Path, mutate, summary: str) -> None:
     plan.changes.append(change)
 
 
+def without_ours(entries: list) -> list:
+    """The hooks of one event without the guard's. An entry that starts something of the user's as well keeps that."""
+    out = []
+    for entry in entries:
+        if not (isinstance(entry, dict) and _is_ours(entry)):
+            out.append(entry)
+        elif rest := [h for h in (entry.get("hooks") if isinstance(entry.get("hooks"), list) else ()) if not (isinstance(h, dict) and _is_ours(h))]:
+            out.append({**entry, "hooks": rest})
+    return out
+
+
 def _append_event(container: dict, event: str, entry: dict) -> None:
+    """One entry of the guard's, where its first one stood: with this version's matcher and command, and no second one beside it."""
     entries = container.setdefault(event, [])
-    ours = [i for i, e in enumerate(entries) if _is_ours(e)]
-    if not ours:
-        entries.append(entry)
-    elif entries[ours[0]] != entry:
-        entries[ours[0]] = entry  # an earlier version of this hook: bring its matcher and command up to date
+    at = next((i for i, e in enumerate(entries) if isinstance(e, dict) and _is_ours(e)), len(entries))
+    container[event] = [*without_ours(entries[:at]), entry, *without_ours(entries[at:])]
 
 
 # -------------------------------------------------------------------------------------------- per agent
@@ -439,7 +449,7 @@ def _gone(text: str) -> str:
     """The interpreter or program that a hook of the guard starts and that is not there any more."""
     for m in list(_PROGRAMS.finditer(text.replace("\\\\", "\\")))[:400]:
         p = next(g for g in m.groups() if g)
-        if re.search(r"(?:pah_entry\.py|[\\/]python[\w.]*|[\\/]pyw?\.exe)$", p) and re.match(r"[A-Za-z]:[\\/]|/", p) and not re.match(r"/[a-z]/", p) and not Path(p).exists():
+        if re.search(r"(?:pah_entry\.py|[\\/]pah(?:\.exe|[\\/]entry\.py)?|[\\/]python[\w.]*|[\\/]pyw?\.exe)$", p, re.I) and re.match(r"[A-Za-z]:[\\/]|/", p) and not re.match(r"/[a-z]/", p) and not Path(p).exists():
             return p
     return ""
 
@@ -488,7 +498,7 @@ def own_commands() -> set[str]:
     """Every hook command this copy writes, or wrote before hooks started without site-packages, word for word. One word more or another folder,
     and it is not the guard's own."""
     now = {hook_command(agent, event, shell) for agent in AGENT_NAMES for event in ("pre", "post", "session-start") for shell in ("auto", "posix", "cmd")}
-    return now | {command.replace(" -I -S ", " -I ", 1) for command in now}
+    return now | {command.replace(" -I -S ", " -I ", 1) for command in now} | {command.replace("pah.exe", "pah.EXE", 1) for command in now}
 
 
 def _strings(obj) -> list[str]:

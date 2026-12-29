@@ -51,6 +51,9 @@ like any other.
 step by the ones before it, so a lost one could hide a chain, and it took the record for cut and asked before data went to a host it did not know, until the session ended. Now every line is added by one move of the
 system: none of 9,000 was lost, and a step taken while the record is being read is not missed either.
 
+**Fixed: on Windows, a copy installed with pip or pipx did not know its own hooks again.** Every `pah install` added one more of each, so a step was checked two or three times, `pah` said that the guard was not on, and `pah checkup`
+missed it. Run `pah install` once: one of each is left. A hook whose program was removed is now named by `pah checkup` for an installed copy too.
+
 **Fixed: a refused setup named the project's folder in double quotes**, in which a shell still runs `$(...)`. The commands that the guard and the reports propose now hold a folder's name only in a form that no shell runs.
 
 **Fixed: letters outside ASCII came out garbled behind a pipe of PowerShell or `cmd`** (`pah audit . | more`, `> report.txt`, `| ConvertFrom-Json`), so a program that read the JSON did not find a folder with a Korean or accented name

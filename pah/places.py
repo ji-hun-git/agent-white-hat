@@ -146,7 +146,7 @@ def guards_program(path: str, cwd: str = "") -> str:
     nothing counts as one that has no objection."""
     p = (tidy(path, cwd).rstrip("/") + "/").lower()
     name, python = "the guard's own program", "the Python that runs the guard"
-    if program_place(p.rstrip("/")) == "pah" or re.search(r"/pah(?:\.exe)?/$", p) and p.rstrip("/").removesuffix(".exe") in _names(sys.argv[0].removesuffix(".exe")):  # what pip and pipx start it with
+    if program_place(p.rstrip("/")) == "pah" or re.search(r"/pah(?:\.exe)?/$", p) and p.rstrip("/").removesuffix(".exe") in _names(re.sub(r"\.exe$", "", sys.argv[0], flags=re.I)):  # what pip and pipx start it with
         return name
     for here in _names(_PROGRAM):
         if p.startswith(here + "/") or _A_CLONE and p.startswith(clone := posixpath.dirname(here) + "/") and re.match(_PARTS, p[len(clone):].rstrip("/"), re.I):

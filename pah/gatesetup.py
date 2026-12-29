@@ -251,7 +251,7 @@ def _gate_at(spec: dict) -> int:
 
 def _ours_until(said: list[str]) -> int:
     """How many words of the command are the start of this program: `pah`, or Python with its options and pah_entry.py (pah/entry.py). 0 for another."""
-    if re.search(r"(?:^|[\\/])pah(?:\.exe)?$", said[0]):
+    if re.search(r"(?:^|[\\/])pah(?:\.exe)?$", said[0], re.I):
         return 1
     if re.search(r"(?:^|[\\/])(?:python[\d.]*|py)(?:\.exe)?$", said[0], re.I):
         at = next((i for i, w in enumerate(said[1:], 1) if not w.startswith("-") or w == "-m"), 0)

@@ -121,6 +121,36 @@ class TheStartCommand(unittest.TestCase):
             command.write_bytes(b"")
             self.assertEqual(install._base_args(), [str(command)])
 
+    def test_windows_finds_it_in_capitals(self):
+        """shutil.which writes the ending as PATHEXT does. Up to 0.8.0 the guard did not know such a hook again: one more of each at every install."""
+        with mock.patch.object(install, "ENTRY", ROOT / "none"), mock.patch.object(install, "_is_there", lambda p: False), \
+                mock.patch.object(shutil, "which", return_value=r"C:\Users\x\Scripts\pah.EXE"):
+            self.assertEqual(install._base_args(), [r"C:\Users\x\Scripts\pah.exe"])
+            for shell in ("posix", "windows", "cmd"):
+                command = install.hook_command("claude-code", "pre", shell)
+                self.assertIn("pah.exe", command)
+                self.assertTrue(install._is_ours({"command": command}), command)
+                self.assertTrue(install._is_ours({"command": command.replace(".exe", ".EXE")}), command)
+                self.assertLessEqual({command, command.replace(".exe", ".EXE")}, install.own_commands())
+        spec = {"command": r"C:\Users\x\Scripts\pah.EXE", "args": ["gate", "run", "--name", "n", "--", "npx", "-y", "server"]}
+        self.assertEqual(gatesetup.original(spec), {"command": "npx", "args": ["-y", "server"]})
+        with mock.patch.object(sys, "argv", [r"C:\Users\x\Scripts\pah.EXE", "hook", "pre"]):
+            self.assertEqual(guard.check_command(r"rm -f C:/Users/x/Scripts/pah.exe", tempfile.gettempdir()).action, "ask")
+
+    def test_a_hook_whose_program_is_gone_is_named(self):
+        """After `pip uninstall`, or in a virtual environment that was deleted: an agent skips such a hook and says nothing."""
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"PAH_INSTALL_HOME": d}), contextlib.redirect_stdout(io.StringIO()):
+            for start in (f"{Path(d).as_posix()}/v/Scripts/pah.exe", f"{Path(d).as_posix()}/v/bin/pah", f"{Path(d).as_posix()}/v/lib/pah/entry.py"):
+                install.apply(install.build(["claude-code"], skills=False, mcp=False), True)
+                path = Path(d) / ".claude" / "settings.json"
+                data = json.loads(path.read_text(encoding="utf-8"))
+                for entries in data["hooks"].values():
+                    entries[0]["hooks"][0]["command"] = f'"{start}" hook pre'
+                path.write_text(json.dumps(data), encoding="utf-8")
+                (severity, agent, _, what), = install.worn_hooks()
+                self.assertEqual((severity, agent), ("high", "claude-code"))
+                self.assertIn(f"starts {start}, which is not there", what)
+
     def test_the_gate_knows_each_form(self):
         for start in (["python", "-I", "-S", "/x/pah_entry.py"], ["python", "-I", "/x/pah_entry.py"], ["/v/bin/python3", "-I", "-S", "/x/pah/entry.py"], ["pah"]):
             spec = {"command": start[0], "args": [*start[1:], "gate", "run", "--name", "n", "--", "npx", "-y", "server"]}
