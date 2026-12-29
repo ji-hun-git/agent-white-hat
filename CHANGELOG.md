@@ -8,7 +8,7 @@ pass. Writing there is now refused, and the guard no longer looks for modules be
 guard did. `pah install` writes the hooks that way; `pah checkup` names those of an earlier version, which work as before until you run it again ([docs/threat-model.md](docs/threat-model.md#where-it-stops)).
 An installed copy gained the same care. An agent may no longer write over the file that starts it (`~/.local/bin/pah`), and you are asked before it removes the guard or puts another copy in its place with pip, pipx or uv,
 takes away the right to read the guard's files, or calls the guard's own functions from a Python program: `pip uninstall -y agent-white-hat` was let through before. The guard knows its own folders by the name of a link as
-well as by their real one.
+well as by their real one, and in the spelling of Git Bash (`/c/Users/...`).
 
 **New screens, in English and Korean ([docs/design.md](docs/design.md#what-the-program-shows)).** A report starts with the answer and what to do about it. Then comes what decided it, with the line of code marked,
 the reason and the fix. Each rule is explained once, however many places it was found in, and the end says what to do now, with the command to copy. `pah` alone shows how this computer is protected, `pah help` and

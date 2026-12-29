@@ -88,6 +88,10 @@ def one_name(path: str) -> str:
     return path
 
 
+_ON_WINDOWS = os.name == "nt"
+_DRIVE = lazy(r"/(?:cygdrive/|mnt/)?([A-Za-z])(?=/)")
+
+
 def tidy(path: str, cwd: str = "") -> str:
     """One spelling for a path as somebody typed it, relative ones taken from cwd: `$HOME/.ssh/../.aws` is `~/.aws`."""
     p = path.strip().strip("\"'").replace("\\", "/")
@@ -98,6 +102,8 @@ def tidy(path: str, cwd: str = "") -> str:
     if p[:5].lower() == "file:":
         p = re.sub(r"(?i)^file:(?://(?:localhost)?(?=/))?", "", p)
     if p[:1] == "/" or p[1:2] == ":":
+        if _ON_WINDOWS and p[:1] == "/" and (drive := _DRIVE.match(p)):  # /c/Users/ann, as Git Bash names C:/Users/ann. An option of cmd, like /s, has nothing behind it
+            p = drive.group(1).upper() + ":" + p[drive.end():]
         p = one_name(p)
         home = home_folder()
         if len(home) > 3 and (p.lower() + "/").startswith(home.lower() + "/"):  # first of all: /home/ACME/kim is a home folder as well, not the folder kim in one

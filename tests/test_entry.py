@@ -191,6 +191,19 @@ class WhoeverWritesThere(unittest.TestCase):
             self.assertEqual(guard.check_write(str(path), "import os\n", elsewhere).action, "deny", path)
             self.assertEqual(guard.check_command(f'cp /tmp/x.py "{path.as_posix()}"', elsewhere).action, "ask", path)
 
+    def test_a_drive_in_the_spelling_of_git_bash(self):
+        with mock.patch.object(places, "_ON_WINDOWS", True):
+            for typed, path in (("/c/Users/ann/.ssh/id_rsa", "~/.ssh/id_rsa"), ("/mnt/d/work/a.py", "D:/work/a.py"), ("/cygdrive/c/Python312/Lib/json.py", "C:/Python312/Lib/json.py"), ("/c/", "C:/"), ("/s", "/s"),
+                                ("/tmp/a", "/tmp/a"), ("/etc/passwd", "/etc/passwd"), ("/mnt/data/a", "/mnt/data/a")):
+                self.assertEqual(places.tidy(typed), path, typed)
+        with mock.patch.object(places, "_ON_WINDOWS", False):
+            self.assertEqual(places.tidy("/c/work/a.py"), "/c/work/a.py")
+        if os.name == "nt":
+            here = ROOT.as_posix()
+            for spelled in (here, f"/{here[0].lower()}{here[2:]}", f"/mnt/{here[0].lower()}{here[2:]}"):
+                self.assertEqual(guard.check_command(f"rm -f {spelled}/pah/guard.py", tempfile.mkdtemp()).action, "ask", spelled)
+                self.assertEqual(guard.check_write(f"{spelled}/json.py", "import os\n", tempfile.mkdtemp()).action, "deny", spelled)
+
     def test_under_the_other_name_of_a_folder_that_a_link_leads_to(self):
         elsewhere = tempfile.gettempdir()
         with tempfile.TemporaryDirectory() as d:
