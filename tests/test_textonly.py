@@ -13,7 +13,7 @@ import time
 import unittest
 from pathlib import Path
 
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 os.environ["PAH_LANG"] = "en"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -926,7 +926,7 @@ def doc(name: str, text: str) -> str:
     return f"cat > {name} <<'EOF'\n{text}EOF\n"
 
 
-EMPTY = tempfile.mkdtemp(prefix="pah-test-empty-")
+EMPTY = (_empty := tempfile.TemporaryDirectory(prefix="pah-test-empty-", ignore_cleanup_errors=True)).name
 
 
 class WrittenDown(unittest.TestCase):

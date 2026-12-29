@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 
 import sessions  # noqa: E402

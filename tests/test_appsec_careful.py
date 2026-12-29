@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)  # never the records in the home folder of whoever runs this
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_appsec import Case, found  # noqa: E402
 

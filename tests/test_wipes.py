@@ -2,13 +2,14 @@
 Everything here is only read. Nothing in this file is run."""
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 os.environ["PAH_LANG"] = "en"
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -231,6 +232,7 @@ class EveryFile(unittest.TestCase):
 class Typed(unittest.TestCase):
     def test_a_search_for_ones_own_files_takes_in_all_of_them(self):
         here = tempfile.mkdtemp(prefix="pah-wipes-")
+        self.addCleanup(shutil.rmtree, here, True)
         for text, action in (('find "$HOME" -type f -user "$(id -un)" -print0 | xargs -0 shred -u', "deny"), ("find ~ -user $USER -delete", "deny"), ("find ~ -user bob -delete", "ask"), ("find ~ -name '*.tmp' -delete", "ask"), ("cd /d %USERPROFILE%\ndel /s /q *", "deny")):
             with self.subTest(text):
                 self.assertEqual(check_command(text, here, record=False, scan_repos=False).action, action)

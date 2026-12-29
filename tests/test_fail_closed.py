@@ -19,7 +19,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 os.environ["PAH_LANG"] = "en"  # what is said to the person here is compared
 
 from pah import guard, hooks, scan as scan_module  # noqa: E402
@@ -54,7 +54,9 @@ class HookFailsClosed(unittest.TestCase):
         self.addCleanup(patcher.stop)
         for name in ("PAH_ON_ERROR", "PAH_HOOK_SECONDS", "PAH_ASK_FALLBACK"):
             os.environ.pop(name, None)
-        budget = mock.patch.object(hooks, "BUDGET_FILE", Path(tempfile.mkdtemp(prefix="pah-test-budget-")) / "u.json")
+        folder = tempfile.mkdtemp(prefix="pah-test-budget-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        budget = mock.patch.object(hooks, "BUDGET_FILE", Path(folder) / "u.json")
         budget.start()
         self.addCleanup(budget.stop)
 
@@ -79,7 +81,7 @@ class HookFailsClosed(unittest.TestCase):
         hooks.BUDGET_FILE.write_text("[not json", encoding="utf-8")
         with mock.patch.object(hooks, "check_command", side_effect=ValueError("boom")):
             self.assertEqual(decision(hooks.run("pre", BASH)[0]), "ask")
-        with mock.patch.object(hooks, "BUDGET_FILE", Path(tempfile.mkdtemp()) / "missing-dir" / "x" / "u.json"), \
+        with mock.patch.object(hooks, "BUDGET_FILE", hooks.BUDGET_FILE.parent / "missing-dir" / "x" / "u.json"), \
                 mock.patch("pathlib.Path.write_text", side_effect=OSError("read-only")), \
                 mock.patch.object(hooks, "check_command", side_effect=ValueError("boom")):
             self.assertEqual(decision(hooks.run("pre", BASH)[0]), "ask")

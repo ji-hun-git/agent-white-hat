@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 os.environ["PAH_LANG"] = "en"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -20,7 +20,7 @@ from pah.scan import scan_files  # noqa: E402
 from pah.shellfold import cmd_variables  # noqa: E402
 from pah.varflow import by_line, filled_in  # noqa: E402
 
-EMPTY = tempfile.mkdtemp(prefix="pah-test-empty-")
+EMPTY = (_empty := tempfile.TemporaryDirectory(prefix="pah-test-empty-", ignore_cleanup_errors=True)).name
 
 RUNS = """
 x='{}'; $x; x=ls

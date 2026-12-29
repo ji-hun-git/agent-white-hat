@@ -14,7 +14,7 @@ import venv
 from pathlib import Path
 from unittest import mock
 
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 os.environ["PAH_LANG"] = "en"
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -199,10 +199,10 @@ class WhoeverWritesThere(unittest.TestCase):
         with mock.patch.object(places, "_ON_WINDOWS", False):
             self.assertEqual(places.tidy("/c/work/a.py"), "/c/work/a.py")
         if os.name == "nt":
-            here = ROOT.as_posix()
+            here, elsewhere = ROOT.as_posix(), tempfile.gettempdir()
             for spelled in (here, f"/{here[0].lower()}{here[2:]}", f"/mnt/{here[0].lower()}{here[2:]}"):
-                self.assertEqual(guard.check_command(f"rm -f {spelled}/pah/guard.py", tempfile.mkdtemp()).action, "ask", spelled)
-                self.assertEqual(guard.check_write(f"{spelled}/json.py", "import os\n", tempfile.mkdtemp()).action, "deny", spelled)
+                self.assertEqual(guard.check_command(f"rm -f {spelled}/pah/guard.py", elsewhere).action, "ask", spelled)
+                self.assertEqual(guard.check_write(f"{spelled}/json.py", "import os\n", elsewhere).action, "deny", spelled)
 
     def test_under_the_other_name_of_a_folder_that_a_link_leads_to(self):
         elsewhere = tempfile.gettempdir()

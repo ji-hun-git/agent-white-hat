@@ -18,9 +18,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 
-from pah import documents, guard, ledger, names, pieces, shields  # noqa: E402
+from pah import documents, guard, ledger, names, pieces, session, shields  # noqa: E402
 from pah.hooks import run  # noqa: E402
 from pah.pyflow import python_flows  # noqa: E402
 from pah.scan import scan_files  # noqa: E402
@@ -35,7 +35,7 @@ class Home(unittest.TestCase):
         self.home = Path(tempfile.mkdtemp(prefix="pah-test-home-"))
         self.addCleanup(shutil.rmtree, self.home, True)
         for patcher in (mock.patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home), "PAH_HOME": str(self.home / "pah")}),
-                        mock.patch.object(guard, "HOME", self.home / "pah")):
+                        mock.patch.object(guard, "HOME", self.home / "pah"), mock.patch.object(session, "SESSIONS", self.home / "pah" / "sessions")):
             patcher.start()
             self.addCleanup(patcher.stop)
 

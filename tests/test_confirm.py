@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)  # never the records in the home folder of whoever runs this
 os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pah import addresses, cli, confirm  # noqa: E402

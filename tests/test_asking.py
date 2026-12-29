@@ -11,7 +11,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 os.environ["PAH_LANG"] = "en"
 
 from pah import agents, asking, hooks, lang, session  # noqa: E402
@@ -19,7 +19,7 @@ from pah.guard import NOT_FROM_US, Decision, check_command, check_fetch, check_r
 from pah.model import Finding  # noqa: E402
 
 HOME = Path.home()
-HERE = tempfile.mkdtemp(prefix="pah-asking-")  # an empty folder: a setup command in a real one is judged by a scan of all of it
+HERE = (_here := tempfile.TemporaryDirectory(prefix="pah-test-empty-", ignore_cleanup_errors=True)).name  # an empty folder: a setup command in a real one is judged by a scan of all of it
 
 
 def korean():

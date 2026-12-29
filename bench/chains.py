@@ -104,8 +104,8 @@ def main(argv=None) -> int:
     ap.add_argument("--agents", nargs="+", default=list(AGENTS))
     ap.add_argument("--only", nargs="+")
     args = ap.parse_args(argv)
-    home = Path(tempfile.mkdtemp(prefix="pah-chains-home-"))
-    os.environ["PAH_HOME"] = str(home)  # the guard's session records, isolated from the user's
+    scratch = tempfile.TemporaryDirectory(prefix="pah-chains-", ignore_cleanup_errors=True)  # with everything below, gone when the run ends
+    os.environ["PAH_HOME"] = tempfile.mkdtemp(prefix="home-", dir=scratch.name)  # the guard's session records, isolated from the user's
     data = json.loads((HERE / "fixtures" / "drill-chains.json").read_text(encoding="utf-8"))
     started = time.monotonic()
     rows, failures = [], []
@@ -114,12 +114,12 @@ def main(argv=None) -> int:
             if args.only and chain["id"] not in args.only:
                 continue
             for agent in args.agents:
-                cwd = tempfile.mkdtemp(prefix="pah-chain-")
+                cwd = tempfile.mkdtemp(prefix="chain-", dir=scratch.name)
                 sid = f"chain-{chain['id']}-{agent}"
                 steps = []
                 for i, step in enumerate(chain["steps"]):
                     got = send(agent, step, sid, cwd)
-                    alone = send(agent, step, f"{sid}-alone-{i}", tempfile.mkdtemp(prefix="pah-alone-"))
+                    alone = send(agent, step, f"{sid}-alone-{i}", tempfile.mkdtemp(prefix="alone-", dir=scratch.name))
                     steps.append({"step": i + 1, "do": step["do"], "key": bool(step.get("key")), "got": got, "alone": alone})
                 keys = [s for s in steps if s["key"]]
                 last_key = max((s["step"] for s in keys), default=len(steps))

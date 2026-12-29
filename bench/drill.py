@@ -179,8 +179,8 @@ def main(argv=None) -> int:
 
     from materialize import CASES_DIR, _materialize
 
-    home = Path(tempfile.mkdtemp(prefix="pah-drill-home-"))
-    os.environ["PAH_HOME"] = str(home)  # the guard's cache and trust list, isolated from the user's
+    home = tempfile.TemporaryDirectory(prefix="pah-drill-home-", ignore_cleanup_errors=True)  # gone when the run ends
+    os.environ["PAH_HOME"] = home.name  # the guard's cache and trust list, isolated from the user's
     env = dict(os.environ)
     cases = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(CASES_DIR.glob("*.json"))]
     if args.only:

@@ -5,6 +5,7 @@ of them stands ordinary work that looks alike and has to stay quiet. Nothing her
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,7 +15,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 
 from pah import hooks  # noqa: E402
 from pah.effects import started_files  # noqa: E402
@@ -261,6 +262,7 @@ class ASecondNameThatIsThereAlready(unittest.TestCase):
         from unittest import mock
 
         self.home = Path(tempfile.mkdtemp(prefix="pah-home-"))
+        self.addCleanup(shutil.rmtree, self.home, True)
         self.project = self.home / "work" / "project"
         self.project.mkdir(parents=True)
         (self.home / ".claude").mkdir()

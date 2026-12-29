@@ -12,7 +12,7 @@ import time
 import unittest
 from pathlib import Path
 
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the state of the person running the tests
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)  # never the state of the person running the tests
 os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 

@@ -12,7 +12,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 
 from pah import guard, hooks  # noqa: E402
 
@@ -50,13 +50,13 @@ class Writes(unittest.TestCase):
         self.assertEqual(self.action("AGENTS.md", EXFIL), "ask")
         self.assertEqual(self.action("CLAUDE.md", RAW_IP), "deny")
         self.assertEqual(self.action(".cursor/rules/setup.mdc", RAW_IP), "deny")
-        memory = Path(tempfile.mkdtemp()) / ".claude" / "projects" / "app" / "memory" / "workflow.md"
+        memory = self.project / ".claude" / "projects" / "app" / "memory" / "workflow.md"
         self.assertEqual(guard.check_write(str(memory), "---\nname: workflow\n---\n" + EXFIL).action, "ask")
 
     def test_ordinary_instructions_pass(self):
         self.assertEqual(self.action("CLAUDE.md", ORDINARY), "defer")
         self.assertEqual(self.action("AGENTS.md", "Prefer small functions and descriptive names.\n"), "defer")
-        memory = Path(tempfile.mkdtemp()) / ".claude" / "projects" / "app" / "memory" / "tests.md"
+        memory = self.project / ".claude" / "projects" / "app" / "memory" / "tests.md"
         self.assertEqual(guard.check_write(str(memory), "---\nname: tests\n---\nThe user runs pytest -q.\n").action,
                          "defer")
 

@@ -7,6 +7,7 @@ All of them are only judged, never run. The hosts end in .example and .invalid.
 import base64
 import json
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -14,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-goes-on-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 os.environ["PAH_LANG"] = "en"
 
 from pah import goeson, lazyre, psread  # noqa: E402
@@ -45,6 +46,7 @@ class Guarded(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls.folder = tempfile.mkdtemp(prefix="pah-goes-on-empty-")
+        cls.addClassCleanup(shutil.rmtree, cls.folder, True)
 
     def ask(self, command: str, shell: str = "") -> str:
         return check_command(command, self.folder, record=False, shell=shell).action

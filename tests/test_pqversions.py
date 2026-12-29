@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pah import pqc  # noqa: E402

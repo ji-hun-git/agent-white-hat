@@ -16,7 +16,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
 
 from pah import av, behavior, checkup, cli, diff, gatewords, guard, incidents, intel, mcp_server, models, outputs, packages, review, surfaces, toolflaws, watch  # noqa: E402,F401

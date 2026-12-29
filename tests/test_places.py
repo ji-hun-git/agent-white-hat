@@ -12,9 +12,9 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)  # never the records in the home folder of whoever runs this
 
-from pah import cmdread, effects, guard, hooks, limits, places, protect  # noqa: E402
+from pah import cmdread, effects, guard, hooks, limits, places, protect, session  # noqa: E402
 from pah.cmdread import Script, touched  # noqa: E402
 from pah.nameflow import name_flows  # noqa: E402
 from pah.notebooks import notebook  # noqa: E402
@@ -203,7 +203,8 @@ class TwoNames(unittest.TestCase):
     def play(self, home: Path, *steps) -> list[str]:
         env = {"HOME": str(home), "USERPROFILE": str(home), "PAH_HOME": str(self.real / "pah")}
         said = []
-        with mock.patch.dict(os.environ, env), mock.patch.object(guard, "HOME", self.real / "pah"), mock.patch.object(guard, "TRUSTED", self.real / "pah" / "trusted.json"):
+        with mock.patch.dict(os.environ, env), mock.patch.object(guard, "HOME", self.real / "pah"), mock.patch.object(guard, "TRUSTED", self.real / "pah" / "trusted.json"), \
+                mock.patch.object(session, "SESSIONS", self.real / "pah" / "sessions"):
             guard.set_trust(self.real / "home/proj")  # so that only what the session wrote is looked at
             for cwd, tool, given in steps:
                 out, _ = hooks.run("pre", json.dumps({"session_id": self.real.parent.name, "tool_name": tool, "tool_input": given, "cwd": str(cwd)}))

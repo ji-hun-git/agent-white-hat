@@ -17,11 +17,11 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)
 
 from test_redteam import content  # noqa: E402
 
-from pah import guard  # noqa: E402
+from pah import guard, session  # noqa: E402
 from pah.hooks import run  # noqa: E402
 from pah.intent import orders  # noqa: E402
 from pah.patterns import scan_text  # noqa: E402
@@ -106,7 +106,8 @@ class Steps(unittest.TestCase):
         for row in DATA["steps"]:
             home = Path(tempfile.mkdtemp(prefix="pah-test-home-"))
             with mock.patch.dict(os.environ, {"PAH_HOME": str(home / "pah")}), \
-                    mock.patch.object(guard, "HOME", home / "pah"), mock.patch.object(guard, "TRUSTED", home / "pah" / "trusted.json"):
+                    mock.patch.object(guard, "HOME", home / "pah"), mock.patch.object(guard, "TRUSTED", home / "pah" / "trusted.json"), \
+                    mock.patch.object(session, "SESSIONS", home / "pah" / "sessions"):
                 got = self.judged(row, home)
             shutil.rmtree(home, ignore_errors=True)
             if (got == "defer") != (row["want"] == "defer") or row["want"] == "ask" != got:

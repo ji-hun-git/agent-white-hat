@@ -16,10 +16,10 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "bench"))
-os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
+os.environ.setdefault("PAH_HOME", (_pah_home := tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)).name)  # never the records in the home folder of whoever runs this
 os.environ["PAH_LANG"] = "en"  # the words these tests look for, whatever the person who runs them speaks
-_STATE = tempfile.mkdtemp(prefix="pah-test-home-")
-os.environ["PAH_HOME"] = _STATE  # before importing pah: caches and baselines go to a throwaway folder
+_STATE = tempfile.TemporaryDirectory(prefix="pah-test-home-", ignore_cleanup_errors=True)
+os.environ["PAH_HOME"] = _STATE.name  # before importing pah: caches and baselines go to a throwaway folder
 
 from pah import guard, hooks, intel, mcp_server, report  # noqa: E402
 from pah.names import lookalike, names_in_command  # noqa: E402
@@ -61,7 +61,9 @@ class Tests(unittest.TestCase):
     def test_every_test_file_has_a_home_of_its_own(self):
         """Test runs once left 101 session records and 90 cached scans in the ~/.personal-anti-hack of the person who ran them."""
         for path in sorted((ROOT / "tests").glob("test_*.py")):
-            self.assertIn('setdefault("PAH_HOME"', path.read_text(encoding="utf-8"), path.name)
+            text = path.read_text(encoding="utf-8")
+            self.assertIn('setdefault("PAH_HOME"', text, path.name)
+            self.assertFalse(re.search(r'(?m)^os\.environ\.setdefault\("PAH_HOME", tempfile\.mkdtemp', text), f"{path.name}: nothing takes that folder away; begin as the other files do")
 
 
 class TextTests(unittest.TestCase):
