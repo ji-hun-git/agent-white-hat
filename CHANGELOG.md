@@ -88,7 +88,12 @@ would stand in front of your agent answers each of the ten steps. Nothing of it 
 counts only as `--yes`, and what takes protection away never asks. `pah completion` says what to add to the profile of PowerShell, bash, zsh or fish, so that the Tab key finishes commands, options, sessions and incidents.
 
 **`pah uninstall` takes it all out again.** Hooks, gates, skills, the MCP server and the start at login, in every agent or in the ones you name. It shows the change first, leaves everything that is yours, and a settings file that
-the guard had changed is then what it was before. Until now there was no way but to edit each file, and an agent whose hook named a program that was gone either said nothing or stopped at every step.
+you have not changed since is again what it was, to the letter: its comments and its spacing come back as well. Until now there was no way but to edit each file, and an agent whose hook named a program that was gone either
+said nothing or stopped at every step.
+
+**`pah install` is more careful with your files.** In a file with comments it took a comma before a bracket out of your own texts as well: `"[1,2,]"` became `"[1,2]"`. A second change within the same second wrote over the copy
+that was kept of the file as it had been. And one settings file that is read-only, or in UTF-16 or an old code page, which is how Windows PowerShell saves them, ended the whole install with an error. It names such a file now,
+goes on with the other agents, says at the end where nothing was done, and ends with exit code 1. When a file is going to lose its comments, it says so before it changes anything.
 
 **The other lists have the same design.** `pah gate show` says what a server offers, what was stopped and why, and needs no name when there is only one server. `pah log` says in words what each change was. `pah shield list` and
 `pah shield report` name what a shield matches and what it would have stopped. A time on a screen is that of your computer, no longer UTC.

@@ -230,7 +230,8 @@ class TheComputer(Speaks):
         for guard, verdict, label, said in (
                 ({}, "incomplete", "NO AGENT", "No AI agent"), ({"error": "x"}, "incomplete", "UNKNOWN", "could not be read"),
                 ({"claude-code": "on", "codex": "old"}, "pass", "ON", "in front of Claude Code and Codex"), ({"codex": "off"}, "warn", "OFF", "not on yet in Codex"),
-                ({"codex": "off", "cursor": "on"}, "warn", "PARTLY ON", "on in Cursor. It is not on in Codex"), ({"codex": "broken", "cursor": "on"}, "block", "BROKEN", "cannot start in Codex")):
+                ({"codex": "off", "cursor": "on"}, "warn", "PARTLY ON", "on in Cursor. It is not on in Codex"), ({"codex": "broken", "cursor": "on"}, "block", "BROKEN", "cannot start in Codex"),
+                ({"codex": "unread", "cursor": "on", "gemini": "off"}, "incomplete", "UNKNOWN", "The settings of Codex cannot be read")):
             got = start.headline({"guard": guard})
             self.assertEqual(got[:2], (verdict, label), guard)
             self.assertIn(said, got[2])

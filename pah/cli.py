@@ -633,7 +633,7 @@ def _agreed(question: str) -> bool:
 
 
 def cmd_install(args) -> int:
-    from .install import AGENT_NAMES, build, detected
+    from .install import AGENT_NAMES, build, detected, outcome
 
     names = ["claude-code" if a == "claude" else a for a in args.agents]
     if args.all:
@@ -648,16 +648,15 @@ def cmd_install(args) -> int:
         print(say(f"pah: no such agent: {', '.join(unknown)}. Choose from {', '.join(AGENT_NAMES)}.", f"pah: 그런 에이전트는 없습니다: {', '.join(unknown)}. 고를 수 있는 것: {', '.join(AGENT_NAMES)}"), file=sys.stderr)
         return 64
     plans = build(names, skills=args.skills, mcp=args.mcp, hooks=not args.no_hooks)
-    changed = [str(c.path) for plan in plans for c in plan.changes]
-    if _carried_out(args, plans, verbose=args.verbose):
+    if _carried_out(args, plans, verbose=args.verbose) and (changed := [str(c.path) for plan in plans for c in plan.changes]):
         _log("install", agents=names, skills=bool(args.skills), mcp=bool(args.mcp), hooks=not args.no_hooks, files=changed)
-    return 0
+    return outcome(plans)
 
 
 def cmd_uninstall(args) -> int:
     """Everything that this program put into the settings, taken out again. Nothing that takes protection away asks: it shows, and --yes does it."""
     from . import prepared, protect, uninstall
-    from .install import AGENT_NAMES, ENTRY, carry_out, show
+    from .install import AGENT_NAMES, ENTRY, carry_out, not_done, outcome, show
 
     names, look = ["claude-code" if a == "claude" else a for a in args.agents], _look()
     if unknown := [a for a in names if a not in AGENT_NAMES]:
@@ -672,16 +671,18 @@ def cmd_uninstall(args) -> int:
         _tell((say("Nothing is changed yet. To do it (a copy of each changed file is kept):", "아직 아무것도 바꾸지 않았습니다. 적용하려면 (바뀌는 파일은 사본을 남깁니다):"), _again(args)))
         return 0
     if some or login:
-        carry_out(plans)
+        done = carry_out(plans) or bool(login)
         uninstall.clear_folders(plans)
         protect.apply_plan(login)
-        _log("uninstall", agents=names, files=[str(c.path) for p in plans for c in p.changes], login=bool(login))
-        _tell(say("Done. Restart the agents that are running.", "적용했습니다. 실행 중인 에이전트는 다시 시작하세요."))
+        if done:
+            _log("uninstall", agents=names, files=[str(c.path) for p in plans for c in p.changes], login=bool(login))
+            _tell(say("Done. Restart the agents that are running.", "적용했습니다. 실행 중인 에이전트는 다시 시작하세요."))
+        _tell(*not_done(plans))
     if not names:
         _tell(*uninstall.last_steps())
         if args.yes and not ENTRY.exists():
             prepared.forget()
-    return 0
+    return outcome(plans)
 
 
 def cmd_mcp(args) -> int:
@@ -720,17 +721,19 @@ def cmd_gate(args) -> int:
         more = [] if undo or not args.ask_model else ["--ask-model", args.ask_model, *(["--ask-model-answers"] if args.ask_model_answers else [])]
         gate.second_look("" if undo else args.ask_model, None, not undo and args.ask_model_answers)  # a name nobody knows is told now, not at the next start
         plans = gatesetup.plan(undo, args.server or None, more)
-        changed = [str(c.path) for p in plans for c in p.changes]
         if not plans:
             _tell(say("No agent on this computer has MCP servers set up in a file this command knows.", "이 컴퓨터의 에이전트 가운데 이 명령이 아는 파일에 MCP 서버를 설정한 것이 없습니다."))
             return 0
-        if _carried_out(args, plans, ask=not undo):
+        if _carried_out(args, plans, ask=not undo) and (changed := [str(c.path) for p in plans for c in p.changes]):
             _log("gate-" + args.action, files=changed, servers=args.server or [])
         if not undo:
             from .opinion import advice
 
             if said := advice(args.ask_model):
                 print("\n" + said)
+        from .install import outcome
+
+        return outcome(plans)
     return 0
 
 

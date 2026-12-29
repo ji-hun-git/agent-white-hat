@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import gatesetup
 from .guard import HOME
-from .install import _PENDING, AGENT_NAMES, ENTRY, MARK, PLANNERS, SKILLS, Change, Plan, _home, _is_ours, _load_json, _merge_json, without_ours
+from .install import _PENDING, AGENT_NAMES, ENTRY, MARK, PLANNERS, SKILLS, Change, Plan, _home, _is_ours, _load_json, _merge_json, as_it_was, why_not, without_ours
 from .lang import say
 from .screen import at_home
 
@@ -60,7 +60,7 @@ def _taken_out(plan: Plan, path: Path, mutate, summary: str) -> None:
     _merge_json(plan, path, mutate, summary)
     plan.skipped = [s for s in plan.skipped if not s.endswith(": already installed")]
     change = _PENDING.get(path)
-    if change and not json.loads(change.content or "{}").keys() - {"version"} and not path.is_symlink():
+    if change and not json.loads(change.content or "{}").keys() - {"version"} and not path.is_symlink() and as_it_was(path, change.content or "{}") is None:
         change.content, change.summary = None, say("nothing else was in it", "다른 내용이 없던 파일")
 
 
@@ -115,7 +115,11 @@ def _servers(home: Path) -> list[Plan]:
             plan.notes.append(say("Close Claude Code first: it writes this file itself while it runs.", "먼저 Claude Code를 닫으세요. 실행되는 동안 이 파일을 스스로 씁니다."))
         out.append(plan)
     codex = (Path(os.environ["CODEX_HOME"]) if os.environ.get("CODEX_HOME") else home / ".codex") / "config.toml"
-    text = codex.read_text(encoding="utf-8", errors="replace") if codex.is_file() else ""
+    try:
+        text = codex.read_text(encoding="utf-8") if codex.is_file() else ""
+    except (OSError, ValueError):
+        text = ""
+        out.append(Plan(str(codex), unread=[why_not(codex)]))
     if (left := _CODEX_SERVER.sub("", text)) != text:
         out.append(Plan(str(codex), [Change(codex, left.rstrip("\n") + "\n", say("the guard's MCP server taken out", "가드의 MCP 서버를 뺌")) if left.strip() or codex.is_symlink() else
                                      Change(codex, None, say("nothing else was in it", "다른 내용이 없던 파일"))]))
@@ -129,12 +133,15 @@ def plans(agents: list[str] | None = None) -> list[Plan]:
     out = [] if agents else [p for p in gatesetup.plan(undo=True) if p.changes]  # first: the plans below may change the same files once more
     out += [_of_agent(agent, files[agent], home) for agent in some]
     if not agents:
-        out += [*_servers(home), _skills_out(home)]
+        told = {why for plan in out for why in plan.unread}  # one file may hold the hooks and the servers of an agent
+        for plan in (more := _servers(home)):
+            plan.unread = [why for why in plan.unread if why not in told]
+        out += [*more, _skills_out(home)]
         if said := _holding(home, _PROFILES, "pah completion --words"):
             out.append(Plan(say("Tab key", "Tab 키"), notes=[say(f"The lines for the Tab key that you added yourself are left. They do nothing without the program: {', '.join(map(at_home, said))}",
                                                                 f"직접 넣은 Tab 키 설정은 남습니다. 프로그램이 없으면 아무 일도 하지 않습니다: {', '.join(map(at_home, said))}")]))
     _PENDING.clear()
-    return [p for p in out if p.changes or p.notes or p.skipped]
+    return [p for p in out if p.changes or p.notes or p.skipped or p.unread]
 
 
 def clear_folders(some: list[Plan]) -> None:

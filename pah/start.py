@@ -108,17 +108,20 @@ def rows(f: dict) -> list[Row]:
     elif not guard:
         row(what, say("no AI agent found on this computer", "이 컴퓨터에서 AI 에이전트를 찾지 못했습니다"))
     else:
-        by = {state: [a for a, s in guard.items() if s == state] for state in ("on", "old", "broken", "off")}
+        by = {state: [a for a, s in guard.items() if s == state] for state in ("on", "old", "broken", "unread", "off")}
         if by["broken"]:
             row(what, say(f"broken in {_listed(by['broken'])}: the hook cannot start, so nothing is checked there", f"{_listed(by['broken'])}에서 고장: 훅이 시작되지 않아 아무것도 확인하지 못합니다"),
                 f"pah install {' '.join(by['broken'])}", "high", say(f"Repair the hook in {_listed(by['broken'])}. It shows the change first", f"{_listed(by['broken'])}의 훅 고치기. 바뀔 내용을 먼저 보여 줍니다"))
+        if by["unread"]:
+            row(what if not by["broken"] else "", say(f"not known in {_listed(by['unread'])}: its settings cannot be read", f"{_listed(by['unread'])}: 설정을 읽을 수 없어서 켜져 있는지 알 수 없습니다"),
+                f"pah install {' '.join(by['unread'])}", "high", say(f"See which settings of {_listed(by['unread'])} cannot be read, and why", f"{_listed(by['unread'])}의 어떤 설정을 왜 읽을 수 없는지 보기"))
         if by["on"] or by["old"]:
-            row(what if not by["broken"] else "", say(f"on in {_listed(by['on'] + by['old'])}", f"{_listed(by['on'] + by['old'])}에서 켜져 있습니다"))
+            row(what if not (by["broken"] or by["unread"]) else "", say(f"on in {_listed(by['on'] + by['old'])}", f"{_listed(by['on'] + by['old'])}에서 켜져 있습니다"))
         if by["old"]:
             row("", say(f"from another version in {_listed(by['old'])}", f"{_listed(by['old'])}의 훅은 다른 버전의 것입니다"), f"pah install {' '.join(by['old'])}", "medium",
                 say(f"The hook in {_listed(by['old'])} is from another version. Bring it up to date", f"{_listed(by['old'])}의 훅은 다른 버전의 것입니다. 이 버전으로 맞추기"))
         if by["off"]:
-            first = not (by["on"] or by["old"] or by["broken"])
+            first = not (by["on"] or by["old"] or by["broken"] or by["unread"])
             row(what if first else "", say(f"not on in {_listed(by['off'])}", f"{_listed(by['off'])}에는 켜져 있지 않습니다"), "pah install" if first else f"pah install {' '.join(by['off'])}", "medium",
                 say(f"Put the guard in front of {_listed(by['off'])}. It shows the change first", f"{_listed(by['off'])}에 가드 켜기. 바뀔 내용을 먼저 보여 줍니다"))
     steps = f["steps"]
@@ -163,9 +166,13 @@ def headline(f: dict) -> tuple[str, str, str]:
     if not guard:
         return "incomplete", say("NO AGENT", "에이전트 없음"), say("No AI agent was found on this computer.", "이 컴퓨터에서 AI 에이전트를 찾지 못했습니다.")
     broken, off = [a for a, s in guard.items() if s == "broken"], [a for a, s in guard.items() if s == "off"]
-    on = [a for a in guard if a not in broken and a not in off]
+    unread = [a for a, s in guard.items() if s == "unread"]
+    on = [a for a in guard if a not in broken and a not in off and a not in unread]
     if broken:
         return ("block", say("BROKEN", "고장"), say(f"The guard cannot start in {_listed(broken)}. Nothing is checked there.", f"{_listed(broken)}에서 가드가 시작되지 않습니다. 거기서는 아무것도 확인하지 못합니다."))
+    if unread:
+        return ("incomplete", say("UNKNOWN", "알 수 없음"), say(f"The settings of {_listed(unread)} cannot be read, so it is not known whether the guard runs there.",
+                                                            f"{_listed(unread)}의 설정을 읽을 수 없어서, 거기서 가드가 도는지 알 수 없습니다."))
     if not on:
         return "warn", say("OFF", "꺼짐"), say(f"The guard is not on yet in {_listed(off)}.", f"{_listed(off)}에 아직 가드가 켜져 있지 않습니다.")
     if off:

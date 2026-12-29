@@ -30,7 +30,7 @@ import sys
 import time
 from pathlib import Path
 
-from .configs import load_jsonc, walk_commands
+from .configs import load_jsonc, settings_in, walk_commands
 from .lang import say
 from .lazyre import lazy
 from .plaindata import dataclass, field
@@ -118,6 +118,8 @@ class Plan:
     notes: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     files: list[Path] = field(default_factory=list)  # every settings file it looked at, changed or not
+    unread: list[str] = field(default_factory=list)  # why a settings file could not be read: nothing is done there
+    failed: list[str] = field(default_factory=list)  # what turned out only when a file was to be written
 
 
 def _home() -> Path:
@@ -132,8 +134,29 @@ def _load_json(path: Path) -> dict | None:
         return json.loads(_PENDING[path].content or "{}")
     if not path.exists():
         return {}
-    data = load_jsonc(path.read_text(encoding="utf-8"))
-    return data if isinstance(data, dict) else None
+    try:
+        return settings_in(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def why_not(path: Path) -> str:
+    """Why nothing can be put into a settings file, or taken out of it."""
+    try:
+        path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:  # what Windows PowerShell writes with > and Set-Content
+        return say(f"{path} is not saved as UTF-8; save it as UTF-8, then run this again", f"{path}은(는) UTF-8로 저장된 파일이 아닙니다. UTF-8로 저장한 다음 다시 실행하세요")
+    except OSError as err:
+        return say(f"{path} cannot be read ({err.strerror})", f"{path}을(를) 읽을 수 없습니다({err.strerror})")
+    return say(f"{path} is not valid JSON; fix it, then run this again", f"{path}은(는) 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요")
+
+
+def _has_comments(path: Path) -> bool:
+    try:
+        json.loads(path.read_text(encoding="utf-8-sig"))
+    except ValueError:
+        return True
+    return False
 
 
 _OURS = lazy(r"""(?:pah_entry\.py|(?<![\w-])pah(?:\.exe|[\\/]{1,2}entry\.py)?)["']?(?:\s+|,\s*["'])hook(?:\s+|["'],\s*["'])(?:pre|post|session-start)(?![\w-])""", re.I)
@@ -162,7 +185,7 @@ def _merge_json(plan: Plan, path: Path, mutate, summary: str) -> None:
     plan.files.append(path)
     data = _load_json(path)
     if data is None:
-        plan.skipped.append(say(f"{path} is not valid JSON; fix it, then run this again", f"{path}은(는) 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요"))
+        plan.unread.append(why_not(path))
         return
     before = json.dumps(data, sort_keys=True)
     mutate(data)
@@ -177,6 +200,10 @@ def _merge_json(plan: Plan, path: Path, mutate, summary: str) -> None:
     change = Change(path, content, summary, not path.exists())
     _PENDING[path] = change
     plan.changes.append(change)
+    if path.exists() and _has_comments(path):
+        from .screen import at_home
+
+        plan.notes.append(say(f"The comments in {at_home(path)} are not kept. The copy that is made of it still has them.", f"{at_home(path)}의 주석은 남지 않습니다. 미리 만들어 두는 사본에는 그대로 있습니다."))
 
 
 def without_ours(entries: list) -> list:
@@ -364,7 +391,7 @@ def plan_skills(plan: Plan, home: Path, targets: tuple[str, ...] = (".agents/ski
                     if src.name == "SKILL.md":
                         text = text.rstrip("\n") + note
                     out = dest / src.relative_to(skill)
-                    if not out.exists() or out.read_text(encoding="utf-8") != text:
+                    if not out.exists() or out.read_text(encoding="utf-8", errors="replace") != text:
                         plan.changes.append(Change(out, text, f"skill {skill.name}", not out.exists()))
             marker = dest / f".{MARK}"
             if not marker.exists():
@@ -395,7 +422,11 @@ def plan_mcp(plan: Plan, agent: str, home: Path) -> None:
     elif agent == "codex":
         base = Path(os.environ["CODEX_HOME"]) if os.environ.get("CODEX_HOME") else home / ".codex"
         path = base / "config.toml"
-        text = path.read_text(encoding="utf-8") if path.exists() else ""
+        try:
+            text = path.read_text(encoding="utf-8") if path.exists() else ""
+        except (OSError, ValueError):
+            plan.unread.append(why_not(path))
+            return
         if f"[mcp_servers.{MARK}]" in text:
             plan.skipped.append(f"{path}: MCP server already configured")
         else:
@@ -514,12 +545,12 @@ def _strings(obj) -> list[str]:
 
 
 def guarded() -> dict[str, str]:
-    """For each agent found on this computer: is the guard "on", "old" (the hook of another version), "broken" (it cannot start) or "off"?"""
+    """For each agent found on this computer: is the guard "on", "old" (the hook of another version), "broken" (it cannot start) or "off"? "unread": its settings cannot be read, so nobody knows."""
     home, out = _home(), {}
     broken = {agent for severity, agent, _, _ in worn_hooks() if severity == "high"}
     for plan in build(detected(), skills=False, mcp=False):
         there = [c.path.read_text(encoding="utf-8", errors="replace") for c in plan.changes if c.path.is_file()]
-        on = "on" if not plan.changes else "old" if any(_OURS.search(text) for text in there) else "off"
+        on = "unread" if plan.unread else "on" if not plan.changes else "old" if any(_OURS.search(text) for text in there) else "off"
         out[plan.agent] = "broken" if plan.agent in broken else on
     if out.get("claude-code") == "off":  # the plugin brings its own hooks; the settings only say that it is on
         plugins = (_load_json(home / ".claude" / "settings.json") or {}).get("enabledPlugins")
@@ -555,7 +586,7 @@ def _told(plan: Plan, look, verbose: bool) -> list[str]:
     there = [s for s in plan.skipped if s.endswith(("already installed", "already configured"))]
     if there and not plan.changes:
         out += look.flow([("quiet", say("already there", "이미 되어 있습니다"))], "  ")
-    for item in plan.skipped:
+    for item in [*plan.unread, *plan.skipped]:
         if verbose or item not in there:
             out += look.flow(at_home(item).replace("MCP server already configured", say("MCP server already configured", "MCP 서버가 이미 설정되어 있습니다"))
                              .replace("already installed", say("already installed", "이미 설치되어 있습니다")), "  - ", "    ")
@@ -570,34 +601,94 @@ def show(plans: list[Plan], look, verbose: bool = False) -> bool:
         print("\n".join([*([""] if n else []), *_told(plan, look, verbose)]))
     print()
     if not any(plan.changes for plan in plans):
-        print("\n".join(look.flow(say("Nothing to change.", "바꿀 것이 없습니다."))))
+        print("\n".join(look.flow(say("Nothing to change.", "바꿀 것이 없습니다.") if not any(plan.unread for plan in plans) else
+                                  say("Nothing was changed. First put right what is named above.", "바뀐 것이 없습니다. 위에 적은 파일을 먼저 고치세요."))))
         return False
     return True
 
 
-def carry_out(plans: list[Plan]) -> None:
-    """Makes the changes, with a copy of each file as it was. A file that goes away held nothing but the guard's own, and leaves none."""
+def not_done(plans: list[Plan]) -> list[str]:
+    """What comes last when a settings file could not be read or written: what was done elsewhere must not hide it."""
+    from .screen import at_home
+    from .start import NAMES
+
+    left = list(dict.fromkeys(NAMES.get(plan.agent, at_home(plan.agent)) for plan in plans if plan.unread))
+    return [*(why for plan in plans for why in plan.failed),
+            *([say(f"Not done, because the settings cannot be read: {', '.join(left)}. The reason is above.", f"설정을 읽을 수 없어서 적용하지 못한 곳: {', '.join(left)}. 이유는 위에 있습니다.")] if left else [])]
+
+
+def outcome(plans: list[Plan]) -> int:
+    """The exit code: 1 when something is left as it was, so that a script which sets up a computer hears of it."""
+    return 1 if any(plan.unread or plan.failed for plan in plans) else 0
+
+
+def _says(data: dict | None) -> dict | None:
+    """What settings say: a list of hooks or servers with nothing in it says nothing."""
+    if data is None:
+        return None
+    hooks = data.get("hooks")
+    if isinstance(hooks, dict):
+        data = {**data, "hooks": {event: entries for event, entries in hooks.items() if entries != []}}
+    return {k: v for k, v in data.items() if v or k not in ("hooks", "mcpServers")}
+
+
+def as_it_was(path: Path, content: str) -> str | None:
+    """The text that a settings file had before the guard came, with its own blanks, order and comments, when it is to say the same again."""
+    if path.suffix != ".json" or not path.parent.is_dir():
+        return None
+    new = _says(json.loads(content))
+    for copy in sorted((p for p in path.parent.iterdir() if p.name.startswith(f"{path.name}.pah-backup-")), reverse=True):  # the last one that fits
+        try:
+            text = copy.read_text(encoding="utf-8")
+            if _says(settings_in(text)) == new:
+                return text
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _carry_out(change: Change, stamp: str, copied: set[Path]) -> None:
+    if change.content is None:
+        change.path.unlink(missing_ok=True)
+        return
+    change.path.parent.mkdir(parents=True, exist_ok=True)
+    ends = "\n"
+    if change.path.exists():
+        with change.path.open("r+b"):  # it may be written at all: otherwise no copy is needed
+            pass
+        if change.path not in copied:  # once in a run, and never over the copy that another run made in the same second
+            names = (change.path.with_name(f"{change.path.name}.pah-backup-{stamp}{again}") for again in ("", *(f"-{n}" for n in range(2, 99))))
+            shutil.copy2(change.path, next(name for name in names if not name.exists()))
+            copied.add(change.path)
+        ends = "\r\n" if b"\r\n" in change.path.read_bytes() else ends  # as the file has them
+    was = as_it_was(change.path, change.content)
+    change.path.write_text(change.content if was is None else was, encoding="utf-8", newline=ends)
+    if change.path.name == "PreToolUse.py" and os.name != "nt":
+        change.path.chmod(0o755)
+
+
+def carry_out(plans: list[Plan]) -> bool:
+    """Makes the changes, with a copy of each file as it was. A file that goes away held nothing but the guard's own, and leaves none. What cannot be written, such as
+    settings that a program for dotfiles keeps read-only, leaves the plan and is told at the end. Says whether anything was done."""
+    from .screen import at_home
+
     stamp = time.strftime("%Y%m%d-%H%M%S")
+    copied: set[Path] = set()
     for plan in plans:
-        for change in plan.changes:
-            if change.content is None:
-                change.path.unlink(missing_ok=True)
-                continue
-            change.path.parent.mkdir(parents=True, exist_ok=True)
-            ends = "\n"
-            if change.path.exists():
-                backup = change.path.with_name(f"{change.path.name}.pah-backup-{stamp}")
-                shutil.copy2(change.path, backup)
-                ends = "\r\n" if b"\r\n" in change.path.read_bytes() else ends  # as the file has them
-            change.path.write_text(change.content, encoding="utf-8", newline=ends)
-            if change.path.name == "PreToolUse.py" and os.name != "nt":
-                change.path.chmod(0o755)
+        for change in list(plan.changes):
+            try:
+                _carry_out(change, stamp, copied)
+            except OSError as err:
+                plan.changes.remove(change)
+                plan.failed.append(say(f"Not done, because {at_home(change.path)} cannot be written: {err.strerror}.", f"{at_home(change.path)}을(를) 쓸 수 없어서 적용하지 못했습니다: {err.strerror}."))
+    return any(plan.changes for plan in plans)
 
 
 def write(plans: list[Plan], look) -> None:
-    carry_out(plans)
-    print("\n".join([*look.flow(say("Done. Restart the agents that are running.", "적용했습니다. 실행 중인 에이전트는 다시 시작하세요.")),
-                     *look.flow([("", say("Then remember these settings, so that you hear of later changes:", "그런 다음 이 설정을 기억해 두면 나중에 바뀔 때 알려 드립니다:")), ("strong", "pah watch accept")])]))
+    done = carry_out(plans)
+    print("\n".join([*(look.flow(say("Done. Restart the agents that are running.", "적용했습니다. 실행 중인 에이전트는 다시 시작하세요.")) if done else []),
+                     *(look.flow([("", say("Then remember these settings, so that you hear of later changes:", "그런 다음 이 설정을 기억해 두면 나중에 바뀔 때 알려 드립니다:")), ("strong", "pah watch accept")]) if done else []),
+                     *(row for line in not_done(plans) for row in look.flow([("high", line)]))]))
 
 
 def apply(plans: list[Plan], really: bool, look=None, verbose: bool = False) -> int:
@@ -607,7 +698,7 @@ def apply(plans: list[Plan], really: bool, look=None, verbose: bool = False) -> 
     look = look or Look()
     if show(plans, look, verbose) and really:
         write(plans, look)
-    return 0
+    return outcome(plans)
 
 
 def install_claude_code(dry_run: bool = True) -> int:

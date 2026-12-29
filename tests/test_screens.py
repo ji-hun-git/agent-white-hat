@@ -520,6 +520,7 @@ class TheStart(unittest.TestCase):
                 ({"guard": {"claude-code": "on", "cursor": "off"}}, "pah install cursor", "medium"),
                 ({"guard": {"codex": "old"}}, "pah install codex", "medium"),
                 ({"guard": {"codex": "broken"}}, "pah install codex", "high"),
+                ({"guard": {"codex": "on", "claude-code": "unread"}}, "pah install claude-code", "high"),
                 ({"settings": {"baseline": True, "changes": 3}}, "pah watch check", "medium"),
                 ({"settings": {"baseline": False, "changes": 0}}, "pah watch init", ""),
                 ({"settings": {"error": "ValueError: x"}}, "pah log verify", "medium"),

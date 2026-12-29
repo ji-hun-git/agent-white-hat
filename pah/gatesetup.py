@@ -347,14 +347,6 @@ def _afar(spec: dict) -> bool:
     return not spec.get("command") and any(isinstance(spec.get(k), str) and spec[k].startswith(("https://", "http://localhost", "http://127.0.0.1")) for k in _ADDRESSES) and str(spec.get("type", "http")).lower() != "sse"
 
 
-def _has_comments(path: Path) -> bool:
-    try:
-        json.loads(path.read_text(encoding="utf-8-sig"))
-    except ValueError:
-        return True
-    return False
-
-
 def plan(undo: bool = False, only: list[str] | None = None, more: list[str] | None = None) -> list:
     """The changes that put the gate in front of every server started on this computer, or take it away again."""
     from .install import _PENDING, Plan, _merge_json
@@ -399,8 +391,6 @@ def plan(undo: bool = False, only: list[str] | None = None, more: list[str] | No
         if signs_in:
             p.notes.append(", ".join(dict.fromkeys(map(shown, signs_in))) + say(": reached over HTTP without a key in the settings. The gate cannot sign in through the browser (OAuth); for one that needs no sign-in: pah gate install NAME --yes",
                                                                                  ": 설정에 키 없이 HTTP로 쓰는 서버입니다. 관문은 브라우저 로그인(OAuth)을 할 수 없습니다. 로그인이 필요 없는 서버라면: pah gate install NAME --yes"))
-        if p.changes and _has_comments(path):
-            p.notes.append(say("The comments in this file are not kept; the copy that is made of it still has them.", "이 파일의 주석은 남지 않습니다. 미리 만들어 두는 사본에는 그대로 있습니다."))
         if p.changes and path.name == ".claude.json":
             p.notes.append(say("Close Claude Code first: it writes this file itself while it runs.", "먼저 Claude Code를 닫으세요. 실행되는 동안 이 파일을 스스로 씁니다."))
         plans.append(p)

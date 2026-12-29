@@ -15,7 +15,7 @@ os.environ["PAH_LANG"] = "en"
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pah import cli, gatesetup, guard, install, prepared, protect, uninstall  # noqa: E402
+from pah import cli, configs, gatesetup, guard, install, prepared, protect, uninstall  # noqa: E402
 
 
 def js(data) -> str:
@@ -50,9 +50,9 @@ class Uninstall(unittest.TestCase):
     def files(self) -> dict:
         return {p.relative_to(self.home).as_posix(): p.read_bytes().decode() for p in self.home.rglob("*") if p.is_file() and ".pah-backup-" not in p.name}
 
-    def said(self, *argv: str) -> str:
+    def said(self, *argv: str, code: int = 0) -> str:
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(cli.main(["uninstall", *argv]), 0)
+            self.assertEqual(cli.main(["uninstall", *argv]), code)
         return " ".join(out.getvalue().split())
 
     def put_in(self, agents=install.AGENT_NAMES) -> None:
@@ -82,6 +82,29 @@ class Uninstall(unittest.TestCase):
         self.assertEqual(self.files(), BEFORE)
         self.assertEqual({p for p in self.home.rglob("*") if p.is_dir()}, folders)
         self.assertIn("Nothing to change.", self.said("--yes"))
+
+    def test_a_file_is_as_it_was_to_the_letter(self):
+        """In one line, with four blanks, a tab or a comment, and as Windows PowerShell writes it: the guard writes JSON in one way only."""
+        ways = {".claude/settings.json": '{"model": "opus", "permissions": {"allow": ["Bash(ls *)"]}}', ".cursor/hooks.json": '{\n\t"version": 1,\n\t"hooks": {}\n}',
+                ".gemini/settings.json": '{\n    // the one I like\n    "theme": "x",\n    "b": 1,\n    "a": 2,\n}\n', ".codex/hooks.json": '\ufeff{\r\n    "hooks":  {\r\n\r\n              }\r\n}\r\n'}
+        self.write(ways)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            install.apply(install.build(["claude-code", "cursor", "gemini", "codex"], skills=False, mcp=False), True)
+        self.assertEqual(out.getvalue().count("are not kept"), 1)
+        self.assertIn("The comments in", out.getvalue())
+        there = self.files()
+        self.assertTrue(all("hook pre" in there[name] for name in ways), {name: there[name] for name in ways if "hook pre" not in there[name]})
+        self.said("--yes")
+        self.assertEqual({name: text for name, text in self.files().items() if name in ways}, ways)
+
+        copies = {p.read_bytes().decode() for p in self.home.rglob("settings.json.pah-backup-*")}
+        self.assertTrue({ways[".claude/settings.json"], ways[".gemini/settings.json"]} <= copies)  # also when both runs fall into one second
+
+        self.put_in(("claude-code",))  # what the person changes later stays
+        data = json.loads((self.home / ".claude/settings.json").read_text(encoding="utf-8"))
+        self.write({".claude/settings.json": js({**data, "model": "sonnet"})})
+        self.said("--yes")
+        self.assertEqual(self.files()[".claude/settings.json"], js({"model": "sonnet", "permissions": {"allow": ["Bash(ls *)"]}}))
 
     def test_agents_that_had_no_settings_have_none_again(self):
         self.put_in()
@@ -145,8 +168,76 @@ class Uninstall(unittest.TestCase):
 
     def test_a_file_that_cannot_be_read_is_named_and_left(self):
         self.write({".cursor/hooks.json": '{ "hooks": '})
-        self.assertIn("hooks.json is not valid JSON; fix it, then run this again", self.said("--yes"))
+        said = self.said("--yes", code=1)
+        self.assertEqual(said.count("hooks.json is not valid JSON; fix it, then run this again"), 1)
+        self.assertIn("Nothing was changed. First put right what is named above.", said)
         self.assertEqual(self.files(), {".cursor/hooks.json": '{ "hooks": '})
+
+    def test_settings_in_another_encoding(self):
+        """Windows PowerShell writes UTF-16 with >, and the code page of the computer with Set-Content. One such file ended the whole install with an error, and
+        an agent whose settings could not be read counted as guarded."""
+        for text in ('{"model": "opus"}\r\n'.encode("utf-16"), '{"model": "opus", "note": "한글"}'.encode("cp949"), b'{"model": '):
+            shutil.rmtree(self.home / ".cursor", True)
+            for name in (".claude", ".cursor", ".codex"):
+                (self.home / name).mkdir(exist_ok=True)
+            (self.home / ".claude" / "settings.json").write_bytes(text)
+            (self.home / ".codex" / "config.toml").write_bytes("# 메모\n".encode("cp949"))
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(cli.main(["install", "--mcp", "--yes"]), 1)
+            said = " ".join(out.getvalue().split())
+            self.assertIn("settings.json is not valid JSON; fix it" if text == b'{"model": ' else "settings.json is not saved as UTF-8; save it as UTF-8, then run this again", said)
+            self.assertIn("config.toml is not saved as UTF-8", said)
+            self.assertIn("Done. Restart the agents that are running.", said)
+            self.assertTrue(said.endswith("Not done, because the settings cannot be read: Claude Code, Codex. The reason is above."), said[-300:])
+            self.assertIn("hook pre", (self.home / ".cursor" / "hooks.json").read_text(encoding="utf-8"))
+            self.assertEqual({agent: how for agent, how in install.guarded().items() if agent in ("claude-code", "cursor")}, {"claude-code": "unread", "cursor": "on"})
+            left = self.said("--yes", code=1)
+            self.assertIn("Not done, because the settings cannot be read: Claude Code", left)
+            self.assertEqual((self.home / ".claude" / "settings.json").read_bytes(), text)
+            self.assertEqual((self.home / ".codex" / "config.toml").read_bytes(), "# 메모\n".encode("cp949"))
+            self.assertFalse((self.home / ".cursor" / "hooks.json").exists())
+
+    def test_settings_that_may_not_be_written(self):
+        """Programs for dotfiles keep them read-only. One such file ended the install with an error, and the agents behind it got no guard."""
+        self.write({".claude/settings.json": '{"model": "opus"}', ".gemini/settings.json": '{"theme": "x"}'})
+        locked = self.home / ".claude" / "settings.json"
+        (self.home / ".cursor").write_text("a file where the folder should be", encoding="utf-8")
+        opened = Path.open
+
+        def refuse(path, mode="r", *rest, **more):  # by hand: the account that runs the tests may be allowed everything
+            if path == locked and set(mode) & set("wa+"):
+                raise PermissionError(13, "Permission denied")
+            return opened(path, mode, *rest, **more)
+
+        with mock.patch.object(Path, "open", refuse), contextlib.redirect_stdout(io.StringIO()) as out, mock.patch.object(cli, "_log") as log:
+            self.assertEqual(cli.main(["install", "claude-code", "gemini", "cursor", "--yes"]), 1)
+            self.assertEqual([Path(f).parent.name for f in log.call_args.kwargs["files"]], [".gemini"])
+            log.reset_mock()
+            self.assertEqual(cli.main(["install", "claude-code", "--yes"]), 1)
+            log.assert_not_called()
+        first, _, second = " ".join(out.getvalue().split()).rpartition("Claude Code ~")
+        self.assertIn("Done. Restart the agents that are running.", first)
+        self.assertRegex(first, r"Not done, because \S*settings\.json cannot be written: Permission denied\. Not done, because \S*hooks\.json cannot be written")
+        self.assertNotIn("Done.", second)
+        self.assertIn("cannot be written: Permission denied.", second)
+        self.assertEqual(locked.read_text(encoding="utf-8"), '{"model": "opus"}')
+        self.assertEqual(list(locked.parent.iterdir()), [locked])  # no copy of what was not changed
+        self.assertIn("hook pre", self.files()[".gemini/settings.json"])
+
+    def test_a_text_in_the_settings_stays_what_it_is(self):
+        """A comma before a bracket is left out where JSON does not allow it, and not inside a text."""
+        there = {"env": {"LIST": "[1,2,]", "SET": "{a, }", "URL": "http://x/*, ]"}, "list": [1, 2], "quote": "\\",}
+        text = '{\n  // mine\n  "env": {"LIST": "[1,2,]", "SET": "{a, }", "URL": "http://x/*, ]" , /* the last */ },\n  "list": [1, 2, // two\n  ],\n  "quote": "\\\\",\n}\n'
+        for before in (text, "\ufeff" + text, "", "\n"):
+            self.write({".claude/settings.json": before})
+            self.put_in(("claude-code",))
+            now = json.loads(self.files()[".claude/settings.json"])
+            self.assertEqual({k: v for k, v in now.items() if k != "hooks"}, there if before.strip() else {})
+            self.assertIn("hook pre", str(now["hooks"]))
+            self.said("--yes")
+            self.assertEqual(self.files()[".claude/settings.json"], before)
+        for wrong in ("[1,,]", '{"a": 1 "b": 2}', "[1,2,", '{"a", }'):
+            self.assertIsNone(configs.load_jsonc(wrong), wrong)
 
     def test_the_server_in_codex_settings_whatever_was_written_around_it(self):
         mine = '# mine\n[mcp_servers.other]\ncommand = "x"\n'

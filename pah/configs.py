@@ -4,18 +4,18 @@ the first screen, `pah install` and the start of a session read settings too and
 from __future__ import annotations
 
 import json
-import re
 
 
 def load_jsonc(text: str):
-    """JSON with comments and trailing commas (VS Code, devcontainer, Claude settings)."""
+    """JSON with comments and trailing commas (VS Code, devcontainer, Claude settings). Windows PowerShell puts a mark in front of what it writes."""
+    text = text.removeprefix("\ufeff")
     try:
         return json.loads(text)
     except (ValueError, RecursionError):
         pass
     if len(text) > 8_000_000:
         return None
-    out, i, n, in_str = [], 0, len(text), False
+    out, i, n, in_str, comma = [], 0, len(text), False, -1  # comma: where the last one stands in `out`, as long as only blanks and comments follow
     while i < n:
         c = text[i]
         if in_str:
@@ -29,7 +29,7 @@ def load_jsonc(text: str):
             i += 1
             continue
         if c == '"':
-            in_str = True
+            in_str, comma = True, -1
         elif text.startswith("//", i):
             j = text.find("\n", i)
             i = n if j < 0 else j
@@ -38,12 +38,24 @@ def load_jsonc(text: str):
             j = text.find("*/", i + 2)
             i = n if j < 0 else j + 2
             continue
+        elif c == ",":
+            comma = len(out)
+        elif not c.isspace():
+            if c in "}]" and comma >= 0:
+                out[comma] = ""
+            comma = -1
         out.append(c)
         i += 1
     try:
-        return json.loads(re.sub(r",(\s*[}\]])", r"\1", "".join(out)))
+        return json.loads("".join(out))
     except (ValueError, RecursionError):
         return None
+
+
+def settings_in(text: str) -> dict | None:
+    """What a settings file says. One with nothing in it says nothing yet; None: it cannot be read."""
+    data = load_jsonc(text) if text.removeprefix("\ufeff").strip() else {}
+    return data if isinstance(data, dict) else None
 
 
 def load_toml(text: str):
