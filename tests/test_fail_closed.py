@@ -187,10 +187,12 @@ class SetupCommands(unittest.TestCase):
     QUIET = ["git status", "ls -la", "node --version", "python -c \"print(1)\"", "python -m pip list", "python -m venv .v",
              "code --version", "bash -c \"echo hi\"", "java -version", "Get-ChildItem", "cd src"]
 
-    INSIDE = ["ls && npm install", "cat x.txt | xargs npm install", "cat $(npm run x)", "echo `npm test`", "X=$(npm test) echo hi", "echo x > >(npm test)", "echo x > $(npm run where)", "echo 'npm install' | sh", "cat <<EOF | sh\nnpm install\nEOF", "find . -name x -exec npm install ;",
+    INSIDE = ["ls && npm install", "cat x.txt | xargs npm install", "cat $(npm run x)", "echo `npm test`", "X=$(npm test) echo hi", "echo x > >(npm test)", "echo x > $(npm run where)", "Write-Output (npm test)", "echo ${X:-$(npm test)}", "find ./src -name x -exec ./run.sh {} +", "ls ./src; ./run.sh", "./cat x", "echo x | ./x",
+              "git commit -m \"$(npm test)\"", "eval \"npm test\"", "echo pytest; " * 60 + "npm test", "echo 'npm install' | sh", "cat <<EOF | sh\nnpm install\nEOF", "find . -name x -exec npm install ;",
               "rg --pre 'npm test' x", "sqlite3 x '.shell npm install'", "[ -d node_modules ] || npm ci", "cat a.py b.py && pytest", "ls\nnpm install", "(py x.py)", "time java A.java", r"C:\Windows\py.exe x.py", "sh a.sh b.sh"]
     NAMED = ["cp a.py b.py", "git diff a.py b.py", "wc -l src/a.py src/b.py", "cat a.php b.php", "diff A.java B.java", "chmod +x a.sh b.sh", "cat pytest.ini", "cat tox.ini | grep envlist", "rg \"npm install\" .",
-             "grep -rn pytest requirements.txt", "head -5 gradlew", "echo \"run npm install first\"", "rm -f gradlew", "which pytest", "ls tests/pytest"]
+             "grep -rn pytest requirements.txt", "head -5 gradlew", "echo \"run npm install first\"", "rm -f gradlew", "which pytest", "ls tests/pytest", "ls ./src", "cat ./package.json", "cp ./a.txt ./b.txt", "git add ./src/a.js", "git log --grep \"npm test\"",
+             "find ./src -name \"*.js\"", "gh pr create --title \"Run npm test\" --body \"npm install && make\"", "echo pytest; " * 20 + "ls"]
 
     def test_running_the_projects_own_code_is_a_setup_step(self):
         self.assertEqual([c for c in self.RUN if not guard.SETUP.search(c)], [])

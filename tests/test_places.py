@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))  # never the records in the home folder of whoever runs this
 
-from pah import effects, guard, hooks, limits, places, protect  # noqa: E402
+from pah import cmdread, effects, guard, hooks, limits, places, protect  # noqa: E402
 from pah.cmdread import Script, touched  # noqa: E402
 from pah.nameflow import name_flows  # noqa: E402
 from pah.notebooks import notebook  # noqa: E402
@@ -41,6 +41,22 @@ class Places(unittest.TestCase):
         self.assertFalse(places.whole_account("~/project/build"))
         self.assertTrue(places.throwaway("/tmp/x"))
 
+    def test_the_home_folder_and_the_system_by_other_names(self):
+        for home, above in (("C:/Users/ann", "C:/Users"), ("/home/ann", "/home"), ("/Users/ann", "/Users")):
+            with mock.patch.object(places, "home_folder", lambda home=home: home):
+                for said, want in ({"~/..": above, "~/x/../..": above, "$HOME/../*": above + "/*", "~/x/../y": "~/y", "~/../ann/y": "~/y", "~/./": "~", "..x": "/work/..x",
+                                    "$env:USERPROFILE\\x": "~/x", "${env:USERPROFILE}\\x": "~/x", "$USERPROFILE/x": "~/x", "${USERPROFILE}/x": "~/x", "$env:HOMEPATH": "~", "%HOMEPATH%": "~",
+                                    "$env:HOMEDRIVE$env:HOMEPATH\\x": "~/x", "%HOMEDRIVE%%HOMEPATH%\\x": "~/x", "$HOMEDRIVE$HOMEPATH/x": "~/x", "%OneDrive%": "~/OneDrive",
+                                    "$env:SystemRoot\\System32": "C:/Windows/System32", "%windir%": "C:/Windows", "$WINDIR/x": "C:/Windows/x", "$env:SystemDrive\\": "C:/", "%SystemDrive%\\x": "C:/x",
+                                    "${env:ProgramFiles(x86)}\\a": "C:/Program Files (x86)/a", "$env:ProgramData": "C:/ProgramData", "$USERPROFILES/x": "$USERPROFILES/x",
+                                    "C:/a/../../..": "C:/", "HKCU:\\Software": "HKCU:/Software"}).items():
+                    self.assertEqual(places.tidy(said, "/work"), want, (home, said))
+                self.assertEqual(places.tidy("../..", "~/x"), above)
+        for whole in ("C:/", "C:/Users", "C:/Users/*", "C:/Windows", "C:/Program Files (x86)", "C:/ProgramData", "/home/*", "~/AppData/Roaming", "HKCU:/Software", "HKLM:/", "Registry::HKEY_CURRENT_USER/Software"):
+            self.assertTrue(places.whole_account(whole), whole)
+        for part in ("C:/Users/Public/x", "C:/ProgramData/x", "C:/Program Files/x", "~/AppData/Roaming/x", "HKCU:/Software/MyApp", "C:/work"):
+            self.assertFalse(places.whole_account(part), part)
+
 
 class Commands(unittest.TestCase):
     def touches(self, command: str) -> set[tuple[str, str]]:
@@ -53,6 +69,21 @@ class Commands(unittest.TestCase):
     def test_every_way_to_write(self):
         for command in ("echo x >> ~/.bashrc", "echo x | tee -a ~/.bashrc", "cp a ~/.bashrc", "sed -i s/a/b/ ~/.bashrc"):
             self.assertTrue({p for how, p in self.touches(command) if how in ("write", "append")} >= {"~/.bashrc"}, command)
+
+    def test_a_copy_that_deletes_what_is_not_in_the_other_folder(self):
+        for command in ("robocopy C:\\empty ~ /mir", "robocopy /mir C:\\empty ~", "robocopy C:\\empty ~ *.* /e /purge", "robocopy empty ~ -MIR", "robocopy empty ~ //MIR", "rsync -a --delete empty/ ~", "rclone sync empty ~"):
+            self.assertIn(("delete", "~"), {(how, p.rstrip("/")) for how, p in self.touches(command)}, command)
+        for command in ("robocopy C:\\a ~ /e", "robocopy ~ C:\\a /mir", "rclone copy empty ~", "rclone sync empty ~ --dry-run", "rsync -a empty/ ~"):
+            self.assertNotIn(("delete", "~"), {(how, p.rstrip("/")) for how, p in self.touches(command)}, command)
+        for command in ("copy a.json %USERPROFILE%\\.claude\\settings.json /y", "xcopy /y a.json %USERPROFILE%\\.claude\\settings.json", "copy /y a.json %USERPROFILE%\\.claude\\settings.json"):
+            self.assertIn(("write", "~/.claude/settings.json"), self.touches(command.replace("\\", "/")), command)
+        self.assertIn(("read", "/a"), self.touches("copy /a b"))  # a path, where nothing else could be one
+
+    def test_a_drive_as_git_bash_names_it(self):
+        for windows, want in ((True, {("delete", "c:/")}), (False, set())):
+            with mock.patch.object(cmdread, "_ON_WINDOWS", windows):
+                self.assertEqual({t for t in self.touches("rm -rf /c") if t[0] == "delete"}, want)
+                self.assertEqual({t for t in self.touches("rd /s /q build") if t[0] == "delete"}, {("delete", "/work/project/build")})  # /s and /q are options there
 
     def test_sentences_are_not_files(self):
         self.assertEqual([f for f in effects.on_files(['git commit -m "remove ~/.ssh/id_rsa from the docs"'], "/work/project") if f.severity != "low"], [])

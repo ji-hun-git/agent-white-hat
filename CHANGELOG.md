@@ -10,6 +10,35 @@ An installed copy gained the same care. An agent may no longer write over the fi
 takes away the right to read the guard's files, or calls the guard's own functions from a Python program: `pip uninstall -y agent-white-hat` was let through before. The guard knows its own folders by the name of a link as
 well as by their real one, and in the spelling of Git Bash (`/c/Users/...`).
 
+**A command inside another one no longer passes.** The guard refused `rm -rf ~` and let `eval "rm -rf ~"` through. So it was with PowerShell's round brackets, `trap`, `bash <<< "..."`, `function f { ...; }`, and a line that `awk`,
+`git -c` or `PAGER=` was given to run. We wrote down 316 such ways and tried each with five lines that are stopped when they are typed: 280 of the 1,580 passed in 0.8.0. Now five do, of which three run nothing and two stay inside a
+container. What is certain to be run is judged as if it had been typed. A quoted line that some other program is given is asked about when it would change files or show a key.
+`pah check-command` also follows a script that the command itself writes and starts, as the hook did, and both see it when a block, a function or `exec >` writes it, or when a wildcard starts it.
+
+**Variables hold what they were given last, and loops run what they go through.** `d=~; rm -rf "$d"; d=dist` passed, because the guard gave a name one value for the whole command, and so did a loop over your home folder.
+Now every value that a name may have where it is used is tried, in bash, PowerShell and `cmd`: after a branch or a loop, through functions and `eval`, and from a file or a here-document.
+Shell scripts in a scan are read the same way: a last line `A=x` was enough to hide what `$A$B` had started above it.
+
+**A harmful line that a command first puts together is found.** PowerShell can pick it from the letters of a word, from numbers, from a list that it sorts or turns round, from a table (`Remove-Item @p`) or from two names that a branch
+decides; a command can get another name first (`Set-Item alias:x rm`), and so can a page before it is started. We wrote down 559 such ways, and 0.8.0 let 536 of them pass. Now none does. Where the guard cannot tell what a command makes of its texts and then runs, it looks at each line that may
+come of them, and asks you if one of them is harmful.
+
+**The home folder and the system under their other names.** `rm -rf ~/..`, `$USERPROFILE` in Git Bash, `$env:SystemRoot`, `%windir%`, `(Split-Path $HOME)` and `[Environment]::GetFolderPath('UserProfile')` are now the folders they stand for.
+`robocopy /mir` and `rclone sync` into your home folder count as deleting it, because they remove what the other folder does not have. The main branches of the Windows registry are guarded like system folders, and `Format-Volume`, `Clear-Disk` and
+`diskpart /s` are asked about.
+
+**Compared with the real shells.** We let the computer write 69,800 harmless commands at random, asked bash and Windows PowerShell 5.1 which of their lines they really run, and put a harmful line in each of these places.
+0.8.0 let 44% of them through. This version stops them all, after we had corrected what still got past it in the first runs of new sets: 105 of 68,076 lines
+([docs/red-team.md](docs/red-team.md#round-20-a-command-inside-another-one)).
+
+**Three ways in which a written text could hide something are closed.** A page that a command writes inside `$(...)` could cover another part of the same command (`rm -rf ~; y=$(cat > a.md <<'E' ...)`). A page that `tee` wrote inside a block was
+taken for a mere page even when the block went on to a shell (`{ tee README.md <<'E' ... } | sh`). And an instruction file that an agent wrote with a here-document (`cat > CLAUDE.md <<'E'`) was not read for orders at all, while the same text from
+the agent's own write tool was.
+
+**Writing about a dangerous command is not running one.** A README with an install line (`curl ... | sh`) was refused when the agent wrote it from PowerShell, inside `bash -lc "..."` as Codex sends every command, or through a name
+(`gh pr create --body "$BODY"`), and also when the same command went on to commit, count or copy the page. Such a text is now left out of the check when everything that is done with it and with the file is known to run nothing. In every other case it is still
+judged as if it were run.
+
 **New screens, in English and Korean ([docs/design.md](docs/design.md#what-the-program-shows)).** A report starts with the answer and what to do about it. Then comes what decided it, with the line of code marked,
 the reason and the fix. Each rule is explained once, however many places it was found in, and the end says what to do now, with the command to copy. `pah` alone shows how this computer is protected, `pah help` and
 `pah <command> --help` lead on from there, and a slip of the keyboard is answered with the command you probably meant. While a longer check runs, one line says what is being read. Everything a person reads follows the

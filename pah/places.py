@@ -19,10 +19,16 @@ _HOME_NAMES = lazy(r"^(?:~(?=/|$)|\$HOME(?=/|$)|\$\{HOME\}|\$env:(?:USERPROFILE|
 _TEMP_NAMES = lazy(r"^(?:\$\{?(?:TMPDIR|TMP|TEMP)\}?|%TE?MP%|\$env:TE?MP)(?=/|$)", re.I)
 
 _APPDATA = lazy(r"^(?:\$env:|\$\{env:|%)(LOCAL)?APPDATA(?:%|\})?(?=/|$)", re.I)
+# What Windows itself calls them: $env:SystemRoot, %windir%, and $USERPROFILE in Git Bash
+_WINDOWS_CALLS = {"userprofile": "~", "homepath": "~", "onedrive": "~/OneDrive", "systemroot": "C:/Windows", "windir": "C:/Windows", "systemdrive": "C:", "homedrive": "C:", "programfiles": "C:/Program Files",
+                  "programfiles(x86)": "C:/Program Files (x86)", "programw6432": "C:/Program Files", "programdata": "C:/ProgramData", "allusersprofile": "C:/ProgramData"}
+_NAMED = r"(?:\$env:|\$\{env:|%|\$\{?)"
+_HOME_BY_DRIVE = lazy(rf"^{_NAMED}HOMEDRIVE[%}}]?/?{_NAMED}HOMEPATH[%}}]?(?=/|$)", re.I)
+_BY_ITS_NAME = lazy(rf"^{_NAMED}({'|'.join(map(re.escape, _WINDOWS_CALLS))})[%}}]?(?=/|$)", re.I)
 
 
 # Where a program lies, asked for instead of written down: `$(which npm)`, `$(dirname "$(command -v node)")/npm`, `(Get-Command git).Source`.
-_WHICH = lazy(r"(?:\$?\(\s?(?:\\?(?:which|whence|type|realpath|readlink)|command)(?:\s+-{1,2}[\w-]+){0,3}\s+[\"']?(?:/usr/local/bin/)?([\w.+-]{1,60})[\"']?\s?(?:\d?>\s?/dev/null\s?)?\)|`(?:which|whence|type|command)(?:\s+-{1,2}[\w-]+){0,3}\s+[\"']?(?:/usr/local/bin/)?([\w.+-]{1,60})[\"']?\s?(?:\d?>\s?/dev/null\s?)?`"
+_WHICH = lazy(r"(?:\$?\(\s?(?:\\?(?:which|whence|type|realpath|readlink)|command)(?:\s+-[\w-]+){0,3}\s+[\"']?(?:/usr/local/bin/)?([\w.+-]{1,60})[\"']?\s?(?:\d?>\s?/dev/null\s?)?\)|`(?:which|whence|type|command)(?:\s+-[\w-]+){0,3}\s+[\"']?(?:/usr/local/bin/)?([\w.+-]{1,60})[\"']?\s?(?:\d?>\s?/dev/null\s?)?`"
               r"|\$?\(\s?(?:Get-Command|gcm|where\.exe)(?:\s+-Name)?\s+[\"']?(?:/usr/local/bin/)?([\w.+-]{1,60})[\"']?[^()\n]{0,40}\)(?:\.(?:Source|Path|Definition))?)", re.I)
 _FOLDER_OF = lazy(r"\$?\(\s?(?:dirname|Split-Path(?:\s+-(?:Parent|Path))?)\s+[\"']?(/usr/local/bin)/[\w.+-]{1,60}[\"']?\s?(?:-Parent\s?)?\)", re.I)
 _PREFIX = lazy(r"^\$\(\s?(?:brew\s+--prefix|npm\s+(?:config\s+get\s+prefix|prefix\s+(?:-g|--global)))\s?\)(?=/)|^\$\(\s?npm\s+bin\s+(?:-g|--global)\s?\)(?=/)")
@@ -92,9 +98,14 @@ _ON_WINDOWS = os.name == "nt"
 _DRIVE = lazy(r"/(?:cygdrive/|mnt/)?([A-Za-z])(?=/)")
 
 
+HERE = lazy(r"(?:\$\(\s?pwd\s?\)|`pwd`|\$PWD\b|\$\{PWD\})(?=[/\\]|$)", re.I)  # the folder a command stands in, by its name
+
+
 def tidy(path: str, cwd: str = "") -> str:
     """One spelling for a path as somebody typed it, relative ones taken from cwd: `$HOME/.ssh/../.aws` is `~/.aws`."""
     p = path.strip().strip("\"'").replace("\\", "/")
+    if p[:1] in ("$", "`") and (here := HERE.match(p)):
+        p = "." + p[here.end():]
     if ("(" in p or "`" in p) and len(p) < 4000:
         p = looked_up(p)
     if re.match(r"^//[?.]/", p):
@@ -108,24 +119,26 @@ def tidy(path: str, cwd: str = "") -> str:
         home = home_folder()
         if len(home) > 3 and (p.lower() + "/").startswith(home.lower() + "/"):  # first of all: /home/ACME/kim is a home folder as well, not the folder kim in one
             p = "~" + p[len(home):]
+    if p[:1] in ("$", "%"):
+        p = _BY_ITS_NAME.sub(lambda m: _WINDOWS_CALLS[m.group(1).lower()], _HOME_BY_DRIVE.sub("~", p))
     p = _TEMP_NAMES.sub("/tmp", p)
     p = _APPDATA.sub(lambda m: "~/AppData/" + ("Local" if m.group(1) else "Roaming"), p)
     p = no_private(p)
     p = _HOME_NAMES.sub("~", p, count=1)
-    if not p.startswith(("/", "~", "$", "%")) and not re.match(r"[A-Za-z]:(?:/|$)", p) and cwd:
+    if not p.startswith(("/", "~", "$", "%")) and cwd and not re.match(r"(?i)(?:[a-z]|HK\w{1,3}|env|alias|variable|function):(?:/|$)|Registry::", p):
         p = posixpath.join(tidy(cwd), p)
     tail = p.endswith("/") and len(p) > 1
-    p = posixpath.normpath(p) if p else ""
+    home = home_folder()
+    if p[:2] == "~/" and ".." in p and len(home) > 3:  # ~/../.. leaves the home folder
+        p = home + p[1:]
+    drive, p = (p[:2], p[2:]) if re.match(r"[A-Za-z]:/", p) else ("", p)
+    p = drive + posixpath.normpath(p) if p else drive
     if p.startswith("//"):
         p = p[1:]
-    home = home_folder()
-    if p.startswith("~"):  # ~/../.. leaves the home folder
-        if p.lower() == home.lower():
-            p = "~"
-    else:
+    if not p.startswith("~"):
         if len(home) > 3 and (p.lower() + "/").startswith(home.lower() + "/"):
             p = "~" + p[len(home):]
-    return p + ("/" if tail and p not in ("/", "~") else "")
+    return p + ("/" if tail and p != "~" and p[-1:] != "/" else "")
 
 
 _PROGRAM = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
@@ -301,9 +314,9 @@ def runs_later(path: str) -> bool:
 
 # --------------------------------------------------------------------------------------------------- how much a path covers
 
-_PERSONAL = lazy(r"^~/(?:Documents|Desktop|Downloads|Pictures|Photos|Music|Movies|Videos|Library|AppData|OneDrive|Dropbox|iCloud Drive|Google Drive|\.ssh|\.gnupg|\.aws|\.config|\.local|\.local/share)/?\*?$", re.I)
-_SYSTEM = lazy(r"^/(?:bin|boot|dev|etc|home|Users|lib|lib64|opt|proc|root|sbin|srv|sys|usr|usr/(?:bin|lib|local|share)|var|var/lib|System|Applications|Library|Volumes)?/?(?:\*|\.\*)?$|^[A-Za-z]:/?(?:\*(?:\.\*)?|Windows/?.{0,12}|Program Files[^/]{0,8}/?|Users/?)?$"
-               r"|^/mnt/[a-z]/?(?:\*|Users/?|Windows/?)?$", re.I)
+_PERSONAL = lazy(r"^~/(?:Documents|Desktop|Downloads|Pictures|Photos|Music|Movies|Videos|Library|AppData(?:/(?:Local|LocalLow|Roaming))?|OneDrive|Dropbox|iCloud Drive|Google Drive|\.ssh|\.gnupg|\.aws|\.config|\.local|\.local/share)/?\*?$", re.I)
+_SYSTEM = lazy(r"^/(?:bin|boot|dev|etc|home|Users|lib|lib64|opt|proc|root|sbin|srv|sys|usr|usr/(?:bin|lib|local|share)|var|var/lib|System|Applications|Library|Volumes)?/?(?:\*|\.\*)?$|^[A-Za-z]:/?(?:\*(?:\.\*)?|Windows/?.{0,12}|(?:Program Files[^/]{0,8}|ProgramData|Users)/?(?:\*(?:\.\*)?)?)?$"
+               r"|^/mnt/[a-z]/?(?:\*|Users/?|Windows/?)?$|^(?:Registry::)?HK(?:LM|CU|CR|U|EY_\w{1,30}):?(?:/(?:software|system)(?:/(?:microsoft|classes))?)?/?\*?$", re.I)
 _CACHES = lazy(r"^/(?:private/)?(?:var/)?tmp/[^/]*[\w.$-][^/]*|^/dev/shm/\w|^/(?:private/)?var/folders/[^/]+/[^/]+/[^/]+/[^/]+|(?:^|/)AppData/Local/Temp/[^/*]+"
                r"|^~/\.(?:cache|npm|yarn|pnpm-store|bun/install|nuget/packages|gradle/caches|gradle/daemon|gradle/wrapper|m2/repository|cargo/(?:registry|git)|rustup/(?:toolchains|tmp|downloads)|conda/pkgs|ccache|cocoapods|expo|electron|node-gyp|parcel-cache|turbo|vscode-server|go/pkg|pub-cache)(?:/|$)"
                r"|^~/Library/(?:Caches|Developer/(?:Xcode/(?:DerivedData|Archives|iOS DeviceSupport)|CoreSimulator/Caches)|Logs)(?:/|$)|(?:^|/)(?:node_modules|bower_components|dist|build|out|target|\.?venv|__pycache__|\.next|\.nuxt|\.turbo|\.parcel-cache|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.tox|\.gradle|coverage|DerivedData|Pods|obj)/?$|^~/go/pkg/|^~/\.local/share/(?:Trash|pnpm/store)/", re.I)

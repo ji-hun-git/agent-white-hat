@@ -52,6 +52,9 @@ tokens, which infostealers now collect on purpose.
 - **What a session writes is judged when it starts.** A command that would be refused when typed does not pass because it went into a
   script, a Makefile or a `package.json` first, in a trusted project as well: you trusted the project as it was, not what a page
   talked the agent into writing there an hour later.
+- **A command inside another one is read too.** What stands in brackets, in a substitution or in a block, or in quotes behind `eval`, `trap`, `bash -c`, `iex` or
+  `cmd /c`, is judged as if it had been typed. A quoted line that any other program is given (`awk`, `git -c`, `tmux`, `PAGER=`) is asked about when it would change files or
+  show a key: only that program knows whether it will run it ([round 20](red-team.md#round-20-a-command-inside-another-one)).
 - **What is being checked never runs.** pah starts a handful of programs itself (git, the antivirus engine). It looks them up in the full
   folders of PATH and nowhere else, and it does not let the checked repository's own Git settings start one.
 - **The guard's own program is protected like its state.** An agent that edits the copy the hooks run is refused; in a clone of this

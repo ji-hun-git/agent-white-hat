@@ -464,13 +464,13 @@ def _files(act: Act, command: str, cwd: str) -> None:
                     act.add("move", f"{a}|{b}{'/' if dst.endswith(('/', chr(92))) or dst in ('.', '..') else ''}")
 
 
-def _shell(act: Act, command: str, cwd: str) -> None:
+def _shell(act: Act, command: str, cwd: str, shell: str = "") -> None:
     """The command as typed and everything it stands for: `bash -c 'curl ...'`, `cu''rl`, `c=curl; $c` and `timeout 9 curl` are curl."""
     from .cmdread import script_of
     from .effects import brought, put_to_work, quiet, touches
-    from .shellfold import unfold
+    from .shellfold import laid_open
 
-    texts = list(dict.fromkeys([quiet(command), *(quiet(text) for text, _, _ in unfold(command)[0][:24])]))
+    texts = list(dict.fromkeys([quiet(command), *(quiet(text) for text, _, _ in laid_open(command, f"run by {shell}" if shell else "")[0])]))
     for text in texts:
         _shell_text(act, text, cwd)
     from .places import holds_credentials, runs_later, tidy
@@ -851,7 +851,7 @@ def act_of(event, tool: str = "", known: tuple = ()) -> Act:
     act = Act(event.kind, tool or event.kind, cwd=event.cwd, known=known)
     if event.kind == "shell":
         act.text = event.command
-        _shell(act, event.command, event.cwd)
+        _shell(act, event.command, event.cwd, event.shell)
     elif event.kind == "write":
         act.text = "write " + ", ".join(event.paths)
         for path in event.paths:

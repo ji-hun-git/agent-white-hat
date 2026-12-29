@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import re
 import shlex
+from collections import Counter
 from functools import lru_cache
 
 from .lazyre import lazy
-from .places import holds_credentials, runs_later, tidy
+from .places import _ON_WINDOWS, holds_credentials, runs_later, tidy
 from .plaindata import dataclass, field
+from .shellnames import _escaped, with_arguments
 from .shellfold import _ASSIGN, _FETCHES, _READS_STDIN, _TAKES_VALUE, _WRAPPERS
 
 MAX = 131_072
@@ -22,6 +24,9 @@ _PLAIN = lazy(r"[^\s\"'\\;&|<>()`$#]+")
 _REDIR = lazy(r"(?:\d{1,2}|&)?(?:>>|>\||>&|>|<<<|<<-?|<&|<>|<)")
 _SPACE = lazy(r"[ \t\r]+|\\\r?\n")
 _WINDOWS = lazy(r"^(?:[A-Za-z]:|\.{1,2}|~|%\w+%|\$env:\w+|\$\w+|\\)(?:$|\\)")  # how a Windows path begins
+
+
+_TAKEN_AWAY = lazy(r"\\(?:([\\$`])|\n)")
 
 
 @dataclass
@@ -49,6 +54,12 @@ class Command:
 
     named: tuple[str, str] = field(default=("", ""), repr=False, compare=False)  # the first word and the program it names: asked for dozens of times
 
+    def told(self) -> str | None:
+        """The text of a here-document as the program gets it: behind <<EOF without quotes the shell takes the backslash of \\$ and \\` away."""
+        if self.here is None or self.here_at is None or self.here_at[2] or "\\" not in self.here:
+            return self.here
+        return _TAKEN_AWAY.sub(lambda m: m.group(1) or "", self.here)
+
     @property
     def program(self) -> str:
         if not self.words:
@@ -64,8 +75,66 @@ class Command:
         return self.words[1:]
 
 
+_BRACKETS = lazy(r"[\\'\"()}]|\$\{|<<-?(?![<(])|(?<![^\s;&|({])(?:#|case(?=\s)|esac\b)")
+_ANSI = lazy(r"(?:[^'\\]|\\.)*", re.S)  # what $'...' holds
+_BEGINS = lazy(r"(?:^|[;&|({!\n]|\b(?:then|do|else|elif|if|while|until|time))[^\S\n]*$")
+_ENDS_WITH = lazy(r"[^\S\n]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|\\?([\w.+-]+))")
+
+
+@lru_cache(maxsize=32)
+def _ends(s: str) -> dict[int, int]:
+    """What _closing found in this text: the place behind an opening one -> the place behind what closes it. [-1]: how often nothing did."""
+    return {-1: 0}
+
+
+def _closing(s: str, i: int) -> int:
+    """Index just after what closes the " or the bracket before i, or -1. A "$(...)" has quotation marks of its own, ${...} can hold either,
+    and what stands in a here-document, in a comment or before the ) of a case closes nothing."""
+    known = _ends(s)
+    if i in known or known[-1] > 8:  # a text in which this fails again and again is none of a Unix shell
+        return known.get(i, -1)
+    stack, at, document = [(s[i - 1], i)], i, (len(s), 0)
+    while stack and (m := _BRACKETS.search(s, at)):
+        if m.start() > document[0]:
+            at, document = document[1], (len(s), 0)
+            continue
+        kind, sign, at = stack[-1][0], m.group(), m.end()
+        code = kind in "(c"
+        if sign == "\\":
+            at += 1
+        elif sign == "'":
+            if code or kind == "{" and not any(k == '"' for k, _ in stack):
+                if s[m.start() - 1] == "$" and m.start():
+                    at = _ANSI.match(s, at).end()
+                if (at := s.find("'", at) + 1) == 0:
+                    break
+        elif sign == '"' and kind != '"' or sign == "(" and (code or s[m.start() - 1] == "$") or sign == "${":
+            stack.append((sign[-1], at))
+        elif sign == kind or sign == ")" and kind == "(" or sign == "}" and kind == "{" or sign == "esac" and kind == "c":
+            known[stack.pop()[1]] = at
+        elif not code:
+            continue
+        elif sign == "#":
+            if (at := s.find("\n", at)) < 0:
+                break
+        elif sign == "case":
+            if _BEGINS.search(s[max(0, m.start() - 12):m.start()]):
+                stack.append(("c", -2 - at))
+        elif sign[:2] == "<<" and document[1] == 0 and (word := _ENDS_WITH.match(s, at)):
+            line = s.find("\n", word.end())
+            end = s.find("\n" + (last := word.group(1) or word.group(2) or word.group(3)), line) if line >= 0 else -1
+            if end >= 0:
+                at, document = word.end(), (line, end + 1 + len(last))
+    if stack:
+        known[-1] += 1
+        known.update((start, -1) for _, start in stack)
+    return known[i]
+
+
 def _match_paren(s: str, i: int) -> int:
     """Index just after the bracket that closes the one before i, or len(s)."""
+    if (end := _closing(s, i)) >= 0:
+        return end
     depth, n = 1, len(s)
     while i < n:
         c = s[i]
@@ -89,7 +158,20 @@ def _match_paren(s: str, i: int) -> int:
     return n
 
 
+def _is_sum(s: str, i: int) -> bool:
+    """$((1 + 2)), and not $((a; b) && c), which runs commands."""
+    return s.startswith("$((", i) and s.startswith(")", max(0, _closing(s, i + 3)))
+
+
+def _held(s: str, i: int, j: int) -> str:
+    """What stands between the bracket before i and the one before j, which may be missing."""
+    return s[i:max(i, j - 1)] if s[j - 1:j] == ")" else s[i:j]
+
+
 def _match_quote(s: str, i: int) -> int:
+    """Index just after the " that closes the one before i, or len(s)."""
+    if (end := _closing(s, i)) >= 0:
+        return end
     n = len(s)
     while i < n:
         c = s[i]
@@ -127,6 +209,11 @@ def _word(s: str, i: int) -> Word:
             out.append(re.sub(r"\\([\"$`\\\n])", lambda m: "" if m.group(1) == "\n" else m.group(1), body) if "\\" in body else body)
             word.quoted = True
             i = j
+        elif c == "$" and s.startswith("$'", i):
+            j = _ANSI.match(s, i + 2).end()
+            out.append(_escaped(s[i + 2:j]))
+            word.quoted = True
+            i = j + 1
         elif c == "\\":
             if i + 1 < n and s[i + 1] == "\n":
                 i += 2
@@ -140,14 +227,15 @@ def _word(s: str, i: int) -> Word:
             else:
                 out.append(s[i + 1:i + 2])
                 i += 2
-        elif c == "$" and s.startswith("$(", i) and not s.startswith("$((", i):
+        elif c == "$" and s.startswith("$(", i) and not _is_sum(s, i):
             j = _match_paren(s, i + 2)
-            word.inner.append(("$", s[i + 2:max(i + 2, j - 1)]))
+            word.inner.append(("$", _held(s, i + 2, j)))
             out.append(s[i:j])
             i = j
         elif c == "$" and s.startswith("${", i):
-            j = s.find("}", i)
-            j = n if j < 0 else j + 1
+            j = _closing(s, i + 2)
+            j = j if j >= 0 else s.find("}", i) + 1 or n
+            _inner(s[i:j], word.inner)  # ${X:-$(id)}
             out.append(s[i:j])
             i = j
         elif c == "`":
@@ -158,7 +246,7 @@ def _word(s: str, i: int) -> Word:
             i = j + 1
         elif c in "<>" and s.startswith("(", i + 1) and i == start:
             j = _match_paren(s, i + 2)
-            word.inner.append((c, s[i + 2:max(i + 2, j - 1)]))
+            word.inner.append((c, _held(s, i + 2, j)))
             out.append(s[i:j])
             i = j
         elif c in "$#":
@@ -168,6 +256,10 @@ def _word(s: str, i: int) -> Word:
             i += 1
         elif c in "(" and i > start and s[i - 1] in "$=@?*+!":  # $((1+2)), a=(x y), @(a|b)
             j = _match_paren(s, i + 1)
+            if s[start:i] == "@":  # in PowerShell a list of what the commands in it say
+                word.inner.append(("$", _held(s, i + 1, j)))
+            else:
+                _inner(s[i:j], word.inner)
             out.append(s[i:j])
             i = j
         else:
@@ -177,26 +269,47 @@ def _word(s: str, i: int) -> Word:
 
 
 def _inner(body: str, into: list) -> None:
+    """The substitutions in a text that the shell fills in: "...", ${...}, a here-document."""
     i = 0
     while (i := min((k for k in (body.find("$(", i), body.find("`", i)) if k >= 0), default=-1)) >= 0:
-        if body[i] == "`":
+        if (len(body[max(0, i - 40):i]) - len(body[max(0, i - 40):i].rstrip("\\"))) % 2:  # \$( stays as it is
+            i += 1
+        elif body[i] == "`":
             j = body.find("`", i + 1)
             if j < 0:
                 return
             into.append(("$", body[i + 1:j]))
             i = j + 1
-        elif body.startswith("$((", i):
+        elif _is_sum(body, i):
             i += 3
         else:
             j = _match_paren(body, i + 2)
-            into.append(("$", body[i + 2:max(i + 2, j - 1)]))
+            into.append(("$", _held(body, i + 2, j)))
             i = j
 
 
+_BLOCK = lazy(r"\s*\{")
+_A_NAME = lazy(r"\$(?:\w+|\{\w+\})")
+_TEXT_ALONE = lazy(r"[(\s]*(?:'([^']*)'|\"([^\"]*)\")[\s)]*")
+
+
+def _bracket(s: str, i: int, j: int) -> Word:
+    """A round bracket behind a command: ("text") is the text, everything else is run."""
+    if m := _TEXT_ALONE.fullmatch(s, i, j):
+        word = Word(m.group(1) or m.group(2) or "", i, j, True)
+        _inner(m.group(2) or "", word.inner)
+        return word
+    return Word(s[i:j], i, j, False, [("$", s[i + 1:max(i + 1, j - 1)])])
+
+
+DEEPEST = 12  # commands inside commands, level by level
+_COPROC = lazy(r"\s+(?:\w+\s+)?(?=[({]|(?:if|for|while|until|case)\s)")
+_GAP = lazy(r"(?:\s|\\\n|(?<=\s)#[^\n]*(?![^\n]))+")
 _OPENS = {"while", "until", "for", "if", "case", "select"}
 _CLOSES = {"done", "fi", "esac"}
-_SKIP = {"then", "do", "else", "elif", "!", "&", "time", "coproc"}
+_SKIP = {"then", "do", "else", "elif", "!", "&", "time"}
 _CD = {"cd", "pushd", "set-location", "sl", "chdir"}
+_NAMES_A_BLOCK = lazy(r"[ \t]+([\w:.-]{1,80})\s*(?:\(\s*\)\s*)?(\(|\{)")  # function f {, function f() {, and PowerShell's function f ($a) {
 
 
 class _Reader:
@@ -204,6 +317,8 @@ class _Reader:
         self.s, self.cwd, self.i = text, cwd, 0
         self.pending: list[tuple[Command, Word, bool]] = []  # here-documents whose text comes after the line
         self.functions: dict[str, list] = {}
+        self.bodies: dict[str, str] = {}  # the same as text
+        self.defined: list[tuple[int, int, list, str]] = []  # where each of them stands
 
     def newline(self) -> None:
         self.i += 1
@@ -218,12 +333,47 @@ class _Reader:
                     break
                 lines.append(line)
                 stop = j
+            if cmd.here_at and not cmd.here_at[2]:  # cat <<A <<B: only the last arrives, and the shell fills in both
+                cmd.sets.append(Word("", *cmd.here_at[:2], True))
+                _inner(cmd.here or "", cmd.sets[-1].inner)
             cmd.here = "\n".join(lines)
             cmd.here_at = (begin, stop, end.quoted)
         self.pending = []
 
-    def pipelines(self, depth: int = 0) -> list[list[Command]]:
-        """Up to the bracket or word that closes this group."""
+    def define(self, name: str, depth: int) -> None:
+        """The body of a function. A second one of that name takes nothing back: the first may have run before."""
+        begin, lines = self.i, self.pipelines(depth + 1)
+        self.functions[name] = self.functions.get(name, []) + lines
+        self.defined.append((begin, self.i, lines, name))
+        body = self.s[begin:self.i].rstrip("\n")
+        self.bodies[name] = "\n".join(filter(None, [self.bodies.get(name), body[:-1] if body[-1:] in ("}", ")") else body]))
+
+    def case(self, cmd: Command, depth: int) -> None:
+        """case WORD in PATTERN) ...;; esac, from behind the word case."""
+        s, n, cmd.group = self.s, len(self.s), []
+        cmd.sets.append(_word(s, m.end() if (m := _GAP.match(s, self.i)) else self.i))
+        self.i = max(cmd.sets[0].end, self.i)
+        begun = False
+        while self.i < n:
+            if m := _GAP.match(s, self.i):
+                self.i = m.end()
+            w = _word(s, self.i)
+            if w.text == "esac" and not w.quoted:
+                self.i = w.end
+                break
+            if w.end <= self.i:  # ( | ) and what else stands between patterns
+                closes = s[self.i:self.i + 1] == ")"
+                self.i += 1
+                if closes and begun:
+                    cmd.group += self.pipelines(depth + 1, True)
+                    begun = False
+                continue
+            cmd.sets.append(w)
+            begun = begun or w.text != "in" or len(cmd.sets) > 2
+            self.i = w.end
+
+    def pipelines(self, depth: int = 0, clause: bool = False) -> list[list[Command]]:
+        """Up to the bracket or word that closes this group; a clause of a case ends at ;; or before esac."""
         out: list[list[Command]] = []
         line: list[Command] = []
         cmd = Command(cwd=self.cwd, start=self.i)
@@ -231,7 +381,7 @@ class _Reader:
 
         def finish(pipe: bool = False) -> None:
             nonlocal cmd, line
-            if cmd.words or cmd.group is not None or cmd.redirs or cmd.sets:
+            if cmd.words or cmd.group is not None or cmd.redirs or cmd.sets or self.pending and self.pending[-1][0] is cmd:
                 cmd.end = cmd.end or self.i
                 self.unwrap(cmd)
                 line.append(cmd)
@@ -253,9 +403,11 @@ class _Reader:
             if c == "\n":
                 finish()
                 self.newline()
-            elif s.startswith(("&&", "||", ";;"), self.i):
+            elif s.startswith(("&&", "||", ";;", ";&"), self.i):
                 finish()
-                self.i += 2
+                self.i += 3 if s.startswith(";;&", self.i) else 2
+                if clause and s[self.i - 2] == ";":
+                    return out
             elif c == "|":
                 finish(pipe=True)
                 self.i += 2 if s.startswith("|&", self.i) else 1
@@ -274,7 +426,7 @@ class _Reader:
                     if m and depth < 12:
                         self.i = m.end()
                         keep = self.cwd
-                        self.functions[name] = self.pipelines(depth + 1)
+                        self.define(name, depth)
                         self.cwd = keep
                     cmd = Command(cwd=self.cwd, start=self.i)
                 elif depth < 12 and not cmd.words:
@@ -282,6 +434,11 @@ class _Reader:
                     cmd.group = self.pipelines(depth + 1)
                     self.cwd = keep
                     cmd.end = self.i
+                elif cmd.words and s[self.i - 2] in " \t\n(,:=+" and cmd.words[-1].text != "in":  # PowerShell runs what stands there and hands on what it says, as $( ) does. Other shells know no such bracket
+                    j = _match_paren(s, self.i)
+                    if not _BLOCK.match(s, j):  # function name ($a) { ... }
+                        cmd.words.append(_bracket(s, self.i - 1, j))
+                        cmd.end = self.i = j
             elif c == ")":
                 self.i += 1
                 finish()
@@ -296,7 +453,17 @@ class _Reader:
                     continue
                 self.i = w.end
                 plain = not w.quoted and not w.inner
+                if w.text == "{" and plain and len(cmd.words) == 1 and cmd.words[0].text == ".":  # . { ... } in PowerShell: a block, started here
+                    cmd.words.clear()
                 if not cmd.words and cmd.group is None and plain:
+                    if clause and w.text == "esac":
+                        self.i = w.start
+                        finish()
+                        return out
+                    if w.text == "case" and depth < DEEPEST:
+                        self.case(cmd, depth)
+                        cmd.end = self.i
+                        continue
                     if w.text in ("}", *_CLOSES):
                         finish()
                         return out
@@ -305,8 +472,22 @@ class _Reader:
                             cmd.group = self.pipelines(depth + 1)
                             cmd.end = self.i
                         continue
-                    if w.text in _SKIP or w.text == "function":
+                    if w.text in _SKIP:
                         continue
+                    if w.text == "coproc":
+                        self.i = m.end() if (m := _COPROC.match(s, self.i)) else self.i
+                        continue
+                    if w.text in ("function", "filter"):
+                        m = _NAMES_A_BLOCK.match(s, self.i)
+                        opens = _match_paren(s, m.end()) if m and m.group(2) == "(" else m.start(2) if m else 0
+                        if m and depth < 12 and (at := _BLOCK.match(s, opens)):
+                            self.i, keep = at.end(), self.cwd
+                            self.define(m.group(1), depth)
+                            self.cwd = keep
+                            cmd = Command(cwd=self.cwd, start=self.i)
+                            continue
+                        if w.text == "function":
+                            continue
                 if not cmd.words and _ASSIGN.match(s, w.start) and not s[w.start:w.end].startswith(("\"", "'")):
                     cmd.sets.append(w)
                 else:
@@ -342,7 +523,7 @@ class _Reader:
     def unwrap(cmd: Command) -> None:
         """Take off what only starts another program: sudo, env A=b, nohup, timeout 5, xargs."""
         for _ in range(12):
-            if len(cmd.words) < 2 or cmd.program not in _WRAPPERS or cmd.program == "stdin":
+            if len(cmd.words) < 2 or cmd.program == "stdin" or cmd.program not in _WRAPPERS and not (_A_NAME.fullmatch(cmd.program) and cmd.words[1].text.rsplit("/", 1)[-1] in CHANGERS | READERS):  # $SUDO rm
                 return
             words = cmd.words[1:]
             name = cmd.program
@@ -372,10 +553,21 @@ def script_of(text: str, cwd: str = "") -> Script:
     return Script(text, cwd)
 
 
+def _parts(body: str, cwd: str, bodies: dict[str, str] | None = None) -> list[list[Command]]:
+    """Every pipeline of a text: also behind a bracket too many, and in the functions it defines, whose text is added to bodies."""
+    reader, out = _Reader(body, cwd), []
+    while reader.i < len(body):
+        out += reader.pipelines()
+    if bodies is not None:
+        bodies.update(reader.bodies)
+    return [*out, *(line for lines in reader.functions.values() for line in lines)]
+
+
 class Script:
-    """A command line taken apart."""
+    """A command line taken apart. unread: more stands inside it than this reads, so what it says is not all there is."""
 
     def __init__(self, text: str, cwd: str = "") -> None:
+        self.unread = False
         self.text = text if len(text) <= MAX else ""
         self.pipelines: list[list[Command]] = []
         reader = _Reader(self.text, tidy(cwd) if cwd else "")
@@ -383,8 +575,8 @@ class Script:
             while reader.i < len(self.text):  # a bracket too many ends a group early; the rest is read on its own
                 self.pipelines += reader.pipelines()
         except RecursionError:
-            pass
-        self.functions = reader.functions
+            self.unread = True
+        self.functions, self.bodies, self.defined = reader.functions, reader.bodies, reader.defined
         self.top = [item for line in self.pipelines for item in _flat(line)]
         self.each: list[tuple[Command, list[Command], int]] = []  # (command, its pipeline, its place in it)
         self._collect(self.pipelines, 0)
@@ -395,25 +587,29 @@ class Script:
         for line in pipelines:
             for k, cmd in enumerate(line):
                 self.each.append((cmd, line, k))
-                if cmd.group and depth < 12:
+                held: list = [x for w in [*cmd.words, *cmd.sets, *(w for _, w in cmd.redirs)] for x in w.inner]
+                if cmd.here and cmd.here_at and not cmd.here_at[2]:  # the shell fills in what an unquoted here-document holds
+                    _inner(cmd.here, held)
+                if depth >= DEEPEST:
+                    self.unread = self.unread or bool(cmd.group or held)
+                    continue
+                if cmd.group:
                     self._collect(cmd.group, depth + 1)
-                if depth < 4:
-                    for w in [*cmd.words, *cmd.sets, *(w for _, w in cmd.redirs)]:
-                        for _, body in w.inner[:20]:
-                            self._collect(_Reader(body, cmd.cwd).pipelines(), depth + 1)
+                for _, body in held:
+                    self._collect(_parts(body, cmd.cwd, self.bodies), depth + 1)
 
     def at(self, pos: int) -> tuple[Command, list[Command], int] | None:
         """The command whose words a position in the text falls in (what stands in a substitution belongs to the word it is part of)."""
         best = None
         for item in self.top:
             cmd = item[0]
-            if cmd.group is None and cmd.start <= pos < max(cmd.end, cmd.start + 1) and any(w.start <= pos < w.end for w in self._words(cmd)):
+            if cmd.group is None and cmd.start <= pos < max(cmd.end, cmd.start + 1) and any(w.start <= pos < w.end for w in self.words_of(cmd)):
                 if best is None or cmd.end - cmd.start < best[0].end - best[0].start:
                     best = item
         return best
 
     @staticmethod
-    def _words(cmd: Command) -> list[Word]:
+    def words_of(cmd: Command) -> list[Word]:
         return [*cmd.words, *cmd.sets, *(w for _, w in cmd.redirs)]
 
 
@@ -431,17 +627,21 @@ _WORDY = lazy(r"(?:ignore|\.(?:md|mdx|txt|rst|adoc|log|csv|gitattributes|editorc
 _A_DOCUMENT = lazy(r"\s{0,99}cat\s{0,5}<<-?\s{0,5}(?:'([^'\n]{1,60})'|\"([^\"\n]{1,60})\"|\\?([\w.-]{1,60}))[^\S\n]{0,9}\n")
 
 
-def _only_a_document(body: str) -> bool:
-    """`cat <<'EOF' … EOF`, the way agents write a commit message of several lines, with nothing in it that the shell fills in."""
+def document_in(body: str) -> tuple[int, int] | None:
+    """Where the text stands in `cat <<'EOF' … EOF`, the way agents write a commit message of several lines, with nothing in it that the shell fills in."""
     m = _A_DOCUMENT.match(body)
     if not m:
-        return False
+        return None
     end = m.group(1) or m.group(2) or m.group(3)
     rest = body[m.end():]
     at = 0 if re.match(rf"\t*{re.escape(end)}\s*$", rest) else next((x.start() for x in re.finditer(rf"\n\t*{re.escape(end)}[^\S\n]*(?=\n|$)", rest)), -1)
     if at < 0 or re.sub(rf"^\n?\t*{re.escape(end)}", "", rest[at:]).strip():
-        return False
-    return bool(m.group(1) or m.group(2)) or not re.search(r"\$\(|`|\$\{", rest[:at])
+        return None
+    return (m.end(), m.end() + at) if m.group(1) or m.group(2) or not re.search(r"\$\(|`|\$\{", rest[:at]) else None
+
+
+def _only_a_document(body: str) -> bool:
+    return document_in(body) is not None
 
 
 def text_arguments(script: Script) -> list[tuple[int, int, str]]:
@@ -450,10 +650,11 @@ def text_arguments(script: Script) -> list[tuple[int, int, str]]:
     out: list[tuple[int, int, str]] = []
     runs_text = any(c.program in _RUNS_TEXT or k and (_READS_STDIN.match(c.program) or c.program in ("ssh", "docker", "kubectl", "podman", "tee", "xargs") or "xargs" in c.wrapped)
                     or any(kind == ">" for w in c.words for kind, _ in w.inner) or any(w.text.startswith(">(") for _, w in c.redirs) for c, _, k in script.each)
-    names = [w.text for c, _, _ in script.each for w in c.words]
+    names = Counter(w.text for c, _, _ in script.each for w in c.words)
     for cmd, line, k in script.top:
         prog = cmd.program
         args = cmd.args
+        had = len(out)
 
         def mark(w: Word, kind: str, value_of: str = "", cmd=cmd) -> None:
             if not w.inner or kind == "text" and all(_only_a_document(body) for _, body in w.inner):
@@ -483,7 +684,7 @@ def text_arguments(script: Script) -> list[tuple[int, int, str]]:
                     skip = True
                 elif re.match(r"--(?:include|exclude|exclude-dir|glob|regexp|ignore)=", a.text):
                     mark(a, "text")
-                elif a.text in ("-A", "-B", "-C", "-m", "--max-count", "-t", "--type", "-T", "-d", "-D", "-f"):
+                elif a.text in ("-A", "-B", "-C", "-m", "--max-count", "-t", "--type", "-T", "-d", "-D", "-f", "--pre"):
                     skip = a.text != "-f" or True
                 elif a.text.startswith("-") and len(a.text) > 1:
                     continue
@@ -492,7 +693,7 @@ def text_arguments(script: Script) -> list[tuple[int, int, str]]:
                     given = True
         elif prog in _PRINTS and not runs_text and k == len(line) - 1:
             targets = [w.text for op, w in cmd.redirs if op in (">", ">>")]
-            if all(_WORDY.search(t) and names.count(t) == 0 for t in targets):
+            if all(_WORDY.search(t) and not names[t] for t in targets):
                 for a in args:
                     mark(a, "text")
         elif prog in ("sed", "gsed", "awk", "gawk", "mawk", "perl", "ruby"):
@@ -502,7 +703,7 @@ def text_arguments(script: Script) -> list[tuple[int, int, str]]:
                     mark(args[n + 1], "pattern")
                     skip = True
                 elif not a.text.startswith("-") and not skip:
-                    if not any(x[2] == "pattern" and x[0] >= cmd.start for x in out) and prog not in ("perl", "ruby"):
+                    if not any(x[2] == "pattern" for x in out[had:]) and prog not in ("perl", "ruby"):
                         mark(a, "pattern")
                     break
         if prog in ("tar", "rsync", "zip", "7z", "find", "du", "cp", "git", "eslint", "prettier", "rclone", "docker", "tree", "cloc", "ruff", "black", "mypy", "pytest", "jest", "robocopy", "xcopy", "tsc", "scp", "fd"):
@@ -529,7 +730,7 @@ def text_arguments(script: Script) -> list[tuple[int, int, str]]:
 def _flat(line: list[Command], depth: int = 0):
     for k, cmd in enumerate(line):
         yield cmd, line, k
-        if cmd.group and depth < 12:
+        if cmd.group and depth < DEEPEST:
             for inner in cmd.group:
                 yield from _flat(inner, depth + 1)
 
@@ -624,6 +825,8 @@ _UPLOAD_VERB = lazy(r"cp|scp|sync|mv|move|copy|copyto|put|put-object|upload(?:-\
 _ON_THIS_COMPUTER = lazy(r"(?:fileb?://)?((?:~|/|\.{1,2}[\\/]|\$\{?HOME\b|\$env:|%USERPROFILE%|[A-Za-z]:[\\/]|\.\w)[^\s]{0,400})", re.I)
 COPIERS = {"cp", "mv", "install", "ln", "rsync", "scp", "ditto", "copy", "move", "copy-item", "move-item", "cpi", "mi", "robocopy", "xcopy", "rclone", "gcp", "gmv", "sftp",
            "rename-item", "rni", "ren", "rename"}  # a file under another name is gone from where its reader looks for it
+_WITH_SLASHES = {"robocopy", "xcopy", "copy", "move"}  # whose options begin with one
+_SLASH = lazy(r"//?-?[A-Za-z]{1,8}(?::[^\\/]{0,40})?|/\?")
 PACKERS = {"tar", "gtar", "bsdtar", "zip", "7z", "7za", "7zz", "rar", "compress-archive", "cpio", "pax"}
 DELETERS = {"rm", "unlink", "shred", "srm", "wipe", "del", "erase", "rd", "rmdir", "ri", "remove-item", "trash", "grm", "rimraf",
             "clear-content", "clc"}  # Clear-Content keeps the name and takes what the file says: for settings that hold a hook, a removal
@@ -652,38 +855,11 @@ def _runs_stdin(words: list[str]) -> bool:
     return bool(words) and bool(_READS_STDIN.match(" ".join([words[0].replace("\\", "/").rsplit("/", 1)[-1], *words[1:]])))
 
 
-_DOCUMENT = lazy(r"\.(?:md|mdx|markdown|txt|rst|adoc|html?|org|tex)$|(?:^|/)(?:README|LICENSE|CHANGELOG|CONTRIBUTING|NOTES)$", re.I)
+def without_documents(text: str, shell: str = "") -> str:
+    """The text with what it only writes down blanked out: a page that says `curl ... | sh` runs nothing by being written (textonly.py)."""
+    from .textonly import written_down
 
-
-def _waits(name: str, cwd: str) -> bool:
-    """A file that lies there until somebody starts it by name."""
-    from .guard import GLOBAL_AGENT_FILES, PROJECT_AGENT_FILES
-
-    path = tidy(name, cwd)
-    return not re.search(r"[$`*?<>(]|^/dev/|^/etc/|^/proc/", name) and not runs_later(path) and not GLOBAL_AGENT_FILES.search(path) and not PROJECT_AGENT_FILES.search(path) and bool(re.search(r"\.\w{1,8}$", name)) \
-        and not re.search(r"(?:^|/)(?:package\.json|setup\.(?:py|cfg)|conftest\.py|\.?[\w.-]*rc(?:\.\w+)?)$|/\.git/|\.pth$", path)
-
-
-def without_documents(text: str) -> str:
-    """The text with what it writes into files blanked out: a page or a test that says `curl ... | sh` runs nothing by being written.
-    A file that the same command names again stays, and so do text the shell fills in and files that something starts by itself. A
-    script written here is judged when it is started."""
-    if "<<" not in text:
-        return text
-    script = script_of(text)
-    out = text
-    for cmd, line, k in script.each:
-        if cmd.here_at is None or cmd.program not in ("cat", "tee", "sponge", "") or k < len(line) - 1:
-            continue
-        begin, end, literal = cmd.here_at
-        into = [w for op, w in cmd.redirs if op in (">", ">>", ">|")] + ([w for w in cmd.args if not w.text.startswith("-")] if cmd.program == "tee" else [])
-        if not into or not literal and re.search(r"\$\(|`", text[begin:end]) or not all(_DOCUMENT.search(w.text) or _waits(w.text, cmd.cwd) for w in into):
-            continue
-        rest = text[:min(w.start for w in into)] + text[end:]
-        if any(w.text.replace("\\", "/").rsplit("/", 1)[-1] in rest for w in into):
-            continue
-        out = out[:begin] + re.sub(r"[^\n]", "_", out[begin:end]) + out[end:]
-    return out
+    return written_down(text, shell)[0]
 
 
 def _runs_input(cmd: Command, words: list[str]) -> bool:
@@ -719,17 +895,43 @@ def _positional(cmd: Command) -> list[Word]:
     return out
 
 
-_PASSES_ON = ("tee", "sponge", "cat", "crontab", "add-content", "set-content", "out-file")
+_PASSES_ON = frozenset(("tee", "sponge", "cat", "crontab", "add-content", "set-content", "out-file", "new-item", "ni", "sc", "ac",
+                        "sed", "gsed", "awk", "gawk", "grep", "egrep", "fgrep", "rg", "head", "tail", "sort", "uniq", "tac", "tr", "cut", "nl", "fold", "fmt", "expand", "envsubst", "iconv", "dos2unix"))  # these change it a little
 
 
-def _said(cmd: Command, line: list[Command], k: int) -> str | None:
-    """The text a command writes to its output, when that can be seen: echo, printf, a here-document."""
+def _alone(cmd: Command) -> str | None:
+    """What a text says that stands without a command, as PowerShell prints it: 'a', "b" and @'...'@."""
+    if not cmd.words or cmd.group is not None or not all(w.quoted for w in cmd.words):
+        return None
+    return "\n".join(w.text[2:-2] if w.text.startswith("@\n") and w.text.endswith("\n@") else w.text.removesuffix(",") for w in cmd.words)
+
+
+def _all_said(lines: list[list[Command]], depth: int = 0) -> str | None:
+    """What a block writes to its output: { echo a; echo b; }, if ...; then echo a; fi."""
+    return "\n".join(t for part in lines[:2000] for t in [_said(part[-1], part, len(part) - 1, depth + 1)] if t) or None if depth < 12 else None
+
+
+def _behind(lines: list[list[Command]], line: list[Command]) -> list[list[Command]] | None:
+    """The pipelines that follow one, in the block it stands in and behind that."""
+    for n, part in enumerate(lines):
+        if part is line:
+            return lines[n + 1:]
+        for c in part:
+            if c.group and (rest := _behind(c.group, line)) is not None:
+                return [*rest, *lines[n + 1:]]
+    return None
+
+
+def _said(cmd: Command, line: list[Command], k: int, depth: int = 0) -> str | None:
+    """The text a command writes to its output, when that can be seen: echo, printf, a here-document, a text without a command, a block of these."""
+    if cmd.group is not None:
+        return _all_said(cmd.group, depth)
     first = max(0, k - 200)
     while cmd.here is None and k > first and cmd.program in _PASSES_ON and line[k - 1].group is None and line[k - 1].program in _PASSES_ON:
         k -= 1
         cmd = line[k]
     if cmd.here is not None and cmd.program in ("cat", "tee", "", "sponge"):
-        return cmd.here
+        return cmd.told()
     if cmd.program in _PRINTS:
         words = [w.text for w in cmd.args]
         while words and re.fullmatch(r"-[neE]+", words[0]):
@@ -737,9 +939,8 @@ def _said(cmd: Command, line: list[Command], k: int) -> str | None:
         text = " ".join(words)
         return text.replace("\\n", "\n") if cmd.program == "printf" or any(re.fullmatch(r"-\w*e\w*", w.text) for w in cmd.args[:2]) else text
     if cmd.program in _PASSES_ON and k:
-        up = line[k - 1]
-        return _said(up, line, k - 1) if up.group is None else "\n".join(t for part in up.group for t in [_said(part[-1], part, len(part) - 1)] if t) or None
-    return None
+        return _said(line[k - 1], line, k - 1, depth)
+    return _alone(cmd)
 
 
 _EDITS = {"yq": r"-\w*i|--inplace|--in-place", "tomlq": r"-\w*i|--in-place", "xq": r"-\w*i|--in-place", "json": r"-\w*I|--in-place", "dasel": r"put|delete", "crudini": r"--(?:set|del|merge)", "ex": r"-\w*[es]\w*|\+.*",
@@ -753,6 +954,29 @@ def edits_in_place(prog: str, texts: list[str]) -> bool:
         or prog in _EDITS and any(re.fullmatch(_EDITS[prog], t) for t in texts[:12])
 
 
+AS_IT_CAME = frozenset(("sort", "uniq", "tac", "shuf", "cat", "tee", "tr"))  # these hand on the lines they get
+
+
+_PUT_OPTIONS = ((lazy(r"-(?:p(?:at?h?|spath)?|lit\w*|lp|filep\w*)$", re.I), "path"), (lazy(r"-na\w*$", re.I), "leaf"), (lazy(r"-(?:va\w*|inp\w*)$", re.I), "text"), (lazy(r"-(?:f|force|a|app\w*|no\w*)$", re.I), ""))
+
+
+def put_into(cmd: Command) -> tuple[list[str], list[str]]:
+    """The files that Set-Content, New-Item and their like are given, and the texts."""
+    paths, texts, leaf, kind = [], [], "", ""
+    for w in cmd.args:
+        if w.text[:1] == "-" and not w.quoted:
+            kind = next((what for pattern, what in _PUT_OPTIONS if pattern.match(w.text)), "other")
+            continue
+        if kind == "path" or not kind and not paths:
+            paths.append(w.text)
+        elif kind == "leaf" and cmd.program in ("new-item", "ni"):  # -Path docs -Name intro.md
+            leaf = w.text
+        elif kind != "other":
+            texts.append(w.text)
+        kind = ""
+    return ([p.rstrip("/\\") + "/" + leaf for p in paths] or [leaf]) if leaf else paths, texts
+
+
 def touched(script: Script) -> list[Touch]:
     """What a command line reads, writes and deletes, for the programs people do that with."""
     out: list[Touch] = []
@@ -762,6 +986,13 @@ def touched(script: Script) -> list[Touch]:
         if said and said not in ("-", "/dev/null", "/dev/stdout", "/dev/stderr", "nul", "NUL", "$null", "{}", "+") and "://" not in said and len(out) < 2000:
             out.append(Touch(how, tidy(said, cmd.cwd), said, cmd.program, **more))
 
+    def said_by(cmd: Command, line: list[Command], k: int) -> str | None:
+        if cmd.program in script.functions:  # f > a.sh
+            return _all_said(script.functions[cmd.program])
+        if cmd.program == "exec" and not cmd.args:  # exec > a.sh: from here on
+            return _all_said(_behind(script.pipelines, line) or [])
+        return _said(cmd, line, k)
+
     for cmd, line, k in script.each:
         prog, args = cmd.program, cmd.args
         texts = [w.text for w in args]
@@ -769,10 +1000,10 @@ def touched(script: Script) -> list[Touch]:
             if op == "<":
                 add("read", w, cmd)
             elif op != "<<<":
-                add("append" if op == ">>" else "write", w, cmd, text=_said(cmd, line, k))
+                add("append" if op == ">>" else "write", w, cmd, text=said_by(cmd, line, k))
         if not prog:
             continue
-        upstream = line[k - 1] if k else None
+        upstream = next((c for c in reversed(line[:k]) if c.program not in AS_IT_CAME or c is line[0]), None)
         fed = [w for w in (upstream.args if upstream and upstream.group is None and upstream.program in ("ls", "find", "echo", "printf", "fd") else []) if not w.text.startswith("-")] if "xargs" in cmd.wrapped else []
         if prog == "find" or prog == "fd":
             roots = []
@@ -809,15 +1040,20 @@ def touched(script: Script) -> list[Touch]:
                 add("read", w, cmd, deep=deep)
         elif prog in COPIERS:
             files = _positional(cmd)
+            if prog in _WITH_SLASHES and len(paths := [w for w in files if not _SLASH.fullmatch(w.text)]) > 1:  # robocopy /mir a b, copy a b /y
+                files = paths[:2] if prog == "robocopy" else paths
             into = next((args[n + 1] for n, t in enumerate(texts[:-1]) if t in ("-t", "--target-directory", "-Destination", "-destination")), None)
             into = into or next((Word(t.split("=", 1)[1], 0, 0) for t in texts if t.startswith("--target-directory=")), None)
             if prog == "rclone":
+                empties = files[:1] and files[0].text == "sync" and not any(re.match(r"-n$|--dry-run|--interactive|-i$", t) for t in texts)
                 files = files[1:]
+            else:
+                empties = prog == "rsync" and any(t.startswith("--del") for t in texts) or prog == "robocopy" and any(re.fullmatch(r"(?i)//?(?:mir|purge)|-(?:mir|purge)", t) for t in texts)
             if into is None and len(files) >= 2:
                 into, files = files[-1], files[:-1]
             elif into is not None:
                 files = [f for f in files if f.text != into.text]
-            if prog == "rsync" and into is not None and any(t.startswith("--del") for t in texts) and not _REMOTE.match(into.text):
+            if empties and into is not None and (not _REMOTE.match(into.text) or re.match(r"[A-Za-z]:[\\/]", into.text)):  # what the other folder does not have is deleted
                 add("delete", into, cmd, deep=True)
             for w in files + fed:
                 if not _REMOTE.match(w.text) or re.match(r"[A-Za-z]:[\\/]", w.text):
@@ -867,6 +1103,8 @@ def touched(script: Script) -> list[Touch]:
             for w in _positional(cmd) + fed:
                 if not re.fullmatch(r"/[a-zA-Z]", w.text):
                     add("delete", w, cmd, deep=deep)
+                elif _ON_WINDOWS and prog in ("rm", "shred"):  # Git Bash calls C: /c
+                    add("delete", Word(w.text[1] + ":/", w.start, w.end), cmd, deep=deep)
         elif prog in ("sed", "gsed", "perl", "ruby") and re.search(r"(?:^|\s)-(?:[a-zA-Z]*i|-in-place)", " ".join(texts)):
             files = [w for w in args if not w.text.startswith("-")]
             has_e = any(re.fullmatch(r"-\w*e|--expression", t) for t in texts)
@@ -881,10 +1119,9 @@ def touched(script: Script) -> list[Touch]:
             for w in _positional(cmd):
                 add(how, w, cmd, text=said)
         elif prog in ("set-content", "add-content", "out-file", "new-item", "sc", "ac", "ni"):
-            files = [args[n + 1] for n, t in enumerate(texts[:-1]) if t.lower() in ("-path", "-literalpath", "-filepath")] or _positional(cmd)[:1]
-            rest = [w.text for w in _positional(cmd) if w not in files]
-            for w in files:
-                add("append" if prog in ("add-content", "ac") else "write", w, cmd, text="\n".join(rest) or _said(cmd, line, k))
+            files, rest = put_into(cmd)
+            for name in files:
+                add("append" if prog in ("add-content", "ac") else "write", name, cmd, text="\n".join(rest) or _said(cmd, line, k))
         elif prog in ("curl", "wget") and any("://" in t for t in texts):
             from .effects import _saved_to
 
@@ -1085,12 +1322,97 @@ def _fetched(cmd: Command, script: Script, depth: int = 0) -> str | None:
 def _fetched_text(body: str, script: Script, depth: int = 0) -> str | None:
     if depth > 5 or len(body) > 20_000:
         return None
-    for line in _Reader(body, "").pipelines():
+    for line in _parts(body, ""):
         for c in line:
             found = _fetched(c, script, depth + 1)
             if found:
                 return found
     return None
+
+
+_A_SHELL = lazy(r"(?:ba|z|da|k|fi|c|a|tc|mk)?sh")
+_HAS_A_LINE = {"flock", "su", "script", "runuser", "sg", "npx", "npm", "pnpm", "yarn"}  # -c LINE, though they are no shells
+_STARTS_ANOTHER = {"find", "systemd-run", "start", "call", "start-process", "saps", "wsl", "flock", "chroot", "nsenter", "unshare", "firejail", "bwrap", "runuser", "runas", "gosu", "su-exec", "dbus-run-session", "xvfb-run",
+                   "chronic", "fakeroot", "rlwrap", "valgrind", "setarch", "numactl", "prlimit", "daemonize", "op", "dotenv", "direnv", "mise", "asdf", "poetry", "uv", "pipenv", "pixi", "hatch", "pdm", "rye", "conda",
+                   "mamba", "micromamba", "bundle", "npx", "pnpx", "bunx", "hyperfine", "entr", "watchexec", "parallel", "expect"}
+_SED_RUNS = lazy(r"(?:^|[;{}\n\d$/])\s{0,9}e\s{1,9}([^\n]+)|(?:^|[;{}\n\d$/!])\s{0,9}s([^\w\s\\])(?:\\.|(?!\2)[^\n\\]){0,2000}\2((?:\\.|(?!\2)[^\n\\]){1,2000})\2[gpmiIM\d]{0,9}e")  # 1e LINE, s/x/LINE/e
+CHANGERS = DELETERS | COPIERS - {"install", "rename"} | {"tee", "dd", "truncate", "sed", "chmod", "chown", "set-content", "add-content", "out-file", "new-item", "pah"}
+
+
+def handed_lines(script: Script) -> list[tuple[str, str]]:
+    """(line, program) for what a command gives to a shell to run: eval "...", trap "..." EXIT, bash <<< "...", alias x="...", sh -c "..." behind find,
+    xargs or unshare, sed's 1e and s/x/.../e; and a command that another program starts: find -exec rm, wsl rm. What runs in a container or on another computer is left out."""
+    out: dict[str, str] = {}
+    calls: dict[str, tuple[str, str]] = {}
+    room = 300_000
+
+    def hand(text: str, prog: str) -> None:
+        if text.strip() and len(out) < 200:  # more than anybody looks at: see LIMIT in effects.py
+            out.setdefault(text, prog)
+
+    for cmd, line, k in script.each:
+        if cmd.group is not None or not cmd.words:
+            continue
+        prog, words = cmd.program, [w.text for w in cmd.words]
+        if len(words) > 1 and "$" in (body := script.bodies.get(words[0], "")) and (call := " ".join(words)) not in calls:  # f() { eval "$1"; }; f "..."
+            filled = with_arguments(body, words[1:]) if (room := room - len(body) - len(call)) > 0 else body
+            calls.setdefault(call, (filled, prog))
+        if prog in ("ssh", "autossh", "mosh"):
+            if any(re.fullmatch(r"(?:[\w.-]+@)?(?:localhost|127\.0\.0\.1|::1)", w) for w in words[1:12]):
+                hand(" ".join(_inside(cmd)), prog)
+            continue
+        if _CONTAINER.match(prog):
+            continue
+        if k and prog in ("iex", "invoke-expression", "powershell", "pwsh"):  # "..." | iex
+            hand(_alone(line[k - 1]) or "", prog)
+        if prog == "cmd":
+            at = next((n for n, w in enumerate(words) if re.fullmatch(r"/{1,2}[ckCK]", w)), 0)
+            hand(" ".join(words[at + 1:]) if at else _said(line[k - 1], line, k - 1) or "" if k and line[k - 1].group is None else "", prog)
+        if prog == "eval":
+            if (len(words) > 2 or any(w.quoted for w in cmd.args)) and not (len(cmd.args) == 1 and cmd.args[0].inner and re.fullmatch(r"\$\(.*\)|`.*`", words[1], re.S)):  # eval "$(...)" is looked into elsewhere
+                hand(" ".join(words[1:]), prog)
+        elif prog in ("iex", "invoke-expression"):
+            hand(" ".join(w for w in words[1:] if w.lower() != "-command"), prog)
+        elif prog == "trap" and len(words) > 2 and words[1] != "-":
+            hand(words[2] if words[1] == "--" else words[1], prog)
+        elif prog == "alias":
+            for w in words[1:]:
+                hand(w.partition("=")[2], prog)
+        elif prog in ("sed", "gsed"):
+            for w in words[1:]:
+                for m in _SED_RUNS.finditer(w):
+                    hand(m.group(1) or m.group(3), prog)
+        elif prog in _HAS_A_LINE:
+            hand(next((words[n + 1] for n, w in enumerate(words[:-1]) if n and re.fullmatch(r"-[a-z]{0,4}c|--(?:session-)?command|--call", w)), ""), prog)
+        for n, w in enumerate(words):
+            if _A_SHELL.fullmatch(w.replace("\\", "/").rsplit("/", 1)[-1]):
+                for i in range(n + 1, min(n + 9, len(words) - 1)):
+                    if re.fullmatch(r"[-+][a-zA-Z]{0,8}c|--command", words[i]):
+                        hand(words[i + 1], w)
+                        if "$" in words[i + 1] and len(words) > i + 2:  # sh -c 'eval "$1"' _ "..."
+                            hand(with_arguments(words[i + 1], words[i + 3:], words[i + 2]), w)
+                        break
+                    if words[i][:1] not in "-+" and not re.fullmatch(r"[-+][a-zA-Z]*[oO]|--(?:rc|init-)file", words[i - 1]):
+                        break
+        if (cmd.here is not None or k) and _runs_stdin(words) and not any(w[:1] not in "-+" and w != "/dev/stdin" for w in words[1:2]) and _A_SHELL.fullmatch(prog) or prog in ("source", ".") and cmd.here is not None:
+            before = line[k - 1] if k else None
+            hand(cmd.told() if cmd.here is not None else before is not None and before.group is None and _said(before, line, k - 1) or "", prog)
+        if prog in ("source", ".") or _A_SHELL.fullmatch(prog):  # source <(echo "...")
+            for body in (body for w in [*cmd.args, *(w for _, w in cmd.redirs)] for kind, body in w.inner if kind == "<"):
+                for told in _parts(body, cmd.cwd)[:20]:
+                    if told[-1].group is None:
+                        hand(_said(told[-1], told, len(told) - 1) or "", prog)
+        if prog in _STARTS_ANOTHER:
+            at = next((n for n, w in enumerate(words) if n and w.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".exe") in CHANGERS), 0)
+            if at:
+                rest = words[at:]
+                hand(" ".join(_quote(w) for w in rest[:next((n for n, w in enumerate(rest) if w in (";", "+", ":::")), len(rest))] + (rest[rest.index(":::") + 1:] if ":::" in rest else [])), prog)
+            if prog == "parallel" and ":::" in words:
+                for w in words[words.index(":::") + 1:]:
+                    hand(w, prog)
+    for prog in dict.fromkeys(p for _, p in calls.values()):  # as one text: a function may well be called fifty times
+        hand("\n".join(dict.fromkeys(text for text, p in calls.values() if p == prog)), prog)
+    return list(out.items())
 
 
 _READS_ELSEWHERE = lazy(r"^(?:/\S*/)?(?:g?make\s+(?:\S+\s+){0,4}-f\s*-|[gm]?awk\s+(?:\S+\s+){0,4}-f\s*-|crontab\s+(?:-u\s+\S+\s+)?-|jshell\s+-|expect\s+-|groovysh|ghci)(?=\s|$)")  # programs told to read theirs from the pipe
@@ -1142,7 +1464,7 @@ def downloads_run(script: Script) -> list[str]:
         name = cmd.program
         first = cmd.words[0]
         # a command that is itself what a download says: $(curl ...), "$(curl ...)"
-        for kind, body in first.inner[:3]:
+        for kind, body in first.inner:
             if kind == "$" and first.text.lstrip("\"").startswith(("$(", "`")):
                 address = _fetched_text(body, script)
                 if address:
@@ -1153,19 +1475,19 @@ def downloads_run(script: Script) -> list[str]:
         texts = [w.text for w in cmd.args]
         sources: list[str] = []
         if name in ("eval", "source", ".", "trap", "iex", "invoke-expression"):
-            sources += [b for w in cmd.args for _, b in w.inner[:4]][:8]
+            sources += [b for w in cmd.args for _, b in w.inner]
         elif name in ("su", "script", "watch", "expect") or runs:
             for n, w in enumerate(cmd.args):
                 if w.inner and (n and _TAKES_CODE.match(texts[n - 1]) or w.text.startswith("<(") and not any(re.search(r"\.\w{1,4}$", t) and not t.startswith("-") for t in texts[:n])):
-                    sources += [b for _, b in w.inner[:4]]
+                    sources += [b for _, b in w.inner]
         if runs:
             for op, w in cmd.redirs:
                 if op in ("<", "<<<"):
-                    sources += [b for _, b in w.inner[:4]]
+                    sources += [b for _, b in w.inner]
             if cmd.here is not None and "$(" in cmd.here or cmd.here and "`" in cmd.here:
                 inner: list = []
                 _inner(cmd.here, inner)
-                sources += [b for _, b in inner[:8]]
+                sources += [b for _, b in inner]
         for body in sources:
             address = _fetched_text(body, script)
             if address:

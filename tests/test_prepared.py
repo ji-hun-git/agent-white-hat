@@ -228,7 +228,7 @@ class WhatAHookLoads(unittest.TestCase):
         """Each of these costs 2 to 15 milliseconds before every step of every agent. A new import at the top of a module brings them back."""
         code = ("import io, json, sys\nsys.path.insert(0, sys.argv[1])\nfrom pah import hooks\n"
                 "hooks.run('pre', json.dumps({'session_id': 's', 'cwd': '.', 'tool_name': 'Bash', 'tool_input': {'command': 'git status'}}))\n"
-                "print(' '.join(sorted(set(sys.modules) & {'dataclasses', 'inspect', 'ast', 'hashlib', 'gzip', 'subprocess', 'typing', 'argparse', 'unicodedata', 'base64', 'tempfile', 'random', 'socket', 'pah.cli', 'pah.scan', 'pah.lang'})))")
+                "print(' '.join(sorted(set(sys.modules) & {'dataclasses', 'inspect', 'ast', 'hashlib', 'gzip', 'subprocess', 'typing', 'argparse', 'unicodedata', 'base64', 'tempfile', 'random', 'socket', 'pah.cli', 'pah.scan', 'pah.lang', 'pah.psread'})))")
         with tempfile.TemporaryDirectory() as home:
             done = subprocess.run([sys.executable, "-I", "-S", "-c", code, str(ROOT)], env={**os.environ, "PAH_HOME": home}, capture_output=True, text=True, timeout=60)
         self.assertEqual(done.stdout.split(), [], done.stderr[-500:])

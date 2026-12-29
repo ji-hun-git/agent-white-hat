@@ -113,6 +113,9 @@ class Growth(unittest.TestCase):
         heredoc = lambda t: guard.check_command("cat > gen.py <<'EOF'\n" + t + "\nEOF", ".", scan_repos=False,  # noqa: E731
                                                 record=False)
         self.assertLinear(heredoc, CODE, small=10_000)
+        judged = lambda t: guard.check_command(t, "", scan_repos=False, record=False)  # noqa: E731
+        for inside in ("function f { ", "x (", "x (a) ", "eval 'a' ; ", "cmd /c ", "sed 's/x/y/e' z; "):  # commands inside commands
+            self.assertLinear(judged, inside, small=12_000)
         self.assertLinear(installs, "npm i left-pad@1.3.0 && pip install requests==2.31.0 && cargo install ripgrep; ")
 
     def test_inspecting_tool_output(self):

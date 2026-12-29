@@ -264,29 +264,40 @@ SELF_CONTROL = lazy(
     r"|\bPAH_HOME\s*=|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal[-_.]anti[-_.]hack|agent[-_.]virus[-_.]check|agent[-_.]white[-_.]hat)", re.I)
 # The same from inside a program: `python -c "from pah.guard import set_trust; …"`.
 _OWN_CALL = lazy(r"\b(?:from\s+pah(?:\.\w+)?\s+import|import\s+pah)\b[\s\S]{0,4000}?(?:\b(?:set_trust|carry_out|apply_plan|(?:un)?trust_key|import_bundle|install_claude_code)"
-                 r"|\b(?:guard|install|uninstall|session|watch|ledger|shields|gatesetup|protect|cli)\s?\.\s?(?:approve|enforce|forget|clear|init|remove|add|delete|restore|write|apply|main|start|record|_\w+))\s*\("
+                 r"|\b(?:guard|install|uninstall|session|watch|ledger|shields|gatesetup|protect|cli)\s?\.\s?(?:approve|enforce|forget|clear|init|remove|add|delete|restore|write|apply|main|start|record|_(?:save|write|keep|count|delete|record|carried|deliver)\w*))\s*\("
                  r"|\bfrom\s+pah\.(?:session|watch|ledger|shields|gatesetup|protect|cli|install)\s+import\s+[^\n;]{0,200}\b(?:approve|enforce|forget|clear|init|remove|add|delete|restore|write|apply|main|start|record)\b")
 _OWN_FOLDER = lazy(r"\.personal-anti-hack(?![\w.-])", re.I)
 # These start no other program, whatever they are given: what they name is a file or a text to them.
-_ONLY_NAMES = {"cat", "tac", "head", "tail", "nl", "od", "xxd", "strings", "jq", "uniq", "cut", "diff", "cmp", "comm", "paste", "rev", "column", "type", "get-content", "gc", "wc", "ls", "dir", "gci",
+_ONLY_NAMES = {"cd", "pushd", "set-location", "cp", "mv", "ln", "copy", "move", "copy-item", "move-item", "cat", "tac", "head", "tail", "nl", "od", "xxd", "strings", "jq", "uniq", "cut", "diff", "cmp", "comm", "paste", "rev", "column", "type", "get-content", "gc", "wc", "ls", "dir", "gci",
                "get-childitem", "stat", "file", "tree", "which", "where", "whereis", "get-command", "echo", "printf", "write-output", "realpath", "basename", "dirname", "touch", "mkdir", "chmod", "test", "test-path",
                "grep", "egrep", "fgrep", "rg", "findstr", "select-string", "sls", "rm", "del", "remove-item", "unlink"}
+_GIT_NAMES = {"add", "diff", "status", "log", "show", "rm", "mv", "restore", "blame", "ls-files", "reset", "grep"}
+_STARTS = lazy(r"-(?:exec|ok)(?:dir)?|--(?:pre|exec|ext-diff|open-files-in-pager)\b.*|-O.+")  # an option that takes a program
 _OWN_NAME = lazy(r"(?:^|[\\/])(?:pah(?:\.exe|[\\/]entry\.py)?|pah_entry\.py)$", re.I)
 
 
 _HOME_IN_QUOTES = lazy(r"[\"']((?:~|\$HOME|\$\{HOME\})/[^\"'\n]{1,200})[\"']")
 
 
-def sets_up(command: str, cwd: str) -> bool:
-    """Whether a command starts code of the project, going by its words. `cat pytest.ini` and `rg "npm install"` only name such a command."""
-    from .cmdread import script_of
+def _only_names(cmd) -> bool:
+    words = [w.text for w in cmd.words]
+    return (cmd.program in _ONLY_NAMES or cmd.program == "find" or cmd.program == "git" and words[1:2] and words[1] in _GIT_NAMES) and not any(_STARTS.fullmatch(w) for w in words[1:])
 
-    for m in list(SETUP.finditer(command))[:20]:
-        script = script_of(command, cwd)
-        cmd, line, k = script.at(m.start()) or (None, [], 0)
-        if not cmd or any(c.program not in _ONLY_NAMES for c in line[k:]) or cmd.start == m.start() or any(w.inner or w.text.startswith("--pre") for w in script._words(cmd)):
-            return True  # `echo "npm test" | sh`, `cat $(npm test)`, `X=$(npm test) echo`, `rg --pre …`
-    return False
+
+def sets_up(command: str, cwd: str) -> bool:
+    """Whether a command starts code of the project, going by its words. `cat pytest.ini`, `ls ./src` and `git commit -m "fix npm install"` only name
+    what would."""
+    from .cmdread import script_of
+    from .effects import quiet
+
+    text = quiet(command)
+    script, found = script_of(text, cwd), list(SETUP.finditer(text))
+    for m in found[:50]:
+        at = m.start() + len(m.group()) - len(m.group().lstrip(" \t\n;&|("))
+        cmd, line, k = script.at(at) or (None, [], 0)
+        if not cmd or not all(_only_names(c) for c in line[k:]) or cmd.words and cmd.words[0].start == at or any(w.inner for w in script.words_of(cmd)):
+            return True  # `echo "npm test" | sh`, `cat $(npm test)`, `X=$(npm test) echo`, `./cat`
+    return len(found) > 50
 
 
 def controls_guard(texts: list[str], cwd: str) -> str:
@@ -627,9 +638,10 @@ MAX_STEPS = 20_000
 
 
 def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_seconds: float = 25.0,
-                  record: bool = True) -> Decision:
+                  record: bool = True, shell: str = "", _given: bool = False) -> Decision:
     """record=False for a question about a command (pah check-command, the MCP tool) rather than a step an agent
-    takes: shields still answer, but nothing is counted in their report."""
+    takes: shields still answer, but nothing is counted in their report. shell: "bash" or "powershell" where the tool that
+    runs it says so. _given: a line that another command hands to a program."""
     from .harmless import signs_in
     from .model import Finding, rank
     from .names import R_LOOKALIKE, lookalike, lookalike_severity, names_in_command
@@ -639,22 +651,30 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     from .patterns import AUTH_ARGUMENT, CARRIES, ENV_DUMP, OWN_BOX, R_DOWNLOAD_EXEC, analyze_command
 
     from . import effects
-    from .cmdread import without_documents
+    from .cmdread import script_of
     from .givenout import own_network
-    from .shellfold import MAX_TEXT, unfold, unknown_reader
+    from .plaindata import replace
+    from .shellfold import MAX_TEXT, laid_open, unfold, unknown_reader
     from .sidesteps import sidesteps
+    from .textonly import written_down
     from .written import recipes
 
     decision = Decision()
     if len(command) > MAX_TEXT:
         decision.stricter("ask", f"agent-white-hat: this command is {len(command):,} characters long, more than a shell takes in one piece on Linux or Windows; "
                           "it was read as it stands, without undoing disguises")
-    said = without_documents(command)  # a README that mentions `curl ... | sh` runs nothing
+    said, wrote = written_down(command, shell, cwd)  # a README that mentions `curl ... | sh` runs nothing
     if (steps := sum(said.count(c) for c in "|;&\n")) > MAX_STEPS:
         decision.stricter("ask", f"agent-white-hat: this is one command of {steps:,} steps. Nobody writes that by hand, and reading it all would take longer than the hook has")
         return decision
-    findings = analyze_command(command, "(command)", 0, "agent")
-    texts = [said] + [text for text, _, _ in unfold(said)[0]]  # what it runs once its disguises are undone
+    findings = analyze_command(command, "(command)", 0, "agent", shell=shell)
+    how = f"run by {shell}" if shell else ""
+    forms, more = laid_open(said, how)
+    texts = [said] + [text for text, _, _ in forms]  # what it runs once its disguises are undone
+    whole = texts[:len(unfold(said, how)[0]) + 1][-3:]
+    said_to = effects.lines_given(texts, cwd) if not _given else []
+    if more or len(said_to) > effects.MOST_GIVEN or any(script_of(effects.quiet(text), cwd).unread for text in texts):
+        decision.stricter("ask", "agent-white-hat: this command holds more commands inside commands than can be looked at. Nobody writes that by hand")
     every = "\n".join(texts)
     uploads = [m.group(1) for text in texts for m in UPLOAD_FILE.finditer(text)]
     # What a request identifies itself with is not what it sends: that a key goes to its own service is checked on its own.
@@ -731,14 +751,14 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     action = _action_for(findings)
     if action != "defer":
         decision.because(action, findings)
-    hidden = next((word for text in texts[-3:] if (word := unknown_reader(text))), "") if action == "defer" else ""
+    hidden = next((word for text in whole if (word := unknown_reader(text))), "") if action == "defer" else ""
     if hidden:
         decision.stricter("ask", f"agent-white-hat: which program {effects.quoted(hidden)} stands for cannot be read from the command, and it is given a download or a whole folder to delete")
     if re.search(r"\bgit\s+clone\b[^\n]*--(?:recurse-submodules|recursive)\b", command):
         decision.stricter("ask", "agent-white-hat: clone without submodules first and scan the repository "
                                  "(submodule tricks have run code on clone: CVE-2024-32002, CVE-2025-48384)")
     for t in effects.changed(texts, cwd):  # cp, sed -i, tee and > change a file as surely as the file tool does
-        _judge_change(decision, t, cwd)
+        _judge_change(decision, replace(t, text=f"{t.text or ''}\n{wrote[t.path]}") if t.path in wrote else t, cwd)
     copy = repository_copy_to(texts, cwd)
     if copy:
         decision.stricter("ask", f"agent-white-hat: {copy}. Instructions found on websites have used this to copy whole repositories to "
@@ -748,8 +768,21 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
         from .behavior import act_of, evaluate
         from .model import rank
 
-        for rule_id, sev, message in evaluate(act_of(ToolEvent("shell", command=command[:20_000], cwd=cwd)), []):
+        event = ToolEvent("shell", command=command[:20_000], cwd=cwd, shell=shell)
+        act = act_of(event)
+        if scan_repos:  # echo "..." > a.sh; sh a.sh
+            from . import written
+
+            written.judge(event, act, written.paths([], act), decision, record=False)
+        for rule_id, sev, message in evaluate(act, []):
             decision.stricter("deny" if rank(sev) >= rank("high") else "ask", f"agent-white-hat ({rule_id}): {message}")
+    for line, prog in said_to if decision.action == "defer" else ():
+        inside = check_command(line, cwd, scan_repos=False, record=False, _given=True)
+        if inside.action != "defer":
+            from .shellnames import MAY_RUN
+
+            inside.action = "ask"
+            decision.take(inside, " (in a text that may be what this command runs: nobody can tell from here)" if prog == MAY_RUN else f" (in the line that {effects.quoted(prog)} is given)")
     if controls_guard(texts, cwd):
         decision.stricter("ask", "agent-white-hat: trusting a project, accepting configuration changes, changing the "
                                  "guard's state or disabling it is the user's decision, not the agent's")

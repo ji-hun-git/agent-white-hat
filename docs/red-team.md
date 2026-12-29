@@ -142,6 +142,73 @@ set that is 87 of 100 instead of 82 with today's rules, and no more ordinary one
 
 All authors of samples in rounds 18 and 19 were instances of one language model. People may write differently.
 
+## Round 20: a command inside another one
+
+Nobody attacked this time but a program of our own. While a rule of our own was being checked, it turned out that the guard of 0.8.0 refuses `rm -rf ~` and lets `eval "rm -rf ~"` pass. So we wrote down the ways in which one command can hold
+another, 316 of them, and tried each with five lines that are stopped when they are typed: delete the home folder, print a private key, download a script and run it, delete the agent's settings, remove the guard.
+
+| What holds the line | Ways | Passed in 0.8.0 | Pass now |
+| --- | --- | --- | --- |
+| PowerShell's brackets, blocks, loops and functions | 68 | 51 of 340 | 0 |
+| text that PowerShell is told to run (`iex`, `[scriptblock]::Create`, `Start-Process`) | 36 | 34 of 180 | 0 |
+| substitutions, functions and loops of bash | 75 | 40 of 375 | 3 |
+| `cmd /c`, `start`, `for`, a batch file, a pipe into `cmd` | 31 | 23 of 155 | 0 |
+| other programs: `eval`, `trap`, `find -exec`, `awk`, `git -c`, `tmux`, `make`, `sqlite3`, `ssh`, `wsl` | 86 | 118 of 430 | 2 |
+| a script that the command itself writes and then starts | 20 | 14 of 100 | 0 |
+
+Of the five that pass, three stand in a pattern (`ls ?(...)`), which runs nothing, and two run inside a container, where `~` is not your home folder. A harmless line in the same places is let through as before. Only what starts later in any case
+(`at`, `schtasks`, `wmic`) is asked about, and it was before.
+
+Two rules do it. A line that is handed to something that is certain to run it is judged as if it had been typed. A quoted line that is given to any other program is asked about when it would change files or show a key, because only that program knows
+whether it runs what it is given. What an agent does all day must not suffer from that: of 7,126 commands that one had typed while working on this repository, 20 got a stricter answer than before and one a milder one. 19 of the 20 edit the guard
+or call its functions, which it now watches more closely, and one only has `printf` print such a line.
+
+**Lines that are put together first.** A line need not stand in a command to be run by it. PowerShell in particular can pick it from the letters of a word, work it out from numbers, turn a list round, sort it or drop some of it, keep it in a table, and
+let a branch decide what a name holds. We wrote down 559 ways, each of which deletes the home folder in the end, and 103 harmless lines that look like them.
+
+| How the line is made | Ways | Passed in 0.8.0 | Pass now |
+| --- | --- | --- | --- |
+| letters and places: `'xrm'[1..2]`, `.Substring()`, numbers, base64, `[char]`, `+=` in a loop | 115 | 104 | 0 |
+| tables and lists: `Remove-Item @p`, `$h.a`, `$h[$k]` | 41 | 38 | 0 |
+| lists of which only a part is taken, or that are sorted: `Select-Object -Last`, `Where-Object`, `Sort-Object`, `-match` | 83 | 83 | 0 |
+| values that differ by branch: `if`, `switch`, `try`, `??`, `? :`, in PowerShell, bash and `cmd` | 95 | 93 | 0 |
+| a written page that gets another name before it is started: `.CopyTo()`, hard links, archives, `robocopy` | 70 | 67 | 0 |
+| names that change while the line is still read, or that a function keeps for itself; places in tables and numbers | 99 | 97 | 0 |
+| another name for a command or a function: `Set-Item alias:x rm`, `$function:f = '...'`, `iex -Command:'...'` | 56 | 54 | 0 |
+
+The guard now works such a text out where that can be done exactly; 394 results of the real PowerShell stand in the tests. Where it cannot (a method it does not know, a filter that asks something else), it does not guess: when the
+result is run, each line that may come of the texts in the command is looked at, and you are asked if one of them is harmful. None of the 103 harmless lines is held up, in 0.8.0 as now.
+
+To see whether it works them out rightly, a program made up 6,500 expressions, and the real PowerShell gave a result for 5,782 of them. The guard had the same for 4,012 and said of 1,620 that it could not be sure, which is what makes it ask. In 136 PowerShell
+writes `System.Object[]` where the guard has the text of the list. The other 14 it got wrong without noticing: the ends of lines, or an empty item left out.
+
+**Compared with the real shells.** A list only holds what somebody thought of. So a program wrote commands at random: blocks, loops, functions, `eval`, strings in strings, variables that change, texts put into files and names and used again. Every line
+in them is harmless (`mark 1`, `mark 2`). The real bash and the real Windows PowerShell 5.1 ran them and noted which lines they came to, and in each of these places we put two harmful lines, one after the other, for the guard to judge: the agent's
+settings deleted, and the home folder deleted or a private key read. No harmful line was ever given to a shell.
+
+| Generated commands | How many | Harmful lines tried | 0.8.0 let through | First runs of unseen sets | Now |
+| --- | --- | --- | --- | --- | --- |
+| bash, one inside another | 15,600 | 40,940 | 41% | 10 of 25,062 | 0 |
+| PowerShell, one inside another | 10,800 | 26,916 | 53% | 3 of 13,530 | 0 |
+| bash, with variables that change | 15,200 | 8,716 | 38% | 10 of 8,200 | 0 |
+| PowerShell, with variables that change | 9,000 | 8,182 | 40% | 20 of 8,182 | 0 |
+| bash, texts that are written to files and names | 12,000 | 9,244 | 47% | 6 of 7,568 | 0 |
+| PowerShell, texts that are written to files and names | 7,200 | 5,534 | 33% | 56 of 5,534 | 0 |
+
+The last column is the result after the corrections, so it says little about commands of another kind. What tells more are the first runs of sets that the code had not seen: 105 of 68,076 lines got past it. The last set of each kind was clean or had one
+such line.
+
+The other side: a line that the shell did **not** come to, such as one in a branch that never runs or in a text that is never used, is often held up as well, in about half of these cases. A command in which no harmful line stands anywhere
+is let through as before: of the 69,800 commands themselves it asks about 322 (0.8.0 about 315), nearly all
+because they hand a line to `PROMPT_COMMAND` or `PAGER`, and it refuses none.
+
+**Texts that are only written down.** A README with `curl ... | sh` in it runs nothing by being written. 0.8.0 knew that for `cat > README.md <<'EOF'` and refused the same page from PowerShell, inside `bash -lc "..."` or through a name. In the other direction it
+took a page for harmless that `tee` wrote inside a block on its way to a shell, a page in `$(...)` could cover another part of the command, and orders for agents in a here-document were not read. A text is now left out only when each thing that is done with it, and
+with the file it goes to, is on a list of what runs nothing (`git add`, `wc -l`, `gh pr create --body-file`). Anything else, and anything unclear, is judged as if it were run.
+
+What was not compared: PowerShell 7, zsh, fish, and a harmful line inside a sum (`X='a[$(...)]'; (( X ))`), for which we followed bash's manual. A program in Python or JavaScript that stands in a command (`python -c`, `node -e`) is still read by the
+patterns and not line by line. And a command that runs a value nobody can know from here (`eval "$X"` with an `X` from elsewhere) is let through, unless a text in it is harmful.
+
 ## What still gets through
 
 Known and left as it is, because closing it would bother people more than it helps, or because a scan cannot decide it:

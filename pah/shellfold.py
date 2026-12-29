@@ -13,10 +13,10 @@ import binascii
 import re
 import shlex
 from functools import lru_cache
+from itertools import islice
 
-from .deobfuscate import _expand_shell, _shell_values
 from .lazyre import lazy
-from .shellnames import named, plain_quotes, unknown_program
+from .shellnames import named, plain_quotes, ticks_as_brackets, unknown_program
 
 MAX_TEXT = 131_072  # the longest single argument Linux passes to a program, and so the longest `sh -c` text; Windows stops at 32,767
 MAX_PAYLOAD = 100_000
@@ -329,7 +329,7 @@ _TAKES_VALUE = {"-u", "-g", "-n", "-c", "-s", "-k", "-I", "-P", "-L", "-p", "-C"
                 "--kill-after", "--adjustment", "--class", "--chdir", "--unset", "--input", "--output", "--error"}
 _TOKEN = lazy(r"[ \t]*((?:\"[^\"\n]*\"|'[^'\n]*'|[^\s|;&<>\"'])+)")
 _NUMBER = lazy(r"[\d.]+[smhd]?|0x[0-9a-fA-F]+|\{\}")
-_ASSIGN = lazy(r"[A-Za-z_]\w*=")
+_ASSIGN = lazy(r"[A-Za-z_]\w*(?:\[[^\]\s=]{0,60}\])?\+?=")
 _STARTS = lazy(r"(?:^|\|&|&&|\|\||[|;&\n])[ \t]*(?:[({][ \t]*)*")
 _SHELL_NAME = lazy(r"(?:ba|z|da|k|fi|c|a|tc|mk)?sh|python[0-9.]*|py|node|perl|ruby|php|pwsh|powershell|deno|bun|lua")
 _SHELL_VAR = lazy(r"[\"']?\$\{?SHELL\}?[\"']?(?=\s|$|[;&|)])|\$\(\s*(?:which|command\s+-v|type\s+-p)\s+(?:/\S*/)?((?:ba|z|da|k)?sh)\s*\)")
@@ -406,6 +406,9 @@ _DIRECT_PIPE = lazy(r"\b(?:curl|wget)\b[^\n|;&]{0,400}\|\s*(?:sudo\s+(?:-\S+\s+)
 _HOST = lazy(r"(?<![\w.@/-])((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}|(?:\d{1,3}\.){3}\d{1,3})(?![\w.])")
 
 
+_PS_GIVES = lazy(r"\$(?:\{[\w: ]{1,60}\}|(?:(?:script|global|local|private):)?\w{1,60})\s{0,9}(?:[-+*/]?=(?!=)|-[ci]?(?:eq|ne|like|notlike|match|notmatch|contains|in|replace|split)\b)", re.I)  # $x = '...': nothing is started
+
+
 def unknown_reader(text: str) -> str:
     """The word that names what a download is piped into, or what `-rf` is given to, when no reading of the command says which
     program that is."""
@@ -417,7 +420,7 @@ def unknown_reader(text: str) -> str:
         for stage in stages:
             words = stage.split()
             word = next((w for w in words if not _ASSIGN.match(w) and w not in _WRAPPERS), "")
-            if unknown_program(word) and (fetched or re.search(r"\s-(?:[a-zA-Z]*r[a-zA-Z]*f|[a-zA-Z]*f[a-zA-Z]*r)[a-zA-Z]*\s+[\"']?(?:~|/|\$HOME|\$\{HOME)", stage)):
+            if unknown_program(word) and not _PS_GIVES.match(stage) and (fetched or re.search(r"\s-(?:[a-zA-Z]*r[a-zA-Z]*f|[a-zA-Z]*f[a-zA-Z]*r)[a-zA-Z]*\s+[\"']?(?:~|/|\$HOME|\$\{HOME)", stage)):
                 return word
             fetched = fetched or bool(_FETCHES.match(stage + " "))
     return ""
@@ -472,35 +475,87 @@ def fed_otherwise(text: str) -> list[str]:
 
 
 CMD_SET = lazy(r"(?:^|[&|(\"\s])set\s+\"?([A-Za-z_]\w*)=([^&|\"\n]*)", re.I)
+_CMD_JUMPS, _CMD_MAYBE = lazy(r"\bgoto\b|\bcall\s+:", re.I), lazy(r"\b(?:if|else|for)\b|&&|\|\||\(", re.I)
 _CMD_VAR = lazy(r"%([A-Za-z_]\w*)(?::~(-?\d+)(?:,(-?\d+))?)?%|!([A-Za-z_]\w*)!")
 
 
-def cmd_variables(text: str) -> str:
-    """A cmd.exe line with `set x=...` and %x%, !x! or %x:~0,3% filled in."""
-    values = {m.group(1).lower(): m.group(2).strip(" \r") for m in CMD_SET.finditer(text)}
-    if not values:
-        return text
+def cmd_variables(text: str) -> list[str]:
+    """Lines of cmd.exe with `set x=...` and %x%, !x! or %x:~0,3% filled in, each with what it was given last. Behind an `if`, or where a goto
+    leads back, a name may hold one thing or another: then there is a text for each."""
+    if not CMD_SET.search(text):
+        return [text]
+    from .varflow import _each_with_each
 
-    def one(m: re.Match) -> str:
-        value = values.get((m.group(1) or m.group(4)).lower())
-        if value is None:
+    back, ever = bool(_CMD_JUMPS.search(text)), {}
+
+    def one(m: re.Match, held: dict[str, list[str]], turn: int | dict[str, int]) -> str:
+        values = held.get(name := (m.group(1) or m.group(4)).lower())
+        if not values:
             return m.group()
+        value = values[min(turn if isinstance(turn, int) else turn.get(name, 0), len(values) - 1)]
         if m.group(2) is not None:
             start, length = int(m.group(2)), m.group(3)
             value = value[start:]
             value = value if length is None else value[:int(length)]
         return value[:2000]
 
-    for _ in range(3):  # a variable may name another
-        changed = _CMD_VAR.sub(one, text)[:MAX_TEXT]
-        if changed == text:
-            break
-        text = changed
-    return text
+    spots = sorted([(m.start(), False, m) for m in _CMD_VAR.finditer(text)] + [(m.end(), True, m) for m in CMD_SET.finditer(text)], key=lambda s: s[:2])
+    for _round in range(2):  # what a jump back finds may be given further down
+        held: dict[str, list[str]] = {}
+        uses: list[tuple[re.Match, str, list[str]]] = []
+        for _, sets, m in spots:
+            name = (m.group(1) or m.group(4 if not sets else 1)).lower()
+            if not sets:
+                found = held if held.get(name) and not back else {name: list(dict.fromkeys(held.get(name, []) + ever.get(name, [])))[:40]}
+                uses.append((m, name, [one(m, found, turn) for turn in range(max(1, len(found[name])))]))
+                continue
+            named = list(dict.fromkeys(v for u in _CMD_VAR.finditer(m.group(2)) if len(held.get(v := (u.group(1) or u.group(4)).lower(), ())) > 1))
+            rows = [dict(zip(named, row, strict=True)) for row in _each_with_each(tuple(len(held[v]) for v in named), 40)]
+            values = [_CMD_VAR.sub(lambda u, turn=turn, held=held: one(u, held, turn), m.group(2)).strip(" \r")[:2000] for turn in rows]
+            before = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+            held[name] = list(dict.fromkeys(values + (held.get(name, []) if _CMD_MAYBE.search(before) or before[:1] in " \t" else [])))[:40]
+            ever[name] = list(dict.fromkeys(ever.get(name, []) + held[name]))[:40]
+    many: dict[str, int] = {}
+    for _, name, values in uses:
+        many[name] = max(many.get(name, 0), len(values))
+    several, out = [name for name, n in many.items() if n > 1], []
+    for row in _each_with_each(tuple(many[name] for name in several), 40 if len(text) < 4_000 else 12):
+        turn, pieces, at = dict(zip(several, row, strict=True)), [], 0
+        for m, name, values in uses:
+            pieces += [text[at:m.start()], values[min(turn.get(name, 0), len(values) - 1)]]
+            at = m.end()
+        out.append(("".join(pieces) + text[at:])[:MAX_TEXT])
+    return list(dict.fromkeys(out)) or [text]
 
 
 _CARET = lazy(r"(?<=\w)\^(?=[A-Za-z])")
 _BACKTICK = lazy(r"(?<=[A-Za-z])`(?=[A-Za-z])")
+
+
+_PS_OPTION = lazy(r"\s+(?:[-/\u2013-\u2015]|--)([A-Za-z]{1,24})(?=\s|$)")
+_PS_TAKES = ("executionpolicy", "windowstyle", "version", "inputformat", "outputformat", "psconsolefile", "configurationname", "workingdirectory", "custompipename", "settingsfile")
+_IN_QUOTES = lazy(r"'((?:[^']|'')*)'|\"((?:[^\"\\]|\\[\s\S])*)\"")
+
+
+def _powershell_inner(stmt: str, windows: bool) -> str | None:
+    """What stands behind -Command. Windows PowerShell also takes what stands behind its options for one: `powershell -nop rm a`."""
+    at = len(stmt) - len(stmt.lstrip())
+    at += len(stmt[at:].split(None, 1)[0])
+    behind = False
+    while m := _PS_OPTION.match(stmt, at):
+        option, at = m.group(1).lower(), m.end()
+        if "command".startswith(option) or option in ("cwa", "commandwithargs"):
+            behind = True
+            break
+        if "file".startswith(option) or "encodedcommand".startswith(option) or option == "ec":
+            return None
+        if option in ("ep", "if", "of", "wd") or any(name.startswith(option) for name in _PS_TAKES):
+            at += len(re.match(r"\s*\S*", stmt[at:at + 4000]).group())
+    rest = stmt[at:].strip()
+    if not rest or rest == "-" or not (behind or windows):
+        return None
+    m = _IN_QUOTES.fullmatch(rest)
+    return rest if not m else m.group(1).replace("''", "'") if m.group(1) is not None else m.group(2).replace('\\"', '"')
 
 
 def _runner_inner(stmt: str) -> str | None:
@@ -515,9 +570,8 @@ def _runner_inner(stmt: str) -> str | None:
     if name in ("cmd", "cmd.exe"):
         m = re.match(r"\s*\S+(?:\s+/[a-z](?::\w+)?)*?\s*/[ck]\s+(.+)$", stmt, re.I | re.S)
         return m.group(1).strip().strip('"') if m else None
-    if name in ("powershell", "powershell.exe", "pwsh", "pwsh.exe"):
-        m = re.search(r"\s-c(?:ommand)?\s+(.+)$", stmt, re.I | re.S)
-        return m.group(1).strip().strip("'\"") if m else None
+    if name.lower() in ("powershell", "powershell.exe", "pwsh", "pwsh.exe"):
+        return _powershell_inner(stmt, name.lower().startswith("powershell"))
     if name == "su" and any(w in ("-c", "--command") for w in words):
         k = next(i for i, w in enumerate(words) if w in ("-c", "--command"))
         return words[k + 1] if k + 1 < len(words) else None
@@ -591,6 +645,9 @@ def _ps_filled(text: str) -> str:
             held.setdefault(name, said.replace("\\", "/") if re.match(r"(?:\$|~|[A-Za-z]:|\.{0,2})[\w:{}]{0,40}[\\/]", said) and not said.startswith("\\\\") else said)
     if not held:
         return text
+    from .deobfuscate import _without_circles
+
+    held = _without_circles(held)  # $a = "$($a)" would grow each time
 
     def put(m: re.Match) -> str:
         said = held.get((m.group(1) or m.group(2)).lower())
@@ -610,10 +667,76 @@ _LOOKS_UP = lazy(r"[(`]\s?\\?(?:which|whence|type|command|where\.exe|Get-Command
 _BOXES = lazy(r"\b(?:docker|podman|nerdctl|kubectl|oc)\s[^\n]{0,400}?\b(?:run|exec)\s")
 
 
-@lru_cache(maxsize=8)
-def unfold(command: str) -> tuple[list[tuple[str, str, bool]], bool]:
+AS_POWERSHELL = "as PowerShell reads it"
+_A_LOOP, _DOES = lazy(r"\b(?:for|while)[ \t]", re.I), lazy(r"\bdo\b", re.I)
+OTHER_VALUES = "with what else its variables may hold filled in"
+_FILLED = frozenset(("with its variables filled in", OTHER_VALUES, "with its loops written out", "with its PowerShell variables filled in", "with the names it hides filled in", "with its cmd variables filled in",
+                     "with its ^ and ` breaks removed", "without the programs that only start it", "read as one request", "what its pipe comes down to", "as seen from outside its container"))
+FROM_A_FILE = "from a file"  # a line that no agent typed
+_NOT_POWERSHELL = lazy(r"as PowerShell reads it|(?:run by|what the pipeline hands to) (?!(?:powershell|pwsh)(?:\.exe)?$|iex$|invoke-expression$)")
+
+
+_IN_AN_INDEX = lazy(r"\w\[\s{0,9}(?=\$\((?!\()|`)")
+_GIVEN_AS_IT_IS = lazy(r"='([^'\n]{0,4000}(?:\$\(|`)[^'\n]{0,4000})'")
+
+
+def _run_as_values(text: str) -> list[str]:
+    """X='a[$(...)]'; (( X )): bash runs what stands in an index when it works a sum out, and ${X@P} what a prompt may hold."""
+    from .cmdread import _inner
+
+    out: list[str] = []
+    for m in islice(_IN_AN_INDEX.finditer(text), 20):
+        found: list[tuple[str, str]] = []
+        _inner(text[m.end():m.end() + 4000], found)
+        out += [body for _, body in found[:1]]
+    for m in islice(_GIVEN_AS_IT_IS.finditer(text), 20) if "@P}" in text else ():
+        found = []
+        _inner(m.group(1), found)
+        out += [body for _, body in found]
+    return out
+
+
+def is_run(how: str, payload: bool) -> bool:
+    """Whether a form that unfold() gives is a command of its own, which may hold others: not the same command with a disguise taken off."""
+    return payload or how.startswith(("run by ", AS_POWERSHELL, OTHER_VALUES))
+
+
+def _said_anew(command: str, laid: list[str]) -> str:
+    """The lines of a PowerShell reading that hold a command which the other readings do not see."""
+    from .cmdread import Command, Script
+
+    def words(cmd: Command) -> tuple:
+        return tuple((w.text.replace("\\", "/"), w.quoted and w.text[:1] in "~$*") for w in cmd.words)
+
+    known = {words(cmd) for cmd, _, _ in Script(command).each} if laid else set()
+    return "\n".join(line for line in laid if any(cmd.words and words(cmd) not in known for cmd, _, _ in Script(line).each))
+
+
+@lru_cache(maxsize=32)
+def laid_open(command: str, how: str = "") -> tuple[list[tuple[str, str, bool]], bool]:
+    """What unfold() gives, and what each command in it hands on, down to the last one; and whether there is more than anybody looks at."""
+    from .cmdread import DEEPEST
+    from .effects import LIMIT
+
+    out = list(unfold(command, how)[0])
+    seen = {command, *(text for text, _, _ in out)}
+    todo = [(text, was, 1) for text, was, payload in out if is_run(was, payload)]
+    for line, was, level in todo:  # a line that is handed on may hand on another one
+        if level > DEEPEST or len(out) >= LIMIT:
+            return out, True
+        for text, now, payload in unfold(line, was)[0]:
+            if text not in seen:
+                seen.add(text)
+                out.append((text, now, payload))
+                todo += [(text, now, level + 1)] * is_run(now, payload)
+    return out, len(out) >= LIMIT
+
+
+@lru_cache(maxsize=64)
+def unfold(command: str, how: str = "", shell: str = "") -> tuple[list[tuple[str, str, bool]], bool]:
     """(text, how, is_payload) for each command the given one stands for, and whether a pipeline into a shell could
-    not be decoded. The command itself is not included."""
+    not be decoded. The command itself is not included. how: what unfold() said of the command, when it comes from there.
+    shell: "bash" when nothing else can read it."""
     if len(command) > MAX_TEXT:
         return [], False
     seen = {command}
@@ -643,27 +766,37 @@ def unfold(command: str) -> tuple[list[tuple[str, str, bool]], bool]:
         if found_at != base:
             base = found_at
             add(base, "with the places of programs written out")
-    values = _shell_values(base)
-    if values:
-        expanded = _expand_shell(base, values)
-        if expanded != base:
-            base = expanded
-            add(base, "with its variables filled in")
-            if BREAK_HINT.search(base) or IFS.search(base):
-                base = unbreak(base)
-                add(base, "with its quote, backslash and $IFS breaks removed")
+    from .varflow import filled_in
+
+    if in_turn := filled_in(base) if how not in _FILLED else []:  # x="$x a" would grow each time
+        base, *others = in_turn
+        add(base, "with its variables filled in")
+        for text in others:
+            add(text, OTHER_VALUES)
+        if BREAK_HINT.search(base) or IFS.search(base):
+            base = unbreak(base)
+            add(base, "with its quote, backslash and $IFS breaks removed")
+    if len(base) < 100_000 and _A_LOOP.search(base) and _DOES.search(base):
+        from .loops import written_out
+
+        looped = written_out(base)
+        if looped != base:
+            base = looped
+            add(base, "with its loops written out")
     if "$" in base and _PS_SETS.search(base):
         filled = _ps_filled(base)
         if filled != base:
             base = filled
             add(base, "with its PowerShell variables filled in")
-    filled = named(base, values)
+    filled = named(base)
     if filled != base:
         base = filled
         add(base, "with the names it hides filled in")
     if CMD_SET.search(base):
-        base = cmd_variables(base)
+        base, *others = cmd_variables(base) if how not in _FILLED else [base]
         add(base, "with its cmd variables filled in")
+        for text in others:
+            add(text, OTHER_VALUES)
     if _CARET.search(base) or _BACKTICK.search(base):
         base = _BACKTICK.sub("", _CARET.sub("", base))
         add(base, "with its ^ and ` breaks removed")
@@ -672,7 +805,7 @@ def unfold(command: str) -> tuple[list[tuple[str, str, bool]], bool]:
     if plain != base:
         base = plain
         add(base, "without the programs that only start it")
-    from .cmdread import Script, downloads_run, out_of_containers, plain_requests
+    from .cmdread import Script, downloads_run, handed_lines, out_of_containers, plain_requests
 
     if _BOXES.search(whole):
         add(out_of_containers(whole), "as seen from outside its container")
@@ -688,6 +821,20 @@ def unfold(command: str) -> tuple[list[tuple[str, str, bool]], bool]:
         if inner:
             add(inner, f"run by {stmt.split()[0].rsplit('/', 1)[-1]}")
     found, undecoded = payloads(base)
-    for body, how in found:
-        add(body, how, payload=True)
+    for body, found_as in found:
+        add(body, found_as, payload=True)
+    for body in _run_as_values(command) if "[" in command or "@P}" in command else ():
+        add(body, "run by bash")
+    bracketed = ticks_as_brackets(command) if command.count("`") > 1 else command
+    add(bracketed, "with its `...` written as $(...)")
+    for text in filled_in(bracketed) if bracketed != command and how not in _FILLED else ():
+        add(text, OTHER_VALUES)
+    if shell != "bash" and not _NOT_POWERSHELL.match(how):
+        from .psread import as_shell, may_be  # only where somebody may be using it: a hook is a new process before every step
+
+        if how and how != FROM_A_FILE or may_be(command, sure=how == FROM_A_FILE):
+            add(_said_anew(command, as_shell(command)), AS_POWERSHELL)
+    for script in [taken, *(Script(text) for text in dict.fromkeys((command, bracketed)) if text != whole)]:  # cmd keeps the backslashes that a Unix shell takes away
+        for text, prog in handed_lines(script):
+            add(text, f"run by {prog}")
     return out, undecoded

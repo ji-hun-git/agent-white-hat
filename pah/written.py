@@ -184,15 +184,22 @@ _HAS_ESCAPE = lazy(r"\b(?:[gmn]?awk|psql|mysql|mariadb|sqlite3|n?vim?|ex|ed|gdb|
 _ESCAPES = lazy(r"(?m)^[^\S\n]{0,20}(?:\\!|\.(?:shell|system)\b|:?\s?(?:silent!?\s{1,3}|call\s{1,3})?!|system\s(?!\s{0,3}\())\s{0,5}(\S[^\n]{0,4000})|\b(?:system|popen|shell|spawn)\s{0,3}\(?\s{0,3}\"((?:[^\"\\\n]|\\.){1,4000})\"|\b(?:system|shell)\s{0,3}\(\s{0,3}'((?:[^'\\\n]|\\.){1,4000})'"
                   r"|\bPROGRAM\s{1,5}'((?:[^'\n]|''){1,4000})'|\"((?:[^\"\\\n]|\\.){1,4000})\"\s{0,3}\|\s{0,3}getline|\|\s{0,3}\"((?:[^\"\\\n]|\\.){1,4000})\"")
 _A_NAME = lazy(r"[^\s\"'`;|&<>(){}$,=]{1,300}")
+# X=$(cat a.txt); $X. And read -r x < a.txt; $x. And cat a.txt | while read l; do $l; done.
+_RUNS_A_NAME = lazy(r"(?:^|[;&|\n({]|\b(?:do|then|else)\s)[^\S\n]{0,9}\"?\$(?:\w|\{[\w!])")
+_FROM_A_FILE = lazy(r"\b(?:read|mapfile|readarray)\b|\$\(\s{0,4}(?:<|[a-z]{1,12}\s)|`")
+_INTO_A_SHELL = lazy(r"\|\s{0,9}(?:(?:sudo|env|exec|command|nohup)\s{1,9})?(?:[\w./-]{0,40}/)?(?:ba|z|da|k|a|fi)?sh\b(?!\s{1,9}[\w./])")
+_MAY_BE_A_SCRIPT = lazy(r"(?:^|/)[^/]*\.(?:sh|bash|zsh|ksh|command|md|markdown|txt|text|rst|adoc|log|conf|tmp|bak)$|(?:^|/)[^/.]+$", re.I)
 
 
 def _read_and_run(text: str, cwds: list[str], wrote: set[str]) -> list[tuple[str, str, str]]:
     """(path, language, "shell" | "code" | "escape") of the session's files that a command turns into a program without naming a launcher."""
     from .behavior import _norm_path
-    from .places import tidy
+    from .places import HERE, tidy
 
-    text = text[:MOST]
+    text = HERE.sub(".", text[:MOST])
     kinds = [(language, kind) for pattern, language, kind in ((_RUNS_PY, ".py", "code"), (_RUNS_JS, ".js", "code"), (_RUNS_PS, ".ps1", "shell"), (_RUNS_TEXT, ".sh", "shell"), (_HAS_ESCAPE, "", "escape")) if pattern.search(text)]
+    if not kinds and (_INTO_A_SHELL.search(text) or _RUNS_A_NAME.search(text) and _FROM_A_FILE.search(text)):
+        kinds = [(".sh", "shell")]
     if not kinds:
         return []
     names = list(dict.fromkeys(_A_NAME.findall(text)))[:400]
@@ -209,11 +216,13 @@ def _read_and_run(text: str, cwds: list[str], wrote: set[str]) -> list[tuple[str
 
 def started(texts: list[str], cwd: str, wrote: set[str], now: dict[str, str] | None = None) -> list[Started]:
     """The files among `wrote` that a command starts. now: text the same command puts into a file before it starts it."""
+    from fnmatch import fnmatchcase
+
     from .behavior import _norm_path
     from .cmdread import script_of
     from .effects import LIMIT, _starts
     from .guard import _script_text
-    from .places import tidy
+    from .places import HERE, tidy
 
     out: dict[str, Started] = {}
     now = now or {}
@@ -230,6 +239,12 @@ def started(texts: list[str], cwd: str, wrote: set[str], now: dict[str, str] | N
             words = [w.text for w in cmd.words]
             fed = tuple(w.text for op, w in cmd.redirs if op.lstrip("0123456789") == "<")
             for name, language, where in _starts(cmd, line, k):
+                name = HERE.sub(".", name)
+                if re.search(r"[*?\[]", name) and not re.search(r"[$`{(<>|]|://", name):  # for f in *.sh; do bash $f; done
+                    pattern = _norm_path(tidy(name, where), cwd)
+                    for path in [p for p in sorted(wrote) if fnmatchcase(p, pattern) and p.count("/") == pattern.count("/")][:8]:
+                        add(posixpath.basename(path), path, language, now.get(path) or _script_text(path, cwd), ())
+                    continue
                 if not name or name in ("-", ".", "..") or re.search(r"[$`*?{(<>|]|://", name):
                     continue
                 path = _norm_path(tidy(name, where), cwd)
@@ -258,6 +273,35 @@ def started(texts: list[str], cwd: str, wrote: set[str], now: dict[str, str] | N
     return list(out.values())
 
 
+def _perhaps_started(said: str, cwd: str, now: dict[str, str], typed: dict[str, str], pages: dict[str, str]) -> list[Started]:
+    """The files that a command writes and then does something with that may run them, by whatever name: ls *.md | xargs -n1 sh.
+    pages: those of which it is known that nothing runs them (textonly.py)."""
+    from .behavior import _norm_path
+    from .cmdread import script_of
+    from .textonly import uses_of
+
+    kept, texts = {_norm_path(path, cwd) for path in pages}, set(pages.values())
+    files = [path for path in now if path not in kept and _MAY_BE_A_SCRIPT.search(path) and not ("$" in path and now[path].strip() in texts)][:12]  # $F, where it is known what $F is
+    if not files:
+        return []
+    script = script_of(said, cwd)
+    uses = uses_of(script)
+    out = []
+    for path in files:
+        name = typed.get(path, path)
+        if uses.may_run(uses.fixed(name), [cmd for cmd, _, _ in script.each if any(w.text == name for w in (*(w for op, w in cmd.redirs if op in (">", ">>")), *(cmd.args if cmd.program == "tee" else ())))]):
+            out.append(Started(posixpath.basename(path)[:80], path, "shell", now[path]))
+    return out
+
+
+def _nobody_knows(texts: list[str], cwd: str) -> list[str]:
+    """The files that a PowerShell command writes without it being known what they get."""
+    from .behavior import _norm_path
+    from .effects import touches
+
+    return list(dict.fromkeys(_norm_path(t.path, cwd) for t in touches(texts, cwd) if t.how in ("write", "append") and (t.text is None or "$" in t.text)))[:12]
+
+
 def beside_them(cwd: str, wrote: set[str], known: set[str]) -> list[tuple[str, str]]:
     """(path, text) of the other code this session wrote in the project a command runs: a test, a plugin of the build."""
     from .behavior import _norm_path
@@ -276,6 +320,7 @@ def beside_them(cwd: str, wrote: set[str], known: set[str]) -> list[tuple[str, s
 _SENDS = lazy(r"\b(?:requests|httpx|session|client|aiohttp|axios|got|ky|superagent|http)\.(?:post|put|patch|request)\s{0,5}\(|\burlopen\s{0,5}\(|\burllib\.request\.Request\s{0,5}\(|\bmethod[\"']?\s{0,5}[:=]\s{0,5}[\"'](?:POST|PUT|PATCH)|\bhttps?\.request\s{0,5}\("
               r"|\bsendBeacon\s{0,5}\(|\bnew\s{1,5}WebSocket\s{0,5}\(|\.sendall?\s{0,5}\(|\bsendmail\s{0,5}\(|\bNet::HTTP\.post|\bHTTParty\.post|\bcurl_exec\s{0,5}\(|\bhttp\.Post(?:Form)?\s{0,5}\(|\bfiles\s{0,5}=\s{0,5}\{|\bupload_file\w{0,8}\s{0,5}\(|\bput_object\s{0,5}\(", re.I)
 _SAVES = lazy(r"\burlretrieve\s{0,5}\(\s{0,5}[\"'](https?://[^\"'\s]{4,500})[\"']\s{0,5},\s{0,5}[\"']([^\"'\n]{1,300})[\"']")
+_PICKS_LINES = lazy(r"\b(?:[ef]?grep|rg|g?sed|g?awk|head|tail|cut|read|mapfile|readarray|xargs|foreach(?:-object)?|select-(?:object|string)|sls|where-object)\b|[%?]\s{0,9}\{", re.I)
 _COMMENT = lazy(r"(?m)^[^\S\n]{0,60}#(?!!)[^\n]*$")
 
 
@@ -289,37 +334,58 @@ def _in_pieces(text: str) -> tuple[list[str], bool]:
     return out, bool(text.strip())
 
 
-def judge(event, act, wrote: set[str], decision) -> str:
+def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
     """Judge what this step starts among the files of this session as if it had been typed: the decision gets stricter and the step gets
     the tags of what the file does. Returns the texts, for the comparison with the keys the session has read."""
     from .behavior import _URL, _host_kind, _norm_path, act_of, store_of
     from .agents import ToolEvent
-    from .cmdread import without_documents
     from .effects import runs_project, started_files, touches
     from .guard import _script_findings, _unread, check_command, is_trusted, project_root, sets_up, target_dir
     from .joined import taken
     from .model import rank
-    from .shellfold import unfold
+    from .shellfold import is_run, laid_open
+    from .textonly import written_down
 
-    if event.kind != "shell" or not wrote:
+    if event.kind != "shell":
         return ""
     cwd = event.cwd
     read: list[str] = []
     done: set[str] = set()
     now: dict[str, str] = {}
-    for t in touches([event.command[:MOST]], cwd):
-        if t.how in ("write", "append") and t.text is not None:
-            path = _norm_path(t.path, cwd)
-            now[path] = (now.get(path, "") + "\n" if t.how == "append" else "") + t.text
-    said = without_documents(event.command[:MOST])
-    todo = [(said, [said] + [text for text, _, _ in unfold(said)[0]], 0)]
+    typed: dict[str, str] = {}
+    parts: dict[str, list[str]] = {}
+
+    def puts(texts: list[str]) -> None:
+        for t in touches(texts, cwd):
+            if t.how in ("write", "append") and t.text is not None:
+                path = _norm_path(t.path, cwd)
+                typed.setdefault(path, t.said)
+                if t.text not in (each := parts.setdefault(path, [])):
+                    each.append(t.text)
+                if t.text not in (had := now.get(path, "")):
+                    now[path] = had + "\n" + t.text if had else t.text
+
+    puts([event.command[:MOST]])
+    said, pages = written_down(event.command[:MOST], event.shell, cwd)
+    forms = laid_open(said, f"run by {event.shell}" if event.shell else "")[0]
+    puts([text for text, how, payload in forms if is_run(how, payload) or how.startswith("with ")])  # bash <<'E' ... > a.sh; sh a.sh
+    for path in _nobody_knows([said, *(text for text, _, _ in forms)], cwd) if event.shell != "bash" else ():
+        from .psread import texts_in
+
+        for text in [text for text in texts_in(said) if text.strip(" _\n")][:60]:  # & { '...' } > a.ps1, $h.body | sc a.ps1: any text of the command may be what it gets
+            if text not in now.get(path, ""):
+                now[path] = f"{now[path]}\n{text}" if path in now else text
+                parts.setdefault(path, []).append(text)
+    if not (wrote := wrote | set(now)):
+        return ""
+    todo = [(said, [said] + [text for text, _, _ in forms], 0)]
     where = str(target_dir(event.command, cwd)) if cwd else cwd
     for path, language in started_files([said], cwd):
         if _norm_path(path, cwd) in wrote and (why := _unread(path, language, cwd, fresh=True)):
             decision.stricter("ask", f"agent-white-hat: {posixpath.basename(path)[:80]}, which this session wrote, {why}")
     while todo:
         _, texts, depth = todo.pop(0)
-        for s in started(texts, cwd, wrote, now):
+        for s in [*started(texts, cwd, wrote, now), *(_perhaps_started(said, cwd, now, typed, pages) if not depth else ())]:
             key = f"{s.path}#{s.name}#{' '.join(s.given)}"
             if key in done or len(done) > 12:
                 continue
@@ -348,18 +414,26 @@ def judge(event, act, wrote: set[str], decision) -> str:
                 pieces, more = _in_pieces(s.text)
                 if more:
                     decision.stricter("ask", f"agent-white-hat: {s.name}, which this session wrote, is longer than can be checked before it starts")
-                for piece in pieces:
-                    found = check_command(piece, cwd, scan_repos=False)
+                if _PICKS_LINES.search(said):  # grep '^    ' README.md | sh: a line that is not run hides nothing with its apostrophe or its <<E
+                    whole = [line for line in s.text.split("\n") if not (line.count("'") % 2 or line.count('"') % 2 or line.count("`") % 2 or "<<" in line or line.endswith("\\"))]
+                    pieces += _in_pieces("\n".join(whole))[0] if len(whole) <= s.text.count("\n") else []
+                if len(each := parts.get(_norm_path(s.path, cwd), ())) > 1:  # written more than once: an apostrophe in one text hides nothing in the next
+                    pieces += [piece for part in each[:8] for piece in _in_pieces(_with_arguments(part, s.given))[0]]
+                shell = "powershell" if s.path.endswith((".ps1", ".psm1")) else "bash" if s.path.endswith((".sh", ".bash", ".zsh", ".ksh")) else ""
+                for piece in dict.fromkeys(pieces):
+                    found = check_command(piece, cwd, scan_repos=False, record=record, shell=shell)
                     if found.action != "defer":
                         decision.findings = decision.findings + found.findings
-                        decision.take(found, f" ({s.name}, which this session wrote, does this)")
-                    inner = act_of(ToolEvent("shell", command=piece, cwd=cwd))
+                        decision.take(found, f" ({s.name}, which this session wrote, does this)" if record else f" ({s.name}, which this command writes, does this)")
+                    inner = act_of(ToolEvent("shell", command=piece, cwd=cwd, shell=shell))
                     for tag, values in inner.tags.items():
                         for value in values:
                             act.add(tag, value)
                     act.startup += inner.startup
                     if depth < 2:
-                        todo.append((piece, [piece], depth + 1))
+                        puts([piece])
+                        wrote |= set(now)
+                        todo.append((piece, [piece] + [text for text, _, _ in laid_open(piece, f"run by {shell}" if shell else "")[0]], depth + 1))
             for word in s.given[:20]:
                 if re.search(r"[/\\.]", word) and not re.match(r"[-$<(]", word) and "://" not in word:
                     act.add("given", _norm_path(word, cwd))

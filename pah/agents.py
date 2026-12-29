@@ -47,6 +47,7 @@ class ToolEvent:
     final: str = ""  # what such a tool deletes for good
     attached: tuple[str, ...] = ()  # arguments that are a path as a whole: a file such a tool takes along, not one a text talks about
     changed: tuple[str, str] | None = None  # a list of dependencies before and after an edit
+    shell: str = ""  # "bash" or "powershell", where the tool says which one reads the command
 
 
 SHELL_TOOLS = {"bash", "shell", "run_shell_command", "run_command", "execute_command", "exec", "execute_bash",
@@ -280,6 +281,11 @@ def _asked_for(name: str, args: dict, cwd: str) -> tuple:
     return tuple(out)
 
 
+def shell_of(tool: str) -> str:
+    """Which shell reads what this tool is given, when its name tells. One that is called bash may start PowerShell on Windows, except that of Claude Code."""
+    return "powershell" if re.search(r"powershell|pwsh", tool, re.I) else ""
+
+
 def _from_tool(name: str, args: dict, cwd: str) -> ToolEvent:
     low = name.lower()
     if low in _HANDS_ON:  # Cline, Antigravity: one tool that calls all others, {server_name, tool_name, arguments: {...} or its JSON text}
@@ -304,7 +310,7 @@ def _from_tool(name: str, args: dict, cwd: str) -> ToolEvent:
         command = _command(args) or (_new_text(args) if low in _TYPED else "")
         if not command and not (low in _TYPED and args):  # a step whose command cannot be seen is a step that was not checked
             raise ValueError("the command in the tool's arguments could not be read")
-        return ToolEvent("shell", command=command, cwd=_first(args, ("cwd", "Cwd", "workdir")) or cwd)
+        return ToolEvent("shell", command=command, cwd=_first(args, ("cwd", "Cwd", "workdir")) or cwd, shell=shell_of(low))
     if low in WRITE_TOOLS:
         paths = _paths(args)
         if not paths:
@@ -377,14 +383,17 @@ def normalize(agent: str, data: dict) -> ToolEvent:
         return _from_tool(str(data.get("toolName", "")), _as_dict(data.get("toolArgs")), cwd)
     if not data.get("tool_name"):  # an update of the agent renamed a field: say so, or the guard would be off and nobody would know
         raise ValueError("the hook's input names no tool this guard can read")
-    return _from_tool(str(data.get("tool_name", "")), _as_dict(data.get("tool_input")), cwd)
+    event = _from_tool(str(data.get("tool_name", "")), _as_dict(data.get("tool_input")), cwd)
+    if agent == "claude" and event.kind == "shell" and data["tool_name"] in ("Bash", "Monitor"):
+        event.shell = "bash"
+    return event
 
 
 def decide(event: ToolEvent):
     from .guard import Decision, check_command, check_fetch, check_read, check_write
 
     if event.kind == "shell" and event.command:
-        return check_command(event.command, event.cwd)
+        return check_command(event.command, event.cwd, shell=event.shell)
     if event.kind == "write":
         worst = Decision()
         for path in event.paths or ("",):

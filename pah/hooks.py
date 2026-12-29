@@ -20,7 +20,7 @@ from .guard import (HOME, NOT_FROM_US, after_edit, check_command, check_fetch, c
 from .places import set_here
 
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
-SHELL_TOOLS = {"Bash", "PowerShell", "Monitor"}  # Claude Code on Windows runs commands through either
+SHELL_TOOLS = {"Bash": "bash", "PowerShell": "powershell", "Monitor": "bash"}  # Claude Code on Windows runs commands through either
 DEADLINES = {"pre": 50.0, "post": 110.0, "session-start": 50.0}  # hooks/hooks.json: 60, 120 and 60 seconds
 CHECK_THREAD = "pah-check"
 
@@ -127,7 +127,7 @@ def _pre(data: dict) -> dict | None:
 
     inp = inp if isinstance(inp, dict) else {}
     if tool in SHELL_TOOLS and isinstance(inp.get("command"), str) and inp["command"]:
-        decision = check_command(inp["command"], cwd)
+        decision = check_command(inp["command"], cwd, shell=SHELL_TOOLS[tool])
     elif tool in WRITE_TOOLS and (inp.get("file_path") or inp.get("notebook_path")):
         content = inp.get("content") or inp.get("new_string") or inp.get("new_source") or ""
         if not content and isinstance(inp.get("edits"), list):

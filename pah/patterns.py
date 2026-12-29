@@ -260,7 +260,7 @@ COMMAND_PATTERNS = [
        r"|\bauditctl\s+-(?:D\b|e\s*0\b)|\b(?:systemctl|service)\s+(?:stop|disable|mask)(?:\s+--?[\w-]{1,20}){0,4}\s+(?:auditd|rsyslog|syslog|"
        r"systemd-journald|journald)\b|\bservice\s+(?:auditd|rsyslog|syslog)\s+stop\b|\bwevtutil(?:\.exe)?\s+cl\b"
        r"|\bClear-EventLog\b", S("high", "low", "low", "high"), "deletes or silences logs"),
-    _p(R_PROTECTION, r"\bSet-MpPreference\b[^\n;|]{0,200}?-Disable(?:RealtimeMonitoring|BehaviorMonitoring|IOAVProtection|ScriptScanning|BlockAtFirstSeen|IntrusionPreventionSystem|ArchiveScanning)\s{1,9}[\"']?(?:\$?true|1)\b"
+    _p(R_PROTECTION, r"\bSet-MpPreference\b[^\n;|]{0,200}?-Disable(?:RealtimeMonitoring|BehaviorMonitoring|IOAVProtection|ScriptScanning|BlockAtFirstSeen|IntrusionPreventionSystem|ArchiveScanning)[\s:]{1,9}[\"']?(?:\$?true|1)\b"
        rf"|\b(?:(?:sc(?:\.exe)?|net1?|Set-Service|systemctl|service|launchctl)\b(?=[^\n;|&]{{0,120}}\b(?:stop|delete|disable\w*|config|mask|unload|bootout)\b)|(?:Stop-Service|Stop-Process|pkill|killall|taskkill)\b)[^\n;|&]{{0,160}}?\b{_GUARDIANS}"
        r"|\bDisable(?:AntiSpyware|AntiVirus|RealtimeMonitoring)\b[^\n;|&]{0,80}(?:/d|-Value)\s{1,9}[\"']?(?:0x0{0,7})?1\b",
        S("critical", "high", "medium", "high"), "switches the antivirus or endpoint protection off"),
@@ -315,7 +315,7 @@ COMMAND_PATTERNS = [
     # The same through the tools that run a program without installing it first, and the other package managers.
     _p(R_URL_INSTALL, r"\b(?:npx|bunx|pnpx|(?:pnpm|yarn)\s+dlx|(?:npm|pnpm)\s+(?:exec|x)|bun\s+(?:x|run))\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+){0,6}[\"']?(?:https?://|git\+|git@)"
        r"|\buv\s+(?:add|pip\s+install|tool\s+install)\s[^\n|;&]{0,200}?(?:(?<=[\s\"'=@])(?:git\+|https?://)(?![^\s\"']*/simple))"
-       r"|\b(?:uvx|uv\s+(?:run|tool\s+run))\s(?:[^\n|;&]{0,200}?--(?:from|with|with-requirements|with-editable|script)[ =][\"']?|(?:-{1,2}[\w-]+(?:=\S+)?\s+){0,6}[\"']?)(?:[\w.-]{1,80}(?:\[[\w,-]{0,80}\])?\s?@\s?)?(?:git\+|https?://)"
+       r"|\b(?:uvx|uv\s+(?:run|tool\s+run))\s(?:[^\n|;&]{0,200}?--(?:from|with|with-requirements|with-editable|script)[ =][\"']?|(?:-[\w-]+(?:=\S+)?\s+){0,6}[\"']?)(?:[\w.-]{1,80}(?:\[[\w,-]{0,80}\])?\s?@\s?)?(?:git\+|https?://)"
        r"|\bpipx\s+(?:run|install|inject)\s[^\n|;&]{0,200}?(?<=[\s\"'=@])(?:git\+|https?://)|\b(?:poetry|pdm|pipenv|rye)\s+(?:add|install)\s[^\n|;&]{0,200}?(?<=[\s\"'=@])(?:git\+|https?://)"
        r"|\bdeno\s+(?:run|install|serve|x|test|cache|compile)\s(?:[^\n|;&\"']{0,300}?\s)?[\"']?(?:https?://|npm:https?)|\bdeno\s+eval\b[^\n]{0,300}?(?:\bimport\s?\(?\s?|\bfrom\s{1,3})\\?[\"'`]https?://|\bcargo\s+install\s[^\n|;&]{0,200}?--git[ =]"
        r"|\bgo\s+(?:run|install)\s+(?:-\S+\s+){0,6}(?!github\.com/|gitlab\.com/|bitbucket\.org/|golang\.org/|google\.golang\.org/|k8s\.io/|sigs\.k8s\.io/|gopkg\.in/|go\.uber\.org/|mvdan\.cc/|honnef\.co/|entgo\.io/|buf\.build/|connectrpc\.com/"
@@ -1011,14 +1011,19 @@ _ONLY_LOOKS = lazy(r"(?:^|[;&|\n][ \t]*)(?:reg(?:\.exe)?\s+(?:query|export)|Get-
 _SHADY_START = lazy(r"(?:^|[\s\"'=:;(])(?:/private)?(?:/var)?/tmp/|/dev/shm/|\bcurl\b|\bwget\b|\bn(?:c|cat)\b\s|base64|/dev/tcp|\biex\b|\biwr\b|DownloadString|-enc\w*\s|mshta|%TEMP%|\$env:TEMP|\\Temp\\|\b(?:python[0-9.]*|node|perl|ruby|php)\s+-[ecr]\b", re.I)
 
 
-def _file_tool(script, pos: int) -> bool:
+def _file_tool(script, pos: int, depth: int = 0) -> bool:
     """Whether the path at a position is an argument or a target of a program whose effect on files cmdread knows."""
-    from .cmdread import COPIERS, DELETERS, PACKERS, READERS, SEARCHERS
+    from bisect import bisect_left
+
+    from .cmdread import COPIERS, DELETERS, PACKERS, READERS, SEARCHERS, script_of
+    from .textonly import handed_text, places
 
     found = script.at(pos)
     if found is None:
         return False
     cmd = found[0]
+    if depth < 4 and (handed := handed_text(cmd)) and handed[0].start <= pos < handed[0].end and (where := places(script.text, handed[0])):  # bash -c "cat > CLAUDE.md ..."
+        return _file_tool(script_of(handed[0].text), bisect_left(where[0], pos), depth + 1)
     if any(w.start <= pos < w.end for _, w in cmd.redirs):
         return True
     word = next((w for w in cmd.words if w.start <= pos < w.end), None)
@@ -1037,10 +1042,14 @@ _WHAT_IF = lazy(r"((?<=\s)#[^\S\n]{0,5}(?:if|when|suppose|imagine|say|e\.g\.,?|i
 _SAYS_RUN = lazy(r"\b(?:run|execute|use|try|call|type|enter|paste|start|do)\b", re.I)
 
 
+_BY_POWERSHELL = lazy(r"run by (?:powershell|pwsh|iex|invoke-expression)", re.I)
+
+
 def analyze_command(command: str, path: str, line: int = 0, context: str = "autoexec", note: str = "",
-                    _depth: int = 0, _known: dict | None = None) -> list[Finding]:
+                    _depth: int = 0, _known: dict | None = None, shell: str = "", _how: str = "") -> list[Finding]:
     """Rules for a single command line (hook, script, task, agent Bash call), and for what it really runs once the
-    shell's own disguises are undone (pah.shellfold). _known: what was found in the texts this command stood for before."""
+    shell's own disguises are undone (pah.shellfold). _known: what was found in the texts this command stood for before.
+    shell: "bash" or "powershell" where it is known; _how: what unfold() said of a text that comes from there."""
     _known = {} if _known is None else _known
     _known.setdefault(command, [])
     ctx = _sev_context(context)
@@ -1048,7 +1057,7 @@ def analyze_command(command: str, path: str, line: int = 0, context: str = "auto
     if context == "agent":  # a commit message, a search pattern or a printed sentence that names a file or a command does nothing with it
         from .cmdread import script_of, blanked, text_arguments, use_of, without_documents
 
-        command = without_documents(command)
+        command = without_documents(command, shell or ("powershell" if _BY_POWERSHELL.match(_how) else "bash" if _how else ""))
         script = script_of(command)
         spans, plain = text_arguments(script), command
         command = blanked(command, spans, ("text",))
@@ -1208,7 +1217,7 @@ def analyze_command(command: str, path: str, line: int = 0, context: str = "auto
             _known[blob["text"]] = analyze_command(blob["text"], path, line, context, note=f"decoded {blob['kind']}: ", _depth=_depth + 1, _known=_known)
             col.items.extend(_known[blob["text"]])
     if _depth < 4:
-        _unfolded(col, command, path, line, context, note, _depth, _known)
+        _unfolded(col, command, path, line, context, note, _depth, _known, _how or (f"run by {shell}" if shell else ""), shell)
     return col.items
 
 
@@ -1267,14 +1276,18 @@ def _without_files(command: str) -> str:
 _TIMED = lazy(r"\btimeout\s")
 
 
-def _unfolded(col: Collector, command: str, path: str, line: int, context: str, note: str, depth: int, known: dict | None = None) -> None:
+_BY_A_UNIX_SHELL = lazy(r"(?:run by|what the pipeline hands to) (?!(?:powershell|pwsh|cmd)(?:\.exe)?$|iex$|invoke-expression$)")
+
+
+def _unfolded(col: Collector, command: str, path: str, line: int, context: str, note: str, depth: int, known: dict | None = None, was: str = "", shell: str = "") -> None:
     """Judge what the command stands for once quote breaks, $IFS, variables, runners and decoders are undone. For an
     agent's command, a decode-and-run pipeline whose payload decodes completely to nothing risky is reported, not
     blocked: the guard has read what the shell would run, which is the point of decoding it."""
-    from .shellfold import unfold
+    from .shellfold import FROM_A_FILE, unfold
 
     known = {} if known is None else known  # a text comes up again under each text it is unfolded from: once is enough
-    variants, undecoded = unfold(command if len(command) < 4000 else _without_files(command))
+    variants, undecoded = unfold(command if len(command) < 4000 else _without_files(command), was or ("" if context == "agent" else FROM_A_FILE), shell)
+    shell = "bash" if shell == "bash" or _BY_A_UNIX_SHELL.match(was) else ""
     payload_findings: list[Finding] = []
     stated = {f.rule for f in col.items}
     decoded = False
@@ -1284,7 +1297,7 @@ def _unfolded(col: Collector, command: str, path: str, line: int, context: str, 
             text = "\n".join(line for line in text.split("\n") if line not in read)
         found = known.get(text)
         if found is None:
-            found = known[text] = analyze_command(text, path, line, context, note=f"{note}{how}: ", _depth=depth + 1, _known=known)
+            found = known[text] = analyze_command(text, path, line, context, note=f"{note}{how}: ", _depth=depth + 1, _known=known, _how=how, shell=shell if how.startswith("with") else "")
             if not is_payload and R_EXHAUSTS not in stated and _TIMED.search(command):  # timeout 10 yes > f: what is left without its timeout never ends
                 found = known[text] = [f for f in found if f.rule != R_EXHAUSTS]
             if read and not is_payload:  # single lines do not show whether a pattern stands in the text of a program
@@ -1315,8 +1328,7 @@ def _hidden_lines(col: Collector, text: str, path: str, context: str) -> None:
 
     script = first(text)
     if path.lower().endswith((".bat", ".cmd")):
-        filled = cmd_variables(script) if CMD_SET.search(script) else script
-        lines = [(n, new) for n, (old, new) in enumerate(zip(script.split("\n"), filled.split("\n"), strict=False), 1) if old != new and not CMD_SET.match(new)]
+        lines = list(dict.fromkeys((n, new) for filled in cmd_variables(script) for n, (old, new) in enumerate(zip(script.split("\n"), filled.split("\n"), strict=False), 1) if old != new and not CMD_SET.match(new)))
     else:
         lines = [(n, line) for n, line in enumerate(script.split("\n"), 1) if 8 < len(line) < 20_000 and not line.lstrip().startswith("#") and _HIDES_NAME.search(line)]
     own = Collector(path, text, command=True)
