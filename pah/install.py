@@ -21,18 +21,19 @@ Skills go to ~/.agents/skills (read by Codex, Gemini CLI, Copilot, Cursor, OpenC
 """
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
 import shutil
 import sys
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 
+from .configs import load_jsonc, walk_commands
 from .lang import say
 from .lazyre import lazy
-from .surfaces import load_jsonc, walk_commands
+from .plaindata import dataclass, field
 
 ROOT = Path(__file__).resolve().parent.parent
 ENTRY = ROOT / "pah_entry.py"
@@ -49,13 +50,29 @@ def _python() -> str:
     return sys.executable or shutil.which("python3") or shutil.which("python") or "python3"
 
 
+def _command() -> str | None:
+    """The command `pah` of an installed copy: on PATH, or where pip put it, which on Windows is often not on PATH."""
+    import sysconfig
+
+    name = "pah.exe" if os.name == "nt" else "pah"
+    places = (sysconfig.get_path("scripts"), sysconfig.get_path("scripts", sysconfig.get_preferred_scheme("user")))
+    return shutil.which("pah") or next((str(p) for p in (Path(place, name) for place in places if place) if p.is_file()), None)
+
+
+@functools.cache
+def _is_there(program: Path) -> bool:
+    """Asked once in a run, not for each of the hundreds of hook lines that are compared: this program does not move while it runs."""
+    return program.exists()
+
+
 def _base_args() -> list[str]:
-    if ENTRY.exists():
-        return [_python(), "-I", str(ENTRY)]
-    exe = shutil.which("pah")
-    if exe:
+    """What starts this program. -I keeps the project's folder out of what Python imports from, and -S what packages left in site-packages: a
+    .pth file there would run inside the guard before every step."""
+    if _is_there(ENTRY):
+        return [_python(), "-I", "-S", str(ENTRY)]
+    if exe := _command():
         return [exe]
-    return [_python(), "-m", "pah"]
+    return [_python(), "-I", "-S", str(Path(__file__).resolve().with_name("entry.py"))]
 
 
 def posix_command(*args: str) -> str:
@@ -117,7 +134,7 @@ def _load_json(path: Path) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
-_OURS = lazy(r"""(?:pah_entry\.py|(?<![\w-])pah(?:\.exe)?)["']?(?:\s+|,\s*["'])hook(?:\s+|["'],\s*["'])(?:pre|post|session-start)(?![\w-])""")
+_OURS = lazy(r"""(?:pah_entry\.py|(?<![\w-])pah(?:\.exe|[\\/]{1,2}entry\.py)?)["']?(?:\s+|,\s*["'])hook(?:\s+|["'],\s*["'])(?:pre|post|session-start)(?![\w-])""")
 
 
 def _is_ours(obj) -> bool:
@@ -427,6 +444,9 @@ def _gone(text: str) -> str:
     return ""
 
 
+_WITH_PACKAGES = lazy(r"(?<![\w-])-I[\"',\s]{1,6}(?!-S\b)[^\n]{0,400}?pah_entry\.py")  # how hooks were written up to 0.8.0
+
+
 def worn_hooks() -> list[tuple[str, str, Path, str]]:
     """(severity, agent, file, what is wrong) for each hook of the guard that is installed and does not do what this version's would.
     An agent says nothing about either: a hook that cannot start is skipped, and a tool the matcher does not name is never shown to it."""
@@ -448,10 +468,13 @@ def worn_hooks() -> list[tuple[str, str, Path, str]]:
                     out.append(("high", agent, path, f"the guard's hook starts {missing}, which is not there: {agent} works without the guard. Run `pah install {agent} --yes`"))
                     continue
                 change = next((c for c in files if c.path == path), None)
-                if change is None or now is None:
+                if change is None:
                     continue
-                have, want = _reach(now), _reach(json.loads(change.content))
+                have, want = (_reach(now), _reach(json.loads(change.content))) if now is not None else (set(), set())
                 lost = sorted({e for e, _, _ in want - have})
+                if not lost and any(map(_WITH_PACKAGES.search, lines)):
+                    out.append(("low", agent, path, "the guard's hook was written by an earlier version: it starts Python together with what packages left in site-packages, and a .pth file there "
+                                                    f"runs before the guard does. Run `pah install {agent} --yes`"))
                 if lost:
                     out.append(("medium" if any(re.match(r"(?i)pre|before", e) for e in lost) else "low", agent, path,
                                 f"the guard's hook was written by another version and does not see everything this one checks ({', '.join(lost)}). Run `pah install {agent} --yes`"))
@@ -462,8 +485,10 @@ def worn_hooks() -> list[tuple[str, str, Path, str]]:
 
 
 def own_commands() -> set[str]:
-    """Every hook command this copy writes, word for word. One word more or another folder, and it is not the guard's own."""
-    return {hook_command(agent, event, shell) for agent in AGENT_NAMES for event in ("pre", "post", "session-start") for shell in ("auto", "posix", "cmd")}
+    """Every hook command this copy writes, or wrote before hooks started without site-packages, word for word. One word more or another folder,
+    and it is not the guard's own."""
+    now = {hook_command(agent, event, shell) for agent in AGENT_NAMES for event in ("pre", "post", "session-start") for shell in ("auto", "posix", "cmd")}
+    return now | {command.replace(" -I -S ", " -I ", 1) for command in now}
 
 
 def _strings(obj) -> list[str]:

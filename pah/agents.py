@@ -26,10 +26,10 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
 
 from .lazyre import lazy
 from .places import set_here
+from .plaindata import dataclass
 
 AGENTS = ("claude", "codex", "gemini", "antigravity", "cursor", "copilot", "devin", "kiro", "cline")
 NO_ASK = {"codex", "gemini", "devin", "kiro", "cline"}

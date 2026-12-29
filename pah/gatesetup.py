@@ -6,13 +6,12 @@ import os
 import re
 from pathlib import Path
 
-from .gate import HOLDS, INSTRUCTIONS, GateError, change, differences, every, folder, load, now
-from .gatehttp import ADDRESS, HEADER
+from .configs import load_jsonc
+from .gate import ADDRESS, HEADER, HOLDS, INSTRUCTIONS, GateError, change, differences, every, folder, load, now
 from .lang import of_message, say
 from .lang import now as spoken
 from .lazyre import lazy
 from .model import shown
-from .surfaces.base import load_jsonc
 
 _WAS = "PAH_GATE_WAS"  # in the environment of an entry: how it named its address
 _ADDRESSES = ("url", "httpUrl", "serverUrl")
@@ -251,12 +250,12 @@ def _gate_at(spec: dict) -> int:
 
 
 def _ours_until(said: list[str]) -> int:
-    """How many words of the command are the start of this program: `pah`, or Python with its options and pah_entry.py. 0 for another."""
+    """How many words of the command are the start of this program: `pah`, or Python with its options and pah_entry.py (pah/entry.py). 0 for another."""
     if re.search(r"(?:^|[\\/])pah(?:\.exe)?$", said[0]):
         return 1
     if re.search(r"(?:^|[\\/])(?:python[\d.]*|py)(?:\.exe)?$", said[0], re.I):
         at = next((i for i, w in enumerate(said[1:], 1) if not w.startswith("-") or w == "-m"), 0)
-        if at and re.search(r"(?:^|[\\/])pah_entry\.py$", said[at]):
+        if at and re.search(r"(?:^|[\\/])pah(?:_|[\\/])entry\.py$", said[at]):
             return at + 1
         if at and said[at:at + 2] in (["-m", "pah"], ["-m", "pah.cli"]):
             return at + 2

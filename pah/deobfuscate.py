@@ -6,7 +6,6 @@ spelled out and every line in place, so the rules can run on it again.
 """
 from __future__ import annotations
 
-import ast
 import re
 import warnings
 from functools import lru_cache
@@ -44,10 +43,12 @@ FOLD_LIMIT = 2_000_000
 
 def _literal(lit: str) -> str:
     """The value of a quoted literal. JavaScript escapes Python does not know (\\[) would print a SyntaxWarning."""
+    from ast import literal_eval
+
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            value = ast.literal_eval(lit)
+            value = literal_eval(lit)
         return value if isinstance(value, str) else lit[1:-1]
     except (ValueError, SyntaxError):
         return lit[1:-1]

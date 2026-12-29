@@ -6,9 +6,9 @@ and a scan that could not read everything never ends as "pass".
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
 
 from .lazyre import lazy
+from .plaindata import asdict, dataclass, field
 
 SEVERITIES = ("info", "low", "medium", "high", "critical")
 _RANK = {name: i for i, name in enumerate(SEVERITIES)}

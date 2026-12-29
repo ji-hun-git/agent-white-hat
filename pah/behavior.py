@@ -26,17 +26,17 @@ Each step is reduced to tags, and the rules below look for the orders attacks ta
 """
 from __future__ import annotations
 
-import hashlib
 import os
 import posixpath
 import re
 import time
 from collections import defaultdict
-from dataclasses import dataclass, field
 
+from .hashes import sha256
 from .indicators import CLOUD_KEYS, EXFIL_HOSTS, KEPT_SECRETS, SECRET_PATHS, is_private_ip
 from .lazyre import lazy
 from .model import rank, rule
+from .plaindata import dataclass, field
 from .stepwords import PRINTS_ENV, acts, carries, filled_names, in_use, only_names, packed, picked_up, taken_in, wild_dotenv
 
 R_CRED_SEND = rule(
@@ -1252,9 +1252,6 @@ def _values_in(path: str, telling_only: bool = False) -> dict[str, str]:
 def _secret_in(act: Act, event, history: list[dict], texts: str = "") -> str:
     """What a step takes out of a file of settings this session read: the value of a key, as it is, in a web address, in base64 or in hex.
     Reading a .env and then posting something is ordinary; posting what stood in it is not. texts: what the scripts it starts say."""
-    import base64
-    from urllib.parse import quote, unquote
-
     tags = act.plain()
     said = event.command + "\n" + texts if event.kind == "shell" else event.url if event.kind == "fetch" else event.content
     verb = re.split(r"__|:", act.tool)[-1]
@@ -1269,6 +1266,9 @@ def _secret_in(act: Act, event, history: list[dict], texts: str = "") -> str:
         away = away or (m.group()[:60] if (m := _TO_GIT_HOST.search(event.command)) else "")
     if not said or not (outside or commits or texts or away or tags.get("send") or event.kind == "fetch" and _host_kind(event.url)[0] != "local"):
         return ""
+    import base64
+    from urllib.parse import quote, unquote
+
     said = said[:1_000_000]
     plain = unquote(said) if "%" in said else said
     goes_to = act.tool[:60] if outside else away or (tags.get("send") or ["|a web address"])[0].split("|", 1)[-1][:80]
@@ -1385,7 +1385,7 @@ def observe(agent: str, data: dict, event, decision, tool: str = ""):
 def _call_id(data: dict) -> dict:
     """The agent's own number for this call, shortened: the answer after the step belongs to it and to no other."""
     said = next((data[k] for k in ("tool_use_id", "toolUseId", "tool_call_id", "toolCallId", "call_id") if isinstance(data.get(k), str) and data[k]), "")
-    return {"id": hashlib.sha256(said.encode("utf-8", "replace")).hexdigest()[:12]} if said else {}
+    return {"id": sha256(said.encode("utf-8", "replace")).hexdigest()[:12]} if said else {}
 
 
 def record_ran(agent: str, data: dict, tool: str) -> None:

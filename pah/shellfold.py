@@ -9,9 +9,7 @@ and depth limits; nothing is executed.
 """
 from __future__ import annotations
 
-import base64
 import binascii
-import gzip
 import re
 import shlex
 from functools import lru_cache
@@ -209,6 +207,8 @@ def _decode(stage: str, data: bytes) -> bytes | None:
         return None
     name, flags = words[0], words[1:]
     joined = " ".join(flags)
+    if name in ("base64", "gbase64", "basenc", "openssl", "base32"):
+        import base64
     try:
         if name in ("base64", "gbase64", "basenc") and re.search(r"(?:^|\s)-\w*[dD]|--decode", joined):
             clean = re.sub(rb"\s+", b"", data)
@@ -229,7 +229,9 @@ def _decode(stage: str, data: bytes) -> bytes | None:
             b = b + b[-1] * max(0, len(a) - len(b))
             return data.decode("latin-1").translate(str.maketrans(a, b[:len(a)])).encode("latin-1")
         if name in ("gunzip", "zcat") or (name == "gzip" and re.search(r"(?:^|\s)-\w*d|--decompress", joined)):
-            return gzip.decompress(data)[:MAX_PAYLOAD]
+            from gzip import decompress
+
+            return decompress(data)[:MAX_PAYLOAD]
     except (ValueError, binascii.Error, OSError, EOFError):
         return None
     return None

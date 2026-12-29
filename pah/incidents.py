@@ -14,10 +14,10 @@ import os
 import re
 import sys
 import tempfile
-from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 
+from .plaindata import dataclass, replace
 from .text import decode_bytes, in_comment
 
 DATA = Path(__file__).resolve().parent / "data" / "incidents.json"

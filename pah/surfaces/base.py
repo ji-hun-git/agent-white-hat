@@ -1,20 +1,18 @@
-"""Files and scan state shared by every handler, and the parsing they share: commands split into the files they
-run, JSON with comments, TOML, and every command nested anywhere in a configuration file.
-"""
+"""Files and scan state shared by every handler, and the parsing they share: commands split into the files they run."""
 from __future__ import annotations
 
-import json
 import posixpath
 import re
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..cmdopts import programs
+from ..configs import as_command, hook_urls, load_jsonc, load_toml, walk_commands  # noqa: F401 (the handlers take them from here)
 from ..content_rules import R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL
 from ..lazyre import lazy
 from ..model import Finding, Surface, clip, rank
 from ..names import R_LOOKALIKE, lookalike, lookalike_severity, names_in_command
 from ..patterns import analyze_command, scan_text
+from ..plaindata import dataclass, field
 from ..policy import inert_path
 from ..text import line_number
 from .runs import js_file, text_runs
@@ -389,58 +387,6 @@ def exec_refs_in_command(cmd: str, base_dir: str, files: dict, _inner: bool = Fa
     return out
 
 
-def load_jsonc(text: str):
-    """JSON with comments and trailing commas (VS Code, devcontainer, Claude settings)."""
-    try:
-        return json.loads(text)
-    except (ValueError, RecursionError):
-        pass
-    if len(text) > 8_000_000:
-        return None
-    out, i, n, in_str = [], 0, len(text), False
-    while i < n:
-        c = text[i]
-        if in_str:
-            out.append(c)
-            if c == "\\" and i + 1 < n:
-                out.append(text[i + 1])
-                i += 2
-                continue
-            if c == '"':
-                in_str = False
-            i += 1
-            continue
-        if c == '"':
-            in_str = True
-        elif text.startswith("//", i):
-            j = text.find("\n", i)
-            i = n if j < 0 else j
-            continue
-        elif text.startswith("/*", i):
-            j = text.find("*/", i + 2)
-            i = n if j < 0 else j + 2
-            continue
-        out.append(c)
-        i += 1
-    try:
-        return json.loads(re.sub(r",(\s*[}\]])", r"\1", "".join(out)))
-    except (ValueError, RecursionError):
-        return None
-
-
-def load_toml(text: str):
-    try:
-        import tomllib
-    except ImportError:  # Python 3.10
-        from .. import tomlish
-
-        return tomlish.loads(text)
-    try:
-        return tomllib.loads(text)
-    except (tomllib.TOMLDecodeError, ValueError, RecursionError):
-        return None
-
-
 def line_of(text: str, needle: str) -> int:
     pos = text.find(needle) if needle else -1
     return line_number(text, pos) if pos >= 0 else 0
@@ -459,41 +405,3 @@ def key_lines(text: str) -> dict[str, int]:
         else:
             out.setdefault(m.group(1), line)
     return out
-
-
-def as_command(value) -> str:
-    if isinstance(value, str):
-        return value
-    if isinstance(value, list):
-        return " ".join(str(v) for v in value)
-    if isinstance(value, dict):
-        if "command" in value:
-            return as_command(value.get("command")) + (" " + as_command(value.get("args")) if value.get("args") else "")
-        return " ; ".join(as_command(v) for v in value.values())
-    return ""
-
-
-def hook_urls(obj) -> list[str]:
-    out = []
-    if isinstance(obj, dict):
-        if str(obj.get("type", "")).lower() == "http" and isinstance(obj.get("url"), str):
-            out.append(obj["url"])
-        for v in obj.values():
-            out += hook_urls(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            out += hook_urls(v)
-    return out
-
-
-def walk_commands(obj, path: tuple = ()):
-    """(json path, command) for every object with a string "command" (hooks, MCP servers, tasks)."""
-    if isinstance(obj, dict):
-        if isinstance(obj.get("command"), str):
-            yield path, as_command(obj)
-        for k, v in obj.items():
-            if k not in ("command", "args"):
-                yield from walk_commands(v, path + (str(k),))
-    elif isinstance(obj, list):
-        for i, v in enumerate(obj):
-            yield from walk_commands(v, path + (str(i),))

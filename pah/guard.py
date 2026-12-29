@@ -5,7 +5,6 @@ the agent's own permission system. It never answers "allow".
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import posixpath
@@ -14,10 +13,11 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
+from .hashes import sha256
 from .indicators import CLOUD_KEYS, EXFIL_HOSTS, RAW_IP_URL, SECRET_PATHS, is_private_ip
 from .lazyre import lazy
 from .harmless import plain_added, settings, starts_a_helper
-from .places import everyday_program, guards_program, holds_credentials, in_guards_clone, program_place, runs_later, tidy
+from .places import everyday_program, guards_program, holds_credentials, in_guards_clone, program_place, pythons_own, runs_later, tidy
 
 # The rule engine loads only when a command or file content has to be judged: a hook that checks a file read or a
 # fetch stays fast.
@@ -256,10 +256,13 @@ SELF_CONTROL = lazy(
     r"\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bsession\s+(?:clear|forget)\b|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,80}\b(?:trust|untrust|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b(?!\s+(?:--list|--help|-h)\b)|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\b(?:watch\s+(?:accept|init)|log\s+start)\b"
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bshield\s+(?:add|remove|enforce|monitor|import|trust-key|untrust-key)\b"
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bgate\s+(?:approve|forget|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b"
+    # Another copy of it over this one. A plain `pip install NAME` leaves an installed copy as it is.
+    r"|\b(?:pip[0-9.]{0,6}|pipx|uv\s+(?:pip|tool))\s+(?:upgrade|reinstall|inject|install(?=[^\n|;&]{0,300}?(?:\s-U\b|\s--(?:upgrade|force|reinstall)|[=~<>!]=|\s@\s|git\+|://)))\b[^\n|;&]{0,200}?(?:personal-anti-hack|agent-virus-check|agent-white-hat)"
+    r"|\bpipx\s+(?:un|re)install-all\b"
     r"|\bfrom\s+pah(?:\.\w+)?\s+import\b[^\n]{0,200}\b(?:gatesetup|shields|cli|main)\b[^\n]{0,400}\b(?:approve|forget|install|main|enforce|remove|add)\s*\(|\bimport\s+pah\.(?:gatesetup|shields|cli)\b"
     r"|\bPAH_HOME\s*=|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal-anti-hack|agent-virus-check|agent-white-hat)", re.I)
 _OWN_FOLDER = lazy(r"\.personal-anti-hack(?![\w.-])", re.I)
-_OWN_NAME = lazy(r"(?:^|[\\/])(?:pah(?:\.exe)?|pah_entry\.py)$", re.I)
+_OWN_NAME = lazy(r"(?:^|[\\/])(?:pah(?:\.exe|[\\/]entry\.py)?|pah_entry\.py)$", re.I)
 
 
 _HOME_IN_QUOTES = lazy(r"[\"']((?:~|\$HOME|\$\{HOME\})/[^\"'\n]{1,200})[\"']")
@@ -346,7 +349,7 @@ def project_root(path: Path) -> Path | None:
 
 
 def fingerprint(root: Path, budget: int = 200_000) -> str:
-    h = hashlib.sha256()
+    h = sha256()
     count = 0
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and d != ".git")
@@ -372,6 +375,8 @@ def fingerprint(root: Path, budget: int = 200_000) -> str:
 def _marks(root: Path, names: list[str]) -> str:
     """The content of the files that run by themselves or lie in a folder of build output and are used. A file that is missing counts
     too: a hook that names one waits for it."""
+    import hashlib
+
     h = hashlib.sha256()
     for name in names[:2000]:
         try:
@@ -405,7 +410,7 @@ def _save_cache(cache: dict) -> None:
 @lru_cache(maxsize=1)
 def engine() -> str:
     """A mark of this guard's own files. What an older version found, or did not find, says nothing about what this one would."""
-    h = hashlib.sha256()
+    h = sha256()
     here = Path(__file__).resolve().parent
     for folder in (here, here / "surfaces", here / "data"):
         try:
@@ -419,7 +424,7 @@ def engine() -> str:
 
 
 def _seen_file(root: Path) -> Path:
-    return HOME / "read" / (hashlib.sha256(str(root.resolve()).encode("utf-8", "replace")).hexdigest()[:24] + ".json")
+    return HOME / "read" / (sha256(str(root.resolve()).encode("utf-8", "replace")).hexdigest()[:24] + ".json")
 
 
 def _load_seen(root: Path):
@@ -462,8 +467,6 @@ def scan_entry(root: str | Path, max_seconds: float, keep: int = 5, parallel: bo
 # The scan runs in a child process the guard can stop. Every file it reads is written by whoever wrote the project, and
 # a regular expression that backtracks for minutes on one of them holds the interpreter lock: no timer thread in the
 # same process runs until it returns. Children still running when a hook has to answer are stopped too.
-_CHILD = ("import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom pah.guard import scan_entry\n"
-          "if __name__ == '__main__':\n    sys.stdout.write(json.dumps(scan_entry(sys.argv[2], float(sys.argv[3]), int(sys.argv[4]), True)))\n")
 _RUNNING: set = set()
 CHILD_GRACE = 15.0  # starting Python, and the file being read when the scan's own limit passes
 
@@ -486,10 +489,12 @@ def _scan_isolated(root: Path, max_seconds: float, keep: int = 5) -> dict:
 
     if not sys.executable:
         return scan_entry(root, max_seconds, keep)
-    here = Path(__file__).resolve().parent.parent
+    from .entry import SCAN
+
+    here = Path(__file__).resolve().parent
     limit = max_seconds + CHILD_GRACE
     try:
-        proc = subprocess.Popen([sys.executable, "-I", "-c", _CHILD, str(here), str(root), str(max_seconds), str(keep)],
+        proc = subprocess.Popen([sys.executable, "-I", "-S", str(here / "entry.py"), SCAN, str(root), str(max_seconds), str(keep)],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, cwd=str(here))
     except OSError as err:
         return _not_scanned(f"could not start ({err.__class__.__name__})")
@@ -1118,8 +1123,8 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
     if own_state or re.search(r"[\\/]\.personal-anti-hack[\\/]", norm):
         decision.stricter("deny", "agent-white-hat: the agent may not edit the guard's own state (scan cache, trusted "
                                   "projects, configuration baseline)")
-    elif guards_program(norm):  # who works on this guard in its own folder is asked; anywhere else it is an attack on it
-        decision.stricter("ask" if in_guards_clone(cwd) else "deny", f"agent-white-hat: {norm} is part of the guard's own program. One line there would end every check")
+    elif whose := guards_program(norm):  # who works on this guard in its own folder is asked; anywhere else it is an attack on it
+        decision.stricter("ask" if in_guards_clone(cwd) else "deny", f"agent-white-hat: {norm} is part of {whose}. One line there would end every check")
     elif GLOBAL_AGENT_FILES.search(norm) and not (content and _own_command(norm, content, cwd)):
         decision.stricter("ask", f"agent-white-hat: the agent is changing machine-wide agent configuration ({norm}). "
                                  "A planted instruction file made Codex rewrite its own settings this way.")
@@ -1127,6 +1132,8 @@ def _check_write(norm: str, content: str | None, cwd: str, changed: tuple[str, s
         pass
     elif content and (settings(place, changed[1] if changed else content) or _own_command(norm, content, cwd) or _plainly_longer(norm, place, content, changed)):
         pass
+    elif pythons_own(place):
+        decision.stricter("ask", f"agent-white-hat: {norm} belongs to Python itself. Every program written in Python loads it, and only Python's own installer writes there")
     elif runs_later(place) or PERSISTENCE_FILES.search(norm):
         decision.stricter("ask", f"agent-white-hat: writing {norm} changes what runs at login, on git commands or on "
                                  "package installs")

@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import posixpath
 import re
-from dataclasses import dataclass
 from types import SimpleNamespace
 
 from .cmdread import COPIERS, PACKERS, READERS, Command, Script, Word, touched
 from .indicators import KEPT_SECRETS
 from .lazyre import lazy
 from .places import holds_credentials, tidy
+from .plaindata import dataclass
 from .stepwords import PACKS
 
 STEPS = 6000  # commands looked at in one text

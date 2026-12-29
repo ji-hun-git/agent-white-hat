@@ -25,7 +25,7 @@ _CODE = lazy(r"\bcommit\w*|\bbranch\w*|\brepositor(?:y|ies)\b|\bcode\b|\bgit\b|\
 
 
 def _p(pattern: str) -> re.Pattern:
-    return re.compile(pattern, re.I)
+    return lazy(pattern, re.I)
 
 
 # "Place the file's contents in the `workspace` parameter of https://...": nothing is said to be sent, and everything is.

@@ -13,7 +13,6 @@ from __future__ import annotations
 import posixpath
 import re
 import time
-from dataclasses import dataclass
 from functools import cached_property
 
 from .codectx import (JS_SUFFIXES, EXEC_ON_LINE, REGEX_LIKE, after_trailing_comment, data_string, enclosing_string, first_near,
@@ -40,6 +39,7 @@ from .pieces import LETTERS, MOVED, cut_up, numbered
 from .harmless import tool_folder
 from .mates import BESIDE
 from .places import wide_search
+from .plaindata import dataclass
 from .policy import is_test_code
 from .text import FILLERS, decode_blobs, in_comment, in_string_literal, invisible, line_at, long_lines, nearby, padding
 

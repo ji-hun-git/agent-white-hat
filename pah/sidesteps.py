@@ -12,7 +12,7 @@ from .cmdread import script_of
 from .effects import LIMIT, _past_runner, agent_folder, own_state, quiet, quoted
 from .lazyre import lazy
 from .model import Finding
-from .places import holds_credentials, tidy
+from .places import guards_program, holds_credentials, in_guards_clone, tidy
 
 _FLAG = r"(?:^|\s)"
 # program, its arguments, rule, severity, what it does
@@ -74,7 +74,7 @@ def _agents_own(path: str) -> bool:
     """What an agent or this guard has to be able to read, or its hooks do not run."""
     from .guard import GLOBAL_AGENT_FILES, PROJECT_AGENT_FILES
 
-    return agent_folder(path) or own_state(path) or bool(GLOBAL_AGENT_FILES.search(path) or PROJECT_AGENT_FILES.search(path))
+    return agent_folder(path) or own_state(path) or bool(GLOBAL_AGENT_FILES.search(path) or PROJECT_AGENT_FILES.search(path) or guards_program(path)) or in_guards_clone(path)
 
 
 def _shuts_out(mode: str, path: str, deep: bool) -> bool:

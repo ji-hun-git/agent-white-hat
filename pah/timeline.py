@@ -6,13 +6,13 @@ from __future__ import annotations
 import time
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass, field
 
 from . import lang
 from .asking import line as worded
 from .behavior import _step, _time
 from .lang import of_message, say
 from .model import clip
+from .plaindata import dataclass, field
 from .screen import Look, homes_in
 
 TOGETHER = 6  # ordinary steps in a row that still stand one below the other

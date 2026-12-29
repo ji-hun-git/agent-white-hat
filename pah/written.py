@@ -10,10 +10,10 @@ import json
 import os
 import posixpath
 import re
-from dataclasses import dataclass
 from pathlib import Path
 
 from .lazyre import lazy
+from .plaindata import dataclass
 
 SHELLS = (".sh", ".bash", ".zsh", ".ksh", ".fish", ".command", ".ps1", ".psm1", ".bat", ".cmd", ".envrc")
 CODE = (".py", ".pyw", ".js", ".cjs", ".mjs", ".ts", ".cts", ".mts", ".jsx", ".tsx", ".rb", ".pl", ".php", ".lua", ".r", ".go", ".rs", ".java", ".cs", ".ipynb")

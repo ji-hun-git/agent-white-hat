@@ -14,13 +14,13 @@ import tempfile
 import time
 from pathlib import Path
 
+from .configs import load_jsonc, load_toml
 from .lazyre import lazy
 from .model import Report, rule
 from .hosts import classify_host, host_of, urls
 from .patterns import COMMAND_PATTERNS, R_DOWNLOAD_EXEC
 from .pqc import ssh_exchange
 from .programs import find
-from .surfaces import load_jsonc, load_toml
 
 R_KEYS_ON_DISK = rule(
     "PAH-H001", "API keys saved in plain files",
@@ -597,7 +597,6 @@ def watch_changes(report: Report) -> None:
 
 def keys_in_project_settings(report: Report) -> None:
     """The settings an agent keeps in each project folder; ~/.claude.json knows where these are."""
-    from .surfaces import load_jsonc
     from .surfaces.kept_keys import R_KEPT_KEY, kept
 
     try:

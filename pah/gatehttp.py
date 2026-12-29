@@ -22,11 +22,9 @@ import urllib.request
 from urllib.parse import unquote, urljoin, urlsplit
 
 from . import __version__
-from .gate import _META_VERSION, LONGEST as MOST, Gate, GateError, _error, _good_id, _key, _no_constant, _read, packed, parse, memory_of_the_user, second_look
+from .gate import _META_VERSION, ADDRESS, HEADER, LONGEST as MOST, Gate, GateError, _error, _good_id, _key, _no_constant, _read, packed, parse, memory_of_the_user, second_look
 from .lazyre import lazy
 
-HEADER = "PAH_GATE_HEADER_"
-ADDRESS = "PAH_GATE_ADDRESS"  # an address with a key in it is no more for the command line than a header is
 _TOKEN = lazy(r"[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}")
 _OURS = {"host", "content-length", "content-type", "accept", "connection", "transfer-encoding", "mcp-session-id", "mcp-protocol-version", "mcp-method", "mcp-name", "last-event-id"}
 _VARIABLE = lazy(r"\$\{(?:env:)?([A-Za-z_]\w*)(?::-([^}]*))?\}")

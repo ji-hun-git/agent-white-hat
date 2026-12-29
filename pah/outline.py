@@ -7,11 +7,11 @@ and quoted lines come from whoever wrote the checked files: they pass through sh
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
 from functools import cache
 
 from .lang import of_message, of_rule, of_trigger
 from .model import Finding, Report, rank, shown
+from .plaindata import dataclass, field
 from .screen import at_home, typed
 
 SAID = {

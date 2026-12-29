@@ -8,10 +8,10 @@ import itertools
 import posixpath
 import re
 import urllib.parse
-from dataclasses import dataclass
 
 from .appsec import JS_ROUTE, Handler, _call_args, _close_class, _split_args
 from .lazyre import lazy
+from .plaindata import dataclass
 from .signins import _functions, _hung_in, _imports, _py_module, _resolve
 
 HELD = lazy(r":([A-Za-z_]\w{0,60})\??(?:\([^()]{0,60}\))?|\[{1,2}(?:\.\.\.)?([\w-]{1,60})\]{1,2}|\{([A-Za-z_]\w{0,60})(?::\w+)?\}|<(?:\w{1,20}:)?([A-Za-z_]\w{0,60})>")

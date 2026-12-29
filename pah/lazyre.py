@@ -13,6 +13,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 
+from .prepared import pattern
+
 _METHODS = ("search", "match", "fullmatch", "finditer", "findall", "sub", "subn", "split", "pattern", "flags", "groups", "groupindex")
 _SHORT = 2_000  # characters: a shorter text is read through sooner than its words are looked up
 
@@ -58,7 +60,7 @@ class Lazy:
     def __getattr__(self, name: str):  # only called while the attribute is missing: before the first use
         if name not in _METHODS:
             raise AttributeError(name)
-        compiled = re.compile(self._source, self._flags)
+        compiled = pattern(self._source, self._flags)
         self.__dict__.update((m, getattr(compiled, m)) for m in _METHODS)
         if self._starts:
             self.__dict__.update(whole=compiled, finditer=self._finditer, search=self._search)

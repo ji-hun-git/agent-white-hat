@@ -197,7 +197,7 @@ def given_out(text: str, low: str):
 
 
 def _without_redirs(cmd):
-    from dataclasses import replace
+    from .plaindata import replace
 
     return replace(cmd, redirs=[], errors=[])
 

@@ -7,7 +7,6 @@ anything token-shaped masked. Files older than a week are removed. Nothing leave
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import re
@@ -17,6 +16,7 @@ from pathlib import Path
 
 from .appending import append as append_line
 from .guard import HOME
+from .hashes import sha256
 from .lazyre import lazy
 
 SESSIONS = HOME / "sessions"
@@ -137,7 +137,7 @@ def _lines(path: Path, size: int) -> list[str]:
 
 
 def _file(key: str) -> Path:
-    return SESSIONS / (hashlib.sha256(key.encode("utf-8", "replace")).hexdigest()[:24] + ".jsonl")
+    return SESSIONS / (sha256(key.encode("utf-8", "replace")).hexdigest()[:24] + ".jsonl")
 
 
 _SECRETISH = lazy(

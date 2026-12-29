@@ -9,11 +9,11 @@ import itertools
 import posixpath
 import re
 from bisect import bisect_left
-from dataclasses import dataclass, field
 from functools import lru_cache
 
 from .appsec import _JS_CLASS, NOT_HELPER, PY_DEF, R_REACH, _call_args, _close, _interpolations, _js_taint, _py_def_span, _py_taint, _split_args, _top_level, assigns, js_functions
 from .lazyre import lazy
+from .plaindata import dataclass, field
 
 _RUN_JS = lazy(r"(?<![\w$.])(?:(?:child_process|childProcess|cp)\.)?(exec|execSync|execAsync|execPromise|spawn|spawnSync|execFile|execFileSync|execa|execaSync|execaCommand|execaCommandSync|eval)\s*\(|\bnew\s+(Function)\s*\(|\b(?:shell|shelljs|sh)\.(exec)\s*\(")
 _RUN_PY = lazy(r"\bos\.(system|popen)\s*\(|\b(?:subprocess|sp)\.(run|call|check_call|check_output|Popen|getoutput|getstatusoutput)\s*\(|(?<![\w.])(eval|exec)\s*\(|\b(create_subprocess_shell|create_subprocess_exec)\s*\(")

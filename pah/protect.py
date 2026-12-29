@@ -22,11 +22,11 @@ import subprocess
 import sys
 import time
 import uuid
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from .guard import HOME, engine as rules_mark
 from .model import Finding, rank, shown
+from .plaindata import dataclass, field
 from .programs import find, powershell
 
 QUARANTINE = HOME / "quarantine"

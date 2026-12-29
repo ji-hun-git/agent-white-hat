@@ -17,13 +17,13 @@ The agent cannot write here: the guard denies edits to its own folder and asks b
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import os
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .hashes import sha256
 from .lazyre import lazy
 
 GENESIS = "0" * 64
@@ -65,7 +65,7 @@ def clean(value, limit: int = _DETAIL_LIMIT):
 
 def _digest(entry: dict) -> str:
     body = {k: entry[k] for k in ("n", "t", "action", "detail", "prev") if k in entry}
-    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return sha256(json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
                           .encode("utf-8")).hexdigest()
 
 
@@ -160,7 +160,7 @@ def record(action: str, /, **detail) -> dict:
 def file_hash(name: str) -> str:
     """The hash of one of the guard's own files, or "" when it is not there."""
     try:
-        return hashlib.sha256((_home() / name).read_bytes()).hexdigest()
+        return sha256((_home() / name).read_bytes()).hexdigest()
     except OSError:
         return ""
 
@@ -202,7 +202,7 @@ def start() -> dict:
     home, found = _home(), {}
     for name in _LOGGED:
         try:
-            found[name] = hashlib.sha256((home / name).read_bytes()).hexdigest()
+            found[name] = sha256((home / name).read_bytes()).hexdigest()
         except OSError:
             pass
     head = _head()

@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import re
 import shlex
-from dataclasses import dataclass, field
 from functools import lru_cache
 
 from .lazyre import lazy
 from .places import holds_credentials, runs_later, tidy
+from .plaindata import dataclass, field
 from .shellfold import _ASSIGN, _FETCHES, _READS_STDIN, _TAKES_VALUE, _WRAPPERS
 
 MAX = 131_072

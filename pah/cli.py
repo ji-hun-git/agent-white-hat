@@ -1573,13 +1573,6 @@ def _command_to_check(argv: list[str]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
-    if argv[:1] == ["hook"] and len(argv) in (2, 4) and argv[1] in ("pre", "post", "session-start"):  # before every step of an agent: no parser
-        from .agents import AGENTS
-
-        if len(argv) == 2 or argv[2] == "--agent" and argv[3] in AGENTS:
-            from .hooks import main as hook_main
-
-            return hook_main(argv[1], argv[3] if len(argv) == 4 else "claude")
     argv, asked = _language(argv)
     lang.speak(asked if asked in lang.KNOWN else lang.system())
     _stdio(people=argv[:1] not in (["hook"], ["mcp"]) and argv[:2] != ["gate", "run"])

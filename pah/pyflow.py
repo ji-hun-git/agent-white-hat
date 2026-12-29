@@ -20,7 +20,6 @@ import ast
 import bisect
 import posixpath
 import re
-from dataclasses import dataclass, field
 
 from .cmdopts import INTERPRETERS, piece_runs, runs_its_input
 from .content_rules import R_AGENT_CFG_WRITE, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_PERSIST
@@ -32,6 +31,7 @@ from .limits import deep, gave_up
 from .model import Finding, rank
 from .picks import in_python
 from .places import starts_later
+from .plaindata import dataclass, field
 
 MAX_SOURCE = 600_000  # characters of a file that waits to be called; one that runs by itself is read further
 MOST_SOURCE = 1_500_000

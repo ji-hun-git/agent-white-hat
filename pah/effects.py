@@ -9,7 +9,6 @@ import fnmatch
 import os
 import posixpath
 import re
-from dataclasses import replace
 from functools import lru_cache
 
 from .cmdread import COPIERS, PACKERS, READERS, UPLOADERS, script_of, Touch, _fetched, blanked, text_arguments, touched
@@ -17,6 +16,7 @@ from .harmless import HELPER_FILES
 from .lazyre import lazy
 from .model import Finding
 from .places import holds_credentials, on_disk, program_place, runs_later, throwaway, tidy, whole_account
+from .plaindata import replace
 
 LIMIT = 24  # texts one command stands for that are looked at
 

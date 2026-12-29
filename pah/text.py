@@ -5,13 +5,10 @@ are decoded, and encoded blobs are decoded in code (never by asking a model to d
 """
 from __future__ import annotations
 
-import base64
 import binascii
 import bisect
 import codecs
-import gzip
 import re
-import unicodedata
 import zlib
 
 from .lazyre import lazy
@@ -211,7 +208,11 @@ _SCRIPT_JOINERS = "​‌‍⁠᠎͏"
 def _script_letter(c: str) -> bool:
     """A letter or mark of a non-Latin script: the text these joiners belong to. Deceptive zero-width characters sit
     inside ASCII identifiers and commands, where no script needs them."""
-    return bool(c) and not c.isascii() and unicodedata.category(c)[0] in "LM"
+    if not c or c.isascii():
+        return False
+    from unicodedata import category
+
+    return category(c)[0] in "LM"
 
 
 def invisible(text: str) -> list[dict]:
@@ -457,13 +458,15 @@ CHARCODES = lazy(r"(?:fromCharCode\s*\(|\[)\s*((?:\d{1,3}\s*,\s*){11,}\d{1,3})\s
 def _printable(data: bytes) -> str | None:
     if len(data) < 8:
         return None
-    for magic, fn in ((b"\x78", zlib.decompress), (b"\x1f\x8b", gzip.decompress)):
-        if data.startswith(magic):
-            try:
-                data = fn(data)
-            except (zlib.error, OSError, EOFError):
-                pass
-            break
+    try:
+        if data.startswith(b"\x78"):
+            data = zlib.decompress(data)
+        elif data.startswith(b"\x1f\x8b"):
+            from gzip import decompress
+
+            data = decompress(data)
+    except (zlib.error, OSError, EOFError):
+        pass
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -492,9 +495,11 @@ def decode_blobs(text: str, limit: int = 400, budget: int = 4_000_000) -> list[d
         attempts += 1
         if attempts > limit:
             break
+        from base64 import b64decode
+
         blob = m.group(1)
         try:
-            raw = base64.b64decode(blob + "=" * (-len(blob) % 4), altchars=b"-_" if ("-" in blob or "_" in blob) else None)
+            raw = b64decode(blob + "=" * (-len(blob) % 4), altchars=b"-_" if ("-" in blob or "_" in blob) else None)
         except (binascii.Error, ValueError):
             continue
         add(m.start(), "base64", _printable(raw))

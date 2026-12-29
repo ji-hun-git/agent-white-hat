@@ -33,7 +33,7 @@ R_REPLICATES = rule(
 
 
 def _p(pattern: str) -> re.Pattern:
-    return re.compile(pattern, re.I)
+    return lazy(pattern, re.I)
 
 
 # The wish that nobody hears of it. Alone it is often about style ("don't mention tool names"); beside one of the deeds below it is a confession.

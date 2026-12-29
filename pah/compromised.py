@@ -22,12 +22,12 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
 from .lazyre import lazy
 from .model import Finding, clip, rule
+from .plaindata import dataclass
 from .text import line_number
 
 DATA = Path(__file__).resolve().parent / "data" / "compromised.json"

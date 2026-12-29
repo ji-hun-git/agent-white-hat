@@ -39,6 +39,8 @@ from .model import rank
 LONGEST = 64 * 1024 * 1024  # bytes of one message
 MOST_WAITING = 1000  # messages the server has not read yet
 INSTRUCTIONS = "(instructions)"  # no tool can have this name: gatewords.good_name
+HEADER = "PAH_GATE_HEADER_"  # and a number: a header for a server that is reached over HTTP
+ADDRESS = "PAH_GATE_ADDRESS"  # an address with a key in it is no more for the command line than a header is
 _META_VERSION = "io.modelcontextprotocol/protocolVersion"
 # Reasons for which a tool does not run, in words the model may read. Nothing the server wrote may stand in them, not even the name of a
 # parameter: the model would hear it in the gate's voice.

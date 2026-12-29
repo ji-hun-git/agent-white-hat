@@ -8,6 +8,7 @@ Secret values are never stored, only hashes.
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -16,11 +17,11 @@ import sys
 import time
 from pathlib import Path
 
+from .configs import load_jsonc, load_toml, walk_commands
 from .guard import HOME
 from .lazyre import lazy
 from .model import rank
 from .ownsettings import of_data, of_lines, line_kind, other_names, weight
-from .surfaces import load_jsonc, load_toml, walk_commands
 from .text import a_dict, a_list, decode_bytes
 
 BASELINE = HOME / "baseline.json"
@@ -257,12 +258,10 @@ def _own(commands: list[str]) -> set[str]:
     return own_commands() & set(commands)
 
 
-def _own_file(folder: str, name: str) -> bool:
-    """A hook file that holds, letter for letter, what `pah install` of this copy writes for that agent."""
-    from .install import guarded
-
+def _own_file(folder: str, name: str, guard) -> bool:
+    """A hook file that holds, letter for letter, what `pah install` of this copy writes for that agent. `guard` says which agents have it."""
     agent = {".copilot": "copilot", ".kiro": "kiro"}.get(Path(folder).parent.name)
-    return bool(agent) and name == "personal-anti-hack.json" and guarded().get(agent) == "on"
+    return bool(agent) and name == "personal-anti-hack.json" and guard().get(agent) == "on"
 
 
 def _diff_summary(old: dict, new: dict, path: str = "") -> list[tuple[str, str]]:
@@ -331,6 +330,12 @@ def _orders(path: str, known: set) -> tuple[str, str]:
 
 
 def compare(base: dict, now: dict) -> list[dict]:
+    @functools.cache
+    def guard() -> dict:
+        from .install import guarded
+
+        return guarded()
+
     out = []
     old_format = base.get("version", 1) < VERSION
     if old_format:
@@ -380,7 +385,7 @@ def compare(base: dict, now: dict) -> list[dict]:
             ours = [k for k in removed if "personal-anti-hack" in k]
             out.append({"path": path, "label": entry["label"], "severity": "high" if ours else "medium" if "hooks" in entry["label"] else "low", "detail": "",
                         "change": ("the guard's own files are gone: " if ours else "files removed: ") + ", ".join((ours or removed)[:8])})
-        if mine := [k for k in added if _own_file(path, k)]:
+        if mine := [k for k in added if _own_file(path, k, guard)]:
             out.append({"path": path, "label": entry["label"], "change": "the guard's own hooks were added (pah install)", "severity": "info", "detail": ""})
             added = [k for k in added if k not in mine]
         if added:

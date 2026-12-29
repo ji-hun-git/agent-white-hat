@@ -41,7 +41,7 @@ def _plain_values(value, depth: int = 0) -> bool:
 
 def settings(place: str, content: str) -> bool:
     """Whether nothing in this whole new text of a settings file starts a program, fetches one or lets something through."""
-    from .surfaces.base import load_jsonc
+    from .configs import load_jsonc
 
     name = posixpath.basename(place).lower()
     if re.search(r"(?:^|/)\.vscode/settings\.json$", place):

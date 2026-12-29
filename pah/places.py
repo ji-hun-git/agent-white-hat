@@ -9,7 +9,8 @@ from __future__ import annotations
 import os
 import posixpath
 import re
-from functools import lru_cache
+import sys
+from functools import cache, lru_cache
 
 from .lazyre import lazy
 
@@ -122,27 +123,54 @@ def tidy(path: str, cwd: str = "") -> str:
 
 
 _PROGRAM = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
-_PARTS = r"(?:pah|bin|hooks|web|\.claude-plugin)(?:/|$)|pah_entry\.py$"
-_BY_NAME = lazy(rf"(?:^|/)(?:agent-white-hat|personal-anti-hack|agent-virus-check)(?:-[\w.]{{1,20}})?/(?:{_PARTS})", re.I)
+_PARTS = r"(?:pah|bin|hooks|web|\.claude-plugin)(?:/|$)|[\w.-]{1,80}\.(?:pyc?|pyd|so)$"  # pah_entry.py, and a module that would lie beside it
+_BY_NAME = lazy(rf"(?:^|/)(?:agent-white-hat|personal-anti-hack|agent-virus-check)(?:-[\w.]{{1,20}})?/(?:{_PARTS}|(?:Scripts|lib(?:64)?)/)", re.I)  # lib and Scripts: where pipx and uv keep it
 _A_CLONE = os.path.isfile(os.path.join(os.path.dirname(_PROGRAM), "pah_entry.py"))
+_LIBRARY = os.path.dirname(getattr(os, "__file__", "")).replace("\\", "/")  # of the Python that runs this
+_BESIDE_PYTHON = lazy(r"(?:python3\d{0,2}\.(?:zip|_pth|dll)|pyvenv\.cfg)$", re.I)  # where that Python looks for its library
 
 
-def guards_program(path: str, cwd: str = "") -> bool:
-    """A file of this guard's own program: of the copy that is running (a clone or the installed package), or of a folder that bears its
-    name. One written line there ends every check, and a guard that prints nothing counts as one that has no objection."""
+@cache
+def _really(folder: str) -> str:
+    return os.path.realpath(folder).replace("\\", "/")
+
+
+def _names(folder: str) -> list[str]:
+    """A folder of this program as tidy() would name it: the way it was started, and the real one, where a link leads to it."""
+    return list(dict.fromkeys(tidy(f).lower().rstrip("/") for f in (folder, _really(folder)))) if folder else []
+
+
+def guards_program(path: str, cwd: str = "") -> str:
+    """What a file is to this guard: a part of its own program (of the copy that is running, a clone or the installed package, or of a folder
+    that bears its name) or of the Python it runs with, or "" for any other. One written line there ends every check, and a guard that prints
+    nothing counts as one that has no objection."""
     p = (tidy(path, cwd).rstrip("/") + "/").lower()
-    here = tidy(_PROGRAM).lower()
-    if p.startswith(here + "/"):
-        return True
-    if _A_CLONE and p.startswith(posixpath.dirname(here) + "/"):
-        return bool(re.match(_PARTS, p[len(posixpath.dirname(here)) + 1:].rstrip("/"), re.I))
-    return bool(_BY_NAME.search(p.rstrip("/")))
+    name, python = "the guard's own program", "the Python that runs the guard"
+    if program_place(p.rstrip("/")) == "pah" or re.search(r"/pah(?:\.exe)?/$", p) and p.rstrip("/").removesuffix(".exe") in _names(sys.argv[0].removesuffix(".exe")):  # what pip and pipx start it with
+        return name
+    for here in _names(_PROGRAM):
+        if p.startswith(here + "/") or _A_CLONE and p.startswith(clone := posixpath.dirname(here) + "/") and re.match(_PARTS, p[len(clone):].rstrip("/"), re.I):
+            return name
+    if any(p.startswith(own + "/") and not p[len(own) + 1:].startswith(("site-packages/", "dist-packages/")) for own in _names(_LIBRARY)):
+        return python
+    if _BESIDE_PYTHON.search(p.rstrip("/")) and any(posixpath.dirname(p.rstrip("/")) in _names(f) for f in (os.path.dirname(sys.executable or "/"), sys.prefix, sys.base_prefix)):
+        return python
+    return name if _BY_NAME.search(p.rstrip("/")) else ""
+
+
+# The library of any Python: what every program written in it loads. Packages go into site-packages, and only an installer writes the rest.
+_PYTHONS_OWN = lazy(r"(?:^|/)lib(?:64)?/python3\.\d{1,2}t?/(?!(?:site|dist)-packages/|config-|test/)(?:[\w.-]{1,80}/){0,6}[\w.-]{1,120}\.(?:pyc?|so)$"
+                    r"|(?:^|/)(?:Python3\d{1,2}(?:-32|-arm64)?|cpython-3[\w.-]{1,60}|(?:mini|ana)conda3?|envs/[\w.-]{1,60})/(?:(?:Lib|DLLs)/(?!site-packages/|test/)(?:[\w.-]{1,80}/){0,6}[\w.-]{1,120}\.(?:pyc?|pyd|dll)|python3\d{0,2}\.(?:zip|_pth))$", re.I)
+
+
+def pythons_own(path: str) -> bool:
+    return bool(_PYTHONS_OWN.search(path))
 
 
 def in_guards_clone(path: str) -> bool:
     """The folder of the running clone, or one that bears this guard's name: `git checkout` in it changes the program."""
     p = tidy(path).rstrip("/").lower()
-    return _A_CLONE and p == posixpath.dirname(tidy(_PROGRAM)).lower() or bool(re.search(r"(?:^|/)(?:agent-white-hat|personal-anti-hack|agent-virus-check)(?:-[\w.]{1,20})?$", p))
+    return _A_CLONE and p in map(posixpath.dirname, _names(_PROGRAM)) or bool(re.search(r"(?:^|/)(?:agent-white-hat|personal-anti-hack|agent-virus-check)(?:-[\w.]{1,20})?$", p))
 
 
 def on_disk(path: str, cwd: str = "") -> str:
@@ -204,7 +232,7 @@ STARTUP = lazy(
 
 # Folders in which a shell looks for programs. Whoever puts a `git` there is started instead of git, in every terminal.
 _PROGRAMS = lazy(r"(?:(?:^|/)\.(?:local|cargo|npm-global|deno|bun|volta)/bin|^~/(?:bin|\.bin|go/bin|\.(?:pyenv|rbenv|asdf|nodenv|mise)/shims|\.local/share/mise/shims|\.nvm/versions/node/[^/]+/bin|scoop/shims|\.dotnet/tools"
-                 r"|AppData/Roaming/npm|AppData/Local/(?:Programs/Python/[^/]+(?:/Scripts)?|pnpm))|(?:^|/)AppData/Local/Microsoft/WindowsApps|^/(?:usr/)?(?:local/)?s?bin|^/opt/(?:homebrew|local)/s?bin|^/snap/bin|^[A-Za-z]:/(?:Windows(?:/System32)?|ProgramData/chocolatey/bin|Program Files(?: \(x86\))?/(?:nodejs|Git/(?:cmd|bin|usr/bin)))"
+                 r"|AppData/Roaming/(?:npm|Python/[^/]+/Scripts)|AppData/Local/(?:Programs/Python/[^/]+(?:/Scripts)?|pnpm))|(?:^|/)AppData/Local/Microsoft/WindowsApps|^/(?:usr/)?(?:local/)?s?bin|^/opt/(?:homebrew|local)/s?bin|^/snap/bin|^[A-Za-z]:/(?:Windows(?:/System32)?|Python3[^/]*/Scripts|ProgramData/chocolatey/bin|Program Files(?: \(x86\))?/(?:nodejs|Git/(?:cmd|bin|usr/bin)))"
                  r"|(?:^|/)node_modules/\.bin|(?:^|/)(?:\.?venv|env|\.virtualenvs/[^/]+)/(?:bin|Scripts))/([^/]+)$", re.I)
 _BASIC = frozenset("""git ssh scp sftp ssh-add ssh-agent ssh-keygen sudo su doas ls cat cp mv rm mkdir rmdir ln chmod chown touch pwd echo printf grep egrep find xargs sort head tail less more ps kill df du tar gzip unzip zip curl wget
 node npm npx python python3 pip pip3 bash sh zsh fish dash env which whoami id date sleep test make cc gcc g++ clang ld perl ruby gem gpg gpg2 openssl login passwd crontab systemctl open xdg-open clear man tee cut uname hostname
@@ -249,6 +277,8 @@ def starts_later(path: str, data: str | None = None) -> str:
     placed = p.startswith(("~", "/", "{}", "$", "%")) or p[1:3] == ":/"
     if AGENT.search(p) and placed:
         return "agent" if not p.startswith("/tmp/") or ".." in p else ""  # a folder made for one run, as tests do
+    if placed and pythons_own(p):
+        return "login"
     if p.endswith(".pth"):
         return "login" if re.search(r"site-packages|dist-packages", p) or data and re.match(r"\s*import\s", data) else ""
     if not STARTUP.search(p) or not placed and not re.search(r"\.git/hooks/|(?:^|/)\.(?:bashrc|zshrc|bash_profile|zprofile|zshenv|profile|bash_login)$", p):
@@ -260,7 +290,7 @@ def starts_later(path: str, data: str | None = None) -> str:
 
 def runs_later(path: str) -> bool:
     """Whether what this file says runs, or decides what runs, without another step by the user. From tidy()'s spelling."""
-    return bool(STARTUP.search(path))
+    return bool(STARTUP.search(path)) or pythons_own(path)
 
 
 # --------------------------------------------------------------------------------------------------- how much a path covers

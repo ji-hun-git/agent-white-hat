@@ -26,13 +26,13 @@ import ssl
 import threading
 import time
 import urllib.parse
-from dataclasses import dataclass, field
 
 from .addresses import Addresses, Route
 from .lang import of_message
 from .lazyre import lazy
 from .model import shown
 from .outline import Row, Section
+from .plaindata import dataclass, field
 
 MOST, SECONDS, EACH, LARGEST = 300, 90.0, 5.0, 2_000_000
 CONFIRMED, NOT_SHOWN, NOT_TRIED = "confirmed", "not shown", "not tried"

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import base64
 import bisect
-import dataclasses
 import fnmatch
 import itertools
 import json
@@ -26,7 +25,6 @@ import re
 import subprocess
 import time
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
@@ -34,6 +32,7 @@ from . import elsewhere, programs, progress, whose
 from .lazyre import lazy
 from .lexspans import without_comments
 from .model import RULES, Finding, Report, clip, rank, rule
+from .plaindata import dataclass, field, replace
 from .readahead import Files
 from .records import WHOSE, lookups
 
@@ -2959,9 +2958,9 @@ def _where_it_shows(found: list[Finding]) -> list[Finding]:
     for f in found:
         if f.rule == R_XSS and rank(f.severity) > rank("low"):
             if _IN_A_MAIL.search(f.path):
-                f = dataclasses.replace(f, severity="low", message=f.message + " (in a mail, where no script runs: it can still show a false link)")
+                f = replace(f, severity="low", message=f.message + " (in a mail, where no script runs: it can still show a false link)")
             elif elsewhere.never_served(f.path):
-                f = dataclasses.replace(f, severity="low", message=f.message + " (in a script of the project that no visitor reaches)")
+                f = replace(f, severity="low", message=f.message + " (in a script of the project that no visitor reaches)")
         out.append(f)
     return out
 
