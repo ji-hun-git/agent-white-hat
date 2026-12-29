@@ -82,14 +82,14 @@ class SweepTest(Home):
         for i in range(9):
             self.write(f"code/app/p{i}/package.json", LOUD)
         self.write("code/app/package.json", '{"name":"app"}')
-        real = protect.shutil.move
+        real = protect.removal.move
 
         def move(src, dst):
-            if "p3" in src:
+            if "p3" in str(src):
                 raise PermissionError("in use")
             return real(src, dst)
 
-        with mock.patch.object(protect.shutil, "move", move):
+        with mock.patch.object(protect.removal, "move", move):
             item = self.sweep(quarantine=True)["app"]
         self.assertEqual(len(item["quarantined"]), 8)
         self.assertEqual(len(item["left"]), 1)

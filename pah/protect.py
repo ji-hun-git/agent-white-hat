@@ -24,7 +24,9 @@ import time
 import uuid
 from pathlib import Path
 
+from . import removal
 from .guard import HOME, engine as rules_mark
+from .lang import say
 from .model import Finding, rank, shown
 from .plaindata import dataclass, field
 from .programs import find, powershell
@@ -321,8 +323,7 @@ def _digest(path: Path) -> str:
 
 def _defang(path: Path) -> None:
     """Take execute permission away from everything in the quarantined copy."""
-    targets = [path] + (list(path.rglob("*")) if path.is_dir() else [])
-    for p in targets:
+    for p in map(Path, removal.inside(path)):  # not what a link in it leads to: a virtual environment names the Python of this computer
         try:
             if p.is_file():
                 p.chmod(p.stat().st_mode & ~(stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
@@ -338,13 +339,13 @@ def quarantine(path: str | Path, reason: str) -> dict:
     qid = uuid.uuid4().hex[:12]
     entry = _entry_dir(qid)
     entry.mkdir(parents=True, exist_ok=False)
-    meta = {"id": qid, "original": str(src.resolve()), "name": src.name, "kind": "folder" if src.is_dir() else "file",
+    meta = {"id": qid, "original": str(src.parent.resolve() / src.name if src.is_symlink() else src.resolve()), "name": src.name, "kind": "folder" if src.is_dir() else "file",
             "sha256": _digest(src) if src.is_file() else "", "reason": reason,
             "when": time.strftime("%Y-%m-%d %H:%M:%S"), "stored": PAYLOAD}
     payload = entry / PAYLOAD  # a fixed name: the file's own may be too long, or mean something here
     try:
         (entry / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")  # first, so that nothing is moved and then forgotten
-        shutil.move(str(src), str(payload))
+        removal.move(src, payload)
     except OSError:
         if not payload.exists():
             shutil.rmtree(entry, ignore_errors=True)
@@ -373,7 +374,7 @@ def restore(qid: str) -> dict:
     if dest.exists():
         raise FileExistsError(f"{dest} exists; move it away first")
     dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(str(entry / (PAYLOAD if meta.get("stored") else meta["name"] + ".quarantined")), str(dest))
+    removal.move(entry / (PAYLOAD if meta.get("stored") else meta["name"] + ".quarantined"), dest)
     shutil.rmtree(entry, ignore_errors=True)
     return meta
 
@@ -381,7 +382,10 @@ def restore(qid: str) -> dict:
 def delete(qid: str) -> dict:
     entry = _entry_dir(qid)
     meta = json.loads((entry / "meta.json").read_text(encoding="utf-8"))
-    shutil.rmtree(entry)
+    for part in sorted(entry.iterdir(), key=lambda p: p.name == "meta.json"):  # what tells of it goes last: it stays in the list as long as anything is left
+        if not removal.remove(part):
+            raise OSError(say(f"{part} could not be deleted", f"{part}을(를) 지우지 못했습니다"))
+    removal.remove(entry)
     return meta
 
 

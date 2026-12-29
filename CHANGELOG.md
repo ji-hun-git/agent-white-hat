@@ -130,6 +130,11 @@ and in a project with a warning you were asked before your agent could read a fi
 **Fixed: letters outside ASCII came out garbled behind a pipe of PowerShell or `cmd`** (`pah audit . | more`, `> report.txt`, `| ConvertFrom-Json`), so a program that read the JSON did not find a
 folder with a Korean or accented name again. Those two read pipes in the code page of the console and now get it, and JSON in plain ASCII. Agents, Git Bash and files get UTF-8 as before.
 
+**Fixed: on Windows, part of every repository that you checked by its address stayed on your disk.** `pah audit <address>` clones into a temporary folder and deletes that after the scan. git keeps its history
+read-only, Windows does not delete such files, and nobody was told: the histories are still in your temporary folder, in folders named `pah-clone-` and eight more characters, which you can delete. Nothing in
+them was run. For the same reason a folder with a history could not be deleted from quarantine. And quarantine took the right to run away from programs outside the folder that a link in it led to, such as the
+Python of a virtual environment on macOS and Linux.
+
 **Fixed: an antivirus engine that did not finish counted as one that found nothing.** `pah sweep` said "none found", and `pah audit` "0 detection(s)" with a note below it. Both now say that the engine
 could not finish, and why. When the list of known vulnerabilities cannot be reached, the report says that instead of "0 with known vulnerabilities".
 

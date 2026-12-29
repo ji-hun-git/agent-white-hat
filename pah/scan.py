@@ -13,8 +13,8 @@ import lzma
 import os
 import posixpath
 import re
-import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import time
@@ -1906,6 +1906,9 @@ def _dedupe(findings):
 def _scan_url(url: str, *, max_seconds: float | None, online: bool = False, av: bool = False,
               parallel: bool = False) -> Report:
     """Clone without hooks, submodules, LFS smudge or templates into a temporary directory, scan it, delete it."""
+    from .lang import say
+    from .removal import remove
+
     git = programs.find("git")
     if git is None:
         raise RuntimeError("git is required to scan a URL")
@@ -1923,4 +1926,5 @@ def _scan_url(url: str, *, max_seconds: float | None, online: bool = False, av: 
         report.target = url
         return report
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
+        if not remove(tmp):
+            print("pah: " + say(f"the copy of the repository could not be deleted: {tmp}", f"검사하려고 받은 사본을 지우지 못했습니다: {tmp}"), file=sys.stderr)
