@@ -202,6 +202,7 @@ GROUPS = [
         ("pah demo", "", "an attack on an agent and what the guard does about it, in a few seconds", "에이전트가 당하는 공격과 가드가 하는 일을 몇 초 만에 보여 줍니다"),
         ("pah install", "", "puts the guard into every agent it finds; shows the change first", "찾은 에이전트마다 가드를 답니다. 바뀔 내용을 먼저 보여 줍니다"),
         ("pah session show latest", "", "what your agent did, step by step, and why a step was stopped", "에이전트가 한 일을 단계별로, 막았다면 그 이유까지"),
+        ("pah live", "", "what your agents do, while they do it", "에이전트가 하는 일을 그 자리에서 보여 줍니다"),
         ("pah gate install", "", "stands between your agents and their MCP servers", "에이전트와 MCP 서버 사이에 관문을 세웁니다"),
         ("pah watch check", "", "what changed in your agents' settings since you accepted them", "받아들인 뒤 에이전트 설정에서 바뀐 것"),
         ("pah trust <folder>", "pah trust <폴더>", "your own project: no scan before setup from now on", "내가 만든 프로젝트는 설치 전 검사를 건너뜁니다"),
@@ -253,8 +254,8 @@ def helped(look: Look) -> str:
                         "AI 에이전트가 열고 설치하고 실행하는 것을 확인합니다. 파일을 읽기만 하고 실행하지 않으며, 직접 요청하지 않으면 아무것도 이 컴퓨터를 떠나지 않습니다."))
     for title, korean, some in GROUPS:
         out += ["", look.ink("strong", say(title, korean)), "", *_commands(look, some, wide)]
-    out += ["", *look.flow(say("pah <command> --help explains one of them. For programs there are scan --json or --sarif, mcp, hook and rules.",
-                               "pah <명령> --help가 하나씩 설명합니다. 프로그램용으로는 scan --json이나 --sarif, mcp, hook, rules가 있습니다."))]
+    out += ["", *look.flow(say("pah <command> --help explains one of them, and pah completion lets the Tab key finish them. For programs there are scan --json or --sarif, mcp, hook and rules.",
+                               "pah <명령> --help가 하나씩 설명하고, pah completion은 Tab 키로 이어서 쓰게 해 줍니다. 프로그램용으로는 scan --json이나 --sarif, mcp, hook, rules가 있습니다."))]
     out += look.flow(say("A check ends with 0 for pass, 1 for warn, 2 for block and 3 for incomplete. --lang or PAH_LANG (en, ko) sets the language.",
                          "검사는 통과면 0, 경고면 1, 차단이면 2, 불완전이면 3으로 끝납니다. 언어는 --lang이나 PAH_LANG(en, ko)으로 정합니다."))
     return "\n".join(line.rstrip() for line in out)

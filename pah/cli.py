@@ -811,6 +811,21 @@ def cmd_session(args) -> int:
     return 0
 
 
+def cmd_live(args) -> int:
+    from . import live
+
+    look = _look()
+    talks = look.width and not args.json  # a pipe gets the steps and nothing else
+    if talks:
+        _tell(*live.opening())
+        print()
+    seen = live.follow(look, args.stops, args.json, args.bell)
+    if talks:
+        print()
+        _tell(live.ended(*seen))
+    return 0
+
+
 def cmd_demo(args) -> int:
     from . import demo, pages, timeline
     from .lang import of_rule
@@ -1464,6 +1479,11 @@ def _parser(asked: str = ""):
     p.add_argument("--html", metavar="FILE", help="show: also write it as a page for a browser")
     p.add_argument("--open", action="store_true", help="show: in the browser")
     p.add_argument("--json", action="store_true", help="for programs")
+
+    p = command("live", cmd_live, "what your agents do, while they do it, with the guard's answer to each step", "pah live", "pah live --stops --bell")
+    p.add_argument("--stops", action="store_true", help="only the steps that were stopped or asked about, and text aimed at the agent")
+    p.add_argument("--bell", action="store_true", help="ring at each of those")
+    p.add_argument("--json", action="store_true", help="for programs: one line for each step")
 
     p = command("shield", cmd_shield, "narrow, expiring guard rules for an incident happening now: report-only first, then enforced; signed bundles",
                 'pah shield add --package npm:left-pad@1.3.1 --reason "hijacked release" --ref https://example.com/advisory', "pah shield report", "pah shield enforce local-20261225-1a2b")

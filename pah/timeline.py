@@ -45,17 +45,17 @@ class Step:
         return self.action in ("ask", "deny") or bool(self.found) or self.looked_back_at
 
 
-def told(events: list[dict]) -> list[Step]:
-    """The steps of a session's record, in the reader's language."""
+def told(events: list[dict], first: int = 0) -> list[Step]:
+    """The steps of a session's record, in the reader's language; those after the `first` ones, which a live view has shown already."""
     out: list[Step] = []
-    for n, e in enumerate(events, 1):
+    for n, e in enumerate(events[first:], first + 1):
         what, found = _said(e)
         step = Step(n, float(e.get("t") or 0), str(e.get("tool", "")), homes_in(what), [homes_in(x) for x in found], str(e.get("action", "defer")), tags=e.get("tags") or {})
         for thing in e.get("why") or [{"rule": rid} for rid in e.get("alerts", [])]:
             after = _goes_back(str(thing.get("what", "")), events[:n - 1])
             step.why.append(Reason(str(thing.get("rule", "")), homes_in(worded(thing)), after))
-            if after:
-                out[after - 1].looked_back_at = True
+            if after and after > first:
+                out[after - 1 - first].looked_back_at = True
         step.why.sort(key=lambda reason: bool(reason.rule) + (bool(reason.rule) and not reason.after))  # the step itself, then what it goes back to
         out.append(step)
     return out
