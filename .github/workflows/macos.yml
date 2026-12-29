@@ -1,0 +1,27 @@
+name: macos
+
+# On its own, because GitHub often has no macOS machine to give and then cancels the job after 15 minutes: in six runs out of six from 24 to
+# 29 December 2026. That says nothing about the code, and must not turn the badge of ci.yml red.
+on:
+  push:
+    branches: [main, "try/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:  # the oldest and the newest Python
+          - python: "3.10"
+          - python: "3.14"
+            node: "24"
+    uses: ./.github/workflows/checks.yml
+    with:
+      os: macos-latest
+      python: ${{ matrix.python }}
+      node: ${{ matrix.node }}

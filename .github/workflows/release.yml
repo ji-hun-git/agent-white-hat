@@ -1,7 +1,7 @@
 name: release
 
 # A pushed tag becomes an entry on the Releases page, with the notes written for it in docs/releases/.
-# Push a tag only after ci has passed on its commit.
+# Push a tag only after ci and macos have passed on its commit.
 on:
   push:
     tags: ["v*"]
