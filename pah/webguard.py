@@ -992,19 +992,23 @@ class Shared:
         self._cache: dict[str, tuple[float, float]] = {}  # address: (when it was read, blocked until)
         self._waiting: list[tuple[str, float]] = []
         self._cleaned = self._failed = -100.0
-        self._run("CREATE TABLE IF NOT EXISTS blocked (address TEXT PRIMARY KEY, until REAL) WITHOUT ROWID")
+        self._run("SELECT 1 FROM blocked LIMIT 1")  # says at the start that the file cannot be used
 
     def _db(self):
         db = getattr(self._local, "db", None)
         if db is None:
             db = self._local.db = self._sqlite.connect(self._path, timeout=0.1, isolation_level=None)  # the app waits meanwhile
             db.execute("PRAGMA journal_mode=WAL")
+            db.execute("CREATE TABLE IF NOT EXISTS blocked (address TEXT PRIMARY KEY, until REAL) WITHOUT ROWID")
         return db
 
     def _run(self, sql: str, values: tuple = ()) -> list | None:
         try:
             return self._db().execute(sql, values).fetchall()
         except self._sqlite.Error as e:
+            db, self._local.db = getattr(self._local, "db", None), None
+            if db is not None:
+                db.close()  # opened anew the next time: somebody may have put another file in its place by then, and on Windows nobody can while it is open
             if time.monotonic() - self._failed > 60:
                 logging.getLogger("pah.webguard").error("the shared block list cannot be used right now (%s); blocks stay in this worker", e)
             self._failed = time.monotonic()

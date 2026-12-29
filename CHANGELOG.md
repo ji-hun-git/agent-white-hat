@@ -135,6 +135,9 @@ read-only, Windows does not delete such files, and nobody was told: the historie
 them was run. For the same reason a folder with a history could not be deleted from quarantine. And quarantine took the right to run away from programs outside the folder that a link in it led to, such as the
 Python of a virtual environment on macOS and Linux.
 
+**Fixed: the web guard did not take up its shared list of blocked addresses (`store=`) again.** When the file was damaged, each worker went on with a list of its own, as it should, but kept the damaged file
+open: on Windows it could not be replaced, and elsewhere a new one was not noticed before the app was started again. A file that failed is now let go and opened anew.
+
 **Fixed: an antivirus engine that did not finish counted as one that found nothing.** `pah sweep` said "none found", and `pah audit` "0 detection(s)" with a note below it. Both now say that the engine
 could not finish, and why. When the list of known vulnerabilities cannot be reached, the report says that instead of "0 with known vulnerabilities".
 

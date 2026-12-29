@@ -383,7 +383,7 @@ class Middleware(unittest.TestCase):
         self.assertEqual(asked, [4, 4])
 
     def test_a_store_that_does_not_work(self):
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        with tempfile.TemporaryDirectory() as folder:  # on Windows it can only be deleted when no file in it is open
             bad = Path(folder) / "blocks.db"
             bad.write_bytes(b"this is no database" * 100)
             for store in (bad, Path(folder) / "none" / "blocks.db"):
@@ -391,6 +391,17 @@ class Middleware(unittest.TestCase):
                     g = guard(store=store)
                 self.assertEqual(g.before(web.Request("GET", "/.env", peer="8.8.8.8")).status, 404)
                 self.assertEqual(g.before(web.Request("GET", "/", peer="8.8.8.8")).rule, "address")
+            with self.assertLogs("pah.webguard", "ERROR"):
+                one, two = guard(store=bad), guard(store=bad)
+            bad.unlink()  # what an operator does about it, while the app runs
+            for g in (one, two):
+                g.store._failed = -100.0  # a second later
+            self.assertIsNone(two.before(web.Request("GET", "/", peer="8.8.8.8")))
+            one.before(web.Request("GET", "/.env", peer="8.8.8.8"))
+            two.store._cache.clear()
+            self.assertEqual(two.before(web.Request("GET", "/", peer="8.8.8.8")).rule, "address", "they share again, without a new start")
+            for g in (one, two):
+                g.store._db().close()
 
     def test_setup_mistakes_are_said_once(self):
         events = []
