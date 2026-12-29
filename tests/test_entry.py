@@ -126,7 +126,7 @@ class TheStartCommand(unittest.TestCase):
         with mock.patch.object(install, "ENTRY", ROOT / "none"), mock.patch.object(install, "_is_there", lambda p: False), \
                 mock.patch.object(shutil, "which", return_value=r"C:\Users\x\Scripts\pah.EXE"):
             self.assertEqual(install._base_args(), [r"C:\Users\x\Scripts\pah.exe"])
-            for shell in ("posix", "windows", "cmd"):
+            for shell in ("auto", "posix", "cmd"):
                 command = install.hook_command("claude-code", "pre", shell)
                 self.assertIn("pah.exe", command)
                 self.assertTrue(install._is_ours({"command": command}), command)

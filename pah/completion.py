@@ -43,11 +43,11 @@ Register-ArgumentCompleter -Native -CommandName pah -ScriptBlock {
     "bash": r'''
 # Tab completion for pah (agent-white-hat)
 _pah() {
-  local i line said="${COMP_WORDS[1]}"
+  local i line tab=$'\t' said="${COMP_WORDS[1]}"
   for ((i = 2; i <= COMP_CWORD; i++)); do said+=$'\x1f'"${COMP_WORDS[i]}"; done
   COMPREPLY=()
   while IFS= read -r line; do
-    if [[ $line == *$'\t'* ]]; then COMPREPLY+=("${line%%$'\t'*}"); fi
+    if [[ $line == *$tab* ]]; then COMPREPLY+=("${line%%$tab*}"); fi
   done < <(PAH_WORDS="$said" pah completion --words 2>/dev/null)
 }
 complete -o default -F _pah pah
@@ -56,18 +56,19 @@ complete -o default -F _pah pah
 #compdef pah
 # Tab completion for pah (agent-white-hat)
 _pah() {
-  local line files
+  local line files tab=$'\t' ret=1
   local -a found
   while IFS= read -r line; do
-    if [[ $line == *$'\t'* ]]; then found+=("${${line%%$'\t'*}//:/\\:}:${line#*$'\t'}"); else files=1; fi
+    if [[ $line == *$tab* ]]; then found+=("${${line%%$tab*}//:/\\:}:${line#*$tab}"); else files=1; fi
   done < <(PAH_WORDS="${(pj:\x1f:)words[2,CURRENT]}" pah completion --words 2>/dev/null)
-  (( $#found )) && _describe pah found
-  [[ -n $files ]] && _files
+  (( $#found )) && _describe pah found && ret=0
+  [[ -n $files ]] && _files && ret=0
+  return ret
 }
 if [[ $funcstack[1] == _pah ]]; then
   _pah
 else
-  (( $+functions[compdef] )) || { autoload -Uz compinit; compinit -i }
+  (( $+functions[compdef] )) || { autoload -Uz compinit; compinit -i; }
   compdef _pah pah
 fi
 ''',

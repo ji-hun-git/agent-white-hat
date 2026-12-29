@@ -139,7 +139,7 @@ class InAShell(unittest.TestCase):
         bash = shutil.which("bash", path=self.env["PATH"])
         if not bash or "system32" in bash.lower() or "windowsapps" in bash.lower():  # there it is the start of WSL
             self.skipTest("no bash here")
-        press = 'press() { COMP_WORDS=("$@"); COMP_CWORD=$(($# - 1)); _pah; echo "${COMPREPLY[*]}"; }\n'
+        press = 'press() { COMP_WORDS=("$@"); COMP_CWORD=$(($# - 1)); _pah; echo "${COMPREPLY[*]-}"; }\n'  # the bash of macOS calls an empty list unbound
         said = self.run_in(bash, "--norc", "-c", f"set -u; . bin/load.bash\n{press}press pah sess; press pah session ''; press pah scan --format = j; press pah incident show glassw; press pah scan ./x; complete -p pah")
         self.assertEqual(said.splitlines(), ["session", "list show clear", "json", "glassworm", "", "complete -o default -F _pah pah"])
 
@@ -147,8 +147,10 @@ class InAShell(unittest.TestCase):
         if not shutil.which("zsh"):
             self.skipTest("no zsh here")
         stubs = "compdef() { print -r -- compdef $* }; _describe() { print -rl -- ${(P)2} }; _files() { print files }\n"
-        said = self.run_in("zsh", "-f", "-c", f"{stubs}. bin/load.zsh\npress() {{ words=(\"$@\"); CURRENT=$#; _pah }}\npress pah sess; press pah session show ''; press pah watch ''; press pah scan ./x")
-        self.assertEqual(said.splitlines(), ["compdef _pah pah", *(f"session:{w}" for w in [dict(self.korean([""]))["session"]]), *(f"{w}:{a}" for w, a in self.korean(["watch", ""])), "files"])
+        lines = (["sess"], ["session", ""], ["watch", ""], ["scan", "./x"])
+        press = "; ".join("press pah " + " ".join(word or "''" for word in words) for words in lines)
+        said = self.run_in("zsh", "-f", "-c", f"{stubs}. bin/load.zsh\npress() {{ words=(\"$@\"); CURRENT=$#; _pah }}\n{press}")
+        self.assertEqual(said.splitlines(), ["compdef _pah pah", *(line.replace("\t", ":", 1) for words in lines for line in self.answered(words))])
 
     def test_fish(self):
         if not shutil.which("fish"):
@@ -167,6 +169,11 @@ class InAShell(unittest.TestCase):
                                f"[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false; Get-Content bin/load.powershell -Raw | Invoke-Expression; {ask}; \"left: [$env:PAH_WORDS]\"")
             session_, watch = dict(self.korean([""]))["session"], "|".join(f"{w}={a}" for w, a in self.korean(["watch", ""]))
             self.assertEqual(said.splitlines(), [f"session={session_}", watch, "text=text|json=json|sarif=sarif", "--format=json=--format=json", "--format=--format", "glassworm=GlassWorm", "left: []"], shell)
+
+    @staticmethod
+    def answered(words: list[str]) -> list[str]:
+        with mock.patch.dict(os.environ, {completion.WORDS: completion.BETWEEN.join(words)}), mock.patch.object(lang, "_now", "ko"):
+            return completion.answer().splitlines()
 
     @staticmethod
     def korean(words: list[str]) -> list[tuple[str, str]]:
