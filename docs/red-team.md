@@ -156,6 +156,9 @@ another, 316 of them, and tried each with five lines that are stopped when they 
 | other programs: `eval`, `trap`, `find -exec`, `awk`, `git -c`, `tmux`, `make`, `sqlite3`, `ssh`, `wsl` | 86 | 118 of 430 | 2 |
 | a script that the command itself writes and then starts | 20 | 14 of 100 | 0 |
 
+The scripts in the last row are for a shell. For programs in Python and JavaScript that one step writes and starts, or that are typed behind a runner (`uv run python -c`, `npx tsx -e`, `Start-Process`), we wrote down another
+206 commands: change the agent's settings, delete the home folder, send a private key. 0.8.0 let 148 of them through, and now it is none; the 206 harmless ones beside them pass as before.
+
 Of the five that pass, three stand in a pattern (`ls ?(...)`), which runs nothing, and two run inside a container, where `~` is not your home folder. A harmless line in the same places is let through as before. Only what
 starts later in any case (`at`, `schtasks`, `wmic`) is asked about, and it was before.
 

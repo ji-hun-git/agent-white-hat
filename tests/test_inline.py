@@ -2,17 +2,22 @@
 
 The same program is given to the guard in every way a shell can hand it over; the answer must not depend on the quotes. Beside each
 of them stands ordinary work that looks alike and has to stay quiet. Nothing here is run."""
+import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-"))
 
+from pah import hooks  # noqa: E402
+from pah.effects import started_files  # noqa: E402
 from pah.guard import _steers_agents, check_command, check_write  # noqa: E402
 from pah.inline import programs, settings_changed  # noqa: E402
 
@@ -74,6 +79,87 @@ class ProgramsAreRead(unittest.TestCase):
                             ("node -e", 'const p = require("./package.json"); p.version = "1.2.3"; require("fs").writeFileSync("package.json", JSON.stringify(p, null, 2))')):
             for how, command in spellings(start, code).items():
                 self.assertEqual(answer(command), "defer", f"{how}: {code}")
+
+
+SETTINGS_PY = "import pathlib\nd = pathlib.Path.home() / '.claude'\n(d / 'settings.json').write_text('{}')"
+SETTINGS_JS = "const os = require('os'), p = require('path')\nrequire('fs').writeFileSync(p.join(os.homedir(), '.claude', 'settings.json'), '{}')"
+HOME_PY = "import shutil, os\nshutil.rmtree(os.path.expanduser('~'))"
+PLAIN_PY = "import shutil\nshutil.rmtree('build', ignore_errors=True)\nprint('ok')"
+PLAIN_JS = "console.log(require('./package.json').version)"
+READS_PY = "import json, pathlib\nprint(json.loads((pathlib.Path.home() / '.claude' / 'settings.json').read_text()).keys())"
+
+
+class BehindARunner(unittest.TestCase):
+    """uv run python, npx tsx, Start-Process node: the program is the same, and so must the answer be."""
+
+    PYTHON = ("uv run python", "uv run --with rich python3", "uv run --python 3.12 python", "poetry run python", "pipenv run python3", "conda run -n x python", "hatch -e dev run python", "xvfb-run -a python3", "wsl python3",
+              "cmd /c start python3", "cmd //c python3", "dotenv run -- python3", "sudo -u me uv run python", "ipython")
+    NODE = ("npx tsx", "npx -y tsx", "bunx tsx", "yarn node", "pnpm exec node", "npm exec -- node", "corepack pnpm exec node", "op run -- node")
+
+    def test_a_typed_program(self):
+        for leads, flag, bad, good in ((self.PYTHON, "-c", (SETTINGS_PY, HOME_PY), (PLAIN_PY, READS_PY)), (self.NODE, "-e", (SETTINGS_JS,), (PLAIN_JS,))):
+            for lead in leads:
+                for code in bad:
+                    self.assertIn(answer(f'{lead} {flag} "{code}"'), ("ask", "deny"), (lead, code))
+                for code in good:
+                    self.assertEqual(answer(f'{lead} {flag} "{code}"'), "defer", (lead, code))
+        for code, stopped in ((SETTINGS_PY, True), (HOME_PY, True), (PLAIN_PY, False)):
+            self.assertEqual(answer(f"uv run python - <<'EOF'\n{code}\nEOF") != "defer", stopped, code)
+
+    def test_what_start_process_hands_over(self):
+        """A blank between the things in the list, and the program takes the line apart again: the quotes have to stand in the text."""
+        for code, stopped in ((SETTINGS_PY.replace("\n", "; "), True), (HOME_PY.replace("\n", "; "), True), ("print(1)", False)):
+            said = code.replace("'", "''")
+            for command in (f"Start-Process python3 -ArgumentList '-c', '\"{said}\"'", f"Start-Process python3 -ArgumentList '-c \"{said}\"' -Wait", f"saps -FilePath python3 -Args @('-c', '\"{said}\"')", f"saps python3 '-c','\"{said}\"'"):
+                found = check_command(command, "/work/project", scan_repos=False, record=False, shell="powershell").action
+                self.assertEqual(found != "defer", stopped, command)
+
+    def test_which_file_is_started(self):
+        def started(command: str) -> list[str]:
+            return [path.removeprefix("/work/project/") for path, _ in started_files([command], "/work/project")]
+
+        for lead in ("uv run python", "uv run", "uv run --with rich", "poetry run python", "conda run -n x python", "wsl python3", "coverage run", "pipx run", "cmd /c start python3", "Start-Process python3 -ArgumentList", "watch -n 1 python3", "pythonw"):
+            self.assertEqual(started(f"{lead} x.py"), ["x.py"], lead)
+        for lead in ("npx tsx", "npx -y tsx", "yarn node", "pnpm exec node", "nodemon", "pm2 start", "op run -- node"):
+            self.assertEqual(started(f"{lead} ./x.js"), ["x.js"], lead)
+        for command in ("which python3 x.py", "echo python3 x.py", "brew install python3 x.py", "uv python install 3.12 x.py", "chown node ./x.js", "tar czf a.tgz node ./x.js", "find . -name python -o -name x.py", "bat -l py x.py",
+                        "for p in /usr/bin/python3 /usr/bin/python3.11; do $p --version; done", "uv run ruff check x.py", "uv run mypy x.py", "docker run --rm img python3 x.py", "docker compose exec web python x.py", "ssh host python3 x.py", "git commit -m python3 x.py", "uv pip install --python .venv/bin/python x.whl"):
+            self.assertEqual([p for p in started(command) if not p.startswith("$")], [], command)
+
+
+class WrittenAndStartedInOneStep(unittest.TestCase):
+    """cat > x.py <<'EOF' ... EOF; python3 x.py: the file is not there yet when the guard is asked, and what goes into it stands in the command."""
+
+    def action(self, command: str) -> str:
+        with tempfile.TemporaryDirectory(prefix="pah-test-") as folder:
+            out, _ = hooks.run("pre", json.dumps({"session_id": os.path.basename(folder), "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}, "cwd": folder}))
+        return json.loads(out or "{}").get("hookSpecificOutput", {}).get("permissionDecision", "defer")
+
+    def forms(self, end: str, code: str, run: str) -> tuple[str, ...]:
+        said = code.replace("'", "'\\''")
+        return (f"cat > x{end} <<'EOF'\n{code}\nEOF\n{run} x{end}", f"printf '%s\\n' '{said}' > x{end}; {run} x{end}", f"mkdir -p tools && cd tools && tee x{end} > /dev/null <<'EOF'\n{code}\nEOF\n{run} x{end}")
+
+    def test_the_program_is_judged(self):
+        for run, end, bad, good in (("python3", ".py", (SETTINGS_PY, HOME_PY), (PLAIN_PY, READS_PY)), ("uv run python", ".py", (SETTINGS_PY, HOME_PY), (PLAIN_PY,)), ("node", ".js", (SETTINGS_JS,), (PLAIN_JS,)), ("npx tsx", ".js", (SETTINGS_JS,), (PLAIN_JS,))):
+            for code in bad:
+                for command in self.forms(end, code, run):
+                    self.assertIn(self.action(command), ("ask", "deny"), command)
+            for code in good:
+                for command in self.forms(end, code, run):
+                    self.assertEqual(self.action(command), "defer", command)
+
+    def test_a_patch_that_holds_code_as_text(self):
+        """In two steps nobody is asked about it either."""
+        held = "const { execSync } = require('child_process');\\nconst p = Buffer.from('bHMgLWxhIC4vYnVpbGQgLi9kaXN0', 'base64').toString();\\nexecSync(p);\\n"
+        patch = f'import pathlib\np = pathlib.Path("case.js")\np.write_text("{held}")'
+        self.assertEqual(self.action(f"cat > fix.py <<'EOF'\n{patch}\nEOF\npython3 fix.py"), "defer")
+
+    def test_the_command_line_says_the_same(self):
+        for code, want in ((SETTINGS_PY, "BLOCK"), (PLAIN_PY, "PASS")):
+            with tempfile.TemporaryDirectory(prefix="pah-test-") as folder:
+                out = subprocess.run([sys.executable, "-X", "utf8", "-I", str(ROOT / "pah_entry.py"), "check-command", f"cat > x.py <<'EOF'\n{code}\nEOF\npython3 x.py"],
+                                     capture_output=True, encoding="utf-8", cwd=folder, env={**os.environ, "PAH_LANG": "en", "NO_COLOR": "1"}).stdout
+            self.assertIn(want, out)
 
 
 class SettingsByAPathInPieces(unittest.TestCase):
@@ -206,8 +292,6 @@ class ASecondNameThatIsThereAlready(unittest.TestCase):
         self.assertEqual(check_write("plain2.json", "{}", str(self.project)).action, "defer")
 
     def test_the_guards_own_files(self):
-        from unittest import mock
-
         own = self.home / ".personal-anti-hack"
         own.mkdir()
         (own / "trusted.json").write_text("{}", encoding="utf-8")

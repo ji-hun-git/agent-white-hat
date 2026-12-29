@@ -343,7 +343,8 @@ def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
     from .behavior import _URL, _host_kind, _norm_path, act_of, store_of
     from .agents import ToolEvent
     from .effects import runs_project, started_files, touches
-    from .guard import _script_findings, _unread, check_command, is_trusted, project_root, sets_up, target_dir
+    from .guard import _script_findings, _typed_program, _unread, check_command, is_trusted, project_root, sets_up, target_dir
+    from .inline import MOST as TYPED
     from .joined import taken
     from .model import rank
     from .shellfold import is_run, laid_open
@@ -397,6 +398,10 @@ def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
             read.append(s.text[:200_000])
             if s.kind == "code":
                 found = _script_findings(s.path, s.language, cwd, fresh=True)
+                if s.path in now:  # cat > x.py <<'E' ... ; python3 x.py: the file is not there yet, and what goes into it is known
+                    language = s.language or posixpath.splitext(s.path)[1].lower()
+                    seen = {f.rule for f in [*found, *decision.findings] if rank(f.severity) >= rank("high")}
+                    found += [f for f in _typed_program(s.text[:TYPED], language, seen) if "(in a program it holds as text)" not in f.message]  # a patch, a test
                 if found:
                     decision.because("deny" if any(rank(f.severity) >= rank("high") for f in found) else "ask", found)
                 keys, weak, into = taken(s.text)

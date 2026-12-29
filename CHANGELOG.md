@@ -179,7 +179,8 @@ a trusted project and refuses a home folder or a drive: if you trusted a folder 
 An empty anchor used to be skipped with an OK and is now an error, and an entry with a line break or an unusual detail in it can no longer look like another entry or end `pah log` with an error.
 
 **Three ways to change an agent's settings without a question are closed.** A program typed into a command (`python3 -c`, `node -e`, a here-document, `echo ... | python3`) is now read as the file it could have
-been, so a path put together from pieces or quotes written with backslashes no longer hide what it does; the same goes for deleting a home folder or sending keys away from such a program. The guard asks before the
+been, so a path put together from pieces or quotes written with backslashes no longer hide what it does; the same goes for deleting a home folder or sending keys away from such a program. So it is behind `uv run`, `npx tsx`,
+`Start-Process` and other programs that start one, and for a script that a command writes and starts in the same step: of 206 such commands that do harm, 0.8.0 let 148 through, and now it is none. The guard asks before the
 settings get a second name (`ln`, `cp -l`, `mklink`, `New-Item`, `fsutil`), and when something is written to a second name that is there already. Reading the settings or copying them out stays quiet: of 1,500
 commands that agents had typed while working on this project, it asks about 3 more than before, all of them tests with samples of malware in them.
 

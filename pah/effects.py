@@ -955,15 +955,21 @@ def _saved_to(words: list[str], address: str, prog: str) -> str:
 _INTERPRETERS = (
     # (program, language, options that take a value, options that hand over a program in words, options that name one more file to load)
     (r"(?:ba|z|da|k|a)?sh|source|\.", ".sh", {"-o", "-O", "+o", "+O"}, {"-c"}, {"--rcfile", "--init-file"}),
-    (r"python[0-9.]*|py|pypy[0-9.]*", ".py", {"-W", "-X", "-Q", "--check-hash-based-pycs"}, {"-c"}, set()),
-    (r"node|nodejs|bun|tsx|ts-node|deno", ".js", {"--env-file", "--conditions", "-C", "--title", "--stack-size", "--inspect-brk", "--config", "-P", "--project", "--cwd"}, {"-e", "--eval", "-p", "--print", "eval"}, {"-r", "--require", "--import", "--loader", "--experimental-loader", "--preload"}),
+    (r"i?python[0-9.]*[dtw]?|pyw?|pypy[0-9.]*", ".py", {"-W", "-X", "-Q", "--check-hash-based-pycs"}, {"-c"}, set()),
+    (r"node|nodejs|bun|tsx|ts-node(?:-esm)?|deno|esno|babel-node|vite-node|jiti", ".js", {"--env-file", "--conditions", "-C", "--title", "--stack-size", "--inspect-brk", "--config", "-P", "--project", "--cwd"}, {"-e", "--eval", "-p", "--print", "eval"}, {"-r", "--require", "--import", "--loader", "--experimental-loader", "--preload"}),
     (r"ruby|jruby", ".rb", {"-I", "-E", "-K"}, {"-e"}, {"-r"}),
     (r"perl", ".pl", {"-I", "-M", "-m"}, {"-e", "-E"}, set()),
     (r"php", ".php", {"-d", "-c", "-z"}, {"-r", "-B", "-R", "-E"}, {"-F"}),
     (r"pwsh|powershell", ".ps1", {"-executionpolicy", "-windowstyle", "-version", "-outputformat", "-inputformat", "-configurationname", "-configurationfile", "-custompipename", "-settingsfile", "-psconsolefile", "-workingdirectory"}, {"-command", "-commandwithargs", "-encodedcommand"}, set()),
     (r"cmd", ".bat", set(), set(), set()), (r"osascript", ".scpt", {"-l", "-s"}, {"-e"}, set()), (r"lua|luajit", ".lua", {"-l"}, {"-e"}, set()), (r"rscript", ".r", set(), {"-e"}, set()),
 )
+_BEHIND = lazy(rf"(?:{'|'.join(row[0] for row in _INTERPRETERS[1:])}|(?:ba|z|da|k)?sh)(?:\.exe)?", re.I)  # as a word that a runner is given
 _INTERPRETERS = tuple((lazy(rf"(?:{program})(?:\.exe)?", re.I), *rest) for program, *rest in _INTERPRETERS)
+_FAR = {"ssh", "autossh", "mosh", "heroku", "fly", "flyctl", "gcloud", "gh", "git", "tar", "zip", "unzip", "7z", "rsync", "scp", "curl", "wget", "chown", "chgrp", "kill", "killall", "pkill", "pgrep", "sed", "gsed", "man",
+        "alias", "export", "set", "declare", "local", "readonly", "code", "vim", "vi", "nano"}  # what they are given runs on another computer, or not at all
+_ONLY_FETCHES = lazy(r"(?:un|re)?install|i|add|remove|up(?:grade|date)|pull|search|info|show|list|pin|use|venv")
+_BEFORE_A_VALUE = lazy(r"-(?:[lteTSpnx]|i?(?:name|path|regex)|-(?:lang(?:uage)?s?|type|syntax|ext(?:ension)?|python|from|with|name|include|exclude))")
+_RUNS_A_FILE = {"uv": "run", "pipx": "run", "coverage": "run", "nodemon": "", "pm2": "start", "forever": "start"}
 _ENDS = lazy(r"\.(?:sh|bash|zsh|ksh|py|pyw|[cm]?js|[cm]?ts|tsx|jsx|rb|pl|php|ps1|bat|cmd|lua|r|command|scpt)$", re.I)
 _SYSTEM = ("/usr/", "/bin/", "/sbin/", "/opt/", "/lib", "/System/", "/Library/", "C:/Windows/", "c:/windows/", "C:/Program Files", "c:/program files")
 
@@ -1007,12 +1013,44 @@ def _named_program(words: list[str], values: set, inline: set, loads: set) -> tu
     return files, ""
 
 
+def interpreter_of(cmd) -> tuple[list[str], tuple | None]:
+    """(the words from the interpreter on, its row of _INTERPRETERS) of what a command starts, by itself or behind another program:
+    uv run --with rich python3 x.py, npx tsx -e "...", cmd /c start node x.js. (its words, None) when there is none, when it only names one
+    (which python3, brew install node), and when it starts it in a container or on another computer."""
+    from .cmdread import _CONTAINER
+    from .guard import _ONLY_NAMES
+
+    words = [w.text for w in cmd.words]
+    prog = cmd.program
+    row = next((r for r in _INTERPRETERS if r[0].fullmatch(prog)), None)
+    if row and prog != "cmd" or len(words) < 2 or words[1] == "in" or prog in _ONLY_NAMES or prog in _FAR or _CONTAINER.match(prog):  # for p in python3 node
+        return words, row
+    for n, w in enumerate(words[1:20], 1):
+        if _ONLY_FETCHES.fullmatch(w):
+            break
+        name = w.replace("\\", "/").rsplit("/", 1)[-1]
+        if _BEHIND.fullmatch(name) and not _BEFORE_A_VALUE.fullmatch(words[n - 1]) and not _ONLY_FETCHES.fullmatch("".join(words[n + 1:n + 2])):  # uv python install 3.12
+            return _as_handed(prog, words[n:]), next(r for r in _INTERPRETERS if r[0].fullmatch(name))
+    if (verb := _RUNS_A_FILE.get(prog)) is not None and (not verb or verb in words[1:4]):  # uv run --with rich x.py, not uv run ruff check x.py
+        at = next((n for n, w in enumerate(words) if n and _ENDS.search(w)), 0)
+        if at and (at == 1 or words[at - 1] == verb or words[at - 1].startswith("-") or words[at - 2].startswith("-")):
+            return ["", *words[at:]], _INTERPRETERS[1 if prog in ("uv", "pipx", "coverage") else 2]
+    return words, row
+
+
+def _as_handed(starter: str, words: list[str]) -> list[str]:
+    """Start-Process puts a blank between the things in its -ArgumentList, and the program takes that line apart again: -c, '"import os"' -> -c, import os."""
+    if starter not in ("start-process", "saps") and not (starter == "start" and any(re.fullmatch(r"-a(?:rg\w*)?", w, re.I) or w[:1] == '"' for w in words[1:])):
+        return words
+    line = " ".join(w.rstrip(",") for w in words[1:] if not re.fullmatch(r"-a(?:rg\w*)?", w, re.I))
+    return [words[0], *(m.group(1).replace('\\"', '"') if m.group(1) is not None else m.group() for m in re.finditer(r'"((?:[^"\\]|\\.)*)"|\S+', line[:40_000]))]
+
+
 def _starts(cmd, line: list, k: int) -> list[tuple[str, str, str]]:
     """(name, language, folder) of the scripts one command starts."""
-    words = [w.text for w in cmd.words]
-    if not words:
+    if not cmd.words:
         return []
-    row = next((r for r in _INTERPRETERS if r[0].fullmatch(cmd.program)), None)
+    words, row = interpreter_of(cmd)
     if row is None:
         return [(words[0], "", cmd.cwd)] if "/" in words[0] or "\\" in words[0] or re.search(r"\.(?:bat|cmd|ps1)$", words[0], re.I) else []
     _, kind, values, inline, loads = row

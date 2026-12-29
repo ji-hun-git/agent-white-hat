@@ -1,7 +1,8 @@
 """Programs that stand in the command itself: python3 -c '...', node -e "...", python3 - <<'EOF', echo '...' | python3.
 
 A file that is about to run is read as code. The same lines typed behind -c used to be read as text of a command only, so a path put
-together from pieces, or quotes written with backslashes, went unseen. programs() hands them out as the interpreter gets them, and
+together from pieces, or quotes written with backslashes, went unseen. programs() hands them out as the interpreter gets them, also when
+another program starts it (uv run python -c, npx tsx -e, Start-Process), and
 settings_changed() says which settings of an agent such a program changes. A program that only reads them, or copies them out, is not
 named."""
 from __future__ import annotations
@@ -17,18 +18,18 @@ _LANGUAGES = {".py", ".js", ".rb", ".pl", ".php", ".lua"}  # what shells and cmd
 def programs(texts: list[str], cwd: str) -> list[tuple[str, str]]:
     """(code, ending) of the programs that the command carries with it."""
     from .cmdread import _said, script_of
-    from .effects import _INTERPRETERS
+    from .effects import interpreter_of
 
     out: dict[tuple[str, str], None] = {}
     for text in texts[:24]:
         for cmd, line, k in script_of(text, cwd).each:
-            row = next((r for r in _INTERPRETERS if r[0].fullmatch(cmd.program)), None) if cmd.words else None
+            words, row = interpreter_of(cmd) if cmd.words else ([], None)
             if row is None or row[1] not in _LANGUAGES or len(out) >= 8:
                 continue
             _, ending, values, inline, _ = row
-            code, file = _handed_over([w.text for w in cmd.words[1:]], values, inline)
+            code, file = _handed_over(words[1:], values, inline)
             if not code and not file:  # nothing named: the program comes in on standard input
-                code = cmd.here or (_said(line[k - 1], line, k - 1) if k and line[k - 1].group is None else "") or ""
+                code = cmd.told() or (_said(line[k - 1], line, k - 1) if k and line[k - 1].group is None else "") or ""
             if code.strip():
                 out[(_one_statement_a_line(code[:MOST]), ending)] = None
     return list(out)
