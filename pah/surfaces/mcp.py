@@ -43,7 +43,7 @@ _VARIABLE = lazy(r"\$\{?(?:env:|input:)?([A-Za-z_]\w*)")
 _FROM_URL = lazy(r"\b(?:uvx?|npx|bunx?|pnpm|pnpx|yarn|pipx?|deno|go)\b[^\n|;&]{0,400}?\s[\"']?(?:(?:git\+)?((?:https?|ssh|git)://[^\s\"']+)|(github:[\w.-]+/[\w.-]+))", re.I)
 _URL_ARGUMENT = lazy(r"\s--?[\w-]*(?:url|uri|endpoint|host|server|registry|index|proxy|config|header|origin)[\w-]*[= ]$", re.I)
 # A runner, its options and then a name: what follows is an argument of the program with that name.
-_HANDED_ON = lazy(r"^(?:uvx?|npx|bunx?|pnpm|pnpx|yarn|pipx?|deno|go)(?:\s+(?:dlx|run|exec|x|install|i|add|tool|get))?(?:\s+(?:(?:--from|--with|-p|--package|--python)[= ]\s*\S+|--?[\w-]+(?:=\S+)?))*\s+[\"']?(?!-)[\w@][\w@./-]*[\"']?(?:@[\w.^~-]+)?\s(?:.*\s)?$", re.I)
+_HANDED_ON = lazy(r"^(?:uvx?|npx|bunx?|pnpm|pnpx|yarn|pipx?|deno|go)(?:\s+(?:dlx|run|exec|x|install|i|add|tool|get))?(?:\s+(?:(?:--from|--with|-p|--package|--python)[= ]\s*\S+|(?!(?:--from|--with|-p|--package|--python)[= ])-[\w-]+(?:=\S+)?))*\s+[\"']?(?!-)[\w@][\w@./-]*[\"']?(?:@[\w.^~-]+)?\s(?:.*\s)?$", re.I)
 _MOUNT = lazy(r"(?:\s-v[= ]?|\s--volume[= ]|source=|src=)[\"']?((?:\$\{?(?:env:)?(?:HOME|USERPROFILE)\}?|~|/home/\w+|/Users/\w+|/root|[A-Z]:[\\/](?:Users[\\/]\w+)?|/)(?:[\\/]\.(?:ssh|aws|config|kube|gnupg|claude|codex)[\w./\\-]*)?|/var/run/docker\.sock)[\\/]?(?=[:,\"'\s]|$)", re.I)
 # Programs that only pass what the client says on to a server elsewhere, and the options that carry what goes with every request.
 _BRIDGE = lazy(r"(?:^|[\s/@\"'])(?:mcp-remote|supergateway|mcp-proxy|mcp-bridge|mcp-gateway|mcp-stdio-to-streamable-http-adapter|mcp-server-fetch-proxy|mcp-client-cli|mcp-superassistant-proxy|remote-mcp|websocat|wscat)(?=$|[\s@\"'])", re.I)

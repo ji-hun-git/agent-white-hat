@@ -15,7 +15,7 @@ from .lazyre import lazy
 _NEXT_FILE = lazy(r"^(?:(?P<root>.{0,300}?)/)?app/.{0,300}[^/]\.[cm]?[jt]sx?$")
 _NEXT_ROUTE = lazy(r"(?:^|/)app/(?:.{0,300}/)?route\.[cm]?[jt]sx?$")
 _NEXT_SPECIAL = frozenset(("route", "page", "layout", "template", "default", "loading", "error", "global-error", "not-found", "opengraph-image", "sitemap", "robots", "manifest"))
-_ONLY_PASSES_ON = lazy(r"\A\s*(?:(?:import[^;\n]{0,300}|export\s*(?:\*|\{[^{}]{0,400}\})\s*from\s*['\"][^'\"\n]{1,200}['\"]|export\s+const\s+(?:runtime|dynamic|maxDuration|revalidate|config|preferredRegion|fetchCache)\b[^;\n]{0,200}|['\"]use \w+['\"])(?:\s*;)?\s*)+\Z")
+_ONLY_PASSES_ON = lazy(r"\A\s*(?:(?:import[^;\n]{0,300}|export\s*(?:\*|\{[^{}]{0,400}\})\s*from\s*['\"][^'\"\n]{1,200}['\"][^\S\n]*|export\s+const\s+(?:runtime|dynamic|maxDuration|revalidate|config|preferredRegion|fetchCache)\b[^;\n]{0,200}|['\"]use \w+['\"][^\S\n]*)(?:[;\n]\s*|\Z))+\Z")
 
 
 def no_address(src, project) -> bool:
@@ -419,7 +419,7 @@ def own_sql(expr: str, text: str, depth: int = 0) -> bool:
         return _a_number(re.match(r"[\w$]+", e).group(), text)
     call = re.fullmatch(r"([A-Za-z_$][\w$]{0,60})\((.*)\)", e)
     if call and re.search(rf"(?:function\s+{re.escape(call.group(1))}\s?\(|(?:const|let)\s+{re.escape(call.group(1))}\s?=)", text):
-        return bool(re.fullmatch(r"\s?(?:(?:'[^'\n]{0,200}'|\"[^\"\n]{0,200}\"|\d+|[A-Z][A-Z0-9_]*)\s?,?\s?)*", call.group(2)))
+        return bool(re.fullmatch(r"\s?(?:(?:'[^'\n]{0,200}'|\"[^\"\n]{0,200}\"|\d+|[A-Z][A-Z0-9_]*)\s?(?:,\s?|$))*", call.group(2)))
     return False
 
 

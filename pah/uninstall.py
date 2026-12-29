@@ -18,7 +18,7 @@ from .lang import say
 from .screen import at_home
 
 # The table, and tables below it. A comment or an empty line behind it belongs to what follows.
-_CODEX_SERVER = re.compile(rf"""\n?^\[mcp_servers\.["']?{re.escape(MARK)}["']?(?:\.[^\]\n]*)?\][^\n]*\n?(?:(?![\[#]|[ \t]*$).+\n?)*""", re.M)
+_CODEX_SERVER = re.compile(rf"""\n?^\[mcp_servers\.["']?{re.escape(MARK)}["']?(?:\.[^\]\n]*)?\][^\n]*\n?(?:(?![\[#]|[ \t]*$).+(?:\n|\Z))*""", re.M)
 _PROFILES = (".bashrc", ".bash_profile", ".zshrc", ".config/fish/completions/pah.fish", "Documents/*PowerShell/Microsoft.PowerShell_profile.ps1",
              "OneDrive*/*/*PowerShell/Microsoft.PowerShell_profile.ps1")
 

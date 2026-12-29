@@ -196,7 +196,7 @@ class State:
             self.runs(text, folder, f"run by {reason}", source, line)
 
 
-_NPM_RUN = lazy(r"\b(?:npm|pnpm|yarn|bun)\s+(?:(?:--?[\w-]+(?:=\S+)?|-C\s+\S+)\s+)*(?:(?:run|run-script)\s+)?(?:--?[\w-]+\s+)*([\w:.-]+)|\bnode\s+--run[ =]([\w:.-]+)|"
+_NPM_RUN = lazy(r"\b(?:npm|pnpm|yarn|bun)\s+(?:(?:-C\s+\S+|(?!-C\s)-[\w-]+(?:=\S+)?)\s+)*(?:(?:run|run-script)\s+(?:-[\w-]+\s+)*)?([\w:.-]+)|\bnode\s+--run[ =]([\w:.-]+)|"
                 r"\b(?:run-s|run-p|npm-run-all)\s+([^\n;&|]+)", re.I)
 _MAKE_RUN = lazy(r"(?<![\w./-])(make|just|task)((?:\s+(?:-C\s+\S+|--?[\w-]+(?:=\S+)?|\w+=\S*|[\w.:-]+))*)", re.I)
 _NOT_SCRIPTS = {"install", "i", "ci", "add", "exec", "x", "dlx", "create", "init", "publish", "pack", "link", "update", "up", "remove", "run", "config", "login", "audit", "outdated", "view", "why", "cache",

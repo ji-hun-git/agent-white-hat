@@ -101,11 +101,15 @@ tokens, which infostealers now collect on purpose.
   somewhere else (`pah log verify --anchor`) shows that. The same someone can add entries in the form `pah` writes them,
   and an anchor proves only what came before it: the command lists every entry after it, and only you can say which of
   them were you.
-- **A time limit is not a kill switch.** Each check has a deadline, and you are asked when it passes. A check that is
-  stuck inside one regular expression holds the interpreter and cannot be left behind; then the agent's own time limit
-  for hooks ends the hook, and an agent that takes a hook without an answer for no objection lets the step run. That is
-  why repository scans run in a child process, why the slow checks read a text only up to a length, and why every pattern
-  is tested for linear time.
+- **An agent does not wait for its guard for ever.** When a hook gives no answer in the agent's own time limit, most agents
+  take that for no objection and let the step run. So each check has a deadline, and you are asked when it passes, also when
+  the check is stuck inside one regular expression that lets nothing else run: a timer of the system ends it. Up to 0.8.0 it
+  could not, and a short command was enough to get a step through that way. Every pattern is tested for texts on which it
+  would never come to an end, the slow checks read a text only up to a length, and repository scans run in a process of their own.
+  What the timer cannot help with is a computer so busy that the hook does not start in time.
+- **A command is read, not run.** What a variable holds is followed as far as it can be known without running anything. What cannot be read to
+  the end is asked about. But a name that gets its value from outside (`$1`, a file, a program's answer) says nothing about what it holds, and a command
+  that uses one is judged by the rest of it. Programs inside `python -c` and `node -e` are searched for known shapes and not followed line by line.
 - **The launcher cannot tell a Python from a program in its place.** The plugin's launcher remembers the interpreter it
   found in a note in the guard's folder and starts it with every step. It takes the note only as the full path of a
   program, an agent's write to it is refused or put to you, and `pah watch check` shows when it changed. A program that

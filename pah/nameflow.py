@@ -235,7 +235,7 @@ _PACKED_DATA = lazy(r"-?\b(?:\d{1,5}|0x[0-9a-fA-F]{1,4})(?:\s*,\s*-?(?:\d{1,5}|0
 _JS_ENV = lazy(r"(?:(?:(?<![\w$.])|(?<=\.\.\.))(?:(?:globalThis|global|window|self)\s?(?:\?\.|\.)\s?)?process\s{0,9}(?:\??\.\s{0,9}env\b|(?:\?\.)?\[\s?['\"`]env['\"`]\s?\])|\brequire\(\s?['\"`](?:node:)?process['\"`]\s?\)\s?\.\s?env\b|"
                r"(?:(?<![\w$.])|(?<=\.\.\.))Bun\s?\.\s?env\b)(?!\s*(?:\?\.|\.|\[|=(?!=)|\)?\s*\.\s*(?:NODE_ENV|CI)\b))|\bReflect\s?\.\s?get\s?\(\s?process\s?,\s?['\"`]env['\"`]\s?\)|\bDeno\s?\.\s?env\s?\.\s?toObject\s?\(")
 # A copy of the environment, with other settings in it: one name taken from it is still one variable.
-_JS_ENV_COPY = lazy(r"(?:Object\s?\.\s?assign|structuredClone)\s?\(\s?(?:\{[^{}]{0,150}\}|[\w$.]{1,80})(?:\s?,\s?(?:\{[^{}]{0,150}\}|[\w$.]{1,80})){0,7}\s?,?\s?\)|\{\s?(?:\.\.\.[\w$.]{1,80}|[\w$'\"-]{1,60}\s?:\s?[^{},]{1,80})(?:\s?,\s?(?:\.\.\.[\w$.]{1,80}|[\w$'\"-]{1,60}\s?:\s?[^{},]{1,80})){0,11}\s?,?\s?\}")
+_JS_ENV_COPY = lazy(r"(?:Object\s?\.\s?assign|structuredClone)\s?\(\s?(?:\{[^{}]{0,150}\}|[\w$.]{1,80})(?:\s?,\s?(?:\{[^{}]{0,150}\}|[\w$.]{1,80})){0,7}\s?,?\s?\)|\{\s?(?:\.\.\.[\w$.]{1,80}\s?|[\w$'\"-]{1,60}\s?:[^{},]{1,81})(?:,\s?(?:\.\.\.[\w$.]{1,80}\s?|[\w$'\"-]{1,60}\s?:[^{},]{1,81})){0,11}(?:,\s?)?\}")
 _JS_ENV_USED = lazy(r"(?:[\w$]{1,40}\s?(?:\?\.|\.)\s?){1,3}env\b")
 _JS_ASKED = lazy(r"\s{0,9}(?:&&|\?(?![.?])|[!=]==?)")
 _JS_ITS_ENV = lazy(r"[\w$]{1,40}\s?\??\.\s?env")

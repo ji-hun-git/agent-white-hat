@@ -90,7 +90,7 @@ def of_message(text: str, lang: str = "en") -> str:
     return (particles(there) if lang == "ko" else there) or text
 
 
-_BOTH = re.compile(r"(.)([\"'”’`)\]>/*]*)(을\(를\)|이\(가\)|은\(는\)|과\(와\)|\(으\)로)", re.S)
+_BOTH = re.compile(r"(.)([\"'”’`)\]>/*]{0,20})(을\(를\)|이\(가\)|은\(는\)|과\(와\)|\(으\)로)", re.S)
 
 
 def particles(text: str) -> str:

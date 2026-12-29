@@ -207,7 +207,7 @@ _EXE = r"(?:\.(?:cmd|exe|ps1|bat))?[\"']?"  # npm.cmd on Windows, or the end of 
 # Named groups: "add" installs every package it names; "run" runs one (npx, npm exec, dlx, uvx, pipx run). npm also
 # takes its misspellings of install (isntall, instal, ...) and it (install-test).
 # Options may stand before the verb: npm -w web add x, pnpm --filter web add x, npm --silent i x.
-_OPTIONS = r"(?:\s+-{1,2}[\w-]{1,40}(?:=[^\s;&|]{1,200}|\s+[^\s;&|-][^\s;&|]{0,200})?){0,5}?"
+_OPTIONS = r"(?:\s+-[\w-]{1,41}(?:=[^\s;&|]{1,200}|\s+[^\s;&|-][^\s;&|]{0,200})?){0,5}?"
 NPM_INSTALL = lazy(rf"\b(?:npm{_EXE}\s+(?:in|ins|inst|insta|instal|isnt|isnta|isntal|isntall|it)"
                    rf"|(?:npm|pnpm|yarn|bun){_EXE}{_OPTIONS}\s+(?:i|install|add|global\s+add|up|update|upgrade)(?:\s+-(?:g|-global))?)\b(?P<add>[^\n|;&]*)"
                    rf"|\b(?:npx|bunx|pnpx){_EXE}\s+(?P<run>[^\n|;&]*)"

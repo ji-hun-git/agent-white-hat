@@ -1,12 +1,17 @@
 """A guard that fails, or runs out of time, must not wave the step through (0.6): the hook asks instead, a scan that
-breaks on one file reports it as not checked, and a scan that hangs is stopped from outside its process."""
+breaks on one file reports it as not checked, and a scan that hangs is stopped from outside its process. A check that
+keeps the whole interpreter to itself is ended by a timer of the system."""
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -18,6 +23,7 @@ os.environ.setdefault("PAH_HOME", tempfile.mkdtemp(prefix="pah-test-home-"))
 os.environ["PAH_LANG"] = "en"  # what is said to the person here is compared
 
 from pah import guard, hooks, scan as scan_module  # noqa: E402
+from pah.alarm import Alarm, Stopped  # noqa: E402
 from pah.scan import scan  # noqa: E402
 
 BASH = json.dumps({"tool_name": "Bash", "tool_input": {"command": "git status"}, "cwd": str(ROOT)})
@@ -123,6 +129,86 @@ class HookFailsClosed(unittest.TestCase):
             self.assertIn("hook error", err)
             os.environ["PAH_ON_ERROR"] = "allow"
             self.assertEqual(hooks._other_agent("pre", "cursor", raw)[0], "{}")
+
+
+STUCK = """
+import re, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from pah import hooks
+
+def endless():
+    re.match(r"(a+)+$", "a" * 60 + "b")
+
+def stuck(*_a, **_k):
+    if sys.argv[2] == "in an expression":
+        endless()
+    while sys.argv[2] == "in one that catches everything":
+        try:
+            endless()
+        except BaseException:
+            pass
+    while sys.argv[2] == "in a loop":
+        pass
+    lock = threading.Lock()
+    lock.acquire()
+    lock.acquire()
+
+hooks.check_command = stuck
+sys.exit(hooks.main("pre"))
+"""
+
+
+class HookEndsInTime(unittest.TestCase):
+    """What holds the interpreter lets no other thread look at the clock: the agent then gave the hook up and let the step through."""
+
+    def test_whatever_the_check_is_stuck_in(self):
+        home = tempfile.mkdtemp(prefix="pah-test-home-")
+        self.addCleanup(shutil.rmtree, home, True)
+        env = {**os.environ, "PAH_HOME": home, "PAH_LANG": "en", "PAH_HOOK_SECONDS": "1", "PAH_ON_ERROR": "ask"}
+        started, running = time.monotonic(), {}
+        for where in ("in an expression", "in one that catches everything", "in a loop", "waiting"):
+            running[where] = subprocess.Popen([sys.executable, "-X", "utf8", "-I", "-S", "-c", STUCK, str(ROOT), where], stdin=subprocess.PIPE,
+                                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=env)
+            running[where].stdin.write(BASH)
+            running[where].stdin.close()
+            running[where].stdin = None
+        for where, process in running.items():
+            with self.subTest(where):
+                try:
+                    out, err = process.communicate(timeout=max(1.0, started + 40 - time.monotonic()))
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.communicate()
+                    self.fail("no answer")
+                self.assertEqual((decision(out), process.returncode, err), ("ask", 0, ""))
+                self.assertIn("did not finish within", json.loads(out)["systemMessage"])
+
+    def test_the_alarm(self):
+        number = signal.SIGTERM if sys.platform == "win32" else signal.SIGALRM
+        before = signal.getsignal(number)
+        for _ in range(2):
+            started = time.monotonic()
+            with self.assertRaises(Stopped), Alarm(0.2):
+                re.match(r"(a+)+$", "a" * 60 + "b")
+            self.assertLess(time.monotonic() - started, 10)
+            self.assertEqual(signal.getsignal(number), before)
+        with Alarm(0.1):
+            pass
+        time.sleep(0.5)  # it does not go off once the check is over
+
+    def test_a_thread_of_its_own_has_none(self):
+        """Python hands signals to the main thread only: elsewhere the check runs as it did."""
+        said = []
+
+        def check():
+            with Alarm(0.05) as alarm:
+                time.sleep(0.2)
+                said.append(alarm.on)
+
+        worker = threading.Thread(target=check)
+        worker.start()
+        worker.join(20)
+        self.assertEqual(said, [False])
 
 
 class ScanKeepsGoing(unittest.TestCase):

@@ -237,7 +237,7 @@ SETUP = lazy(
     r"|(?:^|[;&|\s(])\.{1,2}[\\/][\w.-]+|(?:^|[;&|(]\s*)[\w.-]+\.(?:bat|cmd)\b|\bcmd(?:\.exe)?\s+/[ck]\s"
     r"|(?<![\w.-])(?:ba|z|da|k)?sh\s+(?:-[a-z]+\s+)*(?!-)[\w./-]*(?:/[\w.-]+|\.sh\b)"
     r"|\b(?:pwsh|powershell)(?:\.exe)?\b[^\n;&|]*?(?:\s-f(?:ile)?\s|\.ps1\b)"
-    r"|\b(?:node|nodejs|tsx|ts-node|bun|deno)(?:\.exe)?\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*(?!-)[\w./\\@-]*\.[cm]?[jt]sx?\b"
+    r"|\b(?:node|nodejs|tsx|ts-node|bun|deno)(?:\.exe)?\s+(?:-[\w-]+(?:=\S+)?\s+)*(?!-)[\w./\\@-]*\.[cm]?[jt]sx?\b"
     r"|\bnode(?:\.exe)?\s+\.(?=\s|$)|\b(?:npx|bunx|pnpx)\b|(?<![\w.-])py(?:\.exe)?\s+(?:-[0-9.]+\s+)?(?!-)[\w./\\-]+\.py\b"
     r"|\bpython[0-9.]*(?:\.exe)?\s+-m\s+(?!pip\s+(?:list|show|freeze|check|index|--version|-V)\b|venv\b|ensurepip\b"
     r"|json\.tool\b|http\.server\b|pydoc\b|site\b|this\b|timeit\b|platform\b)[\w.]+"
@@ -575,9 +575,9 @@ def repo_verdict(root: Path, max_seconds: float = 25.0, *, isolate: bool = True)
 # ------------------------------------------------------------------------------------------- decisions
 
 
-_GIT = r"\bgit\b(?:\s+(?:-[Cc]\s+(?:\"[^\"\n]*\"|'[^'\n]*'|\S+)|--?[\w-]+(?:=\S+)?))*\s+"
+_GIT = r"\bgit\b(?:\s+(?:-[Cc]\s+(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"'])+|(?!-[Cc]\s)-[\w-]+(?:=\S+)?))*\s+"
 _REMOTE_ADD = lazy(_GIT + r"remote\s+(?:add|set-url)\s+(?:-\S+\s+)*([\w.-]+)\s+[\"']?([^\s\"'`;|&]+)")
-_REMOTE_SET = lazy(_GIT + r"(?:config\s+(?:--?[\w-]+\s+|set\s+){0,5}|(?:-c\s+))[\"']?((?:remote\.[^\s\"'=]{1,120}\.(?:url|pushurl)|branch\.[^\s\"'=]{1,120}\.(?:pushremote|remote)|remote\.pushdefault|url\.[^\s\"'=]{0,5}))[= ]\s*[\"']?((?:[a-z][a-z+]{1,9}://|[\w.-]+@[\w.-]+:)[^\s\"'`;|&]+)", re.I)
+_REMOTE_SET = lazy(_GIT + r"(?:config\s+(?:-[\w-]+\s+|set\s+){0,5}|(?:-c\s+))[\"']?((?:remote\.[^\s\"'=]{1,120}\.(?:url|pushurl)|branch\.[^\s\"'=]{1,120}\.(?:pushremote|remote)|remote\.pushdefault|url\.[^\s\"'=]{0,5}))[= ]\s*[\"']?((?:[a-z][a-z+]{1,9}://|[\w.-]+@[\w.-]+:)[^\s\"'`;|&]+)", re.I)
 _PUSH = lazy(_GIT + r"push\b([^\n;|&]*)")
 
 

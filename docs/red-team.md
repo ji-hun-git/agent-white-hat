@@ -206,6 +206,10 @@ because they hand a line to `PROMPT_COMMAND` or `PAGER`, and it refuses none.
 took a page for harmless that `tee` wrote inside a block on its way to a shell, a page in `$(...)` could cover another part of the command, and orders for agents in a here-document were not read. A text is now left out only when each thing that is done with it, and
 with the file it goes to, is on a list of what runs nothing (`git add`, `wc -l`, `gh pr create --body-file`). Anything else, and anything unclear, is judged as if it were run.
 
+**A check that never ends.** An agent that gets no answer from its hook in time runs the step. In 0.8.0 a search pattern could be made to try more and more ways: `yarn add` with 28 options took 42 seconds, and with 34 the hook gave no answer before the
+agent gave up. We found 22 such patterns by trying more than 3,000 texts on every one of them, changed them, and the test stays in the suite. In case there is another, a timer of the system now ends the check from outside, and the hook answers at its deadline
+with a question to you: in six ways of holding it up, 0.1 to 0.8 seconds after it. We tried that on Windows; the part for Linux and macOS runs in our CI.
+
 What was not compared: PowerShell 7, zsh, fish, and a harmful line inside a sum (`X='a[$(...)]'; (( X ))`), for which we followed bash's manual. A program in Python or JavaScript that stands in a command (`python -c`, `node -e`) is still read by the
 patterns and not line by line. And a command that runs a value nobody can know from here (`eval "$X"` with an `X` from elsewhere) is let through, unless a text in it is harmful.
 

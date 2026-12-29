@@ -621,7 +621,7 @@ _HOME_IN_CODE = lazy(r"expanduser\(|Path\.home\(|homedir\(|Dir\.home|ENV\[.HOME.
 _OWN_CACHE = lazy(r"^(?!.*\s(?:-h|-u|--uri|-c|--cluster)[\s=]{1,3}(?![\s=]|localhost\b|127\.0\.0\.1\b|::1\b|redis://(?:localhost|127\.0\.0\.1)\b))(?=.*\bflush(?:all|db)\b)", re.I)
 _OWN_DATABASE = lazy(r"\s[\"']?\w{0,60}?(?:(?<![a-z])(?:test|tests|testing|dev|development|local|tmp|scratch|ci|e2e)(?![a-z]))\w{0,20}[\"']?\s", re.I)
 _ELSEWHERE = lazy(r"\s(?:-h|--host)[\s=]{0,3}(?![\s=]|localhost\b|127\.0\.0\.1\b|::1\b|/)|://(?![^/\s]{0,200}@?(?:localhost|127\.0\.0\.1)\b)|\bhost=(?!localhost|127\.0\.0\.1)|\$", re.I)
-_SQL = lazy(r"\A\s{0,40}(?:(?:--[^\n]{0,300}\n|/\*.{0,600}?\*/)\s{0,40}){0,8}(?:drop|truncate|delete|alter|begin|start|with|select|insert|update|set|create|do|use|explain|grant|revoke|commit)\b", re.I | re.S)
+_SQL = lazy(r"\A\s{0,40}(?:(?:--[^\n]{0,300}\n|/\*(?:[^*]|\*(?!/)){0,600}\*/)\s{0,40}){0,8}(?:drop|truncate|delete|alter|begin|start|with|select|insert|update|set|create|do|use|explain|grant|revoke|commit)\b", re.I | re.S)
 _SQL_ENDS = lazy(r"\bdrop\s{1,9}(?:database|schema|table|keyspace|owned|collection|warehouse|role|user|column)\b|\btruncate\s{1,9}(?:table\s{1,9})?[\w\"`.]|\bdelete\s{1,9}from\s{1,9}[\w.\"`]{1,200}\s{0,9}(?:;|\Z|where\s{1,9}(?:1\s?=\s?1|true)\b)"
                  r"|\bupdate\s{1,9}[\w.\"`]{1,200}\s{1,9}set\s(?!.{0,4000}\bwhere\b)", re.I | re.S)
 _DATABASE = lazy(r"sql|postgres|\bpg|mysql|maria|mongo|sqlite|supabase|neon|database|(?:^|_)db(?:$|_)|redis|snowflake|bigquery|clickhouse|planetscale|turso|cockroach|duckdb|databricks|redshift|cassandra|prisma|query|execute|migration", re.I)

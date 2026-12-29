@@ -15,6 +15,7 @@ import sys
 import threading
 from pathlib import Path
 
+from .alarm import Alarm, Stopped
 from .guard import (HOME, NOT_FROM_US, after_edit, check_command, check_fetch, check_read, check_write, clone_destination,
                     is_trusted, project_root, repo_verdict, shown, stop_children)
 from .places import set_here
@@ -22,7 +23,7 @@ from .places import set_here
 WRITE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SHELL_TOOLS = {"Bash": "bash", "PowerShell": "powershell", "Monitor": "bash"}  # Claude Code on Windows runs commands through either
 DEADLINES = {"pre": 50.0, "post": 110.0, "session-start": 50.0}  # hooks/hooks.json: 60, 120 and 60 seconds
-CHECK_THREAD = "pah-check"
+AFTER = 0.5  # seconds after its deadline until a check is ended from outside
 
 
 def on_error() -> str:
@@ -41,22 +42,62 @@ def deadline(event: str) -> float:
     return min(max(1.0, asked), 600.0) if asked == asked else DEADLINES.get(event, 50.0)
 
 
+_MAIN_THREAD: list = []  # where it waits for checks, in the process of a hook
+_LEFT: list = []  # checks that did not finish in time
+
+
+def _in_main_thread(answer) -> int:
+    """answer(), given in a thread of its own, while the checks it asks for run here."""
+    from _queue import SimpleQueue
+
+    checks, said = SimpleQueue(), {}
+
+    def other() -> None:
+        try:
+            said["code"] = answer()
+        except BaseException as err:  # noqa: BLE001 - raised again below
+            said["err"] = err
+        finally:
+            checks.put(None)
+
+    _MAIN_THREAD[:] = [checks]
+    threading.Thread(target=other, daemon=True).start()
+    while True:
+        try:
+            check = checks.get()
+            if check is None:
+                break
+            with Alarm(check[1]):
+                check[0]()
+        except Stopped:
+            pass
+    _MAIN_THREAD.clear()
+    if "err" in said:
+        raise said["err"]
+    return said["code"]
+
+
 def within(fn, seconds: float) -> tuple[bool, object, BaseException | None]:
-    """(finished, result, error) of fn, given at most `seconds`. A check still running then is left behind: the hook
-    answers without it, and main() ends the process instead of waiting (a regular expression stuck on hostile input
-    holds the interpreter lock; that case is why repository scans run in a child process, see guard.py)."""
+    """(finished, result, error) of fn, given at most `seconds`. A check still running then is left behind: the hook answers
+    without it, and main() ends the process instead of waiting. In a hook's own process the check runs in the main thread,
+    where an alarm ends a regular expression that holds the whole interpreter (alarm.py)."""
     box: dict = {}
+    over = threading.Event()
 
     def work() -> None:
         try:
             box["out"] = fn()
         except BaseException as err:  # noqa: BLE001 - reported as a check that could not be made
             box["err"] = err
+        finally:
+            over.set()
 
-    worker = threading.Thread(target=work, name=CHECK_THREAD, daemon=True)
-    worker.start()
-    worker.join(seconds)
-    if worker.is_alive():
+    if _MAIN_THREAD:
+        _MAIN_THREAD[0].put((work, seconds + AFTER))
+    else:
+        threading.Thread(target=work, daemon=True).start()
+    if not over.wait(seconds) or isinstance(box.get("err"), Stopped):
+        _LEFT.append(over)
         return False, None, None
     return True, box.get("out"), box.get("err")
 
@@ -359,8 +400,7 @@ def _finish(out: str, code: int, err: str = "") -> int:
     if err:
         pipe = getattr(sys.stderr, "buffer", None)
         pipe.write((err + "\n").encode("utf-8", "backslashreplace")) if pipe is not None else sys.stderr.write(err + "\n")
-    if any(t.name == CHECK_THREAD and t.is_alive() for t in threading.enumerate()):
-        # the answer is given; a check still running past its deadline is not waited for
+    if _LEFT:  # the answer is given; a check that ran past its deadline is not waited for
         stop_children()
         sys.stdout.flush()
         sys.stderr.flush()
@@ -387,8 +427,8 @@ def _whole(raw: bytes) -> bool:
 
 def main(event: str, agent: str = "claude") -> int:
     raw = read_message()
-    if agent != "claude":
-        if event not in ("pre", "post"):
-            return 0
-        return _finish(*_other_agent(event, agent, raw))
-    return _finish(*run(event, raw))
+    _LEFT.clear()
+    if agent != "claude" and event not in ("pre", "post"):
+        return 0
+    answer = (lambda: _finish(*run(event, raw))) if agent == "claude" else (lambda: _finish(*_other_agent(event, agent, raw)))
+    return _in_main_thread(answer) if threading.current_thread() is threading.main_thread() else answer()

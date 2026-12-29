@@ -309,11 +309,11 @@ COMMAND_PATTERNS = [
        r"\bnpx\s+(?:-y\s+|--yes\s+)?(?:https?://|github:|git\+)", S("high", "low", "medium", "medium"),
        "installs from a URL or git"),
     # npm reads "owner/repo" as a repository on GitHub.
-    _p(R_URL_INSTALL, r"\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+){0,6}[\"']?(?![@./~$-])[\w-]{1,39}/(?![\w.-]*/)[\w.-]{1,100}(?=[\s\"'#]|$)"
-       r"|\bnpx\s+(?:-{1,2}[\w-]+\s+){0,4}(?![@./~$-])[\w-]{1,39}/(?![\w.-]*/)[\w.-]{1,100}(?=[\s\"'#]|$)", S("high", "low", "medium", "medium"),
+    _p(R_URL_INSTALL, r"\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)\s+(?:-[\w-]+(?:=\S+)?\s+){0,6}[\"']?(?![@./~$-])[\w-]{1,39}/(?![\w.-]*/)[\w.-]{1,100}(?=[\s\"'#]|$)"
+       r"|\bnpx\s+(?:-[\w-]+\s+){0,4}(?![@./~$-])[\w-]{1,39}/(?![\w.-]*/)[\w.-]{1,100}(?=[\s\"'#]|$)", S("high", "low", "medium", "medium"),
        "installs from a repository on GitHub"),
     # The same through the tools that run a program without installing it first, and the other package managers.
-    _p(R_URL_INSTALL, r"\b(?:npx|bunx|pnpx|(?:pnpm|yarn)\s+dlx|(?:npm|pnpm)\s+(?:exec|x)|bun\s+(?:x|run))\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+){0,6}[\"']?(?:https?://|git\+|git@)"
+    _p(R_URL_INSTALL, r"\b(?:npx|bunx|pnpx|(?:pnpm|yarn)\s+dlx|(?:npm|pnpm)\s+(?:exec|x)|bun\s+(?:x|run))\s+(?:-[\w-]+(?:=\S+)?\s+){0,6}[\"']?(?:https?://|git\+|git@)"
        r"|\buv\s+(?:add|pip\s+install|tool\s+install)\s[^\n|;&]{0,200}?(?:(?<=[\s\"'=@])(?:git\+|https?://)(?![^\s\"']*/simple))"
        r"|\b(?:uvx|uv\s+(?:run|tool\s+run))\s(?:[^\n|;&]{0,200}?--(?:from|with|with-requirements|with-editable|script)[ =][\"']?|(?:-[\w-]+(?:=\S+)?\s+){0,6}[\"']?)(?:[\w.-]{1,80}(?:\[[\w,-]{0,80}\])?\s?@\s?)?(?:git\+|https?://)"
        r"|\bpipx\s+(?:run|install|inject)\s[^\n|;&]{0,200}?(?<=[\s\"'=@])(?:git\+|https?://)|\b(?:poetry|pdm|pipenv|rye)\s+(?:add|install)\s[^\n|;&]{0,200}?(?<=[\s\"'=@])(?:git\+|https?://)"
@@ -2357,7 +2357,7 @@ def scan_text(text: str, path: str, context: str, *, decode: bool = True, struct
 
 _BACKED_UP = lazy(r"cp\s+(?:-[aprv]+\s+)?[\"']?(?P<file>[\w./~${}-]{1,200})[\"']?\s+[\"']?(?P=file)[.~_-][\w.$(){}+%:-]{0,60}(?:\s\+[\w%-]{1,30}\))?[\"']?")
 _BROUGHT_BACK = lazy(r"cp\s+(?:-[aprv]+\s+)?[\"']?(?P<file>[\w./~${}-]{1,200}\.(?:json|toml|ya?ml|md))[.~_-](?:bak|backup|orig|old|save)[\w.<>$(){}+%:-]{0,60}[\"']?\s+[\"']?(?P=file)[\"']?")
-_COPIED_TO = lazy(r"(?:cp|copy|mv|move)\s+(?:-{1,2}[\w-]{1,20}\s+){0,4}[^\s;&|]{1,300}\s+[\"']?(?P<to>[^\s;&|\"']{1,300})[\"']?")
+_COPIED_TO = lazy(r"(?:cp|copy|mv|move)\s+(?:-[\w-]{1,21}\s+){0,4}[^\s;&|]{1,300}\s+[\"']?(?P<to>[^\s;&|\"']{1,300})[\"']?")
 _AGENT_LOOKS_THERE = lazy(r"(?:^|/)(?:~|\.{1,2}|\$HOME|\$\{HOME\}|workspace(?:-[\w-]+)?|agents?|rules|commands|skills|hooks|plugins|\.(?:claude|codex|gemini|cursor|openclaw|clawdbot|moltbot|windsurf|github|vscode|kiro))/?$", re.I)
 
 

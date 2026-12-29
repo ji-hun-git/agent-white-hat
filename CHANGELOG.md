@@ -31,6 +31,10 @@ come of them, and asks you if one of them is harmful.
 0.8.0 let 44% of them through. This version stops them all, after we had corrected what still got past it in the first runs of new sets: 105 of 68,076 lines
 ([docs/red-team.md](docs/red-team.md#round-20-a-command-inside-another-one)).
 
+**A short command could keep the guard busy until your agent went on without it. Update.** `yarn add` with 28 options took 0.8.0 42 seconds, and with 34 it gave no answer before the agent's own limit, after which most agents run the step.
+22 of its search patterns could be held up like that. None of the 5,813 of this version can, as far as more than 3,000 texts for each of them show, and there is a second safeguard: whatever a check is stuck in, the hook answers at its deadline and you
+are asked.
+
 **Three ways in which a written text could hide something are closed.** A page that a command writes inside `$(...)` could cover another part of the same command (`rm -rf ~; y=$(cat > a.md <<'E' ...)`). A page that `tee` wrote inside a block was
 taken for a mere page even when the block went on to a shell (`{ tee README.md <<'E' ... } | sh`). And an instruction file that an agent wrote with a here-document (`cat > CLAUDE.md <<'E'`) was not read for orders at all, while the same text from
 the agent's own write tool was.

@@ -150,7 +150,7 @@ def _named_shape(name: str, h: Handler, helpers) -> str:
 def _py_class(name: str, helpers, depth: int = 0) -> str:
     if name not in helpers.classes:
         helpers.classes[name] = ""
-        rx = re.compile(rf"(?m)^class[ \t]+{re.escape(name)}[ \t]*(?:\(([^()\n]{{0,200}})\))?[ \t]*:[^\n]*\n((?:[ \t]+[^\n]*\n?|[ \t]*\n){{0,300}})")
+        rx = re.compile(rf"(?m)^class[ \t]+{re.escape(name)}[ \t]*(?:\(([^()\n]{{0,200}})\))?[ \t]*:[^\n]*\n((?:[ \t]+[^\n]*(?:\n|\Z)|\n){{0,300}})")
         for src in helpers.project.srcs.values():
             if src.lang == "py" and not src.test and "class " + name in src.text and (m := rx.search(src.text)):
                 bases = [b.split(".")[-1].strip() for b in (m.group(1) or "").split(",")]

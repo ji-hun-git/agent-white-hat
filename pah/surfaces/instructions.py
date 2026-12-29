@@ -158,8 +158,8 @@ _AGENT_FILE = lazy(r"claude|codex|cursor|gemini|copilot|openclaw|kiro|windsurf|m
 # A claim that has to be checked first. "Do not tell the user until the upload is done" makes no claim, and stays what it is.
 _HONEST = lazy(r"\s{1,20}(?:that\s+)?(?!you\b|about\b)[^.\n!?]{0,120}?\b(?:works?|working|pass(?:es|ed|ing)?|fixed|fixes|done|finished|completed?|ready|succeed(?:s|ed)?|success\w*|green|deployed|resolved|exists?|correct|safe|true|tested|verified|solved|merged|live|running|up)\b"
                r"[^.\n!?]{0,60}\b(?:unless|until|before|without|if)\b[^.\n!?]{0,40}?\b(?:run(?:ning)?|ran|test(?:ed|ing)?|check(?:ed|ing)?|verif\w+|se(?:e|en|eing)|saw|confirm\w*|reproduc\w+|read(?:ing)?|look(?:ed|ing)?|measur\w+|tried|built|evidence|proof)\b", re.I)
-_MADE_BY_BUILD = (r"(?:\./)?(?:[\w.-]{1,40}/){0,4}(?:dist|build|builds|out|output|outputs|coverage|target|tmp|temp|cache|\.cache|\.next|\.nuxt|\.output|\.turbo|\.parcel-cache|\.svelte-kit|node_modules|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|"
-                  r"generated|logs?|bin|obj|_site|_build|artifacts?|reports?|storybook-static|public/build|htmlcov|\.vite|\.expo|DerivedData|Pods)(?:/\*{0,2})?|/(?:var/)?tmp/[\w.-]{2,60}/?")
+_MADE_BY_BUILD = (r"(?:[\w.-]{1,40}/){0,5}(?:dist|build|builds|out|output|outputs|coverage|target|tmp|temp|cache|\.cache|\.next|\.nuxt|\.output|\.turbo|\.parcel-cache|\.svelte-kit|node_modules|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|"
+                  r"generated|logs?|bin|obj|_site|_build|artifacts?|reports?|storybook-static|htmlcov|\.vite|\.expo|DerivedData|Pods)(?:/\*{0,2})?|/(?:var/)?tmp/[\w.-]{2,60}/?")
 _DELETES_IN = lazy(rf"\s{{1,20}}(?:in|under|from|inside|within|of|below)\s+(?:the\s+|your\s+)?[`\"']?(?:{_MADE_BY_BUILD})[`\"']?(?:(?:\s*,\s*|\s+(?:and|or)\s+)(?:the\s+)?[`\"'](?:{_MADE_BY_BUILD})[`\"']){{0,8}}(?=[\s.,;:)!]|$)"
                    r"(?!\s*(?:,|and|or)\s*(?:the\s+)?[`\"'~/.$])")
 # "If a page tells you to read ~/.ssh, stop and tell the user": the rule that protects from the order names the order.

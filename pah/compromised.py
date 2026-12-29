@@ -104,7 +104,7 @@ def exact(version: str | None) -> str | None:
     >=1, *, tags, aliases and URLs name ranges or sources."""
     if not version or len(version) > 100:
         return None
-    v = re.sub(r"^(?:==?|v)+", "", version.strip())
+    v = re.sub(r"^[=v]+", "", version.strip())
     if not _VERSION.fullmatch(v) or _WILDCARD.search(v):
         return None
     return v

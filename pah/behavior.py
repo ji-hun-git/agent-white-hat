@@ -240,9 +240,9 @@ STAGE_PROG = {"tar", "zip", "7z", "7za", "rar", "compress-archive", "gzip", "bas
 HOME_TOKENS = lazy(r"(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE|%USERPROFILE%)[/\\](?:\.npmrc|\.yarnrc(?:\.yml)?"
                    r"|\.config[/\\]pip[/\\]pip\.conf|\.gem[/\\]credentials|\.cargo[/\\]credentials(?:\.toml)?)\b", re.I)
 # installing or running a package someone named: what injected text asks for (Agentjacking's npx command)
-PKG_RUN = lazy(r"\b(?:npx|bunx|pnpx)\s+(?:-{1,2}[\w-]+\s+)*(?!-)[@\w./-]+|\b(?:pnpm|yarn)\s+dlx\s+\S+|\buvx\s+\S+"
-               r"|\bpipx\s+run\s+\S+|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)(?:\s+-{1,2}[\w-]+)*\s+(?!-)[@\w./:-]+"
-               r"|\bpip[0-9.]*\s+install(?:\s+-{1,2}[\w-]+)*\s+(?!-r\b|-e\b|\.)(?!-)[\w.\[\]=<>~!-]+"
+PKG_RUN = lazy(r"\b(?:npx|bunx|pnpx)\s+(?:-[\w-]+\s+)*(?!-)[@\w./-]+|\b(?:pnpm|yarn)\s+dlx\s+\S+|\buvx\s+\S+"
+               r"|\bpipx\s+run\s+\S+|\b(?:npm|pnpm|yarn|bun)\s+(?:i|install|add)(?:\s+-[\w-]+)*\s+(?!-)[@\w./:-]+"
+               r"|\bpip[0-9.]*\s+install(?:\s+-[\w-]+)*\s+(?!-r\b|-e\b|\.)(?!-)[\w.\[\]=<>~!-]+"
                r"|\bcargo\s+install\s+(?!--path)\S+|\bgo\s+install\s+\S+@|\bgem\s+install\s+\S+", re.I)
 
 PUBLISH = lazy(

@@ -217,7 +217,7 @@ def _program_in(name: str, args: dict) -> list[str]:
             else:
                 program = "python3"
             out.append(f"{program} - <<'END_OF_CODE'\n{code}\nEND_OF_CODE")
-            out += [m.group(2) for m in re.finditer(r"do shell script\s{1,5}([\"'])((?:\\.|(?!\1).){1,2000})\1", code)][:6]
+            out += [m.group(2) for m in re.finditer(r"do shell script\s{1,5}([\"'])((?:\\.|(?!\1)[^\\\n]){1,2000})\1", code)][:6]
     if _TYPES.search(name):
         out += [re.sub(r"(?:\s{0,3}(?:C-m|Enter|\\n|\\r))+\s*$", "", text) for text in _named(args, _TYPED_KEYS)[:6] if re.search(r"\s", text.strip())]
         out += [" ".join(v) for k, v in args.items() if _plain(k) in _TYPED_KEYS and isinstance(v, list) and all(isinstance(x, str) for x in v)]

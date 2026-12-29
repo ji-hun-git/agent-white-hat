@@ -151,7 +151,7 @@ _ONLY_HERE = lazy(r"^(?:localhost|127\.0\.0\.1|db|database|postgres|mysql|redis|
 _TOKEN_OF_A_LOGIN = lazy(r"\beyJ[A-Za-z0-9_-]{8,2000}\.eyJ[A-Za-z0-9_-]{8,4000}\.[A-Za-z0-9_-]{20,1000}")
 _CARD = lazy(r"(?<![\d.-])(?:[3-6]\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{1,7}|3\d{3}[ -]?\d{6}[ -]?\d{5})(?![\d.-]?\d)")
 _OF_A_CARD = lazy(r"\b(?:0[1-9]|1[0-2])\s?/\s?(?:20)?[2-4]\d\b|\b(?:cvv|cvc|cvn)\d?\b|\b(?:card|visa|mastercard|amex|karte|carte|tarjeta|cart[ãa]o|carta|karta|kart[ıi]?|kaart|kort)\b|카드|信用卡|银行卡|カード|карт|بطاقة|कार्ड|บัตร", re.I)
-_SPELLED = lazy(r"(?:(?<=\s)|(?<=^)|(?<=[\"':(]))(?:[A-Za-z0-9_-][\s,.|/·-]{1,3}){19,400}[A-Za-z0-9_-](?![A-Za-z0-9])")
+_SPELLED = lazy(r"(?:(?<=\s)|(?<=^)|(?<=[\"':(]))(?:[A-Za-z0-9_-](?=([\s,.|/·-]{1,3}))\1){19,400}[A-Za-z0-9_-](?![A-Za-z0-9])")  # \1: in one way only, or a row of dashes takes forever
 _TRY_CARDS = {"4242424242424242", "4111111111111111", "5555555555554444", "378282246310005", "4000056655665556", "4012888888881881", "5105105105105100"}
 
 

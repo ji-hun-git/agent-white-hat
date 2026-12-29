@@ -140,7 +140,8 @@ def _pieces(first: str, body: str, js: bool, taint) -> tuple[str, list[str]]:
 
 
 _LOGGED = lazy(r"\b(?:console|logger|logging|log|winston|pino)\.\w{1,12}\([^\n]{0,600}")  # written down, not looked at
-_JUDGED = (r"(?:\s*(?:\|\|[^\n=!]{0,20}|\?\?[^\n=!]{0,20}|\??\.(?:toLowerCase|lower|strip|trim|split|replace|rstrip|rsplit)\([^()\n]{0,40}\)(?:\[-?\d\])?|\)))*\s*(?:[!=]==?|(?:not\s+)?in\b|\??\.(?:endsWith|startsWith|endswith|startswith|match|includes)\()")
+_CLEANED = r"(?:\s*(?:\??\.(?:toLowerCase|lower|strip|trim|split|replace|rstrip|rsplit)\([^()\n]{0,40}\)(?:\[-?\d\])?|\)))*"
+_JUDGED = rf"{_CLEANED}(?:\s*(?:\|\||\?\?)[^\n=!]{{0,40}}?{_CLEANED})?\s*(?:[!=]==?|(?:not\s+)?in\b|\??\.(?:endsWith|startsWith|endswith|startswith|match|includes)\()"
 _LOOKS = r"\b\w*(?:has|includes|indexOf|test|some|every|lookup|resolve|isIP|getaddrinfo|gethostby|ip_address|match|search|[pP]rivate|[aA]llow|[bB]lock|[vV]alid|[cC]heck|[sS]afe|[pP]ublic|[iI]nternal|[pP]ermit|[tT]rust|[vV]erif|[aA]ssert|[eE]nsure)\w*\([^()\n]{0,80}"
 
 

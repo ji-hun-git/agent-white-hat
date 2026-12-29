@@ -323,7 +323,7 @@ MANY_REPEATS = 5
 
 def _repeats(pattern: str) -> int:
     """How many repeats of a pattern can match more than one length. A few are quick on the pieces a command is read in, whatever stands there."""
-    return len(re.findall(r"(?<!\\)[*+?]|\{\d*,\d*\}", re.sub(r"\\.|\[(?:\\.|[^\]])*\]|\(\?[:=!<P]", "x", pattern)))
+    return len(re.findall(r"(?<!\\)[*+?]|\{\d*,\d*\}", re.sub(r"\\.|\[(?:\\.|[^\]\\])*\]|\(\?[:=!<P]", "x", pattern)))
 
 
 def _finds(pattern: str, pieces: list[str]) -> bool | None:
@@ -752,7 +752,7 @@ def _reaches(host: str, texts: list[str]) -> bool:
     return False
 
 
-_FROM_LOCK = lazy(r"\b(?:npm|pnpm|yarn|bun)(?:\.cmd)?\s{1,9}(?:ci|i|install)\s{0,9}(?:-{1,2}[\w=-]{1,40}\s{0,9}){0,6}(?:$|[;&|\n])|(?:^|[;&|\n])\s{0,9}(?:yarn|bun)\s{0,9}(?:$|[;&|\n])|\b(?:uv\s{1,9}sync|poetry\s{1,9}install|pdm\s{1,9}(?:install|sync)|pipenv\s{1,9}(?:install|sync))\b"
+_FROM_LOCK = lazy(r"\b(?:npm|pnpm|yarn|bun)(?:\.cmd)?\s{1,9}(?:ci|i|install)(?:\s{1,9}-[\w=-]{1,41}){0,6}\s{0,9}(?:$|[;&|\n])|(?:^|[;&|\n])\s{0,9}(?:yarn|bun)\s{0,9}(?:$|[;&|\n])|\b(?:uv\s{1,9}sync|poetry\s{1,9}install|pdm\s{1,9}(?:install|sync)|pipenv\s{1,9}(?:install|sync))\b"
                   r"|\bpip[0-9.]*\s{1,9}install\s[^\n;&|]{0,300}?-r\s{0,3}([^\s;&|]{1,300})")
 
 

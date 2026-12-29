@@ -133,7 +133,7 @@ def _module(state: State, name: str, base: str) -> str | None:
 
 _ATTR = lazy(r"(?m)^[^\S\n]*[\w.-]{1,40}[^\S\n]*=[^\S\n]*attr:[^\S\n]*([\w.]{1,200})|\battr[^\S\n]*=[^\S\n]*[\"']([\w.]{1,200})[\"']")
 _PLUGIN = lazy(r"(?<![\w-])-p(?:[^\S\n]*|[\"'][^\S\n]*,[^\S\n]*[\"'])(?!no:)([A-Za-z_][\w.]{1,200})")
-_ENTRY = lazy(r"(?m)^\[(?:project\.entry-points\.[\"']?pytest11[\"']?|tool\.poetry\.plugins\.[\"']?pytest11[\"']?|pytest11)\][^\n]*\n((?:[^\[\n][^\n]*\n?|\n){1,40})")
+_ENTRY = lazy(r"(?m)^\[(?:project\.entry-points\.[\"']?pytest11[\"']?|tool\.poetry\.plugins\.[\"']?pytest11[\"']?|pytest11)\][^\n]*\n((?:[^\[\n][^\n]*(?:\n|\Z)|\n){1,40})")
 
 
 def named_code(state: State, f: File) -> None:
