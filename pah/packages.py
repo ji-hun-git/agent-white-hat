@@ -9,6 +9,7 @@ import posixpath
 import re
 import shlex
 
+from .goeson import git_hook
 from .lazyre import lazy
 from .model import bump, rule
 from .names import R_LOOKALIKE, lookalike, lookalike_severity, normalize, requirement_names
@@ -255,8 +256,16 @@ def package_json(state: State, f: File) -> None:
                 state.mark_autoexec(rel, "git hook installed by husky (runs on commit)")
                 if rel.count("/") == husky_dir.count("/") + 1:
                     state.surface("husky git hook", rel, "git commit / push after npm install")
+    given = "" if in_node_modules else "\n".join(str(scripts.get(s, "")) for s in ("preinstall", "install", "postinstall", "prepare", "prepublish"))
+    for m in _GIVEN_TO_GIT.finditer(given):  # "prepare": "git config core.hooksPath .githooks"
+        folder = posixpath.normpath(posixpath.join(f.dir, m.group(1)))
+        for rel in state.files:
+            if posixpath.dirname(rel) == folder and git_hook(rel):
+                state.mark_autoexec(rel, "git hook in the folder that npm install gives to git (runs on commit)")
+                state.surface("git hook", rel, "git commit / push after npm install")
 
 
+_GIVEN_TO_GIT = lazy(r"\bcore\.hooksPath[= ]{1,3}[\"']?((?:\./)?[\w.-]{1,60}(?:/[\w.-]{1,60}){0,5})", re.I)
 ALLOWED_GYP = lazy(r"<!@?\(\s*node\s+-[pe]\s+\\?[\"']require\(\\?['\"][\w@/.-]+\\?['\"]\)(?:\.\w+)*\\?[\"']\s*\)"
                    r"|<!@?\(\s*pkg-config\s+[-\w\s.]+\)|<!@?\(\s*node\s+-[pe]\s+\\?[\"']process\.\w+(?:\.\w+)*\\?[\"']\s*\)")
 

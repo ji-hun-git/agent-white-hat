@@ -15,9 +15,9 @@ from bisect import bisect_right
 from functools import lru_cache
 
 from .cmdread import _ASSIGN, _A_SHELL, _MESSAGE, _PRINTS, Command, Script, Word, _alone, _flat, document_in, put_into, script_of, touched
-from .lazyre import lazy
+from .lazyre import lazy, once
 from .places import runs_later, tidy
-from .shellfold import _READS_STDIN
+from .shellfold import _CARET_ENDS, _READS_STDIN
 
 _DOCUMENT = lazy(r"\.(?:md|mdx|markdown|txt|rst|adoc|html?|org|tex)$|(?:^|/)(?:README|LICENSE|CHANGELOG|CONTRIBUTING|NOTES)$", re.I)
 _POWERSHELL = {"powershell", "pwsh"}
@@ -192,9 +192,9 @@ class _Uses:
         """Whether something is done with a file that has been written other than looking at it or keeping it. seen: the names it had before."""
         from fnmatch import fnmatchcase
 
-        if self.whatever or len(seen) > 5:
-            return True
         at, _, name = path.replace("\\", "/").rpartition("/")
+        if self.whatever or len(seen) > 5 or not name:
+            return True
         folders = {tidy(at or ".", writers[-1].cwd)} if writers else set()
         for cmd, line in self.naming(name):
             if any(cmd is w for w in writers):
@@ -353,6 +353,8 @@ class _Flow:
     # ---------------------------------------------------------------- what a line does
 
     def kind(self, step) -> tuple[str, list[tuple[int, int]] | None]:
+        from .psread import _apart
+
         other = ("other", None)
         if step.method:
             if step.method == "writes" and (path := self.path_of(step.path)):
@@ -365,7 +367,7 @@ class _Flow:
                 continue
             if part.called and (len(part.words) > 1 or not part.words[0].block or part is not step.line[0]) or kind == "ends" and self.reader.named(part) != "out-null":  # nothing comes behind what puts a text away
                 return other
-            words, taken = [], iter(part.words)
+            words, taken = [], iter(_apart(part.words) if self.reader.starts(part) else part.words)  # -Path:a.ps1
             for w in taken:
                 if ">" in w.sign and "&" not in w.sign[1:]:  # @'...'@ > README.md
                     if (to := next(taken, None)) is None:
@@ -486,7 +488,7 @@ class _Theirs:
         from .psread import _NotPowerShell, _Reader, _TooDeep
 
         self.raw = [i for i, c in enumerate(text) if c != "\r" or text[i + 1:i + 2] != "\n"] if "\r\n" in text else None  # its places in the text as it was given
-        self.text = text.replace("\r\n", "\n")
+        self.text = text.replace("\r\n", "\n").replace("\r", "\n")
         self.it: _Reader | None = _Reader(self.text)
         try:
             self.it.statements("", 0)
@@ -573,6 +575,12 @@ def _goes(cmd: Command, line: list[Command], k: int, around: dict[int, tuple], s
     return out if shown or not on else None
 
 
+def _sent(prog: str, before: str, w: Word) -> bool:
+    """git commit -m '...', gh pr create --body '...': a text that is only passed on. before: the word in front of it."""
+    return prog in _TELLS and bool(before in _MESSAGE or prog in ("gh", "glab") and before in ("-t", "-b", "-n") or prog == "git" and re.fullmatch(r"-[a-z]{0,4}m", before)
+                                   or re.match(r"--[a-z]+(?==)", w.text) and w.text.split("=")[0] in _MESSAGE)
+
+
 def _told_here(text: str, script: Script, around: dict[int, tuple], a: int, b: int) -> bool:
     """Whether a Unix shell too sees only a quoted text in this place, and does nothing with it: for what PowerShell only writes down."""
     if (found := script.at(a)) is None:
@@ -586,8 +594,10 @@ def _told_here(text: str, script: Script, around: dict[int, tuple], a: int, b: i
     if last - first != b - a or " " in marks[first:last]:
         return False
     set_there = len(cmd.words) > 1 and cmd.words[0].text[:1] == "$" and cmd.words[1].text in ("=", "+=")  # $x = '...'
-    if not cmd.words or not (w is cmd.words[0] or cmd.program in _SAID_THERE or set_there):
+    if not cmd.words or not (w is cmd.words[0] or set_there or cmd.program in _SAID_THERE):
         return False
+    if cmd.program in _TELLS and w is not cmd.words[0] and not _sent(cmd.program, next((x.text for x, y in zip(cmd.words, cmd.words[1:], strict=False) if y is w), ""), w):
+        return False  # git clone 'ext::sh -c id'
     behind = [*line[k + 1:], *(c for outer, n in around.get(id(cmd), ()) for c in outer[n + 1:])]
     return not any(c.group is not None or "xargs" in c.wrapped or c.program not in _SAID_THERE for c in behind) and not any(c.program in script.functions for c in (cmd, *behind))
 
@@ -703,8 +713,7 @@ class _Names:
         if not reads and not (prog in _PRINTS and not (args and args[0].text.startswith("-v"))):
             n = next((n for n, x in enumerate(args) if x is w), 0)
             before = args[n - 1].text if n else ""
-            sent = prog in _TELLS and (before in _MESSAGE or prog in ("gh", "glab") and before in ("-t", "-b", "-n") or prog == "git" and re.fullmatch(r"-[a-z]{0,4}m", before) or re.match(r"--[a-z]+(?==)", w.text) and w.text.split("=")[0] in _MESSAGE)
-            return [] if sent else None
+            return [] if _sent(prog, before, w) else None
         return _goes(cmd, line, k, self.around, self.script, self.shown, reads)
 
     def spans(self, uses) -> tuple[list[tuple[int, int]], list[str]]:
@@ -840,10 +849,12 @@ def _spans(text: str, shell: str, cwd: str, depth: int) -> tuple[list[tuple[int,
     return [*out, *mine], wrote, files
 
 
-@lru_cache(maxsize=64)
+@once
 def written_down(text: str, shell: str = "", cwd: str = "") -> tuple[str, dict[str, str]]:
     """The command with what it only writes down blanked out, and the texts it puts into files, by their paths."""
     spans, wrote, _ = _spans(text, shell, cwd, 0) if "<<" in text or "'" in text or '"' in text or shell == "powershell" else ([], {}, [])
+    if spans and not shell and "^" in text and not all(any(a <= m.start() < b for a, b in spans) for m in _CARET_ENDS.finditer(text)):
+        return text, {}  # lines that end in a caret are cmd's, which has other ideas of what a text is
     out, done = [], 0
     for begin, end in sorted(spans):
         if begin >= done:

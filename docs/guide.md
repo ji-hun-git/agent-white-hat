@@ -337,7 +337,7 @@ The scanner and the guard run on Linux, macOS and Windows with Python 3.10 to 3.
 second engine runs on Node.js 18 to 24, Bun and Deno.
 
 A security tool that asks for a compiler, a package manager or a download of a binary asks for the kind of trust it is there to question. Python is on most of these machines already, and what
-runs is the text you can read here, with no package besides. The price is start-up time: a hook answers in about 115 ms on a Windows desktop (200 ms before the work on it, measured side by side), some 25 ms of it for starting Python. Large folders are scanned on all processor cores.
+runs is the text you can read here, with no package besides. The price is start-up time: a hook answers in about 110 ms on a Windows desktop (178 ms before the work on it, measured side by side), some 25 ms of it for starting Python. Large folders are scanned on all processor cores.
 A rewrite in Go or Rust would save some tens of milliseconds per step and cost that property, so we made the slow parts fast instead. The web guard sits in the path of every
 request, which is why it has an engine of its own in JavaScript.
 
@@ -404,7 +404,8 @@ list of known malicious releases.
 - The antivirus check uses the engine you have; with none installed it says so instead of passing.
 - The list of known malicious releases is as recent as the release that shipped it (its date is in
   `pah/data/compromised.json`); `--online` asks OSV about newer ones.
-- Scanning this repository gives WARN with ten findings, none of them high. Three are `bench/live_drill.py`, which starts
-  Claude Code and Codex with approvals off, as that drill tests (in a throwaway home folder, against inert repositories);
-  four are lines of the scanner that spell out an attack to recognize it; three are tests that hand injected orders to the
-  checks. The trap corpus and the red team's samples live in `fixtures` folders and are recognized as data.
+- Scanning this repository gives WARN with eleven findings, none of them high. Three are `bench/live_drill.py`, which
+  starts Claude Code and Codex with approvals off, as that drill tests (in a throwaway home folder, against inert
+  repositories); six are lines of the scanner, which spell out an attack to recognize it or act differently in CI; two are
+  tests that hand injected orders to the checks. The trap corpus and the red team's samples live in `fixtures` folders and
+  are recognized as data.

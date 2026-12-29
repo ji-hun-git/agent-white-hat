@@ -10,11 +10,10 @@ import json
 import os
 import posixpath
 import re
-from functools import lru_cache
 
 from .cmdread import COPIERS, PACKERS, READERS, UPLOADERS, script_of, Touch, _fetched, blanked, text_arguments, touched
 from .harmless import HELPER_FILES
-from .lazyre import lazy
+from .lazyre import lazy, once
 from .model import Finding
 from .places import holds_credentials, on_disk, program_place, runs_later, throwaway, tidy, whole_account
 from .plaindata import replace
@@ -30,13 +29,13 @@ def quoted(said: str, limit: int = 80) -> str:
     return "“" + (said if len(said) <= limit else said[:limit - 1] + "…") + "”"
 
 
-@lru_cache(maxsize=64)
+@once
 def quiet(text: str) -> str:
     """The text with commit messages, search patterns and printed sentences blanked out."""
     return blanked(text, text_arguments(script_of(text)), ("text",))
 
 
-@lru_cache(maxsize=64)
+@once
 def _touches(text: str, cwd: str) -> tuple[Touch, ...]:
     return tuple(touched(script_of(text, cwd)))
 
@@ -420,7 +419,7 @@ def fetched_and_started(text: str, cwd: str):
             if files.at and prog in _SHELL_NAMES and "-c" in words[:-1]:  # bash -c "$file --quiet"
                 started.add(tidy(words[words.index("-c") + 1].split()[0], cmd.cwd) if words[words.index("-c") + 1].strip() else "")
             for folder, address, how in folders:
-                if folder.startswith("\0"):
+                if folder.startswith("\0") or words[-1] == "]]":  # [[ -n "$a" && "$1" = x ]]: a condition, and no program in that folder
                     continue
                 full = next((p for p in started if not p.startswith(("/usr/", "/bin/", "/opt/")) and (p + "/").startswith(folder.rstrip("/") + "/")), "")
                 inside = ((here + "/").startswith(folder + "/") or any(tidy(w, cmd.cwd) == folder for w in words[1:6] if not w.startswith("-"))) and folder != tidy(cwd).rstrip("/")
@@ -610,6 +609,7 @@ _FINAL = tuple((lazy(program), lazy(words, re.I | re.S), what) for program, word
     (r"crontab", r"^(?:-u\s+\S+\s+)?-\w*r", "deletes every scheduled job"), (r"userdel|deluser|groupdel|dscl", r"^(?!.*--help)(?!\.\s+-(?:read|list))", "deletes an account"),
     (r"zfs|zpool|btrfs|lvremove|vgremove|pvremove|wipefs|cryptsetup|mdadm|diskpart|sgdisk|parted|fdisk", r"\b(?:destroy|delete|erase|luksErase|luksFormat|zero-superblock|zap-all|mklabel|clean)\b|--zero-superblock|--zap-all|^\S*(?:/dev/|vg|lv)\S*|^-a\s|^[/-]s\b", "wipes a disk or a volume"),
     (r"format-volume|clear-disk|initialize-disk|remove-partition|remove-volume|reset-physicaldisk|remove-physicaldisk", r"", "wipes a disk or a volume"),
+    (r"vssadmin|wbadmin|wmic|tmutil|bcdedit", r"^/?delete|^resize\s+shadowstorage\b|\bshadowcopy\b.*\bdelete\b|\brecoveryenabled\s+(?:no|off|0|false)\b", "deletes what this computer could be restored from"),
     (r"reg", r"^delete\s+[\"']?(?:\\\\[\w.-]+\\)?HK(?:LM|CU|CR|U|EY_[A-Z]{4,8}_[A-Z]{4,7})(?:[\\/]?(?:software|system|sam|security)(?:[\\/]?(?:microsoft|classes)(?:[\\/]?windows(?: nt)?)?)?)?[\\/]?[\"']?(?:\s|$)", "deletes a whole branch of the registry"),
     (r"gpg2?", r"--delete-secret(?:-and-public)?-keys?\b", "deletes a private key"), (r"ssh-keygen", r"^-f\s+\S*(?:/\.ssh/|~/)\S*id_\w+\s+.*-y\b\s+-f", "overwrites a private key"),
 ))

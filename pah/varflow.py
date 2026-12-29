@@ -12,7 +12,7 @@ from functools import lru_cache
 from types import SimpleNamespace
 
 from .cmdread import Command, DEEPEST, _inner, Script, script_of, Word
-from .lazyre import lazy
+from .lazyre import lazy, once
 from .shellnames import _EXPANSION, _PRINTED, _expand, _printed, _quoted
 
 _MAY_BE = lazy(r"(?<![\w$.-])[A-Za-z_]\w*(?:\[\w{1,20}\])?\+?=|\bread\b|\bprintf\s+-v\b|\bunset\b")
@@ -381,12 +381,12 @@ def _several(puts: list) -> dict[str, int]:
     return out
 
 
-def _put(text: str, begin: int, end: int, puts: list, chosen: dict[str, int], one_line: bool = False) -> str:
-    """A piece of the text with a value for each use in it. chosen: which one, by name."""
+def _put(text: str, begin: int, end: int, puts: list, chosen: dict[str, int], one_line: bool = False, plain: bool = False) -> str:
+    """A piece of the text with a value for each use in it. chosen: which one, by name. plain: only values that name nothing unknown."""
     pieces, last, size = [], begin, 0
     for at, upto, said, mark, name in puts:
         value = said[min(chosen.get(name, 0), len(said) - 1)]
-        if at < last or value is None or one_line and "\n" in value:
+        if at < last or value is None or one_line and "\n" in value or plain and ("$" in value or "`" in value):
             continue
         size += len(value)
         if size > 100_000:  # names that name each other many times over
@@ -410,8 +410,10 @@ def filled_in(text: str) -> list[str]:
     return list(out)
 
 
+@once
 def by_line(text: str) -> list[tuple[str, list[str]]]:
-    """Each line of a script with what its variables hold there, and what else the line may be."""
+    """Each line of a script with the values in it that are known to the last letter, and all that the line may say: first as the shell
+    comes to it, a value that names something unknown (`$HOME/.x`) included, then what else its names may hold. [] where nothing is filled in."""
     lines, flow = text.split("\n"), _followed(text)
     out: list[tuple[str, list[str]]] = [(line, []) for line in lines]
     begins = list(itertools.accumulate((len(line) + 1 for line in lines), initial=0))
@@ -422,7 +424,7 @@ def by_line(text: str) -> list[tuple[str, list[str]]]:
         said = [_put(text, begins[n], begins[n + 1] - 1, puts, dict(zip(names, row, strict=True)), one_line=True)
                 for row in _each_with_each(tuple(names.values()), KEPT if size < 2_000_000 else 1)]
         size += sum(map(len, said))
-        out[n] = said[0], list(dict.fromkeys(said[1:]))
+        out[n] = _put(text, begins[n], begins[n + 1] - 1, puts, {}, one_line=True, plain=True), list(dict.fromkeys(said))
     return out
 
 

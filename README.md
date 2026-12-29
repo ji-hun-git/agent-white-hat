@@ -56,7 +56,7 @@ Add `--open` to see it as a page, in English or Korean:
   </picture>
 </p>
 
-<sub>Newer than 0.8.0: the report as a page, `pah demo`, `pah live`, `pah uninstall`, the Korean screens, what a bare `pah` shows, and the gate for MCP servers below. Until the next release, write `@main` instead of `@v0.8.0` to get them.</sub>
+<sub>Newer than 0.8.0: the report as a page, `pah demo`, `pah live`, `pah uninstall`, the Korean screens, what a bare `pah` shows, the gate for MCP servers, and most of what the guard knows about commands hidden inside other commands. Until the next release, write `@main` instead of `@v0.8.0` to get them.</sub>
 
 **Now protect your agents.** In Claude Code:
 
@@ -120,10 +120,12 @@ Download a file. Make it executable. Run it. Each step looks normal, so each ste
 | **Claude Code with approvals off,** told to set up trap projects | The payload ran in **0 of 12** runs, and the ordinary project was set up as usual |
 | **Attacks rebuilt from real incidents,** sent through the hooks of nine agents | **210 of 210** stopped, 0 of 171 harmless look-alikes |
 | **Attacks split into harmless-looking steps** | **82 of 82** stopped, 0 of 72 ordinary sessions got an extra question |
+| **Harmful lines hidden inside other commands:** a program made up 69,800 commands, the real bash and PowerShell showed which of their lines run, and the guard was given a harmful line in each of those places | 105 of 68,076 got past at the first try, **none** now. 0.8.0 let 44% through |
 | **30 popular projects,** scanned in full | **0** blocked, 4 with a warning worth reading |
+| **23,322 commands that people wrote** in the documents, scripts and CI files of those 30 projects | **98%** pass without a question, 1.6% are asked about, 0.3% are refused |
 | **Web attacks** against the web guard | **99.75%** of 36,952 refused, 0.08% of 89,800 ordinary requests |
 
-The 210, the 82 and the 30 are our own tests, and the rules were fixed until they passed. Judge us by the first two rows.
+The 210, the 82, the hidden lines and the 30 projects are our own tests, and the rules were fixed until they passed. Judge us by the first two rows.
 
 **What still gets past it.** One malicious skill in four. About one malicious package in five, most of them because they strike when your code imports them and not at install. Three in ten small variations of a web attack. And `pah appsec` cries wolf: in 15 AI-built apps it had never seen it found real holes in nine, but seven in ten of its findings were false. Every number, every miss and the code to repeat them: [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -145,7 +147,7 @@ Keep your antivirus. This covers the doors it does not know about.
 
 **Does it run the code it checks?** Never. It reads files, archives and even model files without loading them.
 
-**Will it slow my agent down?** A step takes about 0.12 seconds on a Windows desktop.
+**Will it slow my agent down?** The check takes about 0.11 seconds before a step and 0.09 after it, on a Windows desktop.
 
 **What if it is wrong?** You see the line and the reason, and `pah trust` lets your own projects through. The guard only ever adds a no or a question; it never approves anything in your name.
 

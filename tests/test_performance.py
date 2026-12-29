@@ -93,18 +93,18 @@ class Hooks(unittest.TestCase):
 
 class Growth(unittest.TestCase):
     def assertLinear(self, fn, text: str, small: int = 50_000, factor: int = 8):
-        """In the time this process was given: other work on the computer must not make one of the two look slow."""
+        """The same text in pieces and as a whole, so that both hold the same: what grows with the square takes the whole eight times as long. In the time this process
+        was given: other work on the computer must not make one of the two look slow."""
         def spent(given: str) -> float:
             started = time.process_time()
             fn(given)
             return time.process_time() - started
 
-        little, large = grown(text, small), grown(text, small * factor)
-        fn(little)  # warm caches and imports
-        base = min(spent(little) for _ in range(2))
-        took = spent(large)
-        self.assertLess(took, max(1.0, base * factor * 3), f"{base:.3f}s for {small:,} chars, {took:.3f}s for "
-                                                           f"{small * factor:,}")
+        whole = grown(text, small * factor)
+        fn(whole[:small])  # warm caches and imports
+        parts = sum(spent(whole[n * small:(n + 1) * small] + " " * (n + 1)) for n in range(factor))  # the blanks: a text that was seen before is not read again
+        took = spent(whole)
+        self.assertLess(took, max(1.0, parts * factor / 2), f"{parts:.3f}s for {factor} pieces of {small:,} chars, {took:.3f}s for the whole")
 
     def test_scanning_code(self):
         # About 6 s a megabyte for code that names every attack (this tool's own source), 5 s for ordinary code.
@@ -120,8 +120,9 @@ class Growth(unittest.TestCase):
                                                 record=False)
         self.assertLinear(heredoc, CODE, small=10_000)
         judged = lambda t: guard.check_command(t, "", scan_repos=False, record=False)  # noqa: E731
-        for inside in ("function f { ", "x (", "x (a) ", "eval 'a' ; ", "cmd /c ", "sed 's/x/y/e' z; "):  # commands inside commands
-            self.assertLinear(judged, inside, small=12_000)
+        for inside in ("function f { ", "x (", "x (a) ", "eval 'a' ; ", "cmd /c ", "sed 's/x/y/e' z; ", '"\n'):  # commands inside commands, and thousands of short ones
+            # Windows ends a command line at 32,767 characters. The forms of a longer one that is all commands inside commands no longer fit into what lazyre.once() keeps.
+            self.assertLinear(judged, inside, small=4_000 if inside == "cmd /c " else 12_000)
         self.assertLinear(installs, "npm i left-pad@1.3.0 && pip install requests==2.31.0 && cargo install ripgrep; ")
 
     def test_inspecting_tool_output(self):
@@ -240,7 +241,8 @@ class Patterns(unittest.TestCase):
                     ("pah.webguard", "_LINE_COMMENT"),  # text that ends with a line break, so that none of its starts runs to the end in vain
                     ("pah.text", "_COMMENT_START")}  # a table: its patterns are tried at one place each
     # Used with match or fullmatch only: they never look for a place to start.
-    ANCHORED = {("pah.gatewords", "_AFTER_IT"), ("pah.gatewords", "_IN_ONE_WORD"), ("pah.effects", "_READ_LATER"), ("pah.psread", "_TO_SINGLE"), ("pah.cmdread", "_COPROC"), ("pah.cmdread", "_TEXT_ALONE"), ("pah.cmdread", "_BLOCK"), ("pah.cmdread", "_ENDS_WITH"), ("pah.psread", "_THE_PATH"), ("pah.varflow", "_SETS"),
+    ANCHORED = {("pah.goeson", "_TICK_IS_THE_SIGN"), ("pah.goeson", "_SKIPPED"), ("pah.psread", "_ADDS"), ("pah.psread", "_READS_CODE"), ("pah.psread", "_FOR"), ("pah.psread", "_ONE_MORE"), ("pah.psread", "_PIPE_BELOW"),
+                ("pah.gatewords", "_AFTER_IT"), ("pah.gatewords", "_IN_ONE_WORD"), ("pah.effects", "_READ_LATER"), ("pah.psread", "_TO_SINGLE"), ("pah.cmdread", "_COPROC"), ("pah.cmdread", "_TEXT_ALONE"), ("pah.cmdread", "_BLOCK"), ("pah.cmdread", "_ENDS_WITH"), ("pah.varflow", "_SETS"),
                 ("pah.cmdread", "_NAMES_A_BLOCK"), ("pah.loops", "_IN_BRACKETS"), ("pah.shellfold", "_PS_OPTION"), ("pah.shellnames", "_DOCUMENT_ENDS"), ("pah.appsec", "_STRINGS_PY"), ("pah.appsec", "_NO_PAGE"), ("pah.frameworks", "_METHOD"), ("pah.frameworks", "_ACTION"), ("pah.tongues", "_NO_HEAD"), ("pah.tongues", "_ITEM_LINE"), ("pah.codectx", "_COMMAND_STRING"), ("pah.surfaces.instructions", "_SHELL_STRING"), ("pah.shields", "EXACT"),
                 ("pah.surfaces.instructions", "_THEN_REFUSES"), ("pah.surfaces.instructions", "_DELETES_IN"), ("pah.surfaces.instructions", "_HONEST"),
                 ("pah.patterns", "_TEMPLATE_HOST"), ("pah.policy", "CODE_HOST"), ("pah.patterns", "INLINE_PROGRAM"), ("pah.patterns", "_IN_PROJECT_HOOKS"),

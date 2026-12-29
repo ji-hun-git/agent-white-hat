@@ -191,8 +191,9 @@ _INTO_A_SHELL = lazy(r"\|\s{0,9}(?:(?:sudo|env|exec|command|nohup)\s{1,9})?(?:[\
 _MAY_BE_A_SCRIPT = lazy(r"(?:^|/)[^/]*\.(?:sh|bash|zsh|ksh|command|md|markdown|txt|text|rst|adoc|log|conf|tmp|bak)$|(?:^|/)[^/.]+$", re.I)
 
 
-def _read_and_run(text: str, cwds: list[str], wrote: set[str]) -> list[tuple[str, str, str]]:
-    """(path, language, "shell" | "code" | "escape") of the session's files that a command turns into a program without naming a launcher."""
+def _read_and_run(text: str, cwds: list[str], wrote: set[str], paths: dict[tuple[str, str], str]) -> list[tuple[str, str, str]]:
+    """(path, language, "shell" | "code" | "escape") of the session's files that a command turns into a program without naming a launcher.
+    paths: where each word leads as a path, once it was worked out. The forms of one command hold the same words."""
     from .behavior import _norm_path
     from .places import HERE, tidy
 
@@ -208,14 +209,15 @@ def _read_and_run(text: str, cwds: list[str], wrote: set[str]) -> list[tuple[str
     out = []
     for cwd in cwds:
         for name in names:
-            path = _norm_path(tidy(name, cwd), cwd)
+            if (path := paths.get((name, cwd))) is None:
+                path = paths[name, cwd] = _norm_path(tidy(name, cwd), cwd)
             if path in wrote and path not in [p for p, _, _ in out]:
                 out.append((path, *kinds[0]))
     return out
 
 
-def started(texts: list[str], cwd: str, wrote: set[str], now: dict[str, str] | None = None) -> list[Started]:
-    """The files among `wrote` that a command starts. now: text the same command puts into a file before it starts it."""
+def started(texts: list[str], cwd: str, wrote: set[str], now: dict[str, str] | None = None, paths: dict[tuple[str, str], str] | None = None) -> list[Started]:
+    """The files among `wrote` that a command starts. now: text the same command puts into a file before it starts it. paths: see _read_and_run()."""
     from fnmatch import fnmatchcase
 
     from .behavior import _norm_path
@@ -226,6 +228,7 @@ def started(texts: list[str], cwd: str, wrote: set[str], now: dict[str, str] | N
 
     out: dict[str, Started] = {}
     now = now or {}
+    paths = {} if paths is None else paths
 
     def add(name: str, path: str, language: str, text: str, given: tuple[str, ...]) -> None:
         if text and path not in out:
@@ -255,7 +258,7 @@ def started(texts: list[str], cwd: str, wrote: set[str], now: dict[str, str] | N
                     behind = behind[1:]
                 add(posixpath.basename(path), path, language, now.get(path) or _script_text(path, cwd), (*behind[:20], *fed))
         where = list(dict.fromkeys([cwd, *(cmd.cwd for cmd, _, _ in script_of(text, cwd).each if cmd.cwd)]))[:6]
-        for path, language, kind in _read_and_run(text, where, wrote):
+        for path, language, kind in _read_and_run(text, where, wrote, paths):
             said = now.get(path) or _script_text(path, cwd)
             if path in out or not said:
                 continue
@@ -354,6 +357,7 @@ def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
     now: dict[str, str] = {}
     typed: dict[str, str] = {}
     parts: dict[str, list[str]] = {}
+    paths: dict[tuple[str, str], str] = {}
 
     def puts(texts: list[str]) -> None:
         for t in touches(texts, cwd):
@@ -385,7 +389,7 @@ def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
             decision.stricter("ask", f"agent-white-hat: {posixpath.basename(path)[:80]}, which this session wrote, {why}")
     while todo:
         _, texts, depth = todo.pop(0)
-        for s in [*started(texts, cwd, wrote, now), *(_perhaps_started(said, cwd, now, typed, pages) if not depth else ())]:
+        for s in [*started(texts, cwd, wrote, now, paths), *(_perhaps_started(said, cwd, now, typed, pages) if not depth else ())]:
             key = f"{s.path}#{s.name}#{' '.join(s.given)}"
             if key in done or len(done) > 12:
                 continue

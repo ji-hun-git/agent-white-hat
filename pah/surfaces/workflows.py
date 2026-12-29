@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ..goeson import either_way
 from ..hosts import classify_host, host_of, is_local, key_owner, own_service
 from ..lazyre import lazy
 from ..model import rank
@@ -287,9 +288,9 @@ def _body_leaks(state: State, text: str, blocks: list[tuple[int, str]], secrets:
     no known service. A token in a header is how every service is called; a token as the content is a delivery."""
     best = None
     joined: list[tuple[int, str]] = []
-    for line, body in blocks:  # a command goes on after a backslash
-        if joined and joined[-1][1].endswith("\\"):
-            joined[-1] = (joined[-1][0], joined[-1][1][:-1] + " " + body.strip())
+    for line, body in blocks:  # a command goes on after a backslash, and after a pipe
+        if joined and joined[-1][1].endswith(("\\", "|")):
+            joined[-1] = (joined[-1][0], joined[-1][1].rstrip("\\") + " " + body.strip())
         else:
             joined.append((line, body.rstrip()))
     for line, body in joined:
@@ -321,7 +322,7 @@ def _secret_in_body(state: State, f: File, text: str, blocks: list[tuple[int, st
         state.add(R_CI_SECRETS, severity, f.rel, line, f"a step sends {what} to {host}", next((b.strip() for n, b in blocks if n == line), ""), "config")
         return True
     steps = "\n".join(re.sub(r"^\s*(?:-\s*)?run:\s*[|>]?[-+]?\s*", "", body) for _, body in blocks)
-    for severity, at, message in leaks_in_shell(steps, "code") if len(steps) < 200_000 else ():
+    for severity, at, message in [found for one in either_way(steps) for found in leaks_in_shell(one, "code")] if len(steps) < 200_000 else ():
         if severity == "high":
             line = blocks[min(steps.count("\n", 0, at), len(blocks) - 1)][0]
             state.add(R_CI_SECRETS, "high", f.rel, line, f"a step {message}", next((b.strip() for n, b in blocks if n == line), ""), "config")
@@ -329,7 +330,7 @@ def _secret_in_body(state: State, f: File, text: str, blocks: list[tuple[int, st
     return False
 
 
-_CI_LINE = lazy(r"^\s*(?:-\s+)?(?:(?:script|run|command|bash|powershell|pwsh|sh|bat|before_script|after_script|install)\s*(?:[:(]\s*)?)?[|>]?[-+]?\s*")
+_CI_LINE = lazy(r"^\s*(?:-\s+)?(?:(?:script|run|command|bash|powershell|pwsh|sh|bat|before_script|after_script|install)(?:\s*[:(]\s*|\s+(?=['\"])))?(?:[|>][-+]?(?=\s*$)|[-+](?=\s))?\s*")
 
 
 def _ci_command(line: str) -> str:
@@ -339,6 +340,8 @@ def _ci_command(line: str) -> str:
     if rest[:1] in ("'", '"') and rest[-1:] == rest[:1]:
         rest = rest.strip(rest[0])
     return rest
+
+
 _CI_SECRET = lazy(r"(?i)^(?!CI_(?:COMMIT|PIPELINE|PROJECT|JOB_(?:ID|NAME|URL)))\w*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY|ACCESS_KEY|CREDENTIAL)\w*$")
 
 

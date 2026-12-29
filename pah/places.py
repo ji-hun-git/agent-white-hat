@@ -16,7 +16,7 @@ from .lazyre import lazy
 
 _HOME_NAMES = lazy(r"^(?:~(?=/|$)|\$HOME(?=/|$)|\$\{HOME\}|\$env:(?:USERPROFILE|HOME)(?=/|$)|%USERPROFILE%|%HOMEDRIVE%%HOMEPATH%|/home/[^/]+|/Users/(?!Shared(?:/|$))[^/]+|/root(?=/|$)|/var/root(?=/|$)"
                    r"|[A-Za-z]:/+Users/(?!Public(?:/|$)|Default(?:/|$))[^/]+)", re.I)
-_TEMP_NAMES = lazy(r"^(?:\$\{?(?:TMPDIR|TMP|TEMP)\}?|%TE?MP%|\$env:TE?MP)(?=/|$)", re.I)
+_TEMP_NAMES = lazy(r"^(?:\$\{?(?-i:TMPDIR|TMP|TEMP)\}?|%TE?MP%|\$env:TE?MP)(?=/|$)", re.I)  # ${tmpdir} is a name that a script gave
 
 _APPDATA = lazy(r"^(?:\$env:|\$\{env:|%)(LOCAL)?APPDATA(?:%|\})?(?=/|$)", re.I)
 # What Windows itself calls them: $env:SystemRoot, %windir%, and $USERPROFILE in Git Bash
@@ -127,6 +127,8 @@ def tidy(path: str, cwd: str = "") -> str:
     p = _HOME_NAMES.sub("~", p, count=1)
     if not p.startswith(("/", "~", "$", "%")) and cwd and not re.match(r"(?i)(?:[a-z]|HK\w{1,3}|env|alias|variable|function):(?:/|$)|Registry::", p):
         p = posixpath.join(tidy(cwd), p)
+        if _ON_WINDOWS and p[:1] == "/" and (drive := _DRIVE.match(p)):  # cd /c; rm -rf *
+            p = drive.group(1).upper() + ":" + p[drive.end():]
     tail = p.endswith("/") and len(p) > 1
     home = home_folder()
     if p[:2] == "~/" and ".." in p and len(home) > 3:  # ~/../.. leaves the home folder

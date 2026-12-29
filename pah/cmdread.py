@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import re
 import shlex
+from bisect import bisect_right
 from collections import Counter
 from functools import lru_cache
+from itertools import accumulate
 
-from .lazyre import lazy
+from .lazyre import lazy, once
 from .places import _ON_WINDOWS, holds_credentials, runs_later, tidy
 from .plaindata import dataclass, field
 from .shellnames import _escaped, with_arguments
@@ -386,7 +388,8 @@ class _Reader:
                 self.unwrap(cmd)
                 line.append(cmd)
                 if not pipe and len(line) == 1 and cmd.program in _CD:
-                    folder = next((w.text for w in cmd.args if not w.text.startswith("-") or w.text == "-"), "~")
+                    said = [w.text for w in cmd.args if not w.text.startswith("-") or w.text == "-"]
+                    folder = next(iter(said[len(said) > 1 and said[0].lower() == "/d":]), "~")  # cd /d %USERPROFILE%; cd /d alone is a drive for Git Bash
                     if folder != "-" and (len(self.cwd) < 1024 or re.match(r"[/~$%\\]|[A-Za-z]:|\.\.", folder)):  # a folder deeper than that is a trick to make this slow
                         self.cwd = tidy(folder, self.cwd if len(self.cwd) < 4096 else "/")  # no system has a longer path
             if not pipe and line:
@@ -401,6 +404,10 @@ class _Reader:
                 continue
             c = s[self.i]
             if c == "\n":
+                if line and not (cmd.words or cmd.group is not None or cmd.redirs or cmd.sets):  # a | goes on in the next line
+                    self.newline()
+                    cmd.start = self.i
+                    continue
                 finish()
                 self.newline()
             elif s.startswith(("&&", "||", ";;", ";&"), self.i):
@@ -504,8 +511,8 @@ class _Reader:
         if op in (">&", "<&") and re.match(r"[\d-]", s[self.i:self.i + 1]):
             self.i += 1
             return
-        sp = _SPACE.match(s, self.i)
-        self.i = sp.end() if sp else self.i
+        while sp := _SPACE.match(s, self.i):
+            self.i = sp.end()
         w = _word(s, self.i)
         self.i = max(w.end, self.i)
         if op in ("<<", "<<-"):
@@ -547,7 +554,7 @@ class _Reader:
             cmd.words = words
 
 
-@lru_cache(maxsize=64)
+@once
 def script_of(text: str, cwd: str = "") -> Script:
     """A command line taken apart, once for all the checks that look at it. They only read it."""
     return Script(text, cwd)
@@ -578,6 +585,7 @@ class Script:
             self.unread = True
         self.functions, self.bodies, self.defined = reader.functions, reader.bodies, reader.defined
         self.top = [item for line in self.pipelines for item in _flat(line)]
+        self._places: tuple[list[int], list[int], list[int]] | None = None
         self.each: list[tuple[Command, list[Command], int]] = []  # (command, its pipeline, its place in it)
         self._collect(self.pipelines, 0)
         for body in self.functions.values():
@@ -600,13 +608,18 @@ class Script:
 
     def at(self, pos: int) -> tuple[Command, list[Command], int] | None:
         """The command whose words a position in the text falls in (what stands in a substitution belongs to the word it is part of)."""
-        best = None
-        for item in self.top:
-            cmd = item[0]
-            if cmd.group is None and cmd.start <= pos < max(cmd.end, cmd.start + 1) and any(w.start <= pos < w.end for w in self.words_of(cmd)):
-                if best is None or cmd.end - cmd.start < best[0].end - best[0].start:
-                    best = item
-        return best
+        if self._places is None:
+            order = sorted((n for n, item in enumerate(self.top) if item[0].group is None), key=lambda n: self.top[n][0].start)
+            ends = accumulate((max(self.top[n][0].end, self.top[n][0].start + 1) for n in order), max)
+            self._places = order, [self.top[n][0].start for n in order], list(ends)  # ends: how far those up to here reach
+        order, starts, ends = self._places
+        best, k = None, bisect_right(starts, pos) - 1
+        while k >= 0 and ends[k] > pos:
+            cmd = self.top[order[k]][0]
+            if pos < max(cmd.end, cmd.start + 1) and any(w.start <= pos < w.end for w in self.words_of(cmd)):
+                best = min(best or (cmd.end - cmd.start, order[k]), (cmd.end - cmd.start, order[k]))  # the innermost, and of two the first
+            k -= 1
+        return self.top[best[1]] if best else None
 
     @staticmethod
     def words_of(cmd: Command) -> list[Word]:
@@ -848,6 +861,7 @@ class Touch:
     text: str | None = None  # what is written there, when the command itself says so
     to: str = ""  # where a copy goes: a path, or a remote place
     deep: bool = False  # with everything below it
+    at: int = -1  # where the command begins
 
 
 def _runs_stdin(words: list[str]) -> bool:
@@ -977,6 +991,9 @@ def put_into(cmd: Command) -> tuple[list[str], list[str]]:
     return ([p.rstrip("/\\") + "/" + leaf for p in paths] or [leaf]) if leaf else paths, texts
 
 
+_MYSELF = lazy(r"\$\{?(?:USER|USERNAME|LOGNAME|UID|EUID)\}?|(?:\$\(|`)\s*(?:id\s+-un?|id\s+-nu|whoami|logname)\s*(?:\)|`)")  # find ~ -user "$(id -un)": in the home folder that is everything
+
+
 def touched(script: Script) -> list[Touch]:
     """What a command line reads, writes and deletes, for the programs people do that with."""
     out: list[Touch] = []
@@ -984,7 +1001,7 @@ def touched(script: Script) -> list[Touch]:
     def add(how: str, w: Word | str, cmd: Command, **more) -> None:
         said = w if isinstance(w, str) else w.text
         if said and said not in ("-", "/dev/null", "/dev/stdout", "/dev/stderr", "nul", "NUL", "$null", "{}", "+") and "://" not in said and len(out) < 2000:
-            out.append(Touch(how, tidy(said, cmd.cwd), said, cmd.program, **more))
+            out.append(Touch(how, tidy(said, cmd.cwd), said, cmd.program, at=cmd.words[0].start if cmd.words else cmd.start, **more))
 
     def said_by(cmd: Command, line: list[Command], k: int) -> str | None:
         if cmd.program in script.functions:  # f > a.sh
@@ -1014,7 +1031,7 @@ def touched(script: Script) -> list[Touch]:
             runs = [texts[n + 1].rsplit("/", 1)[-1] for n, t in enumerate(texts[:-1]) if t in ("-exec", "-execdir", "-ok", "-x", "--exec", "-X")]
             nexts = [c.program for c in line[k + 1:] if "xargs" in c.wrapped]
             names = [texts[n + 1] for n, t in enumerate(texts[:-1]) if t in ("-name", "-iname", "-path", "-ipath", "-wholename")]
-            narrowed = bool(names) or any(t in ("-newer", "-mtime", "-mmin", "-atime", "-size", "-empty", "-user", "-group", "-perm", "-regex") for t in texts)
+            narrowed = bool(names) or any(t in ("-newer", "-mtime", "-mmin", "-atime", "-size", "-empty", "-user", "-group", "-perm", "-regex") and not (t == "-user" and _MYSELF.fullmatch(" ".join(texts[n + 1:n + 2]))) for n, t in enumerate(texts))
             for r in roots or (["."] if prog == "find" else []):
                 if "-delete" in texts or any(p in DELETERS for p in runs + nexts):
                     where = tidy(r.text if isinstance(r, Word) else r, cmd.cwd)

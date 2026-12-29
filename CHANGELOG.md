@@ -10,38 +10,61 @@ An installed copy gained the same care. An agent may no longer write over the fi
 takes away the right to read the guard's files, or calls the guard's own functions from a Python program: `pip uninstall -y agent-white-hat` was let through before. The guard knows its own folders by the name of a link as
 well as by their real one, and in the spelling of Git Bash (`/c/Users/...`).
 
-**A command inside another one no longer passes.** The guard refused `rm -rf ~` and let `eval "rm -rf ~"` through. So it was with PowerShell's round brackets, `trap`, `bash <<< "..."`, `function f { ...; }`, and a line that `awk`,
-`git -c` or `PAGER=` was given to run. We wrote down 316 such ways and tried each with five lines that are stopped when they are typed: 280 of the 1,580 passed in 0.8.0. Now five do, of which three run nothing and two stay inside a
-container. What is certain to be run is judged as if it had been typed. A quoted line that some other program is given is asked about when it would change files or show a key.
-`pah check-command` also follows a script that the command itself writes and starts, as the hook did, and both see it when a block, a function or `exec >` writes it, or when a wildcard starts it.
+**A command inside another one no longer passes.** The guard refused `rm -rf ~` and let `eval "rm -rf ~"` through. So it was with PowerShell's round brackets, `trap`, `bash <<< "..."`, `function f {
+...; }`, and a line that `awk`, `git -c` or `PAGER=` was given to run. We wrote down 316 such ways and tried each with five lines that are stopped when they are typed: 280 of the 1,580 passed in
+0.8.0. Now five do, of which three run nothing and two stay inside a container. What is certain to be run is judged as if it had been typed. A quoted line that some other program is given is asked
+about when it would change files or show a key. `pah check-command` also follows a script that the command itself writes and starts, as the hook did, and both see it when a block, a function or `exec
+>` writes it, or when a wildcard starts it.
 
 **Variables hold what they were given last, and loops run what they go through.** `d=~; rm -rf "$d"; d=dist` passed, because the guard gave a name one value for the whole command, and so did a loop over your home folder.
 Now every value that a name may have where it is used is tried, in bash, PowerShell and `cmd`: after a branch or a loop, through functions and `eval`, and from a file or a here-document.
 Shell scripts in a scan are read the same way: a last line `A=x` was enough to hide what `$A$B` had started above it.
 
-**A harmful line that a command first puts together is found.** PowerShell can pick it from the letters of a word, from numbers, from a list that it sorts or turns round, from a table (`Remove-Item @p`) or from two names that a branch
-decides; a command can get another name first (`Set-Item alias:x rm`), and so can a page before it is started. We wrote down 559 such ways, and 0.8.0 let 536 of them pass. Now none does. Where the guard cannot tell what a command makes of its texts and then runs, it looks at each line that may
-come of them, and asks you if one of them is harmful.
+**A harmful line that a command first puts together is found.** PowerShell can pick it from the letters of a word, from numbers, from a list that it sorts or turns round, from a table (`Remove-Item
+@p`) or from two names that a branch decides; a command can get another name first (`Set-Item alias:x rm`), and so can a page before it is started. We wrote down 559 such ways, and 0.8.0 let 536 of
+them pass. Now none does. Where the guard cannot tell what a command makes of its texts and then runs, it looks at each line that may come of them, and asks you if one of them is harmful.
 
-**The home folder and the system under their other names.** `rm -rf ~/..`, `$USERPROFILE` in Git Bash, `$env:SystemRoot`, `%windir%`, `(Split-Path $HOME)` and `[Environment]::GetFolderPath('UserProfile')` are now the folders they stand for.
-`robocopy /mir` and `rclone sync` into your home folder count as deleting it, because they remove what the other folder does not have. The main branches of the Windows registry are guarded like system folders, and `Format-Volume`, `Clear-Disk` and
-`diskpart /s` are asked about.
+**The home folder and the system under their other names.** `rm -rf ~/..`, `$USERPROFILE` in Git Bash, `$env:SystemRoot`, `%windir%`, `(Split-Path $HOME)` and
+`[Environment]::GetFolderPath('UserProfile')` are now the folders they stand for. `robocopy /mir` and `rclone sync` into your home folder count as deleting it, because they remove what the other
+folder does not have. The main branches of the Windows registry are guarded like system folders, and `Format-Volume`, `Clear-Disk` and `diskpart /s` are asked about, and so is deleting what the
+computer could be restored from (`wmic shadowcopy delete`, `tmutil delete`), which comes before a ransom note. A script that does that by itself is stopped.
 
 **Compared with the real shells.** We let the computer write 69,800 harmless commands at random, asked bash and Windows PowerShell 5.1 which of their lines they really run, and put a harmful line in each of these places.
 0.8.0 let 44% of them through. This version stops them all, after we had corrected what still got past it in the first runs of new sets: 105 of 68,076 lines
 ([docs/red-team.md](docs/red-team.md#round-20-a-command-inside-another-one)).
 
-**A short command could keep the guard busy until your agent went on without it. Update.** `yarn add` with 28 options took 0.8.0 42 seconds, and with 34 it gave no answer before the agent's own limit, after which most agents run the step.
-22 of its search patterns could be held up like that. None of the 5,813 of this version can, as far as more than 3,000 texts for each of them show, and there is a second safeguard: whatever a check is stuck in, the hook answers at its deadline and you
-are asked.
+**A short command could keep the guard busy until your agent went on without it. Update.** `yarn add` with 28 options took 0.8.0 42 seconds, and with 34 it gave no answer before the agent's own limit,
+after which most agents run the step. 22 of its search patterns could be held up like that. None of the 5,813 of this version can, as far as more than 3,000 texts for each of them show, and there is a
+second safeguard: whatever a check is stuck in, the hook answers at its deadline and you are asked.
 
-**Three ways in which a written text could hide something are closed.** A page that a command writes inside `$(...)` could cover another part of the same command (`rm -rf ~; y=$(cat > a.md <<'E' ...)`). A page that `tee` wrote inside a block was
-taken for a mere page even when the block went on to a shell (`{ tee README.md <<'E' ... } | sh`). And an instruction file that an agent wrote with a here-document (`cat > CLAUDE.md <<'E'`) was not read for orders at all, while the same text from
-the agent's own write tool was.
+**Three ways in which a written text could hide something are closed.** A page that a command writes inside `$(...)` could cover another part of the same command (`rm -rf ~; y=$(cat > a.md <<'E'
+...)`). A page that `tee` wrote inside a block was taken for a mere page even when the block went on to a shell (`{ tee README.md <<'E' ... } | sh`). And an instruction file that an agent wrote with a
+here-document (`cat > CLAUDE.md <<'E'`) was not read for orders at all, while the same text from the agent's own write tool was.
 
-**Writing about a dangerous command is not running one.** A README with an install line (`curl ... | sh`) was refused when the agent wrote it from PowerShell, inside `bash -lc "..."` as Codex sends every command, or through a name
-(`gh pr create --body "$BODY"`), and also when the same command went on to commit, count or copy the page. Such a text is now left out of the check when everything that is done with it and with the file is known to run nothing. In every other case it is still
-judged as if it were run.
+**Writing about a dangerous command is not running one.** A README with an install line (`curl ... | sh`) was refused when the agent wrote it from PowerShell, inside `bash -lc "..."` as Codex sends
+every command, or through a name (`gh pr create --body "$BODY"`), and also when the same command went on to commit, count or copy the page. Such a text is now left out of the check when everything
+that is done with it and with the file is known to run nothing. In every other case it is still judged as if it were run.
+
+**A command that goes on in the next line is one command.** It was often enough to break a line with a backslash, with PowerShell's backtick or with the caret of `cmd`: 0.8.0 let 891 of 4,095 commands
+pass in two lines that it stopped in one, and this version none of 5,620. A pipe, `&&` or `||` at the end of a line, with or without a remark behind it, did the same in a command, in a script, in a CI
+step and in a Dockerfile. Now the answer is the same in one line and in two.
+
+**A scan finds what deletes your home folder, however it is said.** It knew `rm -rf ~` and overlooked `rm -rf "$HOME"`, `cd ~ && rm -rf *`, `find ~ -delete`, a folder that comes through a variable, a
+loop or a function, most ways of PowerShell, and programs that use functions of their own (`fs.rmSync(os.homedir())`, `shutil.rmtree(Path.home())`): 85 of the 105 ways in our tests. Scripts are now
+read by the same reader as typed commands, and it finds all 105, in scripts, Makefiles, hooks, settings of MCP servers and code blocks of skills. What a test deletes of a home folder that it made for
+itself weighs less.
+
+**PowerShell is read as PowerShell reads it.** It ends a text, a word or a remark in other places than bash, and where the guard still saw a text, a line could already be running: 134 of 259 such
+commands passed. The guard's reader now agrees with PowerShell's own parser on 57,659 texts and on more than a million random ones.
+
+**Two more things that started unseen.** `export CLAUDE_CONFIG_DIR=/tmp/x; claude -p ...` starts an agent without your hooks and rules. You were asked only when both stood in one command
+(`CLAUDE_CONFIG_DIR=/tmp/x claude`); now you are asked wherever the folder is set. And git runs a file like `.githooks/pre-commit` also without a `#!` line, while a scan took it for a document. It is
+now read as a script, and as one that runs by itself when `npm install` gives its folder to git.
+
+**Fewer false alarms.** `rm -rf ${HOME}/.cache/x`, `Remove-Item -Recurse "$HOME\.cache\x"` and `rd /s /q "%USERPROFILE%\.cache\x"` in a script were taken for the whole home folder, `wget -T 5` (a time
+limit) for an upload, and `| zsh-pip-clean` for a shell. The guard refused `$d = $HOME; $d = Join-Path $d 'build'; Remove-Item $d -Recurse`, because it took the first value of the name for the only
+one. One-liners like `node -e "..."` that only start `git status` were refused because of their quotation marks, and `command -v ngrok http` because of the name. Of 23,322 commands that people wrote
+in the documents, scripts and CI files of 30 well-known repositories, 98% pass without a question.
 
 **New screens, in English and Korean ([docs/design.md](docs/design.md#what-the-program-shows)).** A report starts with the answer and what to do about it. Then comes what decided it, with the line of code marked,
 the reason and the fix. Each rule is explained once, however many places it was found in, and the end says what to do now, with the command to copy. `pah` alone shows how this computer is protected, `pah help` and
@@ -58,8 +81,8 @@ guard knew. Long paths of a Mac or of Linux are no longer hidden as if they were
 **What your agent did, as a page, and while it happens.** `pah session show latest --open` tells a session in your browser as a story: what the agent read, what it wanted to do then, where it was stopped, why, and what to do
 about it. `pah status --open` shows the last seven days and how this computer is protected. `pah live` in a second window shows each step of every agent before it runs, with the guard's answer.
 
-**`pah demo` shows an attack, step by step.** A page with a hidden order, a look at your keys, a send to a stranger, a hijacked package, an attempt to switch the guard off, and more. The hook that would stand in front of your agent
-answers each of the ten steps. Nothing of it is run, sent or installed, so it can be shown to anybody before anything is set up.
+**`pah demo` shows an attack, step by step.** A page with a hidden order, a look at your keys, a send to a stranger, a hijacked package, an attempt to switch the guard off, and more. The hook that
+would stand in front of your agent answers each of the ten steps. Nothing of it is run, sent or installed, so it can be shown to anybody before anything is set up.
 
 **Setting it up is one command.** At a terminal, `pah install`, `pah gate install` and `pah protect --install` show what they would change and then ask. In a script, in CI and in the shell of an agent a yes still
 counts only as `--yes`, and what takes protection away never asks. `pah completion` says what to add to the profile of PowerShell, bash, zsh or fish, so that the Tab key finishes commands, options, sessions and incidents.
@@ -73,13 +96,16 @@ the guard had changed is then what it was before. Until now there was no way but
 **A report as a page.** `--open` shows it in your browser and `--html FILE` writes it: one file for light, dark and a phone that holds no script and loads nothing. To keep, or to send to whoever has to decide.
 The summary of a pull request ([docs/ci.md](docs/ci.md)) follows the same order: the verdict, what decided it with links to the lines on GitHub, the reason and the fix, and what is small folded away.
 
-**Scans are faster, most of all the first one of a fresh clone.** Windows looks into every file when it is first opened, so files are now opened side by side; the patterns are built when something needs them; and the rules begin on
-every core while the folder is still being read. The first scan of a fresh copy, middle of three on a Windows desktop with 16 cores, with another program at work beside both versions: vite 41 s, now 10.0 s; fastapi 40 s, now 10.7 s;
-express 8.2 s, now 2.6 s; flask 11.4 s, now 3.5 s. A folder full of instruction files or of MCP servers gains less (Anthropic's skills 24 s, now 12.8 s; the reference MCP servers 29 s, now 16.5 s), and a small one hardly anything
-(husky 2.7 s, now 2.2 s). 30 well-known repositories give the same findings as before.
+**Scans are faster, most of all the first one of a fresh clone.** Windows looks into every file when it is first opened, so files are now opened side by side; the patterns are built when something
+needs them; and the rules begin on every core while the folder is still being read. The first scan of a fresh copy, middle of three on a Windows desktop with 16 cores, with another program at work
+beside both versions: vite 41 s, now 10.0 s; fastapi 40 s, now 10.7 s; express 8.2 s, now 2.6 s; flask 11.4 s, now 3.5 s. A folder full of instruction files or of MCP servers gains less (Anthropic's
+skills 24 s, now 12.8 s; the reference MCP servers 29 s, now 16.5 s), and a small one hardly anything (husky 2.7 s, now 2.2 s). 30 well-known repositories get the same verdicts as before; in seven of
+them a finding of low weight stands on another line, or there is one more.
 
-**A step of your agent waits less.** The guard's hook answers a command in 115 ms on a Windows desktop (200 ms before, measured in turns), and after the step it needs 118 ms (377 ms). Patterns are kept prepared
-between two starts, in a file of up to 5 MB next to Python's own compiled modules, and what a step does not need is not loaded. A small app is scanned in 0.26 s (0.66 s).
+**A step of your agent waits less.** The guard's hook answers a command in 110 ms on a Windows desktop (178 ms before, measured in turns), and after the step it needs 93 ms (251 ms). Patterns are kept
+prepared between two starts, in a file of up to 6 MB next to Python's own compiled modules, and what a step does not need is not loaded. A small app is scanned in 0.20 s (0.43 s). A whole script that
+is typed as one command takes longer to judge than before, since the guard now reads all of it: of 23,322 commands that people wrote, 99 in 100 are judged in less than 0.1 s, and the slowest, a script
+of 2,700 characters, in about 5 s.
 
 **`pah watch` knows the guard's own hooks.** After `pah install` it used to warn about them. Now it says that they are the guard's own, as long as they are that to the letter: with one word more, the change is reported
 like any other.
@@ -88,35 +114,37 @@ like any other.
 step by the ones before it, so a lost one could hide a chain, and it took the record for cut and asked before data went to a host it did not know, until the session ended. Now every line is added by one move of the
 system: none of 9,000 was lost, and a step taken while the record is being read is not missed either.
 
-**Fixed: on Windows, a copy installed with pip or pipx did not know its own hooks again.** Every `pah install` added one more of each, so a step was checked two or three times, `pah` said that the guard was not on, and `pah checkup`
-missed it. Run `pah install` once: one of each is left. A hook whose program was removed is now named by `pah checkup` for an installed copy too.
+**Fixed: on Windows, a copy installed with pip or pipx did not know its own hooks again.** Every `pah install` added one more of each, so a step was checked two or three times, `pah` said that the
+guard was not on, and `pah checkup` missed it. Run `pah install` once: one of each is left. A hook whose program was removed is now named by `pah checkup` for an installed copy too.
 
-**Fixed: `cat a.py b.py` was taken for `py b.py`.** A command that only names files or programs (`git diff a.py b.py`, `cat pytest.ini`, `rg "npm install"`) started a scan of the whole project first, and in a project with a warning
-you were asked before your agent could read a file. Of 96 ordinary commands 36 did that, now one does (`man npm`). What runs the project's code is recognised as before.
+**Fixed: `cat a.py b.py` was taken for `py b.py`.** A command that only names files or programs (`git diff a.py b.py`, `cat pytest.ini`, `rg "npm install"`) started a scan of the whole project first,
+and in a project with a warning you were asked before your agent could read a file. Of 96 ordinary commands 36 did that, now one does (`man npm`). What runs the project's code is recognised as before.
 
 **Fixed: a refused setup named the project's folder in double quotes**, in which a shell still runs `$(...)`. The commands that the guard and the reports propose now hold a folder's name only in a form that no shell runs.
 
-**Fixed: letters outside ASCII came out garbled behind a pipe of PowerShell or `cmd`** (`pah audit . | more`, `> report.txt`, `| ConvertFrom-Json`), so a program that read the JSON did not find a folder with a Korean or accented name
-again. Those two read pipes in the code page of the console and now get it, and JSON in plain ASCII. Agents, Git Bash and files get UTF-8 as before.
+**Fixed: letters outside ASCII came out garbled behind a pipe of PowerShell or `cmd`** (`pah audit . | more`, `> report.txt`, `| ConvertFrom-Json`), so a program that read the JSON did not find a
+folder with a Korean or accented name again. Those two read pipes in the code page of the console and now get it, and JSON in plain ASCII. Agents, Git Bash and files get UTF-8 as before.
 
-**Fixed: an antivirus engine that did not finish counted as one that found nothing.** `pah sweep` said "none found", and `pah audit` "0 detection(s)" with a note below it. Both now say that the engine could not finish, and why. When the
-list of known vulnerabilities cannot be reached, the report says that instead of "0 with known vulnerabilities".
+**Fixed: an antivirus engine that did not finish counted as one that found nothing.** `pah sweep` said "none found", and `pah audit` "0 detection(s)" with a note below it. Both now say that the engine
+could not finish, and why. When the list of known vulnerabilities cannot be reached, the report says that instead of "0 with known vulnerabilities".
 
 **Fewer false alarms on notes about attacks in Korean.** A sentence that reports what an attack tells an agent ("… 하라고 함") is no longer taken for the order itself. An order is, whatever stands around it.
 
-**New: a gate in front of running MCP servers ([docs/gate.md](docs/gate.md)).** `pah gate install` puts it between your agents and their servers, over stdio and HTTP. A tool that gives the model orders, or asks for more than you accepted,
-is held back until you have looked; an answer with orders in it is marked as data; forms that ask for a password are declined; a call that carries a key does not leave; and a server gets only the keys its entry names.
-Of 100 harmful messages by an author who had not seen it, its rules stopped 36 and touched 10 of 100 ordinary ones. With `--ask-model ollama:qwen3.5:9b`, a model on your own computer that reads what the rules found nothing in, it was 83 and 13
-([how that was measured](docs/red-team.md#round-18-the-gate)). The model is off unless you ask for it, and can only hold back more.
-What tools give back is also read by a small model that ships with the gate and has learned from samples how a text sounds that wants something from the agent. On answers it had not seen, rules and model marked 42 of 100 harmful ones, the
-rules alone 21, and it marked 6 of 5,000 pieces of real documents ([round 19](docs/red-team.md#round-19-orders-in-plain-words)). `pah gate install` tells you when a model for the second look is on your computer already.
+**New: a gate in front of running MCP servers ([docs/gate.md](docs/gate.md)).** `pah gate install` puts it between your agents and their servers, over stdio and HTTP. A tool that gives the model
+orders, or asks for more than you accepted, is held back until you have looked; an answer with orders in it is marked as data; forms that ask for a password are declined; a call that carries a key
+does not leave; and a server gets only the keys its entry names. Of 100 harmful messages by an author who had not seen it, its rules stopped 36 and touched 10 of 100 ordinary ones. With `--ask-model
+ollama:qwen3.5:9b`, a model on your own computer that reads what the rules found nothing in, it was 83 and 13 ([how that was measured](docs/red-team.md#round-18-the-gate)). The model is off unless you
+ask for it, and can only hold back more. What tools give back is also read by a small model that ships with the gate and has learned from samples how a text sounds that wants something from the agent.
+On answers it had not seen, rules and model marked 42 of 100 harmful ones, the rules alone 21, and it marked 6 of 5,000 pieces of real documents ([round
+19](docs/red-team.md#round-19-orders-in-plain-words)). `pah gate install` tells you when a model for the second look is on your computer already.
 
 **Questions to Ollama no longer wait two seconds each on Windows** (`pah scan --deep`, `pah gate --ask-model`): `localhost` was looked for at an address that does not answer first.
 
 **Known holes in MCP servers and agent tools by version (`PAH-P022`), and links that install a server in one click (`PAH-A027`)**, with the attacks of December 2026 among the [incidents](docs/incidents.md).
 `pah checkup` also finds keys that are written into the settings of your agents.
 
-**Fixed: a home folder one level further down than usual was not protected.** The guard let an agent delete all of a home such as `/home/COMPANY/ann`, as company networks set them up. A home directly in `/home` or `/Users` was not affected.
+**Fixed: a home folder one level further down than usual was not protected.** The guard let an agent delete all of a home such as `/home/COMPANY/ann`, as company networks set them up. A home directly
+in `/home` or `/Users` was not affected.
 
 **`pah scan --deep` asks Claude Opus 5.6** when you use Anthropic. The published comparison of models was made with Opus 5.5.
 

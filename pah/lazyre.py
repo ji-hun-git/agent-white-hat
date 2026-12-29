@@ -11,11 +11,13 @@ is many times faster, and the pattern is tried there. What it finds is the same.
 from __future__ import annotations
 
 import re
+from collections import OrderedDict
 from collections.abc import Iterator
 
 from .prepared import pattern
 
 _METHODS = ("search", "match", "fullmatch", "finditer", "findall", "sub", "subn", "split", "pattern", "flags", "groups", "groupindex")
+_KEEPS = 1_000_000  # characters of the texts for which once() keeps what was found: some 40 bytes for each of them
 _SHORT = 2_000  # characters: a shorter text is read through sooner than its words are looked up
 
 _lowered: tuple[str, str] = ("", "")
@@ -51,6 +53,40 @@ def at_words(compiled: re.Pattern, text: str, starts: dict[str, int]) -> Iterato
             if m:
                 yield m
             free = max(m.end(), free + 1) if m else free + 1
+
+
+def once(ask):
+    """ask(text, ...), worked out once for each text. functools.lru_cache counts texts, and the checks go over all forms of a command one after another: of 64 texts that it kept, none was there
+    any more when the same 66 were asked for again. This one counts characters. What it gives is only read."""
+    kept: OrderedDict = OrderedDict()  # a plain dict goes through all that it has lost to find its first one
+    room = _KEEPS
+    count, left_out = ask.__code__.co_argcount, ask.__defaults__ or ()
+
+    def known(*key):
+        nonlocal room
+        if len(key) < count:  # script_of(text) and script_of(text, "") ask the same
+            key += left_out[len(key) - count:]
+        if (got := kept.get(key, kept)) is not kept:  # kept itself: nothing there
+            return got
+        got = ask(*key)
+        if key not in kept:
+            kept[key] = got
+            room -= len(key[0]) + 100
+            while room < 0 and len(kept) > 1:
+                try:
+                    first, _ = kept.popitem(last=False)
+                except KeyError:  # another thread has just done it
+                    break
+                room += len(first[0]) + 100
+        return got
+
+    def forget() -> None:
+        nonlocal room
+        kept.clear()
+        room = _KEEPS
+
+    known.forget, known.__name__, known.__doc__ = forget, ask.__name__, ask.__doc__
+    return known
 
 
 class Lazy:

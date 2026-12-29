@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 
+from .codectx import has
 from .lazyre import lazy
 
 MOST_COMMANDS = 300  # in one file
@@ -27,6 +28,8 @@ _HEAD = lazy(
 # ["curl", "-d", t].execute() in Groovy, Seq("curl", "-d", t).! in Scala, "curl -d x".execute(), "curl".!!
 _TAIL = lazy(r"[\])\"']\s?\.\s?(?:execute\s?\(|!{1,2}(?![\w=])|lineStream\b|lazyLines\b|run\s?\(\s?\))")
 _BACKTICKS = lazy(r"(?<![\w$)\]`\\])`([^`\n]{1,2000})`|(?<![\w$@%])(?:%x|qx)\s?(?:\(([^\n]{1,2000}?)\)|\{([^\n]{1,2000}?)\}(?!\})|\[([^\]\n]{1,2000})\]|\|([^|\n]{1,2000})\||/([^/\n]{1,2000})/|!([^!\n]{1,2000})!)")
+_TAGGED = lazy(r"(?:(?<=await )|(?<=return )|(?<=[(=,\[!>;\n])|(?<=[(=,\[!>;] )|(?<=Bun\.))\$(?:\.sync|\(\s?\{[^{}`]{0,200}\}\s?\))?`((?:[^`\\]|\\[\s\S]){1,4000})`")  # await $`rm -rf dist`: zx, execa and the shell of Bun
+_SAID = r"(?<![\w$.])(NAMES)\s{0,9}(?::\s{0,3}\w{1,20}\s{0,9})?(?::=|=(?![=>]))\s{0,9}(?=[a-zA-Z@$]{0,2}[\"'`])"
 _ITS_EXEC = lazy(r"(?:getRuntime\(\)|child_process['\"`]\s?\)|\b(?:runtime|rt|r))\s?\.\s?$", re.I)
 _NAME = lazy(r"[A-Za-z_$@][\w$]{0,80}(?:\s?(?:\.|->|::|\?\.)\s?[\w$]{1,80}){0,6}[!?]?")
 _LABEL = lazy(r"(?:\w{1,30}\s?(?:=|:)(?![=:])\s?|\.\w{1,20}\s?=\s?)(?=[&\[({\"'`.]|new\b)")  # args: [...], argv = &.{...}
@@ -44,7 +47,7 @@ _TELLS = lazy(r"-\w{0,4}c|/[ck]|-Command", re.I)
 _SHELL = lazy(r"(?:/\S{0,40}/)?(?:ba|z|da|k)?sh|cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh")
 _TWO_TEXTS = ("ProcessStartInfo", "Start", "ShellExecute", "ShellExecuteW")  # Process.Start("program", "all its words in one text")
 NOT_HERE = (".pyi", ".sh", ".bash", ".zsh", ".ksh", ".fish", ".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".ipynb", ".md", ".html", ".vbs", ".sql", ".css")
-_ANY = ("proc_", "exec", "spawn", "system", "popen", "process", "command", "cmd", "passthru", "capture", "`", "qx", "%x", "seq(", "gorge", "jobstart", "termopen", ".run(", "sh(", "sh ", "bat")
+_ANY = ("$`", "$({", "$.sync`", "proc_", "exec", "spawn", "system", "popen", "process", "command", "cmd", "passthru", "capture", "`", "qx", "%x", "seq(", "gorge", "jobstart", "termopen", ".run(", "sh(", "sh ", "bat")
 
 
 def _unescaped(said: str) -> str:
@@ -180,12 +183,29 @@ def _line(words: list[str], two_texts: bool) -> str:
     return line
 
 
+def _held(text: str, words: list[tuple[str, bool]], at: int, known: dict[str, list[tuple[int, str]]]) -> list[tuple[str, bool]]:
+    """The words with what a name among them was given as one text before: c = "rm -rf ~"; execSync(c). known: what was looked up so far."""
+    out = []
+    for w, written in words:
+        if not written and re.fullmatch(r"\$[A-Za-z_]\w{0,60}", w) and (w in known or len(known) < 60):
+            if w not in known:
+                known[w] = []
+                for m in re.finditer(_SAID.replace("NAMES", w[1:]), text):
+                    said = _QUOTED.match(text, m.end())
+                    if said and re.match(r"\s{0,9}(?:[;,)}\n]|$)", text[said.end():said.end() + 12]):
+                        known[w].append((m.start(), _literal(said)))
+            if known[w]:
+                w, written = next((said for begin, said in reversed(known[w]) if begin < at), known[w][0][1]), True
+        out.append((w, written))
+    return out
+
+
 def commands(text: str, path: str):
     """(position, command line) of the programs that code starts. Only those of which something is written there."""
     low = path.lower()
-    if low.endswith(NOT_HERE) or len(text) > 3_000_000 or not any(w in text.lower() for w in _ANY):
+    if low.endswith(NOT_HERE) or len(text) > 3_000_000 or not has(text.lower(), _ANY):
         return
-    found, last, empty = 0, -1, 0
+    found, last, empty, known = 0, -1, 0, {}
     ticks = low.endswith((".rb", ".pl", ".pm", ".php", ".cr", ".rake", ".gemspec", ".podspec")) or low.rsplit("/", 1)[-1] in ("gemfile", "rakefile", "podfile", "fastfile")
     for m in _HEAD.finditer(text):
         if m.start() < last:
@@ -216,6 +236,8 @@ def commands(text: str, path: str):
             words = words[:1] + words[2:]  # the second word is the program's own name
         elif name in ("call-process", "start-process"):
             words = [w for w in words if w[0] not in ("$nil", "$t")]
+        if any(not written for _, written in words):
+            words = _held(text, words, m.start(), known)
         if not any(written for _, written in words):
             empty += 1
             if empty > 3000:
@@ -233,6 +255,8 @@ def commands(text: str, path: str):
         words, _ = _words(text, begin, False, False)
         if any(written for _, written in words):
             yield begin, _line([w for w, _ in words], False)[:MOST_CHARS]
+    for m, _ in zip(_TAGGED.finditer(text), range(MOST_COMMANDS), strict=False) if "$`" in text or "$({" in text or "$.sync`" in text else ():
+        yield m.start(), _literal(_QUOTED.match(text, m.start(1) - 1))[:MOST_CHARS]
     for m, _ in zip(_BACKTICKS.finditer(text), range(MOST_COMMANDS), strict=False) if ticks else ():
         yield m.start(), _HELD.sub(lambda h: _variable(next((g for g in h.groups() if g), "")), next(g for g in m.groups() if g))
 

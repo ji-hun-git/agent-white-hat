@@ -97,7 +97,7 @@ TRUSTED_KINDS = {"official", "reference", "local"}
 
 _SPLIT = lazy(r"(?<!\s)\s*(?:&&|\|\||;|\r?\n|(?<!\|)\|(?!\|))\s*")
 _LEAD = lazy(r"^(?:\s*(?:sudo(?:\s+-\S+)*|env|nohup|time|exec|command|builtin|&|\(|\{|then|do|else)\s+"
-             r"|\s*[A-Za-z_][A-Za-z0-9_]*=(?:\"[^\"]*\"|'[^']*'|\S*)\s+)+")
+             r"|\s*[A-Za-z_][A-Za-z0-9_]*=(?:\"(?:[^\"$`\\]|\\.|\$(?!\()|\$\((?:[^()\"]|\"[^\"]*\")*\)|`[^`]*`)*\"|'[^']*'|\$\((?:[^()\"']|\"[^\"]*\"|'[^']*')*\)|[^\s\"'$]|\$(?!\())*(?:\s+|$))+")
 _URL = lazy(r"\b(?:https?|ftp)://[^\s\"'<>`)\]}|;]+", re.I)
 
 
@@ -327,6 +327,20 @@ TAMPER_CMD = lazy(
     r"|(?:^|(?<=[\n|;&]))(?=[^\n|;&]*(?:\.personal-anti-hack|agent-white-hat|agent-virus-check))[^\n|;&]*?\b(?:rm|del|rmdir|rd|Remove-Item|ri|erase)\b"
     r"|(?:^|(?<=[\n|;&]))(?=[^\n|;&]*\b(?:agent-white-hat|agent-virus-check|personal-anti-hack))[^\n|;&]*?\b(?:pip[0-9.]*|pipx|uv\s+(?:pip|tool))\s+(?:uninstall|remove)\b"
     r"|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b", re.I)
+# export CODEX_HOME=/tmp/x; codex exec '...': an agent that finds other settings than the user's finds no guard in them.
+_ITS_FOLDER = r"(?:CLAUDE_CONFIG_DIR|CODEX_HOME|COPILOT_HOME|GEMINI_CONFIG_DIR|HOME|USERPROFILE|XDG_CONFIG_HOME)"
+_SETS_ITS_FOLDER = lazy(rf"(?:(?:^|[\n;&|({{])[^\S\n]{{0,20}}(?:(?:export|set|setx|declare|typeset)[^\S\n]{{1,9}}(?:-\w{{1,9}}[^\S\n]{{1,9}})?[\"']?)?|\$\{{?env:){_ITS_FOLDER}\}}?[^\S\n]{{0,9}}=[^\S\n]{{0,9}}"
+                        r"(?![\"']?(?:\$\{\w{1,40}:?[-=])?(?:~|\$HOME|\$\{HOME\}|\$env:(?:HOME|USERPROFILE)|%USERPROFILE%)(?:[\\/]\.(?:claude|codex|copilot|gemini|config)\b|[\"'}]{0,2}(?:[\s;&|]|$)))[^\s;&|]{1,300}"
+                        rf"|\bSetEnvironmentVariable\(\s{{0,9}}[\"']{_ITS_FOLDER}\b|\b(?:set-item|new-item|si|ni)\s{{1,9}}(?:-\w{{1,20}}\s{{1,9}})?[\"']?env:[\\/]?{_ITS_FOLDER}\b", re.I)
+_STARTS_AN_AGENT = lazy(r"(?:^|[\n;&|({])[^\S\n]{0,20}(?:\w{1,40}=[^\s;&|]{0,200}[^\S\n]{1,9}){0,8}(?:(?:npx|bunx|command|exec|env|nohup)[^\S\n]{1,9}){0,3}[\"']?(?:claude|codex|copilot|gemini|cursor-agent|qwen|opencode)"
+                        r"(?:\.cmd|\.exe)?(?=[\s;&|)\"']|$)", re.I)
+
+
+def _elsewhere(command: str) -> re.Match | None:
+    """Where the settings folder of an agent is set to another one before the agent is started."""
+    return next((m for m in list(_SETS_ITS_FOLDER.finditer(command))[:20] if _STARTS_AN_AGENT.search(command, m.end())), None)
+
+
 WIPE_CMD = lazy(
     r"\bhistory\s+-[cw]\b|\bunset\s+HISTFILE\b|\bHISTFILE=/dev/null|\bexport\s+HISTSIZE=0\b|\bset\s+\+o\s+history\b"
     r"|(?:^|(?<=[\n|;&]))(?=[^\n|;&]*(?:_history(?![\w.-])|ConsoleHost_history))[^\n|;&]*?\b(?:rm|del|Remove-Item|ri|shred|truncate)\b"
@@ -468,8 +482,9 @@ def _shell(act: Act, command: str, cwd: str, shell: str = "") -> None:
     """The command as typed and everything it stands for: `bash -c 'curl ...'`, `cu''rl`, `c=curl; $c` and `timeout 9 curl` are curl."""
     from .cmdread import script_of
     from .effects import brought, put_to_work, quiet, touches
-    from .shellfold import laid_open
+    from .shellfold import as_one, laid_open
 
+    command = as_one(command, shell)
     texts = list(dict.fromkeys([quiet(command), *(quiet(text) for text, _, _ in laid_open(command, f"run by {shell}" if shell else "")[0])]))
     for text in texts:
         _shell_text(act, text, cwd)
@@ -631,8 +646,8 @@ def _shell_text(act: Act, command: str, cwd: str) -> None:
         act.add("send", f"publish|{PUBLISH.search(command).group()[:50]}")
         if _only_words(command, cwd):
             act.add("worded", "1")
-    if TAMPER_CMD.search(command):
-        act.add("tamper", TAMPER_CMD.search(command).group()[:60])
+    if tampers := TAMPER_CMD.search(command) or _elsewhere(command):
+        act.add("tamper", tampers.group().strip(" \n;&|({")[:60])
     else:
         from .guard import controls_guard
 

@@ -192,7 +192,7 @@ def given_out(text: str, low: str):
                 if op == "<" and (_yours(w.text) or w.text in files):
                     said = files.get(w.text) or f"the file {w.text}"[:90]
         if said:
-            yield cmd.start, said, host_of(to if "://" in to else "http://" + to)
+            yield cmd.words[0].start, said, host_of(to if "://" in to else "http://" + to)
     yield from _powershell(text, low)
 
 

@@ -25,41 +25,63 @@ MOST_WAYS = 40  # how often a command is read again as if some of its blocks had
 
 _SINGLE, _DOUBLE = "'\u2018\u2019\u201a\u201b", '"\u201c\u201d\u201e'  # PowerShell takes the curly ones as well
 _DASHES = dict.fromkeys(map(ord, "\u2013\u2014\u2015"), "-")
-_MAY_BE = lazy(r"[{($\u2013-\u2015\u2018-\u201e\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]|<#|@['\"]|(?:^|[;&|\n])\s{0,40}(?:\.\s|['\"])|\]::[^\n;|&=]{1,200}=|\b(?:return|throw|exit)\s|--%|\\|\s-[A-Za-z]{2,30}:|\|\s{0,40}(?:%|foreach|foreach-object|rm|ri|del|erase|rd|rmdir|remove-item|gc|cat|type|get-content|clc|clear-content)\b|\|\s{0,40}%|''|\"\"|`|,\s{0,9}(?:['\"~$./\\]|[A-Za-z]:[\\/])|\b(?:sal|nal|set-alias|new-alias)\s|\b(?:alias|function|variable):", re.I)
+_MAY_BE = lazy(r"[{($'\"\\`\r\u2013-\u2015\u2018-\u201e\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]|<#|(?:^|[;&|\n])\s{0,40}\.\s|\]::[^\n;|&=]{1,200}=|\b(?:return|throw|exit)\s|--%|\s-[A-Za-z]{2,30}:|\|\s{0,40}(?:%|foreach|foreach-object|rm|ri|del|erase|rd|rmdir|remove-item|gc|cat|type|get-content|clc|clear-content)\b|\|\s{0,40}%|\|[ \t]{0,40}[\n#]|\n[ \t]{0,40}\||,\s{0,9}(?:[~./]|[A-Za-z]:/)|\b(?:sal|nal|set-alias|new-alias)\s|\b(?:alias|function|variable):", re.I)
 _LOOKS_LIKE_IT = lazy(r"(?-i:\b[A-Z][a-z]{2,15}-[A-Z][A-Za-z]{2,30}\b)|\b(?:add|clear|copy|get|invoke|move|new|out|remove|set|start|stop|write)-(?:alias|childitem|command|content|expression|file|item(?:property)?|job|object|process"
                       r"|restmethod|service|variable|webrequest)\b|\$(?:true|false|null|psitem|env:\w)|\b(?:iex|iwr|irm|icm|gci|gcm|saps|spps)\s|\s-(?:i?like|i?match|notmatch|notlike|contains|join|replace)\s"
                       r"|\]::\w|<#|@['\"]\n|(?:^|[;{|(])\s{0,20}(?:foreach|if|while|switch)\s{0,9}\([^\n]{0,300}\)\s{0,9}\{", re.I)
-_LOOKS_LIKE_UNIX = lazy(r"\\[\"'$`(]|<<|\b(?:then|fi|done|esac)\b|\[\[\s|/dev/|(?:^|[;&|(\n]\s{0,9})\w{1,60}=\S")
-_SETS = lazy(r"(?:\[[\w.,\[\] ]{1,80}\]\s{0,3}){0,3}\$(?:\{([^}\n]{1,80})\}|((?:[A-Za-z]{1,12}:)?\w{1,80}))(\.\w{1,60}|\[[^\]\n]{0,80}\]){0,4}"
-             r"(\s{0,9},\s{0,9}\$[\w:]{1,60}){0,9}\s{0,9}([-+*/%]|\?\?)?=(?!=)[ \t]{0,40}")
-_TO_SIGN = lazy(r"(?:[^'\u2018-\u201b\"\u201c-\u201e`()\[\]{}=;|&\n]|`[^\n])*")  # what may stand before the sign of assignment
+_NOTHING = r"(?:\s|`\s|#[^\n]*(?![^\n])|<#(?:[^#]|#(?!>))*#>)*"  # blanks, line ends and remarks
+_UP_TO_MORE = lazy(_NOTHING)
+_PIPE_BELOW = lazy(_NOTHING + r"\|(?!\|)")
+_LOOKS_LIKE_UNIX = lazy(r"\\[\"'$`(]|<<|\b(?:then|fi|done|esac)\b|\[\[\s|/dev/|(?:^|[;&|(\n]\s{0,9})\w{1,60}=\S|[^\S\n]\\\r?\n")
+_SETS = lazy(r"(?:\[[\w.,\[\] ]{1,80}\]\s{0,3}){0,3}\$(?:\{([^}\n]{1,80})\}|((?:[A-Za-z]{1,12}:)?\w{1,80}))(\.\w{1,60}|\[(?:'[^'\n]{0,80}'|\"[^\"\n`(]{0,80}\"|[^\]\n()'\"`]{0,80})\]){0,4}"
+             r"(\s{0,9},\s{0,9}\$[\w:]{1,60}){0,9}[^\S\n]{0,9}([-+*/%]|\?\?)?=[ \t]{0,40}")
+_TO_SIGN = lazy(r"(?:[^'\u2018-\u201b\"\u201c-\u201e`()\[\]{}=;|&\n#$@<]|`[^\n])*")  # what may stand before the sign of assignment
 _TO_SINGLE = lazy(r"[^'\u2018-\u201b]*['\u2018-\u201b]")
-_ONE_TEXT = lazy(r"[\"\u201c-\u201e](?:[^\"\u201c-\u201e`]|`[\s\S])*[\"\u201c-\u201e]")
+_IN_A_TEXT = lazy(r"[\"\u201c-\u201e`$]")
+_TWO_FOR_ONE = lazy(r"[`\"\u201c-\u201e]([\"\u201c-\u201e])")  # "$(echo ""a"")"
 _OPTION_AND_MORE = lazy(r"(-[A-Za-z]{1,40}):(.*)", re.S)  # -Path:$HOME
-_KEY = lazy(r"[ \t]{0,40}([\w.-]{1,80}|'[^'\n]{0,80}'|\"[^\"\n]{0,80}\"|\$\w{1,60})[ \t]{0,20}=(?!=)[ \t]{0,20}")  # @{ name = ... }
+_KEY = lazy(r"([\w.-]{1,80}|'[^'\n]{0,80}'|\"[^\"\n$`]{0,80}\"|\$\w{1,60})(?=[\s=`])")  # @{ name = ... }
 _A_LIST = lazy(r"\[(?:system\.)?(?:[\w.]{1,60}\[\]|array|[\w.]{0,40}list(?:\[[\w.]{1,40}\])?)\]", re.I)  # [string[]], [array]
-_EACH = lazy(r"\s{0,40}\$(\w{1,60})\s{1,20}in\s{1,20}", re.I)
-_LABEL = lazy(r":\w{1,60}\s{1,40}(?=[A-Za-z])")
-_PARAMS = lazy(r"(?:\s{0,200}\[[\w.]{1,60}\([^()\n]{0,200}\)\]){0,4}\s{0,200}param\s{0,20}\(", re.I)
+_IN = lazy(r"in(?!\w)", re.I)  # foreach ($x in ...)
+_LABEL = lazy(r":[^\W\d]\w{0,200}(?=[\s`])")
+_LOOP = lazy(r"(?:while|do|for|foreach|switch)(?=[\s({])", re.I)
+_PARAMS = lazy(r"param(?=[\s(`])", re.I)
+_A_CLASS = lazy(r"(?:class|enum)\s{1,40}[^\W\d]\w{0,200}(?:\s{0,40}:[^{}()\n]{1,300})?\s{0,200}\{", re.I)
+_ATTRIBUTE = lazy(r"\[\s{0,9}[\w.]{1,100}\s{0,9}\(")  # [ValidateSet('a')]
+_OF_BASE = lazy(r":\s{0,200}\w{1,20}\s{0,40}\(")  # X($a) : base($a) { ... }
 _PARAM = lazy(r"\$(\w{1,60})\s{0,9}(?=[,)=\n])")
 _TYPED_PARAM = lazy(r"\[([\w.]{1,60}\[\]|array|string)\]\s{0,9}\$(\w{1,60})", re.I)
-_DEFINES = lazy(r"(?:function|filter|workflow)\s{1,20}(?:\w{1,20}:)?([\w.-]{1,100})\s{0,40}", re.I)
-_VARIABLE = lazy(r"\$(?:\{[^}\n]{1,200}\}|[A-Za-z]{1,12}:\w{1,80}|\w{1,80}|[$?^])")
-_MEMBER = lazy(r"\.([A-Za-z_]\w{0,60})|\[\s{0,9}(?:'([^'\n]{0,80})'|\"([^\"\n$`]{0,80})\"|(-?\d{1,6}(?:\s{0,9}(?:,|\.\.)\s{0,9}-?\d{1,6}){0,400})|\$(\w{1,60}))\s{0,9}\]|\.\$(\w{1,60})")
-_BASE = lazy(r"\$?\{[^}\n]{1,200}\}|\$?[\w:?^$]{0,200}")
+_DEFINES = lazy(r"(?:function|filter|workflow|configuration)\s{1,20}(?:\w{1,20}:)?((?![$@][\w({])(?:\$\([^()\n]{0,100}\)|[^\s;|&,(){}'\"`\u2018-\u201e]){1,100})\s{0,40}", re.I)
+_VARIABLE = lazy(r"\$(?:\{(?:[^}`]|`[\s\S]){1,2000}\}|[$?^]|(?:\w|:(?=[\w?:]))(?:[\w?]|:(?=[\w?])){0,100})")  # $a?b and $a:b:c are names, $a::b is none
+_MEMBER = lazy(r"\.([A-Za-z_]\w{0,60})|\[\s{0,9}(?:'([^'\n]{0,80})'|\"([^\"\n$`]{0,80})\"|(-?\d{1,6}(?:\s{0,9}(?:,|\.\.)\s{0,9}-?\d{1,6}){0,400})|\$(\w{1,60}))\s{0,9}\]|\.\$(\w{1,60})(?![\w:?])")
+_BASE = lazy(r"\$?\{(?:[^}`]|`[\s\S]){1,2000}\}|\$?[\w:?^$]{0,200}")
 _PLACE = lazy(r"\$(?:\{[^}\n]{1,80}\}|[\w:]{1,100})(?:\.\$?\w{1,60}|\[[^\]\n]{0,80}\]){1,9}")
 _SPREAD = lazy(r"@(?:(?:script|global|local|private|using):)?(\w{1,80})", re.I)  # f @given
+_LABELED = lazy(r":[^\W\d]\w{0,200}[^\s;|&,(){}]?")  # :a'b c is two words: one sign behind the name counts as it stands
+_OPTION = lazy(r"[-\u2013-\u2015](?=[^\W\d]|\?)[^\s{}();,|&.\[:'\"\u2018-\u201e]{1,400}")  # nothing is filled in in -a$b
+_ASKS = lazy(r"(?:\.(?!\.)|::)(?![\s;|&,)}]|$)")  # a remark may stand between it and the name
+_ASKS_ON = lazy(r"\.(?!\.)|::")  # and where something is worked out, also blanks and line ends
+_ITS_NAME = lazy(r"[^\W\d]\w{0,200}|(?:0[xX][0-9a-fA-F]{1,40}|\d{1,40}(?:\.(?!\.)\d{0,40})?(?:[eE][-+]?\d{1,4})?)[dDlL]?(?:[kmgtpKMGTP][bB])?(?!\w)")
 _BARE = lazy(r"[^\s;|&,(){}<>'\"`$@\u2018-\u201e]{1,400}")
+_BARE_IN_SUMS = lazy(r"[^\s;|&,(){}<>'\"`$@#\u2018-\u201e]{1,400}")
+_BARE_IN_INDEX = lazy(r"[^\s;|&,(){}<>'\"`$@#\]\u2018-\u201e]{1,400}")
 _IN_QUOTES = lazy(r"[^\"\u201c-\u201e`$\n]{1,4000}")
 _REDIRECTS = lazy(r"(?:\*|[1-6])?>{1,2}(?:&[1-6])?")
 _PLAIN = lazy(r"[\w./~:@%+=\\*?!^\[\]#-]+")
 _NUMBER = lazy(r"[-+]?(?:0[xX][0-9a-fA-F]{1,16}|\d[\d.]{0,40}(?:[eE]\d{1,4})?(?:[kmgtpKMGTP][bB])?(?:\.\.[-+]?\d{1,20})?)")
 _CASTS = lazy(r"(?:\[(?:system\.)?(?:string|char|byte|s?byte|u?int(?:16|32|64)?|long|object|array)(?:\[\])?\]){1,6}", re.I)  # [char], [char[]]
-_TYPE = lazy(r"\[[A-Za-z_][\w.+`, ]{0,100}(?:\[[\w.+`, \[\]]{0,100}\])?\]")
+_TYPE_NAME = lazy(r"[^\W\d][\w.+`\\#]*")
+_VERBATIM = lazy(r"--%(?![^\s;|&,(){}])((?:[^\n|&\"\u201c-\u201e]|[\"\u201c-\u201e][^\n\"\u201c-\u201e]*[\"\u201c-\u201e]?|&(?!&))*)")
 _OF_TYPE = lazy(r"::\w{1,60}(?:\.\w{1,60}){0,4}")
-_NUMERAL = lazy(r"(?:0[xX][0-9a-fA-F]{1,16}|\d{1,40}(?:\.(?!\.)\d{1,40})?(?:[eE][-+]?\d{1,4})?)(?:[kmgtpKMGTP][bB])?(?!\w)")
-_SIGN_FIRST = lazy(r"\.\.|\+\+|--|[-\u2013-\u2015][A-Za-z]{1,20}|[-+](?=[-+($'\"@\[])|[*/%]")  # -join 'a', -($n)
+_NUMERAL = lazy(r"[-+\u2013-\u2015]?(?:0[xX][0-9a-fA-F]{1,40}|(?:\d{1,400}(?:\.\d{1,40}|\.(?![\w.]))?|\.\d{1,40})(?:[eE][-+]?\d{1,4})?)[dDlL]?(?:[kmgtpKMGTP][bB])?(?!\w)")
+_IS_NUMBER = lazy(r"[-+\u2013-\u2015]?(?:0[xX][0-9a-fA-F]{1,40}|(?:\d{1,400}(?:(?![\d.])|(?=\.\.)|\.(?![\d.])|\.\d{1,40}(?!\d))|\.\d{1,40}(?!\d))(?:[eE][-+]?\d{1,4})?)[dDlL]?(?:[kmgtpKMGTP][bB])?(?=[\s;|&,(){}!#%*+./<=>\]\u2013-\u2015-]|$)")  # 1: and 1.a are names of commands
+_KEYWORD = lazy(r"[A-Za-z]{2,13}(?=[\s;|&,(){}]|$)")  # if#a and return'a' are names of commands
+_SIGN_FIRST = lazy(r"\.\.|\+\+|--|[-\u2013-\u2015][A-Za-z]{1,20}|[-+\u2013-\u2015](?=[-+!($'\"@\[{\u2013-\u201e\s#]|<#|`\s|\Z)|!(?=[-+!($@'\"\[{\d.\u2013-\u201e\s#]|<#|`\s|\Z)|[*/%]")  # -join 'a', -($n)
+_ITS_SIGN = lazy(r"[-+!\u2013-\u2015](?=[-+!($@'\"\[{\u2013-\u201e\s#]|<#|`\s|\Z)")  # what stands behind it is worked out: + 1, !$x, -<#...#>'a'
 _SIGN_NEXT = lazy(r"\.\.|\+\+|--|[-\u2013-\u2015][A-Za-z]{1,20}|[-+*/%\u2013-\u2015]")  # 'a'+'b', $n -1
+_SIGN_LAST = lazy(r"\.\.|[-\u2013-\u2015][A-Za-z]{1,20}|[-+*/%!\u2013-\u2015]")
+_A_METHOD = lazy(r"(?:[\])}'\"\u2018-\u201e]\.|::|\[[\w.]{0,60})\w{1,60}$")
+_UNARY = lazy(r"[-\u2013-\u2015](?:b?not|join|[ic]?split)(?!\w)", re.I)  # -w is the name of a command
 _A_SIGN = lazy(r"\.\.|\+\+|--|-[A-Za-z]{1,20}|[-+*/%!]|\[[^\n]{1,200}\]")
 _FOR = lazy(r"\s*(?:\[\w{1,20}\]\s{0,9})?\$(\w{1,60})\s{0,9}=([^;\n]{1,200});\s{0,9}\$\1\s{0,9}-(lt|le|gt|ge|ne)\b([^;\n]{1,200});\s{0,9}"
             r"(?:\$\1\s{0,9}(\+\+|--)|(\+\+|--)\s{0,9}\$\1|\$\1\s{0,9}([-+])=\s{0,9}(\d{1,6})|\$\1\s{0,9}=\s{0,9}\$\1\s{0,9}([-+])\s{0,9}(\d{1,6}))\s*", re.I)
@@ -87,14 +109,21 @@ _ALL_ENDS = lazy(r"[\n\"'`<>{}()\[\]|;=#,:]+")
 _ONE_MORE = lazy(r"\s*(?:(?:\+\+|--)\s*\$[\w:]{1,60}|\$[\w:]{1,60}\s*(?:\+\+|--))\s*;?\s*")  # $i++ hands on nothing
 _LEVELS = {"..": 4, "-f": 3, "*": 2, "/": 2, "%": 2, "+": 1, "-": 1}  # which sign is worked out first
 _LAST_LEVEL = frozenset("-join -replace -creplace -ireplace -split -csplit -isplit -bxor -band -bor -shl -shr".split())
-_CONTROL = frozenset("if elseif else while until do try finally catch trap begin process end dynamicparam clean foreach for switch data inlinescript parallel sequence".split())
+_CONTROL = frozenset("if elseif else while until do try finally catch trap begin process end dynamicparam foreach for switch data parallel sequence".split())
+_THEN = {"if": ("elseif", "else"), "elseif": ("elseif", "else"), "try": ("catch", "finally"), "catch": ("catch", "finally"), "do": ("until",)}  # what may go on with it; elsewhere these are names of programs
+_GOES_ON = frozenset(word for words in _THEN.values() for word in words)
+_HEADS = frozenset("param begin process end dynamicparam".split())  # they stand at the beginning of a block, or are names of programs
+_IN_WORKFLOWS = frozenset(("parallel", "sequence"))
 _LEFT_OUT = frozenset("return throw exit".split())
-_ALWAYS = frozenset("do finally begin process end dynamicparam clean data inlinescript parallel sequence".split())  # blocks that nothing leaves out
+_WANTS_MORE = frozenset("if while for foreach do trap try data".split())  # without its bracket or block PowerShell runs nothing of the whole text: if [ -f a ], for f in *
+_UNIX_ONLY = lazy(r"\[[ \t]{0,20}[-!$\"'(\[]|--[ \t]{0,20}[A-Za-z_]")  # [ -f a ] and --force where a line begins: a type or a variable must stand there
+_ALWAYS = frozenset("do finally begin process end dynamicparam data parallel sequence".split())  # blocks that nothing leaves out
+_TESTS = frozenset("if elseif while until for foreach switch".split())  # what brackets stand behind
 _LOOPS = frozenset("while until do for foreach".split())
 _RUNS_TEXT = frozenset(("iex", "invoke-expression"))
 _SETS_NAME = frozenset("set-variable sv new-variable nv clear-variable clv remove-variable rv set-item si new-item ni set-content sc remove-item clear-item".split())
 _INTO_NAME = lazy(r"-(?:ov|outv\w*|pv|pipelinev\w*|v\w*)$", re.I)  # Tee-Object -Variable a
-_RUNS_BLOCK = frozenset(("invoke-command", "icm", "start-job", "start-threadjob"))
+_RUNS_BLOCK = frozenset(("invoke-command", "icm", "start-job", "start-threadjob", "inlinescript"))
 _EACH_OF = frozenset(("%", "foreach-object", "foreach", "?", "where-object", "where"))
 _NEVER_HELD = frozenset("true false null home pwd pid host error profile matches psscriptroot pscommandpath myinvocation".split())
 _MAKES_CODE = lazy(r"(?i)(?:\[(?:System\.)?(?:Management\.Automation\.)?ScriptBlock\]::Create|\.(?:InvokeScript|NewScriptBlock|AddScript|InvokeExpression))$")
@@ -123,6 +152,16 @@ _DELETES = lazy(r"\]::(?:Delete|DeleteDirectory|DeleteFile)$|\.(?:DeleteFolder|D
 _FOLDERS = {"userprofile": "~", "desktop": "~/Desktop", "desktopdirectory": "~/Desktop", "mydocuments": "~/Documents", "personal": "~/Documents", "mypictures": "~/Pictures", "mymusic": "~/Music", "myvideos": "~/Videos",
             "applicationdata": "~/AppData/Roaming", "localapplicationdata": "~/AppData/Local", "startup": "~/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup", "commonstartup": "C:/ProgramData/Microsoft/Windows/Start Menu/Programs/Startup",
             "windows": "C:/Windows", "system": "C:/Windows/System32", "programfiles": "C:/Program Files", "programfilesx86": "C:/Program Files (x86)", "commonapplicationdata": "C:/ProgramData"}
+# How many things a command takes that have no name before them
+_TAKES_ONE = frozenset("remove-item rm del erase rd ri rmdir get-content cat gc type set-location cd sl chdir push-location pushd tee-object tee sort-object sort invoke-webrequest curl wget iwr invoke-restmethod irm"
+                       " invoke-expression iex stop-process kill spps start-sleep sleep mkdir md new-item ni clear-content clc clear-item cli get-item gi invoke-item ii resolve-path rvpa convert-path cvpa get-process ps gps"
+                       " test-path split-path select-object select measure-object measure group-object group get-help help man remove-variable rv get-variable gv clear-variable clv out-string".split())
+_TAKES_TWO = frozenset("copy-item cp copy cpi move-item mv move mi rename-item ren rni set-content sc add-content ac get-childitem ls dir gci start-process start saps set-variable set sv new-variable nv compare-object diff compare"
+                       " set-alias sal new-alias nal set-item si out-file select-string sls where-object where ? join-path get-history history h set-itemproperty sp get-itemproperty gp remove-itemproperty rp new-psdrive mount ndr".split())
+_TAKES_ANY = frozenset("write-output echo write write-host foreach-object foreach % get-command gcm".split())
+_KNOWN_OPTION = lazy(r"-(?:a(?:rg|sb|sj|t|s$)|co?|com|con|cr|d$|de|enc?|er|exc?|fi|fo|fr|f$|in|it|l$|li|me|mo|na|new$|no|o$|ou|pa?|pas|pr|r$|re|ro|sc|st|t$|to|ty|u$|ur|us|v$|va|ve|wa|wh|wi|wo)[a-z]{0,24}(?::|$)", re.I)
+_READS_CODE = lazy(r"(?:.*/)?(?:node(?:js)?|bun|deno|py|python[\d.]*|ruby|perl|php)(?:\.exe)?", re.S)
+_CODE_NEXT = frozenset(("-e", "-c", "-p", "-pe", "-r", "--eval", "--print"))
 _CMDLET = lazy(r"[a-z]{2,20}-[a-z]{2,40}|sv|nv|sal|nal|si|ni|sc|ac|iex|icm|saps|start|sajb|echo|write", re.I)
 _FILE_INFO = lazy(r"\[?(?:System\.)?IO\.(?:Directory|File)Info\]?$", re.I)
 _NAMES_ANOTHER = frozenset("set-alias new-alias sal nal".split())
@@ -152,6 +191,7 @@ class _Word:
     gives: list[str] | None = None  # what a block hands on: { 'a' }
     at: tuple[int, int] = (0, 0)
     leaf: str = ""  # README.md of (Join-Path $where README.md)
+    joins: bool = False  # it begins where the one before it ends, as b does in 'a'b
 
 
 @dataclass
@@ -454,9 +494,13 @@ def _called(name: str) -> str:
 
 
 class _Reader:
-    def __init__(self, text: str, leaves: frozenset[tuple[str, int]] = frozenset()) -> None:
-        self.s = text
+    def __init__(self, text: str, leaves: frozenset[tuple[str, int]] = frozenset(), sure: bool = False) -> None:
+        self.s = self.command = text
         self.i = 0
+        self.ended = self.upto = 0  # where the last word ended, and where the last line did
+        self.stands: dict[int, int] = {}  # where each line of the command begins and ends
+        self.open: list[tuple[int, int]] = []  # what stands between a pipe, && or || at the end of a line and that to which it leads
+        self.sure = sure  # it is known that PowerShell reads this
         self.leaves = leaves  # the blocks that this reading takes for left out: what they set is set back behind them
         self.out: list[str] = []
         self.blocks: dict[str, tuple[str, int, bool]] = {}  # functions by name, blocks by "$name"
@@ -474,6 +518,10 @@ class _Reader:
         self.turning = 0  # above 0 in a loop of which nobody knows how often it runs
         self.taken: tuple[str, int] | None = None  # the block of an `if` that this reading takes for run: what stands behind its `else` is not
         self.filled = True  # whether the last bracket held anything
+        self.last: tuple[str, ...] = ()  # the words that may go on with the statement before: `else` behind an `if`
+        self.heads = 0  # above 0 when the last statement was one that only stands at the beginning of a block: 2 when param(...) may still come
+        self.case = False  # the first word that comes is what a switch compares, and no name of a program
+        self.workflow = False
         self.at: str | None = None  # the folder a `cd` went to
         self.gave: list[str] | None = None  # what the block read last hands on
         self.waits: list[str] = []  # who is given the value of an `if` whose `else` may follow
@@ -487,6 +535,7 @@ class _Reader:
         self.runs = False  # whether a text or a name that was worked out is run
         self.calls: dict[str, None] = {}  # with which words such a name is called
         self.clauses: set[tuple[str, int]] = set()  # the blocks of a switch
+        self.only_blocks: set[tuple[str, int]] = set()  # those of if, foreach, switch ...: param and begin are names of programs there
         self.sets = 0  # how often a name was given something
         self.outer: set[str] = set()  # names that a function sets for everybody: $script:a
         self.takes: dict[str, str] = {}  # parameters that take a list or one text: param([string[]]$a, [string]$b)
@@ -864,7 +913,7 @@ class _Reader:
             how = next((s.lower() for w in part.words[1:] if not w.quoted and (s := self.said(w)) and re.match(r"-(?:le|q|no|is|e)", s, re.I)), "")
             if not paths or "\0" in paths or how[:3] not in ("", "-le", "-no") or _told(paths) is None:
                 return None
-            return [_above(p) if not how else re.sub(r"^[A-Za-z]:", "", p) if how[:2] == "-n" else re.sub(r".*[/\\]", "", p.rstrip("/\\")) for p in paths]
+            return [_above(p) if not how else re.sub(r"^[A-Za-z]:", "", p) if how[:2] == "-n" else re.split(r"[/\\]", p.rstrip("/\\"))[-1] for p in paths]
         if name not in _OF_FILES or name in _TAKES_FILES or name in _GOES_TO:
             return None
         paths, leaf = self.given(part)
@@ -1204,9 +1253,15 @@ class _Reader:
         self.holds = {**held, **given}
         self.within.append(block)
         self.anew += 1
+        begun, around = self.begun, len(self.around)
         try:
             takes = self.body(depth + 1, words, named)
             self.again(depth, self.i - block[1])
+        except _NotPowerShell:  # a text that was to be a function, and is none: this step fails, and the others run
+            if block[0] is was[0]:
+                raise
+            takes, self.gave, self.begun = [], None, begun
+            del self.around[around:]
         finally:
             self.s, self.i = was
             self.within.pop()
@@ -1216,26 +1271,27 @@ class _Reader:
         self.read_at[block] = self.sets
         return self.gave
 
-    def body(self, depth: int, words: list[_Word] | None = None, named: bool = False) -> list[str]:
+    def body(self, depth: int, words: list[_Word] | None = None, named: bool = False, takes: list[str] | None = None) -> list[str]:
         """What stands between { and }, with its parameters filled in when the words of a call are given. The names of these are given back."""
-        takes: list[str] = []
+        takes = takes or []
         begin = self.i
         if named and (m := _DEFINES.match(self.s, self.i)):  # function f($a, $b) { ... }
             self.i = m.end()
+            self.workflow = self.workflow or m.group()[:8].lower() == "workflow"
             if self.s[self.i:self.i + 1] == "(":
                 takes = self.params(depth)
                 self.skip(lines=True)
             if self.s[self.i:self.i + 1] != "{":
                 raise _NotPowerShell
             self.i += 1
-        if p := _PARAMS.match(self.s, self.i):
-            self.i = p.end() - 1
-            takes = self.params(depth)
+        own = None if self.skip(lines=True) or (self.s, begin) in self.only_blocks else self.param_list(depth)
+        takes = own or takes
         if words is None:  # what it is called with is not known here, and is not what the text around it was called with
             self.holds = {k: v for k, v in self.holds.items() if (k not in takes or k in self.defaults) and k not in ("args", "input")}
         else:
             self.give(takes, words)
-        self.gave = self.flows(self.statements("}", depth), (self.s, begin) in self.clauses)
+        cases = (self.s, begin) in self.clauses
+        self.gave = self.flows(self.statements("}", depth, cases=cases, first=0 if (self.s, begin) in self.only_blocks else 1), cases)
         if self.i <= begin:
             raise _NotPowerShell
         return takes
@@ -1255,6 +1311,50 @@ class _Reader:
                 self.unsure = self.unsure or line.gives is None
                 out += line.gives or ()
         return out or None
+
+    def behind(self) -> int:
+        """Where what stands behind [Flags()] and its like begins. Nothing in them is looked at."""
+        begin = self.i
+        while _ATTRIBUTE.match(self.s, self.i):
+            inside = 0
+            while True:
+                c = self.s[self.i:self.i + 1]
+                if not c:
+                    raise _NotPowerShell
+                if c == "[" and (end := self.type_ends(self.i)):
+                    self.i = end
+                    continue
+                inside += (c in "([{") - (c in ")]}")
+                self.i = self.i + 1 if c in "([{)]}" else self.over(self.i)
+                if not inside:
+                    break
+            self.skip(lines=True)
+        at, self.i = self.i, begin
+        return at
+
+    def attributes(self, depth: int) -> None:
+        """[Flags()], [ValidateScript({ ... })]: what stands in them is read."""
+        while m := _ATTRIBUTE.match(self.s, self.i):
+            self.i = m.end()
+            self.statements(")", depth + 1, True)
+            self.skip(lines=True)
+            if self.s[self.i:self.i + 1] != "]":
+                raise _NotPowerShell
+            self.i += 1
+            self.skip(lines=True)
+
+    def param_list(self, depth: int) -> list[str] | None:
+        """param(...), with what stands before it in square brackets. None when there is none here."""
+        if self.s[self.i:self.i + 1] not in ("p", "P", "[") or not (m := _PARAMS.match(self.s, self.behind())):
+            return None
+        begin, self.i = self.i, m.end()
+        begins = not self.skip(lines=True) and self.s[self.i:self.i + 1] == "("
+        at, self.i = self.i, begin
+        if not begins:
+            return None
+        self.attributes(depth)
+        self.i = at
+        return self.params(depth)
 
     def params(self, depth: int) -> list[str]:
         at, many, since = self.i, len(self.out), len(self.log)
@@ -1310,14 +1410,17 @@ class _Reader:
 
     # ---------------------------------------------------------------- blanks, comments
 
-    def skip(self, lines: bool) -> None:
-        """Past blanks and comments, and past the ends of lines where nothing has begun yet."""
-        s, n = self.s, len(self.s)
+    def skip(self, lines: bool) -> bool:
+        """Past blanks and comments, and past the ends of lines where nothing has begun yet. Whether a ; was among them."""
+        s, n, passed = self.s, len(self.s), False
         while self.i < n:
             c = s[self.i]
-            if c.isspace() and c != "\n" or lines and c in "\n;":
+            if c.isspace() and (lines or c != "\n"):
                 self.i += 1
-            elif c == "`" and s[self.i + 1:self.i + 2] == "\n":
+            elif lines and c == ";":
+                self.i += 1
+                self.last, passed = (), True
+            elif c == "`" and s[self.i + 1:self.i + 2].isspace():
                 self.i += 2
             elif s.startswith("<#", self.i):
                 end = s.find("#>", self.i + 2)
@@ -1328,19 +1431,60 @@ class _Reader:
                 end = s.find("\n", self.i)
                 self.i = n if end < 0 else end
             else:
-                return
+                break
+        return passed
+
+    def type_ends(self, begin: int) -> int:
+        """Where the name of a type ends that begins with the [ at this place, 0 where there is none: [string], [a.b[]], [List[int]],
+        and [a, the name of its file], in which every sign up to the ] stands for itself."""
+        s, back, held, before = self.s, self.i, [True], "["  # held: for each [ whether one type stands in it, so that the name of its file may follow
+        self.i = begin + 1
+        try:
+            while held:
+                self.skip(lines=True)
+                c = s[self.i:self.i + 1]
+                if c == "," and before == "a" and held[-1]:
+                    end = s.find("]", self.i)
+                    if end < 0 or s.find("\n", self.i, end) >= 0:
+                        return 0
+                    self.i = end
+                elif c == "," and not held[-1]:
+                    before = c
+                    self.i += 1
+                elif c == "[":
+                    if len(held) > DEEPEST:
+                        raise _TooDeep
+                    held.append(before != "a")  # behind a name stands what it is made of, or its dimensions
+                    before = c
+                    self.i += 1
+                elif c == "]" and (before == "a" or not held[-1]):
+                    held.pop()
+                    before = "a"
+                    self.i += 1
+                elif before != "a" and (m := _TYPE_NAME.match(s, self.i)):
+                    before = "a"
+                    self.i = m.end()
+                else:
+                    return 0
+            return self.i
+        finally:
+            self.i = back
 
     # ---------------------------------------------------------------- statements
 
-    def statements(self, end: str, depth: int) -> list[_Line]:
-        """Everything up to `end`. What is run goes to self.out; the pipelines are given back as well, for a bracket that only holds a text."""
+    def statements(self, end: str, depth: int, plain: bool = False, cases: bool = False, first: int = 0) -> list[_Line]:
+        """Everything up to `end`. What is run goes to self.out; the pipelines are given back as well, for a bracket that only holds a text.
+        plain: `if` and its like are names of programs, as in ( ... ). cases: they are those of a switch. first: above 0 where begin { } may stand, 2 where param(...) may."""
+        first = first if end else 2
         if depth > DEEPEST:
             raise _TooDeep
         found: list[_Line] = []
         begun = self.begun
         self.around.append((*begun, self.i if self.s is begun[0] else len(begun[0])))
+        self.last = ()
         while True:
-            self.skip(lines=True)
+            if self.skip(lines=True):
+                first = min(first, 1)
             if self.i >= len(self.s):
                 if end:
                     raise _NotPowerShell
@@ -1354,23 +1498,35 @@ class _Reader:
                 return found
             before = self.i
             self.begun = (self.s, before)
-            line = self.statement(depth)
+            self.case = cases
+            line = self.statement(depth, plain, first)
+            first = min(first, self.heads)
+            if self.s is self.command and not self.anew:
+                self.stands.setdefault(before, self.upto if line else self.i)
             if line or line.gives:
                 found.append(line)
             if self.i == before:
                 raise _NotPowerShell
 
-    def statement(self, depth: int) -> _Line:
+    def statement(self, depth: int, plain: bool = False, first: int = 0) -> _Line:
+        """One of them. first: above 0 when nothing but param(...) or begin { } stands before it, 2 when nothing but `using` does."""
         s, start = self.s, self.i
+        last, self.last, self.heads = self.last, (), 0
+        if first > 1 and self.param_list(depth) is not None:
+            self.last, self.heads = (), 1
+            return _Line()
         to: list[tuple[str, bool]] = []
         into: list[tuple[str, bool]] = []  # $a.b = 'x'
         several: list[str] = []  # $a, $b = 'x', 'y'
         lists = lost = False  # [string[]]$a = 'x'; throw 'x'
         left: list[str] = []  # every name on the left side, also those of which only a part is given something: $a.b = ...
+        unclear: list[str] = []  # ,$a = 'x'; $a[$n + 1] = 'x'
         waits, self.waits = self.waits, []
-        if m := _LABEL.match(s, self.i):
-            self.i = m.end()
         while True:
+            if m := _LABEL.match(s, self.i):  # :name while (...) { ... }
+                at, self.i = self.i, m.end()
+                self.skip(lines=True)
+                self.i = self.i if _LOOP.match(s, self.i) else at
             if m := _SETS.match(s, self.i):  # $a = $b = ...
                 left += _LEFT_SIDE.findall(m.group())
                 lists = lists or bool(_A_LIST.search(m.group()))
@@ -1383,21 +1539,40 @@ class _Reader:
                     several = re.findall(r"\$([\w:]{1,60})", m.group())
                 elif not m.group(4) and (place := _PLACE.search(m.group())):
                     into.append((place.group(), m.group(5) == "+"))
-                self.i = m.end()
+                self.i, plain = m.end(), False
                 self.skip(lines=True)
                 continue
+            if not plain and s[self.i:self.i + 1] in ("c", "C", "e", "E", "[") and (m := _A_CLASS.match(s, self.behind())):
+                self.attributes(depth)
+                self.i = m.end()
+                self.members_of(depth + 1)
+                self.last = ()
+                self.step(start, method="runs")  # who calls a method of it is not known
+                return _Line()
             if end := self.assigned():  # $a.b['c'] = ..., [a]::b = ..., (ls).c = ...
                 left += _LEFT_SIDE.findall(s, self.i, end[0]) or ["?"]
+                unclear += _LEFT_SIDE.findall(re.sub(r"\[[^\[\]]*\]", "", s[self.i:end[0]][:4000]))
                 self.s = s[:end[0]]
                 self.part(depth)
-                self.s, self.i = s, end[1]
+                self.s, self.i, plain = s, end[1], False
                 self.skip(lines=True)
                 continue
-            word = m.group().lower() if (m := re.compile(r"[A-Za-z]{2,12}(?![\w.:\\/-])").match(s, self.i)) else ""
+            if not plain and s[self.i:self.i + 1] == "[" and (m := _DEFINES.match(s, self.behind())):  # [CmdletBinding()] configuration name { ... }
+                self.attributes(depth)
+            word = m.group().lower() if not plain and (m := _KEYWORD.match(s, self.i)) else ""
+            if word in _GOES_ON and (self.i > start or word not in last) or word in _HEADS and (self.i > start or not first) or word in _IN_WORKFLOWS and not self.workflow:
+                word = ""  # the name of a program
+            if word in ("break", "continue"):
+                self.i = m.end()
+                self.leaves_loop(depth)
+                for name, _ in to:
+                    self.forget(name)
+                self.last, self.heads, self.unsure = (), 0, True
+                return _Line()
             if word not in _LEFT_OUT:
                 break
             lost = lost or word != "return"
-            self.i = m.end()
+            self.i, plain = m.end(), True
             self.skip(lines=False)
         right, since, chain = self.i, self.mark(), self.taken
         self.taken = None
@@ -1423,23 +1598,35 @@ class _Reader:
             self.waits = names
             for name in left:
                 self.now_holds(name, None)
+            for name in unclear:
+                self.forget(name)
             self.step(start, names=[*left, *names])
+            self.last, self.heads = _THEN.get(word, ()), int(word in _HEADS)
             return line
-        if word in ("function", "filter", "workflow") and self.define(depth):
-            return _Line()
-        if word == "param" and (m := _PARAMS.match(s, self.i)):
-            self.i = m.end() - 1
-            self.params(depth)
+        if word in _WANTS_MORE and not self.case:
+            raise _NotPowerShell
+        if word in ("function", "filter", "workflow", "configuration") and self.define(depth):
+            self.last, self.heads = (), 0
             return _Line()
         line = _Line()
         while True:
+            if not self.case and _UNIX_ONLY.match(s, self.i):
+                raise _NotPowerShell
             line.append(self.part(depth))
+            if s[self.i:self.i + 1] == "\n" and (m := _PIPE_BELOW.match(s, self.i)):  # PowerShell 7
+                if (gap := _UP_TO_MORE.match(s, self.ended)) and gap.end() == m.end() - 1:
+                    self.goes_on(self.ended, m.end() - 1)
+                self.i = m.end() - 1
             if s[self.i:self.i + 1] != "|" or s[self.i:self.i + 2] == "||":
                 break
             self.i += 1
+            at = self.i
             self.skip(lines=True)
+            self.goes_on(at, self.i)
+        self.upto = self.ended
         if s[self.i:self.i + 2] in ("||", "&&"):
             self.i += 2
+            self.goes_on(self.i, _UP_TO_MORE.match(s, self.i).end())
         elif s[self.i:self.i + 1] in ("&", ";", "\n"):
             self.i += 1
         if to and len(line) == 1 and len(line[0].words) == 1 and line[0].words[0].block:
@@ -1474,34 +1661,59 @@ class _Reader:
                 self.may_not_run((s, start), since)
         for place, more in into:
             self.put(place, items, more)
+        for name in unclear:
+            self.forget(name)
+        self.last, self.heads = (), 2 * (word == "using")
         return line
+
+    def goes_on(self, begin: int, end: int) -> None:
+        """A line of the command goes on in a later one."""
+        if self.s is self.command and not self.anew and "\n" in self.s[begin:end]:
+            self.open.append((begin, end))
 
     def assigned(self) -> tuple[int, int] | None:
         """Where the sign of assignment begins and ends, when what begins here is something that is given a value."""
-        s, i, inside = self.s, self.i, 0
-        if s[i:i + 1] not in ("$", "[", "("):
+        s, i, inside = self.s, self.i, ""
+        c = s[i:i + 1]
+        if not c or c not in "$([{@," + _SINGLE + _DOUBLE and not _IS_NUMBER.match(s, i) or c == "$" and s[i + 1:i + 2] != "(" and not _VARIABLE.match(s, i):
             return None
-        for _ in range(400):
-            m = _TO_SIGN.match(s, i)
-            c, i = s[m.end():m.end() + 1], m.end() + 1
-            if c in _SINGLE or c in _DOUBLE:
-                i = m.end() if c in _DOUBLE else i
-                m = _ONE_TEXT.match(s, i) if c in _DOUBLE else _TO_SINGLE.match(s, i)
-                if not c or not m:
+        try:
+            for _ in range(400):
+                i = _TO_SIGN.match(s, i).end()
+                c = s[i:i + 1]
+                if not c or not inside and c in ";|&\n)]}":
                     return None
-                i = m.end()
-            elif c in "([{":
-                inside += 1
-            elif c in ")]}":
-                inside -= 1
-                if inside < 0:
+                if c == "=" and not inside:
+                    return i - (2 if s.endswith("??", 0, i) else 1 if s[i - 1] in "-+*/%" else 0), i + 1
+                if c == "[" and (end := self.type_ends(i)):
+                    i = end
+                    continue
+                if c in "([{":
+                    inside += {"(": ")", "[": "]", "{": "}"}[c]
+                elif c == inside[-1:]:
+                    inside = inside[:-1]
+                elif c in ")}":
                     return None
-            elif c == "=" and not inside:
-                begin = m.end() - (2 if s.endswith("??", 0, m.end()) else 1 if s[m.end() - 1] in "-+*/%" else 0)
-                return None if s[i:i + 1] == "=" else (begin, i)
-            elif c != "=" and not inside:
-                return None
+                i = self.over(i)
+        except _NotPowerShell:
+            pass
         return None
+
+    def over(self, at: int) -> int:
+        """Behind the text, the remark or the name that begins here, else behind one sign."""
+        s, c, then = self.s, self.s[at], self.s[at + 1:at + 2]
+        if c in _DOUBLE:
+            return self.past_text(at)
+        if c == "#":
+            return end if (end := s.find("\n", at)) > 0 else len(s)
+        if c == "$" and (then == "{" or _VARIABLE.match(s, at)):
+            return self.past_name(at)
+        if c == "@" and then and then in _SINGLE + _DOUBLE:
+            return self.past_here(at)[2]
+        m = _TO_SINGLE.match(s, at + 1) if c in _SINGLE else re.compile(r"[\s\S]*?#>").match(s, at + 2) if c == "<" and then == "#" else None
+        if not m and (c in _SINGLE or c == "<" and then == "#"):
+            raise _NotPowerShell
+        return m.end() if m else at + 1 + (c == "`")
 
     def control(self, word: str, depth: int) -> bool:
         """if (...) { ... }, foreach ($x in ...) { ... }, try { ... }: what stands in the brackets and the block is run. False when the word is a command here."""
@@ -1512,12 +1724,12 @@ class _Reader:
         for _ in range(12):  # switch -Regex (...), catch [Type]
             self.skip(lines=True)
             c = self.s[self.i:self.i + 1]
-            if c == "(":
+            if c == "(" and word in _TESTS:
                 self.i += 1
                 tested, head = True, self.i
-                if word == "foreach" and (m := _EACH.match(self.s, self.i)):
-                    self.i, name = m.end(), m.group(1)
-                lines = self.statements(")", depth + 1)
+                if word == "foreach":
+                    name = self.each_name()
+                lines = self.statements(")", depth + 1, True)
                 if word == "for" and (counted := self.counts(self.s[head:self.i - 1], depth)):
                     name, items = counted
                     continue
@@ -1528,18 +1740,21 @@ class _Reader:
                     items = lines[0].gives or [] if len(lines) == 1 else []
                     self.holds.pop(_key(name), None)
                 if word in ("while", "until"):
-                    self.skip(lines=False)
+                    end = self.i
+                    self.skip(lines=True)
                     if self.s[self.i:self.i + 1] != "{":
+                        self.i = end
                         return True
             elif c == "{":
                 self.i += 1
                 block, since, many = (self.s, self.i, False), self.mark(), len(self.out)
                 self.body_at = block[:2]
+                self.only_blocks.add(block[:2])
                 if word == "switch":
                     self.clauses.add(block[:2])
                 turning, self.turning = self.turning, self.turning + (word in _LOOPS and not items)
                 try:
-                    gave = self.flows(self.statements("}", depth + 1), word == "switch") or []
+                    gave = self.flows(self.statements("}", depth + 1, cases=word == "switch"), word == "switch") or []
                     if items:
                         self.set_back(since)  # each round is read by itself
                         gave = []
@@ -1554,15 +1769,15 @@ class _Reader:
                 self.body_at = block[:2]
                 self.gave = gave or None
                 return True
-            elif c == "[" and word in ("catch", "trap") and (end := self.s.find("]", self.i)) > 0:
-                self.i = end + 1
-            elif c == "-" and word in ("switch", "foreach") or word == "switch" and c and c not in ";|&)}":
+            elif c == "[" and word in ("catch", "trap") and (end := self.type_ends(self.i) or self.s.find("]", self.i) + 1):
+                self.i = end
+            elif c == "-" and word in ("switch", "foreach") or word in ("switch", "data") and c and c not in ";|&)}":
                 self.word(depth)
             elif c == "," and word == "catch":
                 self.i += 1
             else:
                 break
-        if tested:  # if (...) with no block behind it
+        if tested and word not in ("elseif", "until") and not re.search(r"(?<![$@])\(\s*$", self.s[max(0, begin - 40):begin]):  # if (...) with no block behind it; (if ...) runs a program of that name
             raise _NotPowerShell
         self.i = begin
         return False
@@ -1585,20 +1800,96 @@ class _Reader:
             self.back[m.group(1).lower()] = self.gave
         return True
 
+    def leaves_loop(self, depth: int) -> None:
+        """break, break name, break $name: what stands behind the name is a line of its own."""
+        self.skip(lines=False)
+        s, c, then = self.s, self.s[self.i:self.i + 1], self.s[self.i + 1:self.i + 2]
+        if m := _ITS_NAME.match(s, self.i):
+            self.i = m.end()
+        elif c == "{":
+            self.i += 1
+            self.body(depth + 1)
+            if s[self.i:self.i + 1] == "[" or _ASKS_ON.match(s, self.i):
+                self.word(depth, 1, after=True)
+        elif c == "$" and (m := _VARIABLE.match(s, self.i)) and s[m.end():m.end() + 1] not in (".", "[") and s[m.end():m.end() + 2] != "::":
+            self.i = m.end()
+        elif c and (c in "(" + _SINGLE + _DOUBLE or c == "$" and (then in ("(", "{") or m) or c == "@" and then in ("(", "{", *_SINGLE, *_DOUBLE)):
+            self.word(depth)
+
+    def each_name(self) -> str:
+        """foreach ($x in ...): the name, and past the `in`."""
+        begin = self.i
+        self.skip(lines=True)
+        if m := _VARIABLE.match(self.s, self.i):
+            self.i = m.end()
+            self.skip(lines=True)
+            if then := _IN.match(self.s, self.i):
+                self.i = then.end()
+                self.skip(lines=True)
+                return m.group().strip("${}")
+        self.i = begin
+        return ""
+
+    def members_of(self, depth: int) -> None:
+        """class X { [string]$a = 'b'; [void] M($c) { ... } }: what its methods run, whatever they are called with, and what its names begin with."""
+        if depth > DEEPEST:
+            raise _TooDeep
+        s = self.s
+        while True:
+            self.skip(lines=True)
+            begin, c = self.i, s[self.i:self.i + 1]
+            if c == "}":
+                self.i += 1
+                return
+            if m := _VARIABLE.match(s, begin) or _ITS_NAME.match(s, begin):  # $a, static, hidden, M
+                self.i = m.end()
+            elif c == "[" and (end := self.type_ends(begin)):  # [string]
+                self.i = end
+            elif c == "=":
+                self.i += 1
+                self.skip(lines=True)
+                self.part(depth)
+            elif _ATTRIBUTE.match(s, begin):
+                self.attributes(depth)
+            elif c == "(":
+                takes = self.params(depth)
+                self.skip(lines=True)
+                if m := _OF_BASE.match(s, self.i):
+                    self.i = m.end()
+                    self.statements(")", depth, True)
+                    self.skip(lines=True)
+                if s[self.i:self.i + 1] != "{":
+                    raise _NotPowerShell
+                self.i += 1
+                held, since = self.holds, self.mark()
+                self.left(held, since, self.body(depth, takes=takes), own=True)
+                self.may_not_run((s, begin), since)
+            else:
+                raise _NotPowerShell
+
     # ---------------------------------------------------------------- the words of one command
 
-    def part(self, depth: int) -> _Part:
-        s, words, called, sums = self.s, [], "", False
+    def part(self, depth: int, index: bool = False) -> _Part:
+        s, words, called, behind, sums = self.s, [], "", -1, index
+        case, self.case = self.case, False
         while True:
+            self.ended = self.i
             self.skip(lines=False)
+            joins, behind = self.i == behind and not sums, -1
             c = s[self.i:self.i + 1]
-            if not words and (c == "&" and s[self.i + 1:self.i + 2] != "&" or c == "." and re.match(r"[\s'\"({$&\u2018-\u201e]", s[self.i + 1:self.i + 2])):
+            if not words and not called and (c == "&" and s[self.i + 1:self.i + 2] != "&" or c == "." and re.match(r"[\s'\"({$&]", s[self.i + 1:self.i + 2])):
                 self.i += 1
                 called = c
                 continue
-            if not c or c in "\n;|&)}":
-                return _Part(words, called)
+            if c == "\n" and sums and words and not words[-1].quoted and _SIGN_LAST.fullmatch(s, *words[-1].at):  # 'a' + and the rest on the next line
+                self.skip(lines=True)
+                if s[self.i:self.i + 1] not in ("", ")", "}"):
+                    continue
+                c = ""
+            if not c or c in "\n;|&)}" or index and c == "]":
+                return _Part(words, called) if sums or not any(w.joins for w in words) else self.told_apart(words, called)
             if c == ",":
+                sums = sums or not words and not called  # ,$a is a list
                 self.i += 1
                 self.skip(lines=True)
                 words.append(_Word(sign=","))
@@ -1607,7 +1898,9 @@ class _Reader:
                 words.append(_Word(sign=m.group().replace("*>", "&>").replace("&>>", ">>")))
             elif c == "{":
                 self.i += 1
-                words.append(_Word(block=(s, self.i, False)))
+                words.append(_Word(block=(s, self.i, False), joins=joins))
+                if case and len(words) > 1:
+                    self.only_blocks.add(words[-1].block[:2])
                 held, since, many, begin = self.holds, self.mark(), len(self.out), self.i
                 takes = self.body(depth + 1)
                 self.left(held, since, takes, own=called == "&" and len(words) == 1)
@@ -1618,22 +1911,46 @@ class _Reader:
                     self.may_not_run(words[-1].block[:2], since)
                 words[-1].gives = self.gave
                 self.read_at[words[-1].block or (s, 0, False)] = self.sets
-            elif s.startswith("--%", self.i) and s[self.i + 3:self.i + 4] in (" ", "\t"):
-                end = min((n for n in (s.find("\n", self.i), s.find("|", self.i)) if n >= 0), default=len(s))
-                words.append(_Word(sign=s[self.i + 3:end].strip()))
-                self.i = end
+                if s[self.i:self.i + 1] == "(" and len(words) > 1 and (at := words[-2].at)[1] == begin - 1 and (sums or s[at[0]] in ("$(@{.[" if words[-2].joins else "$(@{") + _SINGLE + _DOUBLE) and s[at[0]:begin - 1].rstrip()[-1:] in (".", ":"):  # (a).{b}()
+                    self.handed("", depth)
+                if s[self.i:self.i + 1] == "[" or _ASKS.match(s, self.i):  # { ... }.b
+                    words.append(self.word(depth, after=True))
+                    words[-1].joins = True
+                behind = self.i
+            elif not sums and (words[-1].sign[-1:] not in (">", ",") if words else called) and (m := _VERBATIM.match(s, self.i)):
+                words.append(_Word(sign=m.group(1).strip()))
+                self.i = m.end()
             else:
-                sums = sums or not words and not called and self.sum_begins()
-                w = self.word(depth, 0 if not sums else 2 if words and not words[-1].sign and (words[-1].quoted or not _A_SIGN.fullmatch(self.s, *words[-1].at)) else 1)
+                sums = sums or not words and not called and not case and self.sum_begins()  # switch ($x) { 1# { ... } }: one word
+                w = self.word(depth, 0 if not sums or words and words[-1].sign[-1:] == ">" else 2 if words and not words[-1].sign and (words[-1].quoted or not _A_SIGN.fullmatch(self.s, *words[-1].at)) else 1, not words, not words and not called and not case, index=index)
                 if len(w.parts) == 1 and w.parts[0][0] == "name" and words and s[slice(*words[-1].at)].lower() == "[ref]":
                     self.forget(w.parts[0][1])
+                w.joins, behind = joins, self.i
                 words += self.spread(w) if c == "@" and words else [w]
+
+    def told_apart(self, words: list[_Word], called: str) -> _Part:
+        """'a'/b are two words for PowerShell. They are put together, as they were most likely meant, where the command takes no second one, where a program is given them and nobody knows whether
+        PowerShell reads this, and in the code behind node -e, where only quotes make several words of it."""
+        name = self.named(_Part(words, called))
+        most = 1 if name in _TAKES_ONE else 2 if name in _TAKES_TWO else 99 if self.sure or name in self.blocks or name in _TAKES_ANY or re.fullmatch(r"[a-z]{2,16}-[a-z]{2,40}", name) else 0
+        given = sum(not w.sign and not (w.parts and w.parts[0][1][:1] == "-") and not (n and words[n - 1].sign) for n, w in enumerate(words[1:], 1))
+        code = next((n + 1 for n, w in enumerate(words[1:], 1) if self.said(w) in _CODE_NEXT), 0) if _READS_CODE.fullmatch(name.replace("\\", "/")) else 0
+        out = words[:1]
+        for n, w in enumerate(words[1:], 1):
+            option = w.parts and not w.quoted and w.parts[0][0] == "is" and w.parts[0][1][:1] == "-"
+            if not w.joins or w.block or self.s[w.at[0]] == "(" or out[-1].block or out[-1].sign or len(out) == 1 or not 0 < code < n and (most and _KNOWN_OPTION.match(w.parts[0][1]) or self.sure if option else given <= most):
+                out.append(w)
+                continue
+            one = out[-1]
+            both = [[("is", " ".join(x.items))] if x.items is not None else x.parts for x in (one, w)]
+            out[-1] = _Word([*both[0], *both[1]], quoted=one.quoted, at=(one.at[0], w.at[1]), leaf=w.leaf)
+        return _Part(out, called)
 
     def sum_begins(self) -> bool:
         """Whether what begins here is worked out, and is no command with its words. There 'a'+'b' are three words."""
         s, i = self.s, self.i
         c, then = s[i], s[i + 1:i + 2]
-        return c in _SINGLE or c in _DOUBLE or c in "$([" or c == "@" and then in (*"({", *_SINGLE, *_DOUBLE) or bool(_NUMERAL.match(s, i) or c in "-+\u2013\u2014\u2015" and re.match(r"[-+\w($'\"\[]", then))
+        return c in _SINGLE or c in _DOUBLE or c in "([" or c == "$" and (then == "(" or bool(_VARIABLE.match(s, i))) or c == "@" and then in (*"({", *_SINGLE, *_DOUBLE) or bool(_IS_NUMBER.match(s, i) or _ITS_SIGN.match(s, i) or _UNARY.match(s, i) or c == "!" and _IS_NUMBER.match(s, i + 1))
 
     def spread(self, w: _Word) -> list[_Word]:
         """Remove-Item @given: the options in a table, or the words in a list."""
@@ -1649,31 +1966,148 @@ class _Reader:
                 out += [] if value == ["True"] else [_Word([("any", "")], at=w.at) if value is None else _Word(quoted=True, items=value, at=w.at)]
         return out
 
-    def word(self, depth: int, sums: int = 0) -> _Word:
-        """One word. sums: whether it stands in something that is worked out, 1 where a text or a number is expected, 2 where a sign is."""
+    def past(self, at: int) -> int:
+        """Where a $( ends inside a word or a text. PowerShell only counts brackets there, whatever is quoted."""
+        inside = 1
+        for m in re.compile(r"[()]").finditer(self.s, at):
+            inside += 1 if m.group() == "(" else -1
+            if not inside:
+                return m.end()
+        raise _NotPowerShell
+
+    def past_text(self, at: int) -> int:
+        """Where a text between double quotation marks ends. Nothing in it is looked at."""
+        s, i = self.s, at + 1
+        while m := _IN_A_TEXT.search(s, i):
+            i, then = m.end(), s[m.end():m.end() + 1]
+            if m.group() == "`" or then and m.group() != "$" and then in _DOUBLE:
+                i += 1
+            elif m.group() != "$":
+                return i
+            elif then == "(":
+                i = self.past(i + 1)
+            elif then == "{":
+                i = self.past_name(i - 1)
+            elif then == "$":  # $$( is $$ and a bracket
+                i += 1
+        raise _NotPowerShell
+
+    def cut_out(self, depth: int, plain: bool = False) -> _Word:
+        """$( ... ) in a text or a word. PowerShell finds its end by counting brackets, and \"\" and `\" are one quotation mark in it (not in a text of several lines: plain)."""
+        s, begin, end = self.s, self.i + 2, self.past(self.i + 2)
+        told = s[begin:end] if plain else _TWO_FOR_ONE.sub(r"\1", s[begin:end])
+        if len(told) == end - begin:
+            self.i = begin
+            got = self.bracket(depth, "$")
+            if self.i > end:  # something is still open where it ends
+                raise _NotPowerShell
+        else:
+            self.s, self.i = told, 0
+            self.anew += 1
+            self.mentions += [(-1, _key(m.group())) for m in _VARIABLE.finditer(told)][:1000]
+            try:
+                got = self.bracket(depth, "$")
+            finally:
+                self.s = s
+                self.anew -= 1
+        self.i = end
+        return got
+
+    def past_name(self, at: int) -> int:
+        """Where a ${ ends. Anything may stand in it."""
+        if m := _VARIABLE.match(self.s, at):
+            return m.end()
+        if self.s.find("}", at) < at + 3:
+            raise _NotPowerShell
+        raise _TooDeep
+
+    def index(self, depth: int) -> str | None:
+        """[ ... ] behind something: 2, 3,2,1, 'a'. What stands in it is run. None when nobody knows from here what it comes to."""
+        if depth > DEEPEST:
+            raise _TooDeep
+        self.i += 1
+        self.skip(lines=True)
+        part = self.part(depth + 1, True)
+        self.skip(lines=True)
+        if self.s[self.i:self.i + 1] != "]":
+            raise _NotPowerShell
+        self.i += 1
+        got = self.value(part) if part.words else None
+        if not got or _told(got) is None:
+            return None
+        if all(_int(x) is not None for x in got):
+            return ",".join(str(_int(x)) for x in got[:400])
+        return f"'{got[0]}'" if len(got) == 1 and re.fullmatch(r"[^'\n]{0,80}", got[0]) else None
+
+    def word(self, depth: int, sums: int = 0, first: bool = False, named: bool = False, after: bool = False, index: bool = False) -> _Word:
+        """One word. sums: whether it stands in something that is worked out, 1 where a text or a number is expected, 2 where a sign is. first: it is what a command begins with.
+        named: and no & or . stands before it. after: it is asked of a block that stands before it. index: it stands in [ ... ]."""
         s, w, begin, several, whole, nothing, grows = self.s, _Word(), self.i, False, False, False, ""
+        c, then = s[begin], s[begin + 1:begin + 2]
+        ends, calls = after or not sums and (c in _SINGLE or c in _DOUBLE or c == "(" or c in "$@" and then == "(" or c == "@" and then in ("{", *_SINGLE, *_DOUBLE)), -1  # closed: what follows directly is a word of its own, or asked of it
+        if sums and c == "[" and _ATTRIBUTE.match(s, begin):  # [Parameter()][string]$a
+            self.attributes(depth)
+            return _Word([("is", "[]")], at=(begin, self.i))
+        if not sums and not after and (c == "]" or c == "." and then in ("$", "'", '"')):  # one word whatever follows
+            self.i += 1
+            return _Word([("is", c)], at=(begin, self.i))
+        if not sums and c in "$@" and then in ("$", "?", "^") and (third := s[begin + 2:begin + 3]) and (c == "@" or third not in ";|&,(){}" and not third.isspace()):
+            self.i += 2  # $$.b is no part of $$
+            w.parts.append(("is", c + then))
+        if not sums and (m := (_LABELED if c == ":" else _OPTION).match(s, begin)):
+            self.i = m.end()
+            w.parts.append(("is", m.group().translate(_DASHES)))
+            if c != ":" and s[self.i:self.i + 1] == ":":  # -Path:'a'
+                self.i += 1
+                w.parts[0] = ("is", w.parts[0][1] + ":")
+                then = "" if first else s[self.i:self.i + 1]
+                if then and then not in ";|&,(){}#>" and not then.isspace() and s[self.i:self.i + 2] != "<#" and not (then == "`" and s[self.i + 1:self.i + 2].isspace()):
+                    of = self.word(depth)
+                    w.parts += [("is", " ".join(of.items))] if of.items is not None else of.parts or [("any", "")]
+                w.at = (begin, self.i)
+                return w
+            if c != ":" and s[self.i:self.i + 1] in (".", "["):  # -a.b is two words
+                w.at = (begin, self.i)
+                return w
+        naming = False
         while True:
+            if naming:  # (a)."b", $a.$b: a ( that follows directly calls it
+                calls, naming = self.i, False
             c = s[self.i:self.i + 1]
-            if not c or c in ";|&,){}>" or c.isspace():
+            if not c or c in ";|&,){}" or c.isspace():
                 break
-            if c == "<":
+            if (ends and self.i > begin or after) and calls and not (c == "[" or c == "(" and self.i == calls or c in ".:" and _ASKS.match(s, self.i)):
+                break
+            has = bool(w.parts) or w.items is not None
+            if sums and (index and c == "]" or has and (c == "#" or s.startswith("<#", self.i))):
+                break
+            asked = after or has and (ends and self.i > begin or sums > 0)
+            if c in "<>":  # `a>b` and `a<b` are one word there, and < is the name of a command where one begins
+                if self.i > begin and not sums and not ends or c == "<" and (self.i == begin and first or sums):  # an error where something is worked out
+                    w.parts.append(("is", c))
+                    self.i += 1
+                    if self.i == begin + 1:
+                        break
+                    continue
+                if c == ">":
+                    break
                 raise _NotPowerShell
             if sums:
-                if w.parts or w.items is not None:
+                if has:
                     if c in "+-*/%\u2013\u2014\u2015" or s.startswith("..", self.i):  # 'a'+'b'
                         break
-                elif self.i == begin and (m := (_SIGN_NEXT if sums > 1 else _SIGN_FIRST).match(s, self.i)) or c in "-0123456789" and (m := _NUMERAL.match(s, self.i + (c == "-"))):
+                elif self.i == begin and (m := (_SIGN_NEXT if sums > 1 else _SIGN_FIRST).match(s, self.i)) or (m := _NUMERAL.match(s, self.i)):
                     w.parts.append(("is", s[self.i:m.end()].translate(_DASHES)))
                     self.i = m.end()
                     if s[self.i:self.i + 1] == "." and s[self.i + 1:self.i + 2] != "." and w.parts[0][1][-1].isdigit():
                         continue
                     break
-                elif c == "[" and (m := _TYPE.match(s, self.i)) and (not _CAST.match(s, self.i) or s[m.end():m.end() + 1] == "["):
-                    of = _OF_TYPE.match(s, m.end())
-                    if of or self.i == begin:
-                        self.i = of.end() if of else m.end()
-                        w.parts.append(("is", s[m.start():self.i]))
-                        if of:
+                elif c == "[" and (end := self.type_ends(self.i)) and (not _CAST.match(s, self.i) or s[end:end + 1] == "["):
+                    of, at = _OF_TYPE.match(s, end), self.i
+                    if of or at == begin:
+                        self.i = of.end() if of else end
+                        w.parts.append(("is", s[at:self.i]))
+                        if of or _ASKS_ON.match(s, self.i):
                             continue
                         break  # [char]114: two words
             if c == "[" and not w.parts and w.items is None and (m := _CAST.match(s, self.i)):  # [string]'a'
@@ -1691,19 +2125,41 @@ class _Reader:
                     self.removes(w.items)
                 w.items, w.parts = None, [("any", "")]
             open_at = self.i
+            if asked and c in ".:" and (m := (_ASKS_ON if sums else _ASKS).match(s, self.i)):
+                self.i = m.end()
+                self.skip(lines=True)
+                of = _ITS_NAME.match(s, self.i)
+                self.i = of.end() if of else self.i
+                w.parts.append(("is", m.group() + (of.group() if of else "")))
+                calls = self.i if of else 0  # 0: what follows is the name of what is asked
+                continue
+            if asked and c == "[":
+                w.parts.append(("is", f"[{self.index(depth) or '$_'}]"))
+                calls = -2
+                continue
+            naming = not calls  # $a.'b', $a.@'...'@
+            if naming:
+                calls = -2
             if c in _SINGLE:
                 w.quoted = w.quoted or not w.parts
                 w.parts.append(("is", self.single()))
+                self.literal(open_at)
+            elif c in _DOUBLE and named and self.i > begin and not sums and not ends:  # so is X="$(ls)"
+                self.i = self.past_text(self.i)
+                w.parts.append(("any", ""))
                 self.literal(open_at)
             elif c in _DOUBLE:
                 w.quoted = w.quoted or not w.parts
                 self.i += 1
                 w.parts += self.double(depth)
                 self.literal(open_at)
-            elif c == "@" and s[self.i + 1:self.i + 2] in (*_SINGLE, *_DOUBLE) and not w.parts:
+            elif c == "@" and s[self.i + 1:self.i + 2] in (*_SINGLE, *_DOUBLE) and (naming or not w.parts):
                 w.quoted = True
                 w.parts += self.here(depth)
                 self.literal(open_at)
+            elif c == "@" and self.i > begin and not sums and not ends:  # stash@{0} is stash@ and a block
+                w.parts.append(("is", c))
+                self.i += 1
             elif c == "@" and s[self.i + 1:self.i + 2] == "{":
                 self.i += 2
                 table = self.table(depth)
@@ -1711,12 +2167,20 @@ class _Reader:
                     w.parts.append(("any", ""))
                 else:
                     w.items, w.quoted = [table], True
+            elif c == "$" and named and self.i > begin and s[self.i + 1:self.i + 2] == "(" and not sums and not ends:
+                self.i = self.past(self.i + 2)  # x=$(ls) is the name of a command, taken as it stands
+                w.parts.append(("any", ""))
+            elif c == "$" and self.i > begin and s[self.i + 1:self.i + 2] == "(" and not sums and not ends:  # a$(b)
+                got = self.cut_out(depth)
+                w.parts += [("is", " ".join(got.items))] if got.items is not None else got.parts or [("any", "")]
             elif c == "(" or c in "$@" and s[self.i + 1:self.i + 2] == "(":
+                if c == "(" and w.parts and not sums and not ends and w.parts[0][1][:1] != "[":
+                    break
                 if c == "(" and w.parts:
                     if _DELETES.search(s[max(begin, self.i - 60):self.i]):  # [IO.Directory]::Delete($HOME, $true)
                         self.i += 1
-                        lines = self.statements(")", depth + 1)
-                        if lines and lines[0][0].words:
+                        lines = self.statements(")", depth + 1, True)
+                        if lines and lines[0] and lines[0][0].words:
                             first = lines[0][0].words[0]
                             self.removes(self.listed(first) or ([x] if (x := self.said(first)) is not None else None))
                         w.parts, w.quoted = [("any", "")], False
@@ -1758,7 +2222,7 @@ class _Reader:
                         got = self.joined(m.group(1).lower(), args) if m else self.asked(w.parts[0][1], args)
                         w.items, w.parts, w.quoted = got, [] if got is not None else [("any", "")], got is not None
                         continue
-                    if not w.quoted and w.parts[0][0] == "is" and not re.match(r"\[[^\n]{1,200}\]::", w.parts[0][1]):
+                    if not w.quoted and w.parts[0][0] == "is" and not (after or ends or re.match(r"\[[^\n]{1,200}\](?:::|\.)" if sums else r"\[[^\n]{1,200}\]::", s[begin:self.i])):
                         break  # rm(a), -join('a','b'), [void](a): no method of something
                 if c == "(" and w.parts:
                     got = self.handed(s[max(begin, self.i - 80):self.i], depth)
@@ -1766,7 +2230,7 @@ class _Reader:
                     continue
                 self.i += 1 if c == "(" else 2
                 got = self.bracket(depth, c)
-                if c == "(" and not w.parts and not self.filled:
+                if c == "(" and not w.parts and not self.filled and not _A_METHOD.search(s, max(0, begin - 80), begin):
                     raise _NotPowerShell  # f() { ... } is a function of a Unix shell
                 if w.parts:
                     w.parts += [("is", " ".join(got.items))] if got.items is not None else got.parts or [("any", "")]
@@ -1774,12 +2238,17 @@ class _Reader:
                     w.parts, w.quoted, w.items, w.leaf = got.parts, got.quoted, got.items, got.leaf
                     if c == "(" and len(w.parts) == 1 and w.parts[0][0] == "name" and s[self.i:self.i + 1] in (".", "["):
                         w.parts = [("name", self.members(w.parts[0][1], depth))]  # ($a).b is $a.b
+                        calls = self.i if s[self.i - 1] != "]" else calls
                     if w.items is not None and c != "(":
                         w.items = _Several(w.items) if c == "@" else list(w.items)
-            elif c == "$" and (m := _VARIABLE.match(s, self.i)):
+            elif c == "$" and (m := _VARIABLE.match(s, self.i) or s[self.i + 1:self.i + 2] == "{" and self.past_name(self.i)):
                 self.mention(self.i, m.group())
                 self.i = m.end()
-                name = self.members(m.group(), depth)
+                name = m.group()
+                if sums or self.i == begin + len(name):
+                    name = self.members(name, depth)
+                    if not sums and (self.i > m.end() or s[self.i:self.i + 1] in ("[", ".") or _ASKS.match(s, self.i)):
+                        ends, calls = s[m.end():m.end() + 2] != "::" or name[1] != "{", self.i if s[self.i - 1] != "]" and self.i > m.end() else -2  # ${a}::b is one word
                 if s.startswith(("++", "--"), self.i) or w.parts == [("is", "++")] or s.endswith("++", 0, begin) or sums and s.endswith("--", 0, begin):  # $i++
                     old = self.look(name) if not self.turning and not w.parts and s.startswith(("++", "--"), self.i) else None
                     self.one_more(name, -1 if s.startswith("--", self.i) or s.endswith("--", 0, begin) else 1)
@@ -1791,12 +2260,16 @@ class _Reader:
             elif c == "`":
                 w.parts.append(("is", s[self.i + 1:self.i + 2]))
                 self.i += 2
-            elif m := _BARE.match(s, self.i):
+            elif m := (_BARE_IN_INDEX if index else _BARE_IN_SUMS if sums else _BARE).match(s, self.i):
                 self.i = m.end()
                 w.parts.append(("is", m.group().translate(_DASHES) if not w.parts else m.group()))
             else:
                 if c == "@" and (m := _LEFT_SIDE.match("$" + s[self.i + 1:self.i + 82])):  # f @given
                     self.mention(self.i, m.group())
+                    if self.i == begin and not sums and s[self.i + m.end():self.i + m.end() + 1] in (".", "["):
+                        self.i += m.end()
+                        w.parts.append(("is", s[begin:self.i]))
+                        break
                 w.parts.append(("is", c))
                 self.i += 1
         if self.i == begin:
@@ -1807,35 +2280,6 @@ class _Reader:
             w.items, w.parts, w.quoted = [], [], True
         w.at = (begin, self.i)
         return w
-
-    def closes(self, at: int) -> int:
-        """Where the bracket is closed that is opened here. -1 when that is far away, or when commands stand in it that no $( ) holds."""
-        s, inside, i = self.s, 0, at
-        while i < min(len(s), at + 400):
-            c = s[i]
-            if c in _SINGLE or c in _DOUBLE:
-                m = _TO_SINGLE.match(s, i + 1) if c in _SINGLE else _ONE_TEXT.match(s, i)
-                if not m:
-                    return -1
-                i = m.end()
-                continue
-            inside += (c in "[(") - (c in "])")
-            if not inside:
-                return i
-            if inside < 2 and c in "\n;{}|&":
-                return -1
-            i += 1
-        return -1
-
-    def places(self, end: int, depth: int) -> str | None:
-        """What [ ... ] behind a list or a text comes to: 2, 3,2,1, 'a'. None when nobody knows from here."""
-        got = self.aside(self.s[self.i + 1:end], depth)
-        self.i = end + 1
-        if not got or _told(got) is None:
-            return None
-        if all(_int(x) is not None for x in got):
-            return ",".join(str(_int(x)) for x in got[:400])
-        return f"'{got[0]}'" if len(got) == 1 and re.fullmatch(r"[^'\n]{0,80}", got[0]) else None
 
     def known(self, before: str, args: list[list[str] | None]) -> list[str] | None:
         """[convert]::ToInt32('72', 16), [Text.Encoding]::UTF8.GetString(...): what is always the same."""
@@ -1922,7 +2366,7 @@ class _Reader:
 
     def arguments(self, depth: int) -> list[list[str] | None]:
         """What stands between the brackets of a method: ('a', 1)."""
-        lines = self.statements(")", depth + 1)
+        lines = self.statements(")", depth + 1, True)
         self.groups = []
         if len(lines) != 1 or len(lines[0]) != 1:
             return [None] if lines else []
@@ -1936,10 +2380,13 @@ class _Reader:
         """$a with what is asked of it: $a.b, $a[0], $a[$n + 1]."""
         while True:
             if m := _MEMBER.match(self.s, self.i):
+                if (text := 2 if m.group(2) is not None else 3) == 2 or m.group(3) is not None:  # ['a']
+                    self.i = m.end(text) + 1
+                    self.literal(m.start(text) - 1)
                 self.i = m.end()
                 name += m.group()
-            elif self.s[self.i:self.i + 1] == "[" and (end := self.closes(self.i)) > 0:
-                name += f"[{self.places(end, depth) or '$0'}]"
+            elif self.s[self.i:self.i + 1] == "[":
+                name += f"[{self.index(depth) or '$0'}]"
             else:
                 return name
 
@@ -1954,8 +2401,8 @@ class _Reader:
         if (m := _MEMBER.match(self.s, self.i)) and self.s[m.end():m.end() + 1] != "(" and (got := self.member(items, m)) is not None:
             self.i = m.end()  # @{ a = 'b' }.a, 'abc'.Length
             return got
-        if self.s[self.i:self.i + 1] == "[" and (end := self.closes(self.i)) > 0:  # ('a', 'b')[$n + 1]
-            at = self.places(end, depth)
+        if self.s[self.i:self.i + 1] == "[":  # ('a', 'b')[$n + 1]
+            at = self.index(depth)
             return self.not_sure(items) if at is None else self.member(items, _MEMBER.match(f"[{at}]")) or []
         m = re.compile(r"\.(\w{1,24})\(").match(self.s, self.i)
         if not m or not _METHOD.fullmatch("." + m.group(1)):
@@ -2025,7 +2472,7 @@ class _Reader:
     def bracket(self, depth: int, sign: str = "(") -> _Word:
         """( ... ), $( ... ), @( ... ): the text it holds, a variable, the program Get-Command names, or something unknown."""
         many = len(self.steps)
-        lines = self.statements(")", depth + 1)
+        lines = self.statements(")", depth + 1, sign == "(")
         self.filled = bool(lines) or not self.s[:self.i - 1].rstrip().endswith("(")
         if sign != "(":  # what is given a name in it is not handed on, and nothing is an empty list
             left = [line for line in lines if not line.kept]
@@ -2053,7 +2500,7 @@ class _Reader:
         """@{ name = ...; other = ... }: what the names stand for is worked out, and blocks in it are run later."""
         if depth > DEEPEST:
             raise _TooDeep
-        table, name = _table(), ""
+        table = _table()
         while True:
             self.skip(lines=True)
             if self.s[self.i:self.i + 1] == "}":
@@ -2061,13 +2508,21 @@ class _Reader:
                 return table
             if self.i >= len(self.s):
                 raise _NotPowerShell
-            before = self.i
+            before, name, whole = self.i, "", self.s
             if m := _KEY.match(self.s, self.i):
                 self.i = m.end()
+                self.skip(lines=False)
+                m, self.i = (m, self.i + 1) if self.s[self.i:self.i + 1] == "=" else (None, before)
+            if m:
                 name = m.group(1).strip("'\"")
                 if name[:1] == "$":
                     self.mention(m.start(1), name)
                     name = (_told(self.look(name) or [""]) or "") if m.group(1)[:1] == "$" else name
+            elif end := self.assigned():  # "$(...)" = 1, (a).b = 1
+                self.s = whole[:end[0]]
+                self.part(depth + 1)
+                self.s, self.i = whole, end[1]
+            self.skip(lines=True)
             begin, self.gave = self.i, None
             line = self.statement(depth + 1)
             if self.i == before:
@@ -2075,7 +2530,9 @@ class _Reader:
             items = line.gives if line else self.gave
             if items is None and (m := re.compile(r"\$(true|false|null)\s*(?=[;}\n#]|$)", re.I).match(self.s, begin)):
                 items = [{"t": "True", "f": "False"}.get(m.group(1)[0].lower(), "")]
-            if name and (items is not None or name.lower() not in table.holds):  # a = if ($x) { 'b' } else { 'c' }
+            if not name:  # nobody knows it: it counts among the values, and what is asked by another name is not known
+                table.holds[f"\0{begin}"] = ("$_", items)
+            elif items is not None or name.lower() not in table.holds:  # a = if ($x) { 'b' } else { 'c' }
                 table.holds[name.lower()] = (name, items)
 
     # ---------------------------------------------------------------- strings
@@ -2117,17 +2574,16 @@ class _Reader:
             self.texts[said] = None
         return out
 
-    def inside(self, c: str, depth: int, out: list[tuple[str, str]]) -> None:
+    def inside(self, c: str, depth: int, out: list[tuple[str, str]], plain: bool = False) -> None:
         """One piece of a text between double quotation marks."""
         s = self.s
         if c == "`":
             out.append(("is", _ESCAPES.get(s[self.i + 1:self.i + 2], s[self.i + 1:self.i + 2])))
             self.i += 2
         elif c == "$" and s[self.i + 1:self.i + 2] == "(":
-            self.i += 2
-            got = self.bracket(depth, c)
+            got = self.cut_out(depth, plain)
             out += [("is", " ".join(got.items))] if got.items is not None else got.parts or [("any", "")]
-        elif c == "$" and (m := _VARIABLE.match(s, self.i)):
+        elif c == "$" and (m := _VARIABLE.match(s, self.i) or s[self.i + 1:self.i + 2] == "{" and self.past_name(self.i)):
             self.mention(self.i, m.group())
             self.i = m.end()
             out.append(("name", m.group()))
@@ -2142,16 +2598,12 @@ class _Reader:
     def here(self, depth: int) -> list[tuple[str, str]]:
         """@' ... '@ and @" ... "@, whose first and last line hold nothing else."""
         s, plain = self.s, self.s[self.i + 1] in _SINGLE
-        head = re.compile(r"[ \t]*\n").match(s, self.i + 2)
-        ends = re.compile(r"\n[" + (_SINGLE if plain else _DOUBLE) + "]@")
-        end = ends.search(s, head.end() - 1) if head else None
-        if not end:
-            raise _NotPowerShell
-        begin = head.end()
-        if plain or end.start() < begin:
-            self.i = end.end()
-            self.texts[s[begin:end.start()]] = None
-            return [("is", s[begin:end.start()])]
+        begin, end, behind = self.past_here(self.i)
+        if plain or end < begin:
+            self.i = behind
+            self.texts[s[begin:end]] = None
+            return [("is", s[begin:end])]
+        ends = re.compile(r"\n[" + _DOUBLE + "]@")
         out: list[tuple[str, str]] = [("is", "")]
         self.i = begin
         while self.i < len(s):
@@ -2162,8 +2614,16 @@ class _Reader:
                 out.append(("is", s[self.i]))
                 self.i += 1
             else:
-                self.inside(s[self.i], depth, out)
+                self.inside(s[self.i], depth, out, True)
         raise _NotPowerShell
+
+    def past_here(self, at: int) -> tuple[int, int, int]:
+        """Where the first line of @' ... '@ begins, where the last one ends, and what comes behind it."""
+        head = re.compile(r"[ \t]*\n").match(self.s, at + 2)
+        end = re.compile(r"\n[" + (_SINGLE if self.s[at + 1] in _SINGLE else _DOUBLE) + "]@").search(self.s, head.end() - 1) if head else None
+        if not end:
+            raise _NotPowerShell
+        return head.end(), end.start(), end.end()
 
 
 def _in_table(table: _Table, name: str) -> list[str] | None:
@@ -2201,9 +2661,20 @@ def may_be(text: str, sure: bool = False) -> bool:
     return bool(_LOOKS_LIKE_IT.search(text)) or not sure and (ON_WINDOWS or not _LOOKS_LIKE_UNIX.search(text))
 
 
-def texts_in(text: str) -> list[str]:
-    """Every text that stands between quotation marks in a PowerShell command, as it says it. None when PowerShell cannot read the command."""
-    text = text.replace("\r\n", "\n")
+def places_of_texts(text: str) -> list[tuple[int, int]] | None:
+    """Where the texts between quotation marks stand in a PowerShell command. None when PowerShell cannot read it."""
+    reader = _Reader(text)
+    try:
+        reader.statements("", 0)
+    except _NotPowerShell:
+        return None
+    except (_TooDeep, RecursionError):
+        pass
+    return reader.literals
+
+
+def lines_that_go_on(text: str) -> list[tuple[int, int]]:
+    """What stands between a pipe, && or || at the end of a line, or a pipe at the beginning of one, and the other half of the command."""
     reader = _Reader(text)
     try:
         reader.statements("", 0)
@@ -2211,8 +2682,14 @@ def texts_in(text: str) -> list[str]:
         return []
     except (_TooDeep, RecursionError):
         pass
+    return reader.open
+
+
+def texts_in(text: str) -> list[str]:
+    """Every text that stands between quotation marks in a PowerShell command, as it says it. None when PowerShell cannot read the command."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     out = []
-    for begin, end in reader.literals:
+    for begin, end in places_of_texts(text) or ():
         here = text[begin] == "@"
         said, plain = text[text.index("\n", begin) + 1:end - 3] if here else text[begin + 1:end - 1], text[begin + here] in _SINGLE
         if not plain:
@@ -2250,18 +2727,21 @@ def _perhaps(texts: list[str], pieces: list[str], calls: list[str]) -> str:
     return "\n".join(lines)[:70_000]
 
 
-def as_shell(text: str) -> list[str]:
-    """Every command that PowerShell runs in this text. Nothing for a text that PowerShell cannot read, or one with nothing that it reads in a way of its own."""
+def as_shell(text: str, sure: bool = False, stands: list[tuple[int, str]] | None = None) -> list[str]:
+    """Every command that PowerShell runs in this text. Nothing for a text that PowerShell cannot read, or one with nothing that it reads in a way of its own.
+    stands: is given each line of it as it is written, and where it begins."""
     if not _MAY_BE.search(text):
         return []
-    text = text.replace("\r\n", "\n")
+    text = text.replace("\r\n", "\n").replace("\r", "\n")  # one alone ends a line as well
     out: dict[str, None] = {}
     todo: list[frozenset[tuple[str, int]]] = [frozenset()]
     try:
         for n, leaves in enumerate(todo):
-            reader = _Reader(text, leaves)
+            reader = _Reader(text, leaves, sure)
             reader.statements("", 0)
             out.update(dict.fromkeys(reader.out))
+            if stands is not None and not n:
+                stands += [(a, text[a:b]) for a, b in sorted(reader.stands.items())]
             if reader.unknown or reader.unsure and reader.runs:  # `iex $x.Foo()`: any text that stands in the command may be what is run, so a harmful one is asked about
                 texts = list(reader.texts)[:200]
                 whole = "".join(texts)

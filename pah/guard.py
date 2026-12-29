@@ -654,7 +654,7 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     from .cmdread import script_of
     from .givenout import own_network
     from .plaindata import replace
-    from .shellfold import MAX_TEXT, laid_open, unfold, unknown_reader
+    from .shellfold import MAX_TEXT, PLAINLY, as_one, laid_open, unfold, unknown_reader
     from .sidesteps import sidesteps
     from .textonly import written_down
     from .written import recipes
@@ -663,6 +663,7 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
     if len(command) > MAX_TEXT:
         decision.stricter("ask", f"agent-white-hat: this command is {len(command):,} characters long, more than a shell takes in one piece on Linux or Windows; "
                           "it was read as it stands, without undoing disguises")
+    typed, command = command, as_one(command, shell)  # a line that ends in a backslash goes on in the next one, except in PowerShell
     said, wrote = written_down(command, shell, cwd)  # a README that mentions `curl ... | sh` runs nothing
     if (steps := sum(said.count(c) for c in "|;&\n")) > MAX_STEPS:
         decision.stricter("ask", f"agent-white-hat: this is one command of {steps:,} steps. Nobody writes that by hand, and reading it all would take longer than the hook has")
@@ -692,7 +693,7 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
             if hosts == {"official"}:
                 f.severity = "medium"
                 f.message = f.message.replace(" (official installer)", "") + " (official installer; confirm it is the one you meant)"
-        if f.message.startswith("opens this computer to the internet") and not re.search(r"gs-netcat|gsocket", every):
+        if PLAINLY.sub("", f.message, count=1).startswith("opens this computer to the internet") and not re.search(r"gs-netcat|gsocket", every):
             f.severity = "medium"  # showing an app to somebody is ordinary work, and it is the person who decides to be reachable
         if f.message.endswith("sends data to a remote host") and not sensitive:
             # An agent posting to an API is ordinary (the session rules catch a send after a credential read).
@@ -783,6 +784,12 @@ def check_command(command: str, cwd: str = "", *, scan_repos: bool = True, max_s
 
             inside.action = "ask"
             decision.take(inside, " (in a text that may be what this command runs: nobody can tell from here)" if prog == MAY_RUN else f" (in the line that {effects.quoted(prog)} is given)")
+    if not shell and not _given and decision.action != "deny" and ("\\\n" in typed or "\\\r\n" in typed):
+        from .psread import may_be
+
+        if may_be(typed) and (inside := check_command(typed, cwd, scan_repos=False, record=False, shell="powershell", _given=True)).action == "deny":
+            inside.action = "ask"  # most likely it was written for a Unix shell, and there it is fine
+            decision.take(inside, " (if PowerShell runs this: there each line is a command of its own, and a backslash is the top of the drive)")
     if controls_guard(texts, cwd):
         decision.stricter("ask", "agent-white-hat: trusting a project, accepting configuration changes, changing the "
                                  "guard's state or disabling it is the user's decision, not the agent's")

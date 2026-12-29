@@ -297,7 +297,7 @@ class Variables(unittest.TestCase):
     def test_a_script_is_read_line_by_line(self):
         """A long script with many names is not read anew as a whole for each value: each line has its own other readings."""
         text = "a=ls\nif x; then a=rm; fi\n" + "echo one\n" * 50 + "$a -rf ~\n"
-        self.assertEqual([[said, *others] for said, others in by_line(text) if others or "rf" in said], [["rm -rf ~", "ls -rf ~"]])
+        self.assertEqual([[said, may_be] for said, may_be in by_line(text) if may_be or "rf" in said], [["rm -rf ~", ["rm -rf ~", "ls -rf ~"]]])
         self.assertEqual(by_line("echo one\n" * 5), [*[("echo one", [])] * 5, ("", [])])
 
     def test_names_that_grow(self):

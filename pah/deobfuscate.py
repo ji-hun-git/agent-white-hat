@@ -221,16 +221,17 @@ def _expand_shell(text: str, values: dict[str, str]) -> str:
 
 
 def _script_filled(text: str) -> list[str]:
-    """The lines of a shell script with what its variables hold where they are used. Where a name may hold one thing or another, the line
-    that names a tool the script does not name counts: `A=cu; B=rl; x && A=y; $A$B`."""
+    """The lines of a shell script with what its variables hold where they are used, as far as that is known. Where a name may hold one
+    thing or another, or a part of it is not known, the line that names a tool the script does not name counts: `A=cu; B=rl; x && A=y; $A$B`,
+    `C="curl $OPTIONS"; $C`. An address or a folder with something unknown in it stays a name: it stands in the script for all to read."""
     from .cmdread import MAX
     from .varflow import by_line
 
     if len(text) > MAX:
         return _expand_shell(text, _shell_values(text)).split("\n")
     out = []
-    for now, others in by_line(text):
-        for new in others:
+    for now, may_be in by_line(text):
+        for new in may_be:
             if set(SHELL_TOOLS.findall(new)) - set(SHELL_TOOLS.findall(now)):
                 now = new
         out.append(now)

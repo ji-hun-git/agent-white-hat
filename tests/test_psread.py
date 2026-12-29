@@ -473,6 +473,20 @@ class PowerShell(unittest.TestCase):
         for command in ("& { " * 60 + "ls" + " }" * 60, "$(" * 60 + "ls" + ")" * 60):
             self.assertEqual(said(command), "ask")
 
+    def test_a_guess_is_never_a_refusal(self):
+        """Which text `iex $x.Foo()` runs nobody can tell, so all that stand in the command are looked at, also turned round. That is a guess: it is asked about."""
+        turned = "schtasks /create /tn a /tr b.exe /sc onlogon"[::-1]
+        for shell in ("powershell", ""):
+            self.assertEqual(said(f"$a = '{turned}'; iex $x.Foo()", shell), "ask", shell)
+            for page in ("a; rm 1\nrm 2\nif (1) { rm 3 }", "a; rm 1\n    rm 2\n# rm 3\nsome words here"):  # turned round: "at 1 mr 2 mr"
+                command = f"Set-Content README.md ('# T' + \"`n\" + @'\n{page}\n'@); $b = [scriptblock]::Create($T); & $b\niex \"$T\""
+                self.assertEqual(said(command, shell), "defer", (shell, page))
+
+    def test_what_is_a_time_for_at(self):
+        for time in ("now", "now + 1 minute", "noon", "teatime tomorrow", "10", "1030", "10:30", "10:30 PM tomorrow", "4pm + 3 days", "9 Mon", "9 + 1 day", "0915 UTC", "23:59 31.12.2026", "12 dec 24", "10 -m"):
+            self.assertEqual(said(f"echo ./x.sh | at {time}", "bash"), "ask", time)
+        self.assertEqual(said("at -q b -f x.sh 1030", "bash"), "ask")
+
     def test_the_lines_it_finds(self):
         for command, lines in (("$n = rm a", ["rm a"]), ("if ($x) { rm 'a b' }", ["rm 'a b'"]), ("iex 'rm ''a'' b'", ["rm a b"]), ("$c = 'rm a'; iex $c", ["rm a"]), ("& ('r' + 'm') a", ["rm a"])):
             found = [x.strip() for text in psread.as_shell(command) for x in text.splitlines()]

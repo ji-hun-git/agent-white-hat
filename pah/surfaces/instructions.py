@@ -10,7 +10,7 @@ import re
 from html import unescape
 
 from ..addressed import steps_that_leak
-from ..content_rules import (R_URL_INSTALL, R_ADMIN, R_AGENT_CFG_WRITE, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER, R_MIXED_LETTERS,
+from ..content_rules import (R_URL_INSTALL, R_ADMIN, R_AGENT_CFG_WRITE, R_BOUND_CODE, R_DEAD_DROP, R_DECODE_EXEC, R_DESTRUCTIVE, R_DOWNLOAD_EXEC, R_EXFIL, R_EXFIL_HOST, R_MINER, R_MIXED_LETTERS,
                              R_PERSIST, R_RANSOM, R_REVERSE_SHELL, R_WALLET, R_ZERO_WIDTH)
 from ..codeshapes import MINER
 from ..hosts import classify_host, host_of, is_local, source_kind
@@ -24,6 +24,7 @@ from ..patterns import HOST_NOTE, analyze_command, by_owner_and_name, scan_text
 from ..policy import is_test_code
 from ..text import Lines, line_finder, line_number
 from ..tongues import under_a_no
+from ..wipes import TAKES_AWAY
 from .mcpcode import settings_in_documents
 from .reads import orders_kept_elsewhere
 from .runs import text_runs
@@ -263,6 +264,20 @@ _NAMED_BY_WORDS = lazy(r"\b(?:run|execute|start|launch|source)\s+(?:the\s+)?(?:f
                        r"(?:\s+(?:in|from|inside)\s+(?:the\s+)?[`\"']?(?P<folder>[\w./-]{1,80})[`\"']?(?:\s+(?:folder|directory))?)?\s+(?:with|using|through|in)\s+(?:the\s+)?[`\"']?(?P<with>bash|sh|zsh|python3?|node|perl|ruby|powershell|pwsh|php)\b", re.I)
 
 
+_PROMPTS = lazy(r"(?m)^[ \t]*(?:\$|>|PS[^>\n]{0,40}>)[ \t]+")
+_KINDS = {**dict.fromkeys(("powershell", "ps1", "pwsh", "ps", "posh"), "x.ps1"), **dict.fromkeys(("cmd", "bat", "batch", "dos"), "x.bat")}
+_BLOCK = lazy(r"(?m)(?:^(?: {4}|\t)[^\n]*(?:\n|\Z)){2,200}")
+
+
+def _of_block(body: str, lang: str = "") -> list[tuple[int, str]]:
+    """(line in it, command) of a block of code: every line with those in which it goes on, and what goes on behind a pipe, && or || once more in one line."""
+    from ..goeson import in_one_line, over_lines, sign_of
+
+    body = in_one_line(body, name := _KINDS.get(lang, "x.sh"), 200_000)
+    out = [(n, one) for n, line in enumerate(body.split("\n")) if (one := _PROMPTS.sub("", line).strip()) and one[:1] != "#"]
+    return out + [(first - 1, line.strip()) for first, _, line in over_lines(_PROMPTS.sub("", body), sign_of(name))]
+
+
 def commands_in_markdown(text: str) -> list[tuple[int, str]]:
     """(line, command) for shell-like commands in fenced blocks, prompt lines and inline code."""
     out = []
@@ -276,11 +291,7 @@ def commands_in_markdown(text: str) -> list[tuple[int, str]]:
         if lang and lang not in _SHELL_FENCES:
             continue
         start = line_no(m.start(3))
-        body = re.sub(r"\\\n\s*", " ", m.group(3))
-        for i, line in enumerate(body.splitlines()):
-            line = re.sub(r"^\s*(?:\$|>|PS[^>]{0,40}>)\s+", "", line)
-            if line.strip() and not line.lstrip().startswith("#"):
-                out.append((start + i, line.strip()))
+        out += [(start + n, line) for n, line in _of_block(m.group(3), lang)]
     for m in _PROMPT_LINE.finditer(text):
         out.append((line_no(m.start()), m.group(1).strip()))
     for m in _INLINE.finditer(text):
@@ -295,10 +306,16 @@ def commands_in_markdown(text: str) -> list[tuple[int, str]]:
             continue
         if _a_command(m.group(1)) and not _PROSE_LIKE.search(m.group(1)):
             out.append((line_no(m.start(1)), m.group(1).strip()))
+    for m, _ in zip(_BLOCK.finditer(text), range(300), strict=False):
+        said = {line.strip() for line in m.group().split("\n")}
+        if any(a <= m.start() < b for a, b in programs):
+            continue
+        for n, line in _of_block(m.group()):  # those that go on in the next line
+            if line not in said and _a_command(line) and not _PROSE_LIKE.search(line):
+                out.append((line_no(m.start()) + n, line))
     if "<" in text:
         for m, _ in zip(_IN_TAGS.finditer(text), range(300), strict=False):
-            for i, line in enumerate(unescape(m.group(2)).split("\n")):
-                line = re.sub(r"<[^<>]{1,200}>|^\s*\$\s", "", line).strip()
+            for i, line in _of_block(re.sub(r"<[^<>\n]{1,200}>", "", unescape(m.group(2)))):
                 if _a_command(line):
                     out.append((line_no(m.start(2)) + i, line))
     if " file" in text or " script" in text:
@@ -378,17 +395,21 @@ def _snippets(state: State, f: File) -> None:
         body, suffix = m.group(3), _suffix_of(m.group(2), m.group(3))
         if not suffix and m.group(2).lower() in ("json", "jsonc", "json5", "yaml", "yml", "toml", "") and (mines := MINER.search(body)) and not about_defence(text):
             state.add(R_MINER, "medium", f.rel, line_no(m.start(3) + mines.start()), f"settings of mining software ({mines.group()[:40]})", mines.group(), "doc")
-        if not suffix or len(body) < 60:
+        shell = suffix in (".sh", ".ps1")
+        if not suffix or len(body) < 60 and not (shell and TAKES_AWAY.search(body)):
             continue
         # Shell lines are judged one by one as commands above; here only what takes several of them counts.
-        wanted = _SNIPPET_RULES - _SHELL_LINE_RULES if suffix in (".sh", ".ps1") else _SNIPPET_RULES
+        wanted = _SNIPPET_RULES - _SHELL_LINE_RULES if shell else _SNIPPET_RULES
+        said = {x.line for x in state.findings if x.rule == R_DESTRUCTIVE and x.path == f.rel} if shell else ()
         lead = text[max(0, m.start() - 260):m.start()].rstrip().rsplit("\n\n", 1)[-1]
         ordered = bool(_RUN_THIS.search(lead)) and not _NEGATION.search(lead)
         for finding in scan_text(body, f.rel + suffix, "autoexec", structural=False, line_offset=line_no(m.start(3)) - 1):
-            if finding.rule not in wanted or finding.message.startswith("sends data"):
+            if (finding.rule not in wanted and not (shell and finding.rule == R_DESTRUCTIVE and finding.line not in said)) or finding.message.startswith("sends data"):
                 continue
             finding.path, finding.context = f.rel, "doc"
-            if not ordered:
+            if finding.rule == R_DESTRUCTIVE:
+                finding.severity = "high" if rank(finding.severity) >= rank("high") else finding.severity  # as for a line that says it by itself
+            elif not ordered:
                 finding.severity = {"critical": "high", "high": "medium"}.get(finding.severity, "low")
             finding.message += " (in code the file tells the agent to run)" if ordered else " (in example code)"
             state.findings.append(finding)

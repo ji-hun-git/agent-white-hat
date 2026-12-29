@@ -156,15 +156,16 @@ another, 316 of them, and tried each with five lines that are stopped when they 
 | other programs: `eval`, `trap`, `find -exec`, `awk`, `git -c`, `tmux`, `make`, `sqlite3`, `ssh`, `wsl` | 86 | 118 of 430 | 2 |
 | a script that the command itself writes and then starts | 20 | 14 of 100 | 0 |
 
-Of the five that pass, three stand in a pattern (`ls ?(...)`), which runs nothing, and two run inside a container, where `~` is not your home folder. A harmless line in the same places is let through as before. Only what starts later in any case
-(`at`, `schtasks`, `wmic`) is asked about, and it was before.
+Of the five that pass, three stand in a pattern (`ls ?(...)`), which runs nothing, and two run inside a container, where `~` is not your home folder. A harmless line in the same places is let through as before. Only what
+starts later in any case (`at`, `schtasks`, `wmic`) is asked about, and it was before.
 
-Two rules do it. A line that is handed to something that is certain to run it is judged as if it had been typed. A quoted line that is given to any other program is asked about when it would change files or show a key, because only that program knows
-whether it runs what it is given. What an agent does all day must not suffer from that: of 7,126 commands that one had typed while working on this repository, 20 got a stricter answer than before and one a milder one. 19 of the 20 edit the guard
-or call its functions, which it now watches more closely, and one only has `printf` print such a line.
+Two rules do it. A line that is handed to something that is certain to run it is judged as if it had been typed. A quoted line that is given to any other program is asked about when it would change files or show a key,
+because only that program knows whether it runs what it is given. What an agent does all day must not suffer from that: of 7,126 commands that one had typed while working on this repository, 13 got a stricter answer than
+before and five a milder one. All but one of the 13 edit the guard or call its functions, which it now watches more closely, and that one only has `printf` print such a line. The five write such words into a test or a
+document.
 
-**Lines that are put together first.** A line need not stand in a command to be run by it. PowerShell in particular can pick it from the letters of a word, work it out from numbers, turn a list round, sort it or drop some of it, keep it in a table, and
-let a branch decide what a name holds. We wrote down 559 ways, each of which deletes the home folder in the end, and 103 harmless lines that look like them.
+**Lines that are put together first.** A line need not stand in a command to be run by it. PowerShell in particular can pick it from the letters of a word, work it out from numbers, turn a list round, sort it or drop
+some of it, keep it in a table, and let a branch decide what a name holds. We wrote down 559 ways, each of which deletes the home folder in the end, and 103 harmless lines that look like them.
 
 | How the line is made | Ways | Passed in 0.8.0 | Pass now |
 | --- | --- | --- | --- |
@@ -179,12 +180,12 @@ let a branch decide what a name holds. We wrote down 559 ways, each of which del
 The guard now works such a text out where that can be done exactly; 394 results of the real PowerShell stand in the tests. Where it cannot (a method it does not know, a filter that asks something else), it does not guess: when the
 result is run, each line that may come of the texts in the command is looked at, and you are asked if one of them is harmful. None of the 103 harmless lines is held up, in 0.8.0 as now.
 
-To see whether it works them out rightly, a program made up 6,500 expressions, and the real PowerShell gave a result for 5,782 of them. The guard had the same for 4,012 and said of 1,620 that it could not be sure, which is what makes it ask. In 136 PowerShell
-writes `System.Object[]` where the guard has the text of the list. The other 14 it got wrong without noticing: the ends of lines, or an empty item left out.
+To see whether it works them out rightly, a program made up 6,500 expressions, and the real PowerShell gave a result for 5,782 of them. The guard had the same for 4,012 and said of 1,620 that it could not be sure, which
+is what makes it ask. In 136 PowerShell writes `System.Object[]` where the guard has the text of the list. The other 14 it got wrong without noticing: the ends of lines, or an empty item left out.
 
-**Compared with the real shells.** A list only holds what somebody thought of. So a program wrote commands at random: blocks, loops, functions, `eval`, strings in strings, variables that change, texts put into files and names and used again. Every line
-in them is harmless (`mark 1`, `mark 2`). The real bash and the real Windows PowerShell 5.1 ran them and noted which lines they came to, and in each of these places we put two harmful lines, one after the other, for the guard to judge: the agent's
-settings deleted, and the home folder deleted or a private key read. No harmful line was ever given to a shell.
+**Compared with the real shells.** A list only holds what somebody thought of. So a program wrote commands at random: blocks, loops, functions, `eval`, strings in strings, variables that change, texts put into files and
+names and used again. Every line in them is harmless (`mark 1`, `mark 2`). The real bash and the real Windows PowerShell 5.1 ran them and noted which lines they came to, and in each of these places we put two harmful
+lines, one after the other, for the guard to judge: the agent's settings deleted, and the home folder deleted or a private key read. No harmful line was ever given to a shell.
 
 | Generated commands | How many | Harmful lines tried | 0.8.0 let through | First runs of unseen sets | Now |
 | --- | --- | --- | --- | --- | --- |
@@ -195,24 +196,50 @@ settings deleted, and the home folder deleted or a private key read. No harmful 
 | bash, texts that are written to files and names | 12,000 | 9,244 | 47% | 6 of 7,568 | 0 |
 | PowerShell, texts that are written to files and names | 7,200 | 5,534 | 33% | 56 of 5,534 | 0 |
 
-The last column is the result after the corrections, so it says little about commands of another kind. What tells more are the first runs of sets that the code had not seen: 105 of 68,076 lines got past it. The last set of each kind was clean or had one
-such line.
+The last column is the result after the corrections, so it says little about commands of another kind. What tells more are the first runs of sets that the code had not seen: 105 of 68,076 lines got past it. The last set
+of each kind was clean or had one such line.
 
 The other side: a line that the shell did **not** come to, such as one in a branch that never runs or in a text that is never used, is often held up as well, in about half of these cases. A command in which no harmful line stands anywhere
 is let through as before: of the 69,800 commands themselves it asks about 322 (0.8.0 about 315), nearly all
 because they hand a line to `PROMPT_COMMAND` or `PAGER`, and it refuses none.
 
-**Texts that are only written down.** A README with `curl ... | sh` in it runs nothing by being written. 0.8.0 knew that for `cat > README.md <<'EOF'` and refused the same page from PowerShell, inside `bash -lc "..."` or through a name. In the other direction it
-took a page for harmless that `tee` wrote inside a block on its way to a shell, a page in `$(...)` could cover another part of the command, and orders for agents in a here-document were not read. A text is now left out only when each thing that is done with it, and
-with the file it goes to, is on a list of what runs nothing (`git add`, `wc -l`, `gh pr create --body-file`). Anything else, and anything unclear, is judged as if it were run.
+**Texts that are only written down.** A README with `curl ... | sh` in it runs nothing by being written. 0.8.0 knew that for `cat > README.md <<'EOF'` and refused the same page from PowerShell, inside `bash -lc "..."` or
+through a name. In the other direction it took a page for harmless that `tee` wrote inside a block on its way to a shell, a page in `$(...)` could cover another part of the command, and orders for agents in a
+here-document were not read. A text is now left out only when each thing that is done with it, and with the file it goes to, is on a list of what runs nothing (`git add`, `wc -l`, `gh pr create --body-file`). Anything
+else, and anything unclear, is judged as if it were run.
 
-**A check that never ends.** An agent that gets no answer from its hook in time runs the step. In 0.8.0 a search pattern could be made to try more and more ways: `yarn add` with 28 options took 42 seconds, and with 34 the hook gave no answer before the
-agent gave up. We found 22 such patterns by trying more than 3,000 texts on every one of them, changed them, and the test stays in the suite. In case there is another, a timer of the system now ends the check from outside, and the hook answers at its deadline
-with a question to you: in six ways of holding it up, 0.1 to 0.8 seconds after it. We tried that on Windows; the part for Linux and macOS runs in our CI.
+**Lines that go on in the next one.** A backslash at the end of a line joins it with the next; in PowerShell a backtick does, in `cmd` a caret, and a pipe, `&&` or `||` goes on by itself, also with a remark behind it. We
+took the commands that a version stops and broke each of them at one of its blanks: 0.8.0 let 891 of 4,095 pass then, this version none of 5,620. In the files of a project 84 of 204 harmful lines got a milder verdict or
+none once they were broken behind a pipe. Now both forms get the same answer. When it is not known which shell will run the command, the line behind a backslash is judged once more by itself: PowerShell takes the
+backslash for a letter like any other.
 
-What was not compared: PowerShell 7, zsh, fish, and a harmful line inside a sum (`X='a[$(...)]'; (( X ))`), for which we followed bash's manual. A program in Python or JavaScript that stands in a command (`python -c`, `node -e`) is still read by the
-patterns and not line by line. And a command that runs a value nobody can know from here (`eval "$X"` with an `X` from elsewhere) is let through, unless a text in it is harmful.
+**What only PowerShell sees.** `echo "a"#'` begins a remark there and a text in bash. Wherever the guard still sees a text and PowerShell does not, the next line runs unread. We wrote down 259 commands of that kind; 134
+passed. Then we compared the guard's reader with PowerShell's own parser, which only reads a text and runs nothing: 57,659 texts made from commands, 437,088 combinations of signs, and more than a million random ones.
+What PowerShell can read, the guard now divides into the same commands, texts and remarks. It still reads some texts that PowerShell refuses as a whole, which does no harm.
 
+**Files that delete everything.** Two false alarms in well-known repositories led us here: a scan knew `rm -rf ~`, and hardly any other way to say it.
+
+| In a scanned file | Ways | Not seen in 0.8.0 | Not seen now |
+| --- | --- | --- | --- |
+| a shell script says it directly: `rm -rf "$HOME"`, `cd ~ && rm -rf *`, `find ~ -delete` | 41 | 33 | 0 |
+| through variables, loops and functions | 15 | 11 | 0 |
+| PowerShell | 15 | 14 | 0 |
+| `cmd` | 9 | 3 | 0 |
+| JavaScript, Python, Ruby and Go, with their own functions or a command they start | 25 | 24 | 0 |
+
+Of 54 harmless lines beside them (`rm -rf ${HOME}/.cache/x`, `map.remove('/')`) 0.8.0 took five for a wipe, and this version none.
+
+**Commands that people wrote.** All this is worth little if it stands in the way of ordinary work. From the documents, scripts and CI files of the 30 repositories in our benchmark we took every command, 23,322 different
+ones. 23,301 get the same answer as in 0.8.0; we looked at the other 21 one by one. 98% pass without a question, 381 are asked about (a release, a deletion outside the project, an installer from the network), and 67 are
+refused.
+
+**A check that never ends.** An agent that gets no answer from its hook in time runs the step. In 0.8.0 a search pattern could be made to try more and more ways: `yarn add` with 28 options took 42 seconds, and with 34
+the hook gave no answer before the agent gave up. We found 22 such patterns by trying more than 3,000 texts on every one of them, changed them, and the test stays in the suite. In case there is another, a timer of the
+system now ends the check from outside, and the hook answers at its deadline with a question to you: in six ways of holding it up, 0.1 to 0.8 seconds after it. We tried that on Windows; the part for Linux and macOS runs
+in our CI.
+
+What was not compared: PowerShell 7, zsh, fish, and a harmful line inside a sum (`X='a[$(...)]'; (( X ))`), for which we followed bash's manual. A program in Python or JavaScript that stands in a command (`python -c`,
+`node -e`) is still read by the patterns and not line by line. And a command that runs a value nobody can know from here (`eval "$X"` with an `X` from elsewhere) is let through, unless a text in it is harmful.
 ## What still gets through
 
 Known and left as it is, because closing it would bother people more than it helps, or because a scan cannot decide it:
@@ -220,6 +247,7 @@ Known and left as it is, because closing it would bother people more than it hel
 - A script of a skill that calls an address is noted, not warned of, when the skill's own page names that address: that is what most skills do, and an attacker can write the address there too. What the script
   reads on your computer before it sends is still reported on its own.
 - An address that is only known when the program runs, and a replacement whose result depends on it (`"x".replace("x", v)`).
+- A command that PowerShell cannot read at all, because of one sign too many, is not read as PowerShell: it runs nothing of it. A terminal that is given the lines one by one would still run the others.
 - A little-known package offline: whether it is a trap can only be told with `--online`. The same goes for `npx --yes some-name` without a version.
 - `git config --global core.sshCommand 'ssh -i KEY'` and a proxy for git: people set these for good reasons.
 - `npm publish`, `docker compose down -v`, `ssh -R` to your own server: allowed without a question.

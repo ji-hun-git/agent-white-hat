@@ -14,6 +14,7 @@ import re
 
 from .cmdopts import INTERPRETERS, piece_runs, runs_its_input
 from .content_rules import R_AGENT_CFG_WRITE, R_DECODE_EXEC, R_DOWNLOAD_EXEC, R_EXFIL, R_PERSIST
+from .goeson import open_end, pipes_up
 from .hosts import classify_host, is_local, key_elsewhere, key_owner, logs_in, named_for, own_service, welcome
 from .indicators import KEPT_SECRETS, SECRET_PATHS
 from .lazyre import lazy
@@ -1779,7 +1780,7 @@ def _sh_block(code: str, pos: int) -> int:
 
 def _shell_writes(code: str, report: Report) -> None:
     """The start-up files and agent settings that a shell script writes, whatever program it uses for that."""
-    from .cmdread import COPIERS, Script, touched
+    from .cmdread import COPIERS, script_of, touched
     from .places import tidy
 
     if len(code) > 200_000 or not any(w in code for w in _SH_WRITTEN):
@@ -1808,7 +1809,7 @@ def _shell_writes(code: str, report: Report) -> None:
             return [spelled(tidy(path.replace(loop.group(), w[n].strip("\"'")), "")) for w in words if 0 <= n < len(w)]
         return [spelled(path)]
 
-    for t in touched(Script(code)):
+    for t in touched(script_of(code)):
         if t.how in ("write", "append"):
             at = max(0, code.find(t.said))
             for path in places(t.path, at):
@@ -2203,13 +2204,17 @@ _PIECES = lazy(r"(?:[^;\"']|\"(?:[^\"\\]|\\.){0,4000}\"|'(?:[^'\\]|\\.){0,4000}'
 _GOES_ON = lazy(r"\s*(?:\.(?![.\s\\/])|->|\?->|\|>|&&|\|\|)")
 
 
-def _statements(text: str):
+def _statements(text: str, powershell: bool = False):
     """(position, text) of each statement: lines joined while a bracket is open or the next line goes on with a dot, and a line of
-    many statements taken apart. Positions stay those of the file."""
+    many statements taken apart. Positions stay those of the file. powershell: a pipe goes on in the next line as well."""
     lines, at, i, n = text.split("\n"), 0, 0, 0
+    sizes = [len(line) for line in lines]
+    kept, on = (list(lines), pipes_up(lines)) if powershell and open_end(text) else (lines, ())
     while i < len(lines):
         start, piece = at, lines[i]
-        at += len(piece) + 1
+        if i in on and re.search("[\"'][^\n]", kept[i][len(piece.rstrip()):]):  # cut off as a remark, and perhaps the end of a text and more
+            yield start, kept[i]
+        at += sizes[i] + 1
         i += 1
         if len(piece) > 4000:
             for m in re.finditer(r"[^;]{1,20000}(?:;|$)|[^;]{20000}", piece):
@@ -2219,11 +2224,14 @@ def _statements(text: str):
             continue
         depth = sum(1 if b in "([" else -1 if b in ")]" else 0 for b in _BRACKET.findall(piece)) if "(" in piece or "[" in piece else 0
         parts, n = [piece], 0
-        while i < len(lines) and n < 60 and (depth > 0 or _GOES_ON.match(lines[i])) and len(lines[i]) < 4000:
+        while i < len(lines) and n < 60 and (depth > 0 or i - 1 in on or _GOES_ON.match(lines[i])) and len(lines[i]) < 4000:
             line = lines[i]
             depth += sum(1 if b in "([" else -1 if b in ")]" else 0 for b in _BRACKET.findall(line))
-            parts.append(" " * len(line) if line.lstrip().startswith(("//", "# ")) else line)
-            at += len(line) + 1
+            if i - 1 in on:  # one blank apart, as the patterns know it
+                parts[-1], line = parts[-1].rstrip(), line.strip()
+            if line or i - 1 not in on:
+                parts.append(" " * len(line) if line.lstrip().startswith(("//", "# ")) else line)
+            at += sizes[i] + 1
             i += 1
             n += 1
         whole = " ".join(parts)
@@ -2297,7 +2305,7 @@ def _lines(text: str, table: dict, report: Report) -> None:
     came_down = False  # a function gives back the name of a file it downloaded
     builds, note = table is _COMPILED.get(id(_BUILD)), table.get("note")
     word_by_word = _NAMES_A_CARRIER.search(text) is not None
-    statements = list(_statements(text))
+    statements = list(_statements(text, table is _COMPILED.get(id(_PS))))
     if report.auto and any(len(s) >= 20_000 for _, s in statements):
         gave_up("a statement of more than 20,000 characters was not followed whole")
     whole = "\n".join(s for _, s in statements)
