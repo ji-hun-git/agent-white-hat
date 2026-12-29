@@ -254,7 +254,7 @@ class Patterns(unittest.TestCase):
                 ("pah.nameflow", "_GOES_ON"), ("pah.cmdopts", "_READS_CODE"), ("pah.cmdopts", "_PASSES_ON"), ("pah.notebooks", "_SHELL_LINE"), ("pah.notebooks", "_SHELL_CELL"), ("pah.notebooks", "_POWERSHELL_CELL"),
                 ("pah.notebooks", "_PYTHON_CELL"), ("pah.notebooks", "_TIMED"), ("pah.notebooks", "_BARE"), ("pah.notebooks", "_RUN"), ("pah.nameflow", "_KEPT_ARGUMENT"),
                 ("pah.nameflow", "_ITS_SCRIPT"), ("pah.nameflow", "_BEFORE_IT"), ("pah.nameflow", "_A_SHELL"), ("pah.patterns", "_NAMES_SOURCE"), ("pah.cmdread", "_ASSIGN"), ("pah.patterns", "_ALIAS_ECHO"),
-                ("pah.tomlish", "_KEY"), ("pah.reach", "_A_HELPER"), ("pah.reach", "_KEEPS"), ("pah.joined", "_PIECE"), ("pah.openings", "_SPEC"), ("pah.modeltools", "_DEF")}
+                ("pah.varflow", "_BACKGROUND"), ("pah.tomlish", "_KEY"), ("pah.reach", "_A_HELPER"), ("pah.reach", "_KEEPS"), ("pah.joined", "_PIECE"), ("pah.openings", "_SPEC"), ("pah.modeltools", "_DEF")}
 
     def hostile(self, source: str, size: int):
         words = ["", "<", "(", *dict.fromkeys(self.WORD.findall(re.sub(r"\\[A-Za-z]", " ", source)))][:7]
