@@ -257,10 +257,14 @@ SELF_CONTROL = lazy(
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bshield\s+(?:add|remove|enforce|monitor|import|trust-key|untrust-key)\b"
     r"|\b(?:pah|pah_entry\.py)\b[^\n|;&]{0,40}\bgate\s+(?:approve|forget|(?:un)?install\b[^\n|;&]{0,200}\s--yes)\b"
     # Another copy of it over this one. A plain `pip install NAME` leaves an installed copy as it is.
-    r"|\b(?:pip[0-9.]{0,6}|pipx|uv\s+(?:pip|tool))\s+(?:upgrade|reinstall|inject|install(?=[^\n|;&]{0,300}?(?:\s-U\b|\s--(?:upgrade|force|reinstall)|[=~<>!]=|\s@\s|git\+|://)))\b[^\n|;&]{0,200}?(?:personal-anti-hack|agent-virus-check|agent-white-hat)"
-    r"|\bpipx\s+(?:un|re)install-all\b"
+    r"|\b(?:pip[0-9.]{0,6}|pipx|uv\s+(?:pip|tool))\s+(?:upgrade|reinstall|inject|install(?=[^\n|;&]{0,300}?(?:\s-U\b|\s--(?:upgrade|force|reinstall)|[=~<>!]=|\s@\s|git\+|://)))\b[^\n|;&]{0,200}?(?:personal[-_.]anti[-_.]hack|agent[-_.]virus[-_.]check|agent[-_.]white[-_.]hat)"
+    r"|\bpipx\s+(?:un|re)install-all\b|\b(?:pip[0-9.]{0,6}|pipx|uv|poetry|pdm|pipenv|conda|mamba|micromamba)\b[^\n|;&]{0,120}?\s(?:uninstall|remove|rm|cleanup)\b[^\n|;&]{0,300}?(?:personal[-_.]anti[-_.]hack|agent[-_.]virus[-_.]check|agent[-_.]white[-_.]hat)"
     r"|\bfrom\s+pah(?:\.\w+)?\s+import\b[^\n]{0,200}\b(?:gatesetup|shields|cli|main)\b[^\n]{0,400}\b(?:approve|forget|install|main|enforce|remove|add)\s*\(|\bimport\s+pah\.(?:gatesetup|shields|cli)\b"
-    r"|\bPAH_HOME\s*=|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal-anti-hack|agent-virus-check|agent-white-hat)", re.I)
+    r"|\bPAH_HOME\s*=|\bclaude\s+plugins?\s+(?:disable|uninstall|remove)\b[^\n]{0,80}(?:personal[-_.]anti[-_.]hack|agent[-_.]virus[-_.]check|agent[-_.]white[-_.]hat)", re.I)
+# The same from inside a program: `python -c "from pah.guard import set_trust; …"`.
+_OWN_CALL = lazy(r"\b(?:from\s+pah(?:\.\w+)?\s+import|import\s+pah)\b[\s\S]{0,4000}?(?:\b(?:set_trust|carry_out|apply_plan|(?:un)?trust_key|import_bundle|install_claude_code)"
+                 r"|\b(?:guard|install|uninstall|session|watch|ledger|shields|gatesetup|protect|cli)\s?\.\s?(?:approve|enforce|forget|clear|init|remove|add|delete|restore|write|apply|main|start|record|_\w+))\s*\("
+                 r"|\bfrom\s+pah\.(?:session|watch|ledger|shields|gatesetup|protect|cli|install)\s+import\s+[^\n;]{0,200}\b(?:approve|enforce|forget|clear|init|remove|add|delete|restore|write|apply|main|start|record)\b")
 _OWN_FOLDER = lazy(r"\.personal-anti-hack(?![\w.-])", re.I)
 _OWN_NAME = lazy(r"(?:^|[\\/])(?:pah(?:\.exe|[\\/]entry\.py)?|pah_entry\.py)$", re.I)
 
@@ -279,6 +283,8 @@ def controls_guard(texts: list[str], cwd: str) -> str:
         if m:
             return m.group()
         if "pah" in text:  # pah "gate" 'approve' and a command over two lines: the words count, and not how they are written
+            if m := _OWN_CALL.search(text):
+                return " ".join(m.group().split())[-60:]
             for cmd, _, _ in script_of(text, cwd).each:
                 said = [w.text for w in cmd.words]
                 at = next((i for i, w in enumerate(said) if _OWN_NAME.search(w)), -1)
@@ -859,11 +865,15 @@ _CHANGES_A_FILE = lazy(r"write_(?:text|bytes)|\bwrite(?:File|Sync|_file)?\w{0,8}
 def _steers_agents(text: str, name: str, path: str, cwd: str) -> list:
     """What a script or a recipe that is about to run does to the guard or to an agent's settings. Typed as a command each of these is
     asked about, so a file that was written a moment ago must not be the way around it."""
-    if not text or not (_AGENT_SETTINGS_IN_CODE.search(text) or SELF_CONTROL.search(text)):
+    own = _OWN_CALL.search(text) if text and "pah" in text else None
+    if not text or not (own or _AGENT_SETTINGS_IN_CODE.search(text) or SELF_CONTROL.search(text)):
         return []
     from .content_rules import R_DESTRUCTIVE
     from .model import Finding
 
+    if own:
+        said, n = shown(" ".join(own.group().split()))[-60:], text.count("\n", 0, own.end()) + 1
+        return [Finding(R_DESTRUCTIVE, "medium", path, n, f"{name[:60]} line {n}: changes an agent's settings or this guard (“{said}”), which is the user's to do", said, "agent")]
     text = text[:300_000]
     lines = text.splitlines()
     shell = not re.search(r"\.(?:pyw?|[cm]?[jt]sx?|rb|pl|php|lua|r)$", path, re.I)

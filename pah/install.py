@@ -106,7 +106,7 @@ def hook_command(agent: str, event: str = "pre", shell: str = "auto") -> str:
 @dataclass
 class Change:
     path: Path
-    content: str
+    content: str | None  # None: the file goes away
     summary: str
     created: bool = False
 
@@ -117,6 +117,7 @@ class Plan:
     changes: list[Change] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
+    files: list[Path] = field(default_factory=list)  # every settings file it looked at, changed or not
 
 
 def _home() -> Path:
@@ -128,7 +129,7 @@ _PENDING: dict[Path, Change] = {}  # changes planned in this run, so two changes
 
 def _load_json(path: Path) -> dict | None:
     if path in _PENDING:
-        return json.loads(_PENDING[path].content)
+        return json.loads(_PENDING[path].content or "{}")
     if not path.exists():
         return {}
     data = load_jsonc(path.read_text(encoding="utf-8"))
@@ -146,6 +147,7 @@ def _is_ours(obj) -> bool:
 
 def _own_file(plan: Plan, path: Path, content: str, summary: str) -> None:
     """A file that belongs to the guard alone: written when it is missing, and again when it no longer says what it should."""
+    plan.files.append(path)
     try:
         now = path.read_bytes().decode("utf-8", "replace").replace("\r\n", "\n") if path.exists() else None
     except OSError:
@@ -157,9 +159,10 @@ def _own_file(plan: Plan, path: Path, content: str, summary: str) -> None:
 
 
 def _merge_json(plan: Plan, path: Path, mutate, summary: str) -> None:
+    plan.files.append(path)
     data = _load_json(path)
     if data is None:
-        plan.skipped.append(say(f"{path} is not valid JSON; fix it, then run the install again", f"{path}은(는) 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요"))
+        plan.skipped.append(say(f"{path} is not valid JSON; fix it, then run this again", f"{path}은(는) 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요"))
         return
     before = json.dumps(data, sort_keys=True)
     mutate(data)
@@ -290,11 +293,14 @@ def plan_copilot(plan: Plan, home: Path) -> None:
     _own_file(plan, path, json.dumps(data, indent=2) + "\n", say("PreToolUse and PostToolUse hooks (CLI and VS Code)", "PreToolUse, PostToolUse 훅 (CLI와 VS Code)"))
 
 
-def plan_devin(plan: Plan, home: Path) -> None:
+def _devin(home: Path) -> Path:
     if os.name == "nt" and os.environ.get("APPDATA") and not os.environ.get("PAH_INSTALL_HOME"):
-        path = Path(os.environ["APPDATA"]) / "devin" / "config.json"
-    else:
-        path = home / ".config" / "devin" / "config.json"
+        return Path(os.environ["APPDATA"]) / "devin"
+    return home / ".config" / "devin"
+
+
+def plan_devin(plan: Plan, home: Path) -> None:
+    path = _devin(home) / "config.json"
     entry = {"matcher": "^(exec|write_to_process|write|edit|apply_patch|notebook_edit|read|notebook_read|grep|webfetch|mcp__.*)$",
              "hooks": [{"type": "command", "command": hook_command("devin"), "timeout": 60}]}
     _merge_json(plan, path, lambda d: _append_event(d.setdefault("hooks", {}), "PreToolUse", entry), say("PreToolUse hook", "PreToolUse 훅"))
@@ -375,7 +381,7 @@ def plan_mcp(plan: Plan, agent: str, home: Path) -> None:
                     "antigravity": (home / ".gemini" / "config" / "mcp_config.json", "mcpServers", server),
                     "cursor": (home / ".cursor" / "mcp.json", "mcpServers", {"type": "stdio", **server}),
                     "copilot": (home / ".copilot" / "mcp-config.json", "mcpServers", {"type": "local", **server, "tools": ["*"]}),
-                    "devin": (home / ".config" / "devin" / "mcp_config.json", "mcpServers", server),
+                    "devin": (_devin(home) / "mcp_config.json", "mcpServers", server),
                     "kiro": (home / ".kiro" / "settings" / "mcp.json", "mcpServers", server)}
     if agent in json_targets:
         path, key, value = json_targets[agent]
@@ -540,11 +546,12 @@ def _told(plan: Plan, look, verbose: bool) -> list[str]:
     for place, some in folders.items():
         if verbose or len(some) == 1:
             for c in some:
-                word = say("new", "새 파일") if c.created else say("changed", "바뀜")
+                word = say("deleted", "지움") if c.content is None else say("new", "새 파일") if c.created else say("changed", "바뀜")
                 out += look.flow([("", "" if str(c.path) == named else at_home(c.path)), ("quiet", f"{word}: {c.summary}" if c.summary else word)], "  ", "      ")
         else:
             names = list(dict.fromkeys(c.summary.removeprefix("skill ") for c in some))
-            out += look.flow([("", at_home(place)), ("quiet", say(f"{len(names)} skills: ", f"스킬 {len(names)}개: ") + ", ".join(names))], "  ", "      ")
+            word = say("deleted: ", "지움: ") if all(c.content is None for c in some) else ""
+            out += look.flow([("", at_home(place)), ("quiet", word + say(f"{len(names)} skills: ", f"스킬 {len(names)}개: ") + ", ".join(names))], "  ", "      ")
     there = [s for s in plan.skipped if s.endswith(("already installed", "already configured"))]
     if there and not plan.changes:
         out += look.flow([("quiet", say("already there", "이미 되어 있습니다"))], "  ")
@@ -568,18 +575,27 @@ def show(plans: list[Plan], look, verbose: bool = False) -> bool:
     return True
 
 
-def write(plans: list[Plan], look) -> None:
-    """Makes the changes, with a copy of each file as it was."""
+def carry_out(plans: list[Plan]) -> None:
+    """Makes the changes, with a copy of each file as it was. A file that goes away held nothing but the guard's own, and leaves none."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
     for plan in plans:
         for change in plan.changes:
+            if change.content is None:
+                change.path.unlink(missing_ok=True)
+                continue
             change.path.parent.mkdir(parents=True, exist_ok=True)
+            ends = "\n"
             if change.path.exists():
                 backup = change.path.with_name(f"{change.path.name}.pah-backup-{stamp}")
                 shutil.copy2(change.path, backup)
-            change.path.write_text(change.content, encoding="utf-8")
+                ends = "\r\n" if b"\r\n" in change.path.read_bytes() else ends  # as the file has them
+            change.path.write_text(change.content, encoding="utf-8", newline=ends)
             if change.path.name == "PreToolUse.py" and os.name != "nt":
                 change.path.chmod(0o755)
+
+
+def write(plans: list[Plan], look) -> None:
+    carry_out(plans)
     print("\n".join([*look.flow(say("Done. Restart the agents that are running.", "적용했습니다. 실행 중인 에이전트는 다시 시작하세요.")),
                      *look.flow([("", say("Then remember these settings, so that you hear of later changes:", "그런 다음 이 설정을 기억해 두면 나중에 바뀔 때 알려 드립니다:")), ("strong", "pah watch accept")])]))
 

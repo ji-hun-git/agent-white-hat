@@ -113,6 +113,17 @@ def pattern(source: str | bytes, flags: int = 0) -> re.Pattern:
     return made
 
 
+def forget() -> None:
+    """Before an installed copy is removed: pip takes out only what it put there, and would leave this file and its folder behind."""
+    sys.dont_write_bytecode = True  # so that this process writes none either
+    folder, name = os.path.split(_file())
+    try:
+        for there in [n for n in os.listdir(folder or os.curdir) if name and n.startswith("patterns.") and ".kept" in n]:
+            os.unlink(os.path.join(folder, there))
+    except OSError:
+        pass
+
+
 def keep() -> None:
     """Writes down what this process had to prepare, beside what is there already. When its work is done, and only where Python writes its own."""
     new = dict(_new)

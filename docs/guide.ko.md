@@ -40,6 +40,8 @@ pah install codex cursor gemini --yes
 
 터미널에서 `pah install`, `pah gate install`, `pah protect --install`은 바뀔 내용을 보여 주고 적용할지 묻습니다. 앞에 사람이 없는 스크립트, CI, 에이전트의 셸에서는 `--yes`만 승낙으로 봅니다.
 
+**다시 빼기.** `pah uninstall`은 에이전트 설정에서 무엇을 뺄지(훅, 관문, 스킬, MCP 서버, 로그인할 때 시작) 보여 주고, `pah uninstall --yes`는 실제로 뺍니다. 직접 넣은 설정은 그대로 두고, 다른 내용이 없던 파일은 지웁니다. `pip uninstall`을 하거나 폴더를 지우기 전에 먼저 하세요. 시작할 수 없는 훅을 에이전트는 대부분 말없이 건너뛰고, Cursor는 단계마다 멈춥니다.
+
 **Tab 키.** `pah completion`이 PowerShell, bash, zsh, fish의 설정 파일에 무엇을 넣으면 되는지 알려 줍니다. 그다음부터는 Tab 키로 명령, 옵션, 세션, 알려진 공격, 에이전트 이름을 이어서 쓸 수 있습니다.
 
 **백신으로 쓰기** (지금 전체 검사, 그다음 로그인할 때마다 실시간 감시):
@@ -352,6 +354,7 @@ Node.js 18~24, Bun, Deno에서 돌아갑니다.
 | `pah incident list \| show ID \| check` | 실제로 있었던 공격: 무슨 일이었는지, 남기는 흔적, 할 일을 순서대로, 그리고 그 흔적이 이 컴퓨터에 있는지 |
 | `pah trust [폴더] [--remove] [--list]` | 직접 만들었거나 검토한 프로젝트: 명령 판정은 계속하되 설치 전 검사는 하지 않습니다. 그 안에 새로 받은 저장소는 다른 저장소처럼 검사하고, 홈 폴더나 드라이브는 신뢰할 수 없습니다. 사용자만 할 수 있고, 에이전트가 시도하면 가드가 사용자에게 묻습니다 |
 | `pah install [에이전트...] [--all] [--skills] [--mcp] [--yes]` | `claude-code codex gemini antigravity cursor copilot devin kiro cline`의 훅(기본: 찾은 에이전트), 스킬 5개, MCP 서버. 바뀔 내용을 보여 주고 터미널에서는 적용할지 묻습니다. `--yes`는 바로 적용합니다 |
+| `pah uninstall [에이전트...] [--yes]` | `pah install`, `pah gate install`, `pah protect --install`이 넣은 것을 모든 에이전트에서, 또는 이름을 적은 에이전트에서 다시 뺍니다. `--yes` 없이는 바뀔 내용만 보여 줍니다. 프로그램 자체를 지우는 방법도 알려 줍니다 |
 | `pah live [--stops] [--bell] [--json]` | 이 컴퓨터의 모든 에이전트가 하려는 일을 단계마다, 실행되기 전에, 가드의 판정과 함께 |
 | `pah session list \| show ID [--all] [--open] [--html 파일] \| clear` | 에이전트가 한 일을 단계별로, 막거나 물어본 단계는 그 이유와 함께. 다른 무언가가 기록을 자르거나 지웠으면 그것도(`show latest`는 가장 최근 세션, ID는 앞부분만 써도 됩니다) |
 | `pah hook pre\|post --agent <이름>` | 에이전트가 부르는 훅 진입점(stdin으로 에이전트의 JSON을 읽음) |

@@ -2218,6 +2218,8 @@
   "what the run-on-load files import: could not be checked ({})": "저절로 실행되는 파일이 불러들이는 것: 확인하지 못함 ({1})",
   "what its programs print for a shell to run: could not be checked ({})": "프로그램이 셸에게 실행하라고 출력하는 것: 확인하지 못함 ({1})",
   "what the package loads: could not be checked ({})": "패키지가 불러들이는 것: 확인하지 못함 ({1})",
+  "take the guard out of your agents' settings again: hooks, gates, skills, MCP server and the start at login (shows the changes first)": "에이전트 설정에서 가드를 다시 뺍니다: 훅, 관문, 스킬, MCP 서버, 로그인할 때 시작 (바뀔 내용을 먼저 보여 줍니다)",
+  "only the hooks of these agents (default: everything on this computer)": "이 에이전트들의 훅만 (기본값: 이 컴퓨터에 있는 전부)",
   "changes agent configuration {}": "에이전트 설정을 바꿈: {1}",
   "changes agent configuration {} to a folder inside the project": "에이전트 설정 {1}을(를) 프로젝트 안의 폴더로 바꿈",
   "changes where the agent sends its API traffic": "에이전트의 API 통신이 가는 곳을 바꿈",

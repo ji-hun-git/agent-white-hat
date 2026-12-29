@@ -654,6 +654,36 @@ def cmd_install(args) -> int:
     return 0
 
 
+def cmd_uninstall(args) -> int:
+    """Everything that this program put into the settings, taken out again. Nothing that takes protection away asks: it shows, and --yes does it."""
+    from . import prepared, protect, uninstall
+    from .install import AGENT_NAMES, ENTRY, carry_out, show
+
+    names, look = ["claude-code" if a == "claude" else a for a in args.agents], _look()
+    if unknown := [a for a in names if a not in AGENT_NAMES]:
+        print(say(f"pah: no such agent: {', '.join(unknown)}. Choose from {', '.join(AGENT_NAMES)}.", f"pah: 그런 에이전트는 없습니다: {', '.join(unknown)}. 고를 수 있는 것: {', '.join(AGENT_NAMES)}"), file=sys.stderr)
+        return 64
+    plans, login = uninstall.plans(names), protect.login_plan([""], remove=True) if not names and protect.starts_at_login() else []
+    some = show(plans, look, args.verbose) if plans or not login else False
+    if login:
+        _tell(say("Real-time protection will stop starting at login.", "로그인할 때 실시간 보호를 더는 시작하지 않습니다."))
+        print()
+    if (some or login) and not args.yes:
+        _tell((say("Nothing is changed yet. To do it (a copy of each changed file is kept):", "아직 아무것도 바꾸지 않았습니다. 적용하려면 (바뀌는 파일은 사본을 남깁니다):"), _again(args)))
+        return 0
+    if some or login:
+        carry_out(plans)
+        uninstall.clear_folders(plans)
+        protect.apply_plan(login)
+        _log("uninstall", agents=names, files=[str(c.path) for p in plans for c in p.changes], login=bool(login))
+        _tell(say("Done. Restart the agents that are running.", "적용했습니다. 실행 중인 에이전트는 다시 시작하세요."))
+    if not names:
+        _tell(*uninstall.last_steps())
+        if args.yes and not ENTRY.exists():
+            prepared.forget()
+    return 0
+
+
 def cmd_mcp(args) -> int:
     from .mcp_server import serve
 
@@ -1170,7 +1200,7 @@ def _logged(action: str) -> str:
         "trust-add": say("project trusted", "프로젝트 신뢰"), "trust-remove": say("project trust ended", "프로젝트 신뢰 해제"),
         "watch-init": say("settings remembered", "설정 기억함"), "watch-accept": say("changes accepted", "바뀐 설정 받아들임"),
         "quarantine-add": say("file quarantined", "파일 격리"), "quarantine-restore": say("file put back", "격리한 파일 되돌림"), "quarantine-delete": say("file deleted", "격리한 파일 삭제"),
-        "install": say("guard installed", "가드 설치"), "gate-install": say("gate put in front", "관문 설치"), "gate-uninstall": say("gate taken away", "관문 제거"),
+        "install": say("guard installed", "가드 설치"), "uninstall": say("guard taken out", "가드 제거"), "gate-install": say("gate put in front", "관문 설치"), "gate-uninstall": say("gate taken away", "관문 제거"),
         "gate-approve": say("tools accepted", "관문: 도구 받아들임"), "gate-forget": say("server forgotten", "관문: 서버 기억 지움"),
         "protect-login-add": say("starts at login", "로그인할 때 시작"), "protect-login-remove": say("no start at login", "로그인할 때 시작 안 함"),
     }
@@ -1183,7 +1213,8 @@ def _log_details(detail: dict) -> str:
             ("enforce", "deny"): say("stops", "막음"), ("enforce", "ask"): say("asks first", "물어봄")}
     switches = {("skills", True): say("with the skills", "스킬도"), ("mcp", True): say("with the MCP server", "MCP 서버도"), ("hooks", False): say("without the hooks", "훅 없이"),
                 ("quarantine", True): say("moves what is blocked to quarantine", "차단한 것은 격리함"), ("replaced", True): say("in place of an earlier one", "전의 것 대신"),
-                **dict.fromkeys((("skills", False), ("mcp", False), ("hooks", True), ("quarantine", False), ("replaced", False), ("source", "local")), "")}
+                ("login", True): say("no start at login", "로그인할 때 시작 안 함"),
+                **dict.fromkeys((("skills", False), ("mcp", False), ("hooks", True), ("quarantine", False), ("replaced", False), ("login", False), ("source", "local")), "")}
 
     def words(k: str, v) -> str:
         if k in ("sha", "public") and re.fullmatch(r"[0-9a-f]{0,128}", str(v or "")):
@@ -1191,7 +1222,7 @@ def _log_details(detail: dict) -> str:
         if k in ("path", "id", "name", "server", "publisher") and isinstance(v, str) and v:
             return v
         if k in ("files", "agents", "tools", "servers", "ids") and isinstance(v, list) and all(isinstance(x, str) for x in v):
-            return ", ".join(v)
+            return ", ".join(dict.fromkeys(re.sub(r"([\\/]skills)[\\/][^\\/]+[\\/].*", r"\1", x) if k == "files" else x for x in v))  # five skills of many files are one thing
         if k in ("files", "folders") and type(v) is int:
             many = "" if v == 1 else "s"
             return say(f"{v} file{many}", f"파일 {v}개") if k == "files" else say(f"{v} folder{many}", f"폴더 {v}개")
@@ -1221,7 +1252,8 @@ def _log_lines(e: dict, most: int, look) -> list[str]:
 
     detail = shown(homes_in(_log_details(e["detail"])))
     if len(detail) > most:
-        detail = f"{detail[:most]}… ({len(detail) - most:,} more characters)"
+        more = f"{len(detail) - most:,}"
+        detail = f"{detail[:most]}… (" + say(f"{more} more characters)", f"{more}자 더)")
     what = _logged(shown(str(e.get("action", "")))[:64])
     return look.flow([("quiet", _when(e.get("t", ""))[:24]), ("", what + " " * (20 - cells(what))), ("", detail)], f"{shown(str(e.get('n', '?')))[:12]:>5}  ", " " * 9)
 
@@ -1459,6 +1491,11 @@ def _parser(asked: str = ""):
     p.add_argument("--skills", action="store_true", help="also copy the security skills to ~/.agents/skills and ~/.claude/skills")
     p.add_argument("--mcp", action="store_true", help="also register the MCP server where the agent has a config file")
     p.add_argument("--no-hooks", action="store_true", help="skip the hooks (for example with --skills only)")
+    p.add_argument("-v", "--verbose", action="store_true", help="name every file")
+    p.add_argument("--yes", action="store_true", help="write the changes (default: only show them)")
+
+    p = command("uninstall", cmd_uninstall, "take the guard out of your agents' settings again: hooks, gates, skills, MCP server and the start at login (shows the changes first)", "pah uninstall", "pah uninstall --yes", "pah uninstall cursor")
+    p.add_argument("agents", nargs="*", help="only the hooks of these agents (default: everything on this computer)")
     p.add_argument("-v", "--verbose", action="store_true", help="name every file")
     p.add_argument("--yes", action="store_true", help="write the changes (default: only show them)")
 

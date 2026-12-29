@@ -56,7 +56,7 @@ uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0 pah audit ht
   </picture>
 </p>
 
-<sub>페이지로 보는 보고서, `pah demo`, `pah live`, 한국어 화면, `pah`만 입력했을 때의 첫 화면, 아래의 MCP 서버용 관문은 0.8.0 다음에 생긴 기능입니다. 새 릴리스가 나오기 전에는 `@v0.8.0` 대신 `@main`이라고 쓰면 쓸 수 있습니다.</sub>
+<sub>페이지로 보는 보고서, `pah demo`, `pah live`, `pah uninstall`, 한국어 화면, `pah`만 입력했을 때의 첫 화면, 아래의 MCP 서버용 관문은 0.8.0 다음에 생긴 기능입니다. 새 릴리스가 나오기 전에는 `@v0.8.0` 대신 `@main`이라고 쓰면 쓸 수 있습니다.</sub>
 
 **이제 에이전트를 지키세요.** Claude Code에서는:
 
@@ -73,7 +73,7 @@ pah install --skills --mcp    # 바뀔 내용을 먼저 보여 줍니다. 적용
 pah                           # 이 컴퓨터가 어떻게 보호되는지와 다음에 입력할 명령
 ```
 
-그때부터는 프로젝트에서 함정을 찾으면 `npm install`이 시작되기 전에 거절하고, 이유를 알려 줍니다.
+그때부터는 프로젝트에서 함정을 찾으면 `npm install`이 시작되기 전에 거절하고, 이유를 알려 줍니다. `pah uninstall`은 넣은 것을 모두 다시 빼고, 원래 있던 설정은 그대로 둡니다.
 
 **개발자가 아니어도 됩니다.** 이 레포지토리를 클론하고 그 폴더에서 쓰던 에이전트를 열어 물어보세요. *"~/Downloads/그-레포 안전해?"* 나머지는 [`AGENTS.md`](AGENTS.md)가 에이전트에게 알려 줍니다.
 

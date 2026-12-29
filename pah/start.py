@@ -201,6 +201,7 @@ GROUPS = [
     ("Your agents", "에이전트", [
         ("pah demo", "", "an attack on an agent and what the guard does about it, in a few seconds", "에이전트가 당하는 공격과 가드가 하는 일을 몇 초 만에 보여 줍니다"),
         ("pah install", "", "puts the guard into every agent it finds; shows the change first", "찾은 에이전트마다 가드를 답니다. 바뀔 내용을 먼저 보여 줍니다"),
+        ("pah uninstall", "", "takes it out again, down to the last line; shows the change first", "넣은 것을 한 줄도 남기지 않고 뺍니다. 바뀔 내용을 먼저 보여 줍니다"),
         ("pah session show latest", "", "what your agent did, step by step, and why a step was stopped", "에이전트가 한 일을 단계별로, 막았다면 그 이유까지"),
         ("pah live", "", "what your agents do, while they do it", "에이전트가 하는 일을 그 자리에서 보여 줍니다"),
         ("pah gate install", "", "stands between your agents and their MCP servers", "에이전트와 MCP 서버 사이에 관문을 세웁니다"),

@@ -6,8 +6,9 @@
 Python module next to the guard's program, or into the library of the Python that runs it. The guard had no objection, loaded the file at the next step, and from then on it could let everything
 pass. Writing there is now refused, and the guard no longer looks for modules beside its own program. It also starts without what packages have left in `site-packages`, where a `.pth` file ran before the
 guard did. `pah install` writes the hooks that way; `pah checkup` names those of an earlier version, which work as before until you run it again ([docs/threat-model.md](docs/threat-model.md#where-it-stops)).
-An installed copy gained the same care. An agent may no longer write over the file that starts it (`~/.local/bin/pah`), and you are asked before it puts another copy there with pip, pipx or uv, or takes away the right to
-read the guard's files. The guard knows its own folders by the name of a link as well as by their real one.
+An installed copy gained the same care. An agent may no longer write over the file that starts it (`~/.local/bin/pah`), and you are asked before it removes the guard or puts another copy in its place with pip, pipx or uv,
+takes away the right to read the guard's files, or calls the guard's own functions from a Python program: `pip uninstall -y agent-white-hat` was let through before. The guard knows its own folders by the name of a link as
+well as by their real one.
 
 **New screens, in English and Korean ([docs/design.md](docs/design.md#what-the-program-shows)).** A report starts with the answer and what to do about it. Then comes what decided it, with the line of code marked,
 the reason and the fix. Each rule is explained once, however many places it was found in, and the end says what to do now, with the command to copy. `pah` alone shows how this computer is protected, `pah help` and
@@ -29,6 +30,9 @@ answers each of the ten steps. Nothing of it is run, sent or installed, so it ca
 
 **Setting it up is one command.** At a terminal, `pah install`, `pah gate install` and `pah protect --install` show what they would change and then ask. In a script, in CI and in the shell of an agent a yes still
 counts only as `--yes`, and what takes protection away never asks. `pah completion` says what to add to the profile of PowerShell, bash, zsh or fish, so that the Tab key finishes commands, options, sessions and incidents.
+
+**`pah uninstall` takes it all out again.** Hooks, gates, skills, the MCP server and the start at login, in every agent or in the ones you name. It shows the change first, leaves everything that is yours, and a settings file that
+the guard had changed is then what it was before. Until now there was no way but to edit each file, and an agent whose hook named a program that was gone either said nothing or stopped at every step.
 
 **The other lists have the same design.** `pah gate show` says what a server offers, what was stopped and why, and needs no name when there is only one server. `pah log` says in words what each change was. `pah shield list` and
 `pah shield report` name what a shield matches and what it would have stopped. A time on a screen is that of your computer, no longer UTC.

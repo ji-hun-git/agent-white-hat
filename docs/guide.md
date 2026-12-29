@@ -43,6 +43,9 @@ pah install codex cursor gemini --yes
 At a terminal, `pah install`, `pah gate install` and `pah protect --install` show what would change and then ask. Without a person in front of it, in a script, in CI or in the
 shell of an agent, a yes counts only as `--yes`.
 
+**Taking it out again.** `pah uninstall` shows what it would take out of your agents' settings (hooks, gates, skills, MCP server, the start at login), and `pah uninstall --yes` does it. What is yours stays, and a file that held nothing
+else goes. Do this before `pip uninstall` or before you delete the folder: a hook that cannot start is skipped by most agents without a word, and Cursor stops at every step.
+
 **The Tab key.** `pah completion` says what to add to the profile of PowerShell, bash, zsh or fish. After that, Tab finishes commands, options, sessions, incidents and agents.
 
 **As your antivirus** (a full scan now, then real-time protection from every login):
@@ -367,6 +370,7 @@ every place.
 | `pah incident list \| show ID \| check` | Real attacks: what happened, the traces they leave, what to do in order, and whether those traces are on this computer |
 | `pah trust [folder] [--remove] [--list]` | Projects you wrote or reviewed: the guard keeps judging commands there but stops scanning them before setup. A repository cloned inside one is scanned like any other, and a home folder or a drive cannot be trusted. Only you can do this; the guard asks you when an agent tries |
 | `pah install [agents...] [--all] [--skills] [--mcp] [--yes]` | Hooks for `claude-code codex gemini antigravity cursor copilot devin kiro cline` (default: the ones found), the five skills, the MCP server; shows the changes and asks at a terminal, `--yes` writes them at once |
+| `pah uninstall [agents...] [--yes]` | Takes out again what `pah install`, `pah gate install` and `pah protect --install` put in, in every agent or in the ones you name; shows the changes unless `--yes`, and says how to remove the program itself |
 | `pah live [--stops] [--bell] [--json]` | Each step of every agent on this computer, before it runs, with the guard's answer |
 | `pah session list \| show ID [--all] [--open] [--html FILE] \| clear` | What agents did, step by step, why a step was stopped or asked about, and whether something else cut or deleted a record (`show latest` for the newest session; the first letters of an ID are enough) |
 | `pah hook pre\|post --agent <name>` | The hook entry points agents call (read their JSON on stdin) |

@@ -185,7 +185,7 @@ class InstallerTests(unittest.TestCase):
             with mock.patch.object(lang, "_now", name), contextlib.redirect_stdout(io.StringIO()) as out:
                 install.apply(install.build(["claude-code", "copilot", "codex"], skills=False, mcp=True), False, verbose=True)
             said[name] = " ".join(out.getvalue().split())
-        for en, ko in (("settings.json is not valid JSON; fix it, then run the install again", "settings.json은 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요"),
+        for en, ko in (("settings.json is not valid JSON; fix it, then run this again", "settings.json은 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요"),
                        ("(in place of a file that is not this version's hook)", "(이 버전의 훅이 아닌 파일을 대신함)"), ("hooks.json: already installed", "hooks.json: 이미 설치되어 있습니다"),
                        ("config.toml: MCP server already configured", "config.toml: MCP 서버가 이미 설정되어 있습니다")):
             self.assertIn(en, said["en"])

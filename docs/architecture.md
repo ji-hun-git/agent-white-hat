@@ -114,7 +114,7 @@ ran            and marks the session, so its later sensitive steps need the user
 | `incidents.py`, `data/incidents.json` | The incident catalog: what happened, what checks it, traces, the response in order |
 | `checkup.py`, `watch.py`, `protect.py`, `av.py` | The computer: exposures and traces, configuration baseline, real-time protection and quarantine, the local antivirus engine |
 | `ownsettings.py`, `programs.py` | The settings on this computer that decide what runs and where traffic goes, one list for `watch` and `checkup`; the few programs pah starts itself, looked up in the full folders of PATH only and never in the folder being checked |
-| `guard.py`, `hooks.py`, `install.py`, `agents.py` | The guard in each agent's hook protocol, and installing it |
+| `guard.py`, `hooks.py`, `install.py`, `uninstall.py`, `agents.py` | The guard in each agent's hook protocol, installing it, and taking it out again |
 | `configs.py` | Settings files of agents and editors as data: JSON with comments, TOML, every command nested in one. Needs nothing of a scan, since the first screen, `pah install` and `pah watch` read settings too |
 | `entry.py`, `prepared.py`, `plaindata.py`, `hashes.py` | Where every start begins, and what keeps it short: a hook goes straight to its answer, patterns are compiled once and kept, and what a step does not need is not loaded |
 | `behavior.py`, `session.py`, `appending.py` | Steps judged by the steps before them (PAH-B rules), and the per-session record behind `pah session`, with the reason for each stop; hooks that run at the same moment lose no step |

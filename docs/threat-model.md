@@ -57,7 +57,8 @@ tokens, which infostealers now collect on purpose.
 - **The guard's own program is protected like its state.** An agent that edits the copy the hooks run is refused; in a clone of this
   repository you are asked ([setup](agent-setup.md#agent-specific-notes)). The same holds for a file that would lie beside it under the name of a
   module it loads, for the library of the Python that starts it, and for the file that starts an installed copy (`~/.local/bin/pah`). You are
-  asked before an agent puts another copy in its place with pip, pipx or uv, or takes away the right to read it. The hooks start Python with
+  asked before an agent removes the guard or puts another copy in its place with pip, pipx or uv, takes away the right to read it, or
+  calls the guard's own functions from a Python program. The hooks start Python with
   `-I -S`: neither the project's folder nor what packages left in site-packages (`.pth`, `sitecustomize`) runs before the check. How many
   steps each session took is also counted in a second place (`%LOCALAPPDATA%\agent-white-hat\sessions` on Windows,
   `~/.cache/agent-white-hat/sessions` elsewhere; numbers only), so a session whose record was cut or deleted is treated as one that may

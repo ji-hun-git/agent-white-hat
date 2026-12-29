@@ -74,7 +74,7 @@ def forget(name: str) -> str:
 
 def _cut(text: str, most: int = 700) -> str:
     text = "\n".join(shown(line) for line in str(text).split("\n"))
-    return text if len(text) <= most else text[:most] + f" … ({len(text) - most:,} more characters)"
+    return text if len(text) <= most else text[:most] + " … (" + say(f"{len(text) - most:,} more characters)", f"{len(text) - most:,}자 더)")
 
 
 def _block(look, sign: str, text: str, most: int = 700) -> list[str]:

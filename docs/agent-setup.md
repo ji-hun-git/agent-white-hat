@@ -56,6 +56,10 @@ warning, the others add the warning to it. `PAH_BEHAVIOR=0` and `PAH_OUTPUT_SCAN
 `pah install <agent>` again after an update: it brings an entry written by an earlier version up to date, and `pah checkup`
 says when one is behind.
 
+**Taking it out again.** `pah uninstall` shows what it would take out of every agent (`pah uninstall cursor`: of one), and `--yes` does it: the hooks, the gate in front of MCP servers, the guard's own MCP server, the skills and
+the start at login. An entry is told by the command it runs, so hooks and servers of your own stay, and a file that held nothing else is deleted. Do it before you remove the program: Cursor stops at every step when a hook
+cannot start, a server behind the gate does not start without it, and the other agents skip a missing hook without a word.
+
 Agents that cannot ask turn every "ask" into a block, with the reason, because the guard only asks about things that
 need a person's decision. To let those through instead, set `PAH_ASK_FALLBACK=allow` in the environment the agent
 starts hooks with.

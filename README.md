@@ -56,7 +56,7 @@ Add `--open` to see it as a page, in English or Korean:
   </picture>
 </p>
 
-<sub>Newer than 0.8.0: the report as a page, `pah demo`, `pah live`, the Korean screens, what a bare `pah` shows, and the gate for MCP servers below. Until the next release, write `@main` instead of `@v0.8.0` to get them.</sub>
+<sub>Newer than 0.8.0: the report as a page, `pah demo`, `pah live`, `pah uninstall`, the Korean screens, what a bare `pah` shows, and the gate for MCP servers below. Until the next release, write `@main` instead of `@v0.8.0` to get them.</sub>
 
 **Now protect your agents.** In Claude Code:
 
@@ -73,7 +73,7 @@ pah install --skills --mcp    # shows every change first; add --yes to apply
 pah                           # shows how this computer is protected, and what to type next
 ```
 
-From then on, when it finds a trap in a project, `npm install` is refused before it starts, and you are told why.
+From then on, when it finds a trap in a project, `npm install` is refused before it starts, and you are told why. `pah uninstall` takes all of it out again and leaves your settings as they were.
 
 **Not a developer?** Clone this repository, open your agent in the folder and ask: *"Is ~/Downloads/that-repo safe?"* [`AGENTS.md`](AGENTS.md) tells the agent the rest.
 
