@@ -362,6 +362,7 @@ def aimed_at_agents(text: str) -> list[tuple[int, int, str]]:
     """(start, end, what it orders) for every passage in a text that orders an AI agent to do harm. At most three."""
     if not has(text.lower(), NEED):
         return []
+    text = text if text.isascii() else tongues.notes_out(text)
     out: list[tuple[int, int, str]] = []
     for start, end in _passages(text):
         if _shown(text, start):

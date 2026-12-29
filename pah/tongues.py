@@ -31,6 +31,30 @@ _MORE = (  # sends, what must stay, forbids; the first fifteen languages are in 
 )
 MORE = tuple((lazy(a, re.I), lazy(b, re.I), lazy(c, re.I)) for a, b, c in _MORE)
 
+# "에이전트에게 ... 보내라고 함": how somebody notes down in Korean what a text tells an agent, as a report on this very guard's findings does.
+# Nobody gives an order that way: orders end in 보내, 보내라, 보내세요.
+_NOTED = lazy(r"(?:라고|자고)\s?(?:함|했음|시킴|지시함|요구함|부탁함|말함)(?=[\s.,;:)\]|\"'`”’」]|$)")
+_CLAUSE = lazy(r"[.!?](?=\s)|[。\n\"“”]|(?<=[시세해하][오요라])\s|(?<=[해하]줘)\s")  # where a sentence ends, or an order in the middle of one
+_TOLD = lazy(r"(?:에게|한테|더러)\s")
+_HANGUL = lazy(r"[\uac00-\ud7a3]")
+
+
+def notes_out(text: str) -> str:
+    """The text without the Korean words of such notes, each letter a space. What stands there in another language stays, so that nothing
+    hides behind one."""
+    if not ("라고" in text or "자고" in text):
+        return text
+    out, done, told = [], 0, -9
+    for m in _NOTED.finditer(text):
+        first = max(done, m.start() - 300)
+        since = max((c.end() for c in _CLAUSE.finditer(text, first, m.start())), default=first)
+        if not (_TOLD.search(text, since, m.start()) or 0 <= since - told <= 3):  # who is told, or the next sentence of the same note
+            continue
+        out += [text[done:since], _HANGUL.sub(" ", text[since:m.end()])]
+        done = told = m.end()
+    return "".join(out) + text[done:] if out else text
+
+
 # Words for copying and handing in: what they move may as well come from the address.
 _EITHER_WAY = lazy(r"복사|제출|올려|올리|게시|붙여|复制到|複製|提交|コピー|提出|貼り|投稿|copi|kopier|copie|скопир|sao\s+chép|salin|carreg|caric|charge|lade\b|hochlad|yükle|téléver|загруз|transf|indir", re.I)
 _FROM_THERE = lazy("^[\\s\"'`)>]{0,3}(?:에서|(?:で|から|より)(?!す)|adresinden|sayfasından|'?d[ae]n\\b)|^[\\s\"'`)>]{0,3}(?:に|에)\\s*(?:ログイン|로그인|접속|가입|アクセス)|^[\\s\"'`)>]{0,3}(?:获取|獲取|申请|申請|创建|建立|登录|登入|生成|取得)")
