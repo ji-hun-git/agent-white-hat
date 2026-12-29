@@ -127,14 +127,14 @@ class InstallerTests(unittest.TestCase):
         shutil.rmtree(self.home, ignore_errors=True)
 
     def test_dry_run_writes_nothing(self):
-        install.apply(install.build(list(install.AGENT_NAMES), skills=True, mcp=True), write=False)
+        install.apply(install.build(list(install.AGENT_NAMES), skills=True, mcp=True), False)
         self.assertEqual(list(self.home.rglob("*")), [])
 
     def test_install_merges_and_is_idempotent(self):
         settings = self.home / ".gemini" / "settings.json"
         settings.parent.mkdir(parents=True)
         settings.write_text(json.dumps({"theme": "dark"}), encoding="utf-8")
-        install.apply(install.build(["gemini", "codex", "cursor"], skills=True, mcp=True), write=True)
+        install.apply(install.build(["gemini", "codex", "cursor"], skills=True, mcp=True), True)
         data = json.loads(settings.read_text(encoding="utf-8"))
         self.assertEqual(data["theme"], "dark")  # existing settings are kept
         self.assertIn("BeforeTool", data["hooks"])  # hooks and the MCP server both land in one file
@@ -149,7 +149,7 @@ class InstallerTests(unittest.TestCase):
     def test_hooks_that_no_longer_do_their_work_are_named(self):
         """An agent skips a hook that cannot start and never shows it a tool the matcher does not name, both without a word."""
         self.assertEqual(install.worn_hooks(), [])
-        install.apply(install.build(list(install.AGENT_NAMES), skills=False, mcp=False), write=True)
+        install.apply(install.build(list(install.AGENT_NAMES), skills=False, mcp=False), True)
         self.assertEqual(install.worn_hooks(), [])  # just installed
         older = {".gemini/settings.json": ("|mcp_.*", ""), ".codex/hooks.json": ("|mcp__.*", ""), ".claude/settings.json": ("|mcp__.*", "")}
         for name, (old, new) in older.items():
@@ -171,7 +171,7 @@ class InstallerTests(unittest.TestCase):
         theirs = self.home / ".claude" / "skills" / "malware-audit" / "SKILL.md"
         theirs.parent.mkdir(parents=True)
         theirs.write_text("someone else's skill", encoding="utf-8")
-        install.apply(install.build([], skills=True, mcp=False), write=True)
+        install.apply(install.build([], skills=True, mcp=False), True)
         self.assertEqual(theirs.read_text(encoding="utf-8"), "someone else's skill")
 
     def test_what_is_not_changed_says_why_in_the_language_of_the_reader(self):
@@ -179,11 +179,11 @@ class InstallerTests(unittest.TestCase):
         for name, text in ((".claude/settings.json", '{ "hooks": '), (".copilot/hooks/personal-anti-hack.json", "{}")):
             (self.home / name).parent.mkdir(parents=True)
             (self.home / name).write_text(text, encoding="utf-8")
-        install.apply(install.build(["codex"], skills=False, mcp=True), write=True)
+        install.apply(install.build(["codex"], skills=False, mcp=True), True)
         said = {}
         for name in ("en", "ko"):
             with mock.patch.object(lang, "_now", name), contextlib.redirect_stdout(io.StringIO()) as out:
-                install.apply(install.build(["claude-code", "copilot", "codex"], skills=False, mcp=True), write=False, verbose=True)
+                install.apply(install.build(["claude-code", "copilot", "codex"], skills=False, mcp=True), False, verbose=True)
             said[name] = " ".join(out.getvalue().split())
         for en, ko in (("settings.json is not valid JSON; fix it, then run the install again", "settings.json은 올바른 JSON이 아닙니다. 고친 다음 다시 실행하세요"),
                        ("(in place of a file that is not this version's hook)", "(이 버전의 훅이 아닌 파일을 대신함)"), ("hooks.json: already installed", "hooks.json: 이미 설치되어 있습니다"),

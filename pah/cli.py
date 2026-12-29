@@ -495,8 +495,8 @@ def cmd_protect(args) -> int:
         for step in plan:
             print("  " + (say("write ", "쓰기 ") + at_home(step["write"]) if "write" in step else say("delete ", "지우기 ") + at_home(step["delete"]) if "delete" in step
                           else say("run ", "실행 ") + subprocess_line(step["run"])))
-        if not args.yes:
-            print()
+        print()
+        if not (args.yes or args.install and _agreed(say("Nothing is changed yet. Do it now?", "아직 아무것도 바꾸지 않았습니다. 지금 적용할까요?"))):
             _tell((say("Nothing is changed yet. To do it:", "아직 아무것도 바꾸지 않았습니다. 적용하려면:"), _again(args)))
             return 0
         for line in protect.apply_plan(plan):
@@ -609,8 +609,33 @@ def cmd_trust(args) -> int:
     return 0
 
 
+def _carried_out(args, plans: list, ask: bool = True, verbose: bool = False) -> bool:
+    """Shows what a plan would change, and makes the change with --yes or when the person at this terminal agrees to what they have just seen. ask: whether
+    to ask at all, which nothing does that takes protection away."""
+    from .install import show, write
+
+    look = _look()
+    if not show(plans, look, verbose):
+        return False
+    if args.yes or ask and _agreed(say("Nothing is written yet. Do it now? A copy of each changed file is kept.", "아직 아무것도 쓰지 않았습니다. 지금 적용할까요? 바뀌는 파일은 사본을 남깁니다.")):
+        write(plans, look)
+        return True
+    _tell((say("Nothing is written yet. To do it (a copy of each changed file is kept):", "아직 아무것도 쓰지 않았습니다. 적용하려면 (바뀌는 파일은 사본을 남깁니다):"), _again(args)))
+    return False
+
+
+def _agreed(question: str) -> bool:
+    """A yes typed at this terminal. Where nobody sits at it, in a pipe, a script or an agent's shell, nothing is asked and the answer is no."""
+    if not (sys.stdin and sys.stdin.isatty() and sys.stdout.isatty()) or os.environ.get("CI"):
+        return False
+    print("\n".join(_look().flow([("said", question), ("", "[y/N] ")])), end="", flush=True)
+    answer = sys.stdin.readline().strip().lower()
+    print()
+    return answer in ("y", "yes", "예", "네", "ㅛ")  # the last is the y of a keyboard that is set to Korean
+
+
 def cmd_install(args) -> int:
-    from .install import AGENT_NAMES, apply, build, detected
+    from .install import AGENT_NAMES, build, detected
 
     names = ["claude-code" if a == "claude" else a for a in args.agents]
     if args.all:
@@ -626,11 +651,9 @@ def cmd_install(args) -> int:
         return 64
     plans = build(names, skills=args.skills, mcp=args.mcp, hooks=not args.no_hooks)
     changed = [str(c.path) for plan in plans for c in plan.changes]
-    code = apply(plans, write=args.yes, again=_again(args), look=_look(), verbose=args.verbose)
-    if args.yes and changed and code == 0:
-        _log("install", agents=names, skills=bool(args.skills), mcp=bool(args.mcp), hooks=not args.no_hooks,
-             files=changed)
-    return code
+    if _carried_out(args, plans, verbose=args.verbose):
+        _log("install", agents=names, skills=bool(args.skills), mcp=bool(args.mcp), hooks=not args.no_hooks, files=changed)
+    return 0
 
 
 def cmd_mcp(args) -> int:
@@ -665,8 +688,6 @@ def cmd_gate(args) -> int:
         print(say(f"Forgotten: {ident}. What its tools say at the next start is taken as new.", f"{ident}에 대해 기억한 것을 지웠습니다. 다음에 시작할 때 도구가 하는 말을 새것으로 받아들입니다."))
         _log("gate-forget", server=ident)
     else:
-        from .install import apply
-
         undo = args.action == "uninstall"
         more = [] if undo or not args.ask_model else ["--ask-model", args.ask_model, *(["--ask-model-answers"] if args.ask_model_answers else [])]
         gate.second_look("" if undo else args.ask_model, None, not undo and args.ask_model_answers)  # a name nobody knows is told now, not at the next start
@@ -675,15 +696,13 @@ def cmd_gate(args) -> int:
         if not plans:
             _tell(say("No agent on this computer has MCP servers set up in a file this command knows.", "이 컴퓨터의 에이전트 가운데 이 명령이 아는 파일에 MCP 서버를 설정한 것이 없습니다."))
             return 0
-        code = apply(plans, write=args.yes, again=_again(args), look=_look())
-        if args.yes and changed and code == 0:
+        if _carried_out(args, plans, ask=not undo):
             _log("gate-" + args.action, files=changed, servers=args.server or [])
         if not undo:
             from .opinion import advice
 
             if said := advice(args.ask_model):
                 print("\n" + said)
-        return code
     return 0
 
 

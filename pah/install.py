@@ -547,24 +547,19 @@ def _told(plan: Plan, look, verbose: bool) -> list[str]:
     return out
 
 
-def apply(plans: list[Plan], write: bool, again: str = "", look=None, verbose: bool = False) -> int:
-    """Show the changes and, with `write`, make them. `again` is the command that makes them."""
-    from .screen import Look
-
-    look = look or Look()
+def show(plans: list[Plan], look, verbose: bool = False) -> bool:
+    """Shows the changes, and says whether there are any."""
     for n, plan in enumerate(plans):
         print("\n".join([*([""] if n else []), *_told(plan, look, verbose)]))
     print()
-
-    def tell(*parts: tuple[str, str]) -> None:
-        print("\n".join(look.flow(list(parts))))
-
     if not any(plan.changes for plan in plans):
-        tell(("", say("Nothing to change.", "바꿀 것이 없습니다.")))
-        return 0
-    if not write:
-        tell(("", say("Nothing is written yet. To do it (a copy of each changed file is kept):", "아직 아무것도 쓰지 않았습니다. 적용하려면 (바뀌는 파일은 사본을 남깁니다):")), ("strong", again or say("the same command with --yes", "같은 명령에 --yes")))
-        return 0
+        print("\n".join(look.flow(say("Nothing to change.", "바꿀 것이 없습니다."))))
+        return False
+    return True
+
+
+def write(plans: list[Plan], look) -> None:
+    """Makes the changes, with a copy of each file as it was."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
     for plan in plans:
         for change in plan.changes:
@@ -575,11 +570,20 @@ def apply(plans: list[Plan], write: bool, again: str = "", look=None, verbose: b
             change.path.write_text(change.content, encoding="utf-8")
             if change.path.name == "PreToolUse.py" and os.name != "nt":
                 change.path.chmod(0o755)
-    tell(("", say("Done. Restart the agents that are running.", "적용했습니다. 실행 중인 에이전트는 다시 시작하세요.")))
-    tell(("", say("Then remember these settings, so that you hear of later changes:", "그런 다음 이 설정을 기억해 두면 나중에 바뀔 때 알려 드립니다:")), ("strong", "pah watch accept"))
+    print("\n".join([*look.flow(say("Done. Restart the agents that are running.", "적용했습니다. 실행 중인 에이전트는 다시 시작하세요.")),
+                     *look.flow([("", say("Then remember these settings, so that you hear of later changes:", "그런 다음 이 설정을 기억해 두면 나중에 바뀔 때 알려 드립니다:")), ("strong", "pah watch accept")])]))
+
+
+def apply(plans: list[Plan], really: bool, look=None, verbose: bool = False) -> int:
+    """Shows the changes and, with `really`, makes them."""
+    from .screen import Look
+
+    look = look or Look()
+    if show(plans, look, verbose) and really:
+        write(plans, look)
     return 0
 
 
 def install_claude_code(dry_run: bool = True) -> int:
     """Kept for callers of the first version."""
-    return apply(build(["claude-code"], skills=False, mcp=False), write=not dry_run)
+    return apply(build(["claude-code"], skills=False, mcp=False), not dry_run)

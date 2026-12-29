@@ -394,6 +394,81 @@ class WhatSpeaksAgainstACommand(unittest.TestCase):
                 self.assertEqual("https://advisories.example.invalid/1" in out, mode == "enforce", out)
 
 
+class Sat(io.StringIO):
+    """What a person sits at."""
+
+    def isatty(self) -> bool:
+        return True
+
+
+class TheQuestion(unittest.TestCase):
+    """`pah install` shows its changes and asks. Only a yes that is typed at a terminal, or --yes, makes them."""
+
+    def answered(self, said: str, *argv: str, stdin=Sat, stdout=Sat, lang_: str = "en", **env: str) -> tuple[str, dict, list]:
+        """(what the screen shows, the files afterwards, what the protection log got) for a home with Claude Code and one MCP server."""
+        from pah import guard
+
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / ".claude").mkdir()
+            (home / ".claude" / "settings.json").write_text("{}", encoding="utf-8")
+            (home / ".claude.json").write_text(json.dumps({"mcpServers": {"notes": {"command": "node", "args": ["notes.js"]}}}), encoding="utf-8")
+            before = {k: v for k, v in os.environ.items() if k != "CI"}
+            logged: list = []
+            with mock.patch.dict(os.environ, {**before, "NO_COLOR": "1", "PAH_LANG": lang_, "PAH_INSTALL_HOME": tmp, "PAH_HOME": str(home / "pah"), "HOME": tmp, "USERPROFILE": tmp, **env}, clear=True), \
+                    mock.patch.object(guard, "HOME", home / "pah"), mock.patch.object(sys, "stdin", stdin(said + "\n")), contextlib.redirect_stdout(stdout()) as out, \
+                    mock.patch.object(cli, "_log", lambda event, **_: logged.append(event)):
+                self.assertEqual(cli.main(list(argv)), 0)
+            lang.speak("en")
+            return out.getvalue(), {p.relative_to(home).as_posix(): p.read_text(encoding="utf-8") for p in home.rglob("*") if p.is_file()}, logged
+
+    def test_yes_does_what_was_shown(self):
+        for said in ("y", "Y", " yes ", "예", "네", "ㅛ"):
+            shown, files, logged = self.answered(said, "install")
+            self.assertRegex(shown, r"(?s)Claude Code.*settings\.json.*Do it now\?.*\[y/N\] \nDone\.")
+            self.assertIn("hook pre", files[".claude/settings.json"], said)
+            self.assertEqual(sum("pah-backup" in name for name in files), 1)
+            self.assertEqual(logged, ["install"])
+        shown, files, logged = self.answered("y", "gate", "install")
+        self.assertIn("gate", files[".claude.json"])
+        self.assertEqual(logged, ["gate-install"])
+
+    def test_anything_else_changes_nothing_and_shows_the_way_back(self):
+        for said in ("", "n", "no", "yess", "아니요", "install"):
+            shown, files, logged = self.answered(said, "install")
+            self.assertEqual((files[".claude/settings.json"], len(files), logged), ("{}", 2, []), said)
+            self.assertRegex(shown, r"To do it.*\s+pah install --yes")
+        self.assertIn("지금 적용할까요?", self.answered("n", "install", lang_="ko")[0])
+
+    def test_where_nobody_sits_nothing_is_asked(self):
+        for how in ({"stdin": io.StringIO}, {"stdout": io.StringIO}, {"CI": "true"}):
+            shown, files, logged = self.answered("y", "install", **how)
+            self.assertEqual((files[".claude/settings.json"], logged), ("{}", []), how)
+            self.assertNotIn("[y/N]", shown)
+            self.assertIn("pah install --yes", shown)
+
+    def test_what_takes_protection_away_never_asks(self):
+        from pah import gatesetup
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"PAH_INSTALL_HOME": tmp}):
+            file = Path(tmp, ".claude.json")
+            file.write_text(json.dumps({"mcpServers": {"notes": {"command": "node", "args": ["notes.js"]}}}), encoding="utf-8")
+            change = gatesetup.plan(False, None)[0].changes[0]
+            file.write_text(change.content, encoding="utf-8")
+            behind = file.read_text(encoding="utf-8")
+            with mock.patch.object(sys, "stdin", Sat("y\n")), contextlib.redirect_stdout(Sat()) as out:
+                cli.main(["gate", "uninstall"])
+                cli.main(["protect", "--uninstall"])
+            self.assertEqual(file.read_text(encoding="utf-8"), behind)
+        self.assertNotIn("[y/N]", out.getvalue())
+        self.assertIn("pah gate uninstall --yes", " ".join(out.getvalue().split()))
+
+    def test_nothing_to_change_is_no_question(self):
+        shown, _, _ = self.answered("y", "install", "--no-hooks")
+        self.assertIn("Nothing to change.", shown)
+        self.assertNotIn("[y/N]", shown)
+
+
 class TheStart(unittest.TestCase):
     CALM = {"version": "0", "guard": {"claude-code": "on", "codex": "on"}, "steps": {"days": 7, "sessions": 1, "steps": 1234, "stopped": 2}, "settings": {"baseline": True, "changes": 0},
             "servers": {"behind_the_gate": 1, "without": [], "held_back": 0}, "quarantine": 0, "trusted": 0, "shields": 0}

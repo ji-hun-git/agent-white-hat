@@ -398,7 +398,7 @@ class OtherAgentTests(unittest.TestCase):
             {"type": "command", "command": "python3 -I /x/pah_entry.py hook post"}]}]}}
         settings.write_text(json.dumps(old), encoding="utf-8")
         with mock.patch.dict(os.environ, {"PAH_INSTALL_HOME": str(home)}), contextlib.redirect_stdout(io.StringIO()):
-            install.apply(install.build(["claude-code", "codex", "gemini", "cursor"], skills=False, mcp=False), write=True)
+            install.apply(install.build(["claude-code", "codex", "gemini", "cursor"], skills=False, mcp=False), True)
         post = json.loads(settings.read_text(encoding="utf-8"))["hooks"]["PostToolUse"]
         self.assertEqual(len(post), 1)
         self.assertIn("WebFetch", post[0]["matcher"])
