@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-30)
+
+**If you use 0.8.0, update, and run `pah install` once more.** A harmful command could hide inside another one, a short command could keep the guard busy until your agent went on without it, and an agent could switch the
+guard off by writing a file next to its program. All of that is closed. New in short: reports and pages that say what to do, in English and Korean; `pah demo`, `pah live` and `pah uninstall`; a gate in front of MCP servers;
+and a first scan that takes a third of the time or less. Item by item:
 
 **Two ways to end the guard's checks from outside are closed. Update if the guard runs from a clone or as a plugin.** An agent that had been talked into it could write a file with the name of a
 Python module next to the guard's program, or into the library of the Python that runs it. The guard had no objection, loaded the file at the next step, and from then on it could let everything

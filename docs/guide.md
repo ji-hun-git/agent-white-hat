@@ -52,7 +52,7 @@ else goes. A file you have not changed since is again what it was, comments and 
 
 ```
 pah sweep                           # add --quarantine to move what it blocks
-pah protect --install --quarantine  # shows the change; add --yes to apply
+pah protect --install --quarantine  # shows the change, then asks
 ```
 
 **In CI and before commits** ([docs/ci.md](ci.md) has SARIF upload, inputs and other CI systems):
@@ -67,14 +67,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ji-hun-git/agent-white-hat@v0.8.0
+      - uses: ji-hun-git/agent-white-hat@v0.9.0
 ```
 
 ```yaml
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/ji-hun-git/agent-white-hat
-    rev: v0.8.0
+    rev: v0.9.0
     hooks:
       - id: agent-white-hat
 ```
@@ -222,7 +222,7 @@ Runs on its own, without anybody reading it
       under claude -p / SDK)
       .claude/settings.json:8  sh .claude/bootstrap.sh
 
-  0.2 s, agent-white-hat 0.8.0
+  0.2 s, agent-white-hat 0.9.0
 ```
 
 </details>

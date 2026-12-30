@@ -33,7 +33,7 @@
 Point it at a repository you were about to hand to your agent. With [uv](https://docs.astral.sh/uv/) there is nothing to install:
 
 ```
-uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0 pah audit https://github.com/owner/repo
+uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.9.0 pah audit https://github.com/owner/repo
 ```
 
 The answer starts with one word, **BLOCK**, **WARN** or **PASS**. Then come the line that decided it, why it matters and what to do now. If something could not be read in full, it says INCOMPLETE, never PASS. The repository is only read, never run.
@@ -56,8 +56,6 @@ Add `--open` to see it as a page, in English or Korean:
   </picture>
 </p>
 
-<sub>Newer than 0.8.0: the report as a page, `pah demo`, `pah live`, `pah uninstall`, the Korean screens, what a bare `pah` shows, the gate for MCP servers, and most of what the guard knows about commands hidden inside other commands. Until the next release, write `@main` instead of `@v0.8.0` to get them.</sub>
-
 **Now protect your agents.** In Claude Code:
 
 ```
@@ -68,8 +66,8 @@ Add `--open` to see it as a page, in English or Korean:
 Or in every agent on this computer (Claude Code, Codex, Gemini CLI, Antigravity, Cursor, Copilot, Devin, Kiro, Cline):
 
 ```
-pipx install git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0
-pah install --skills --mcp    # shows every change first; add --yes to apply
+pipx install git+https://github.com/ji-hun-git/agent-white-hat@v0.9.0
+pah install --skills --mcp    # shows every change first, then asks
 pah                           # shows how this computer is protected, and what to type next
 ```
 
@@ -151,7 +149,7 @@ Keep your antivirus. This covers the doors it does not know about.
 
 **What if it is wrong?** You see the line and the reason, and `pah trust` lets your own projects through. The guard only ever adds a no or a question; it never approves anything in your name.
 
-**Can I trust a security tool from the internet?** Check it like any other: it is plain Python, with no package behind it and nothing compiled. We had it [attacked fifteen times](docs/red-team.md) before 0.7.0; what was found and fixed runs as tests, and what still gets through is written down there.
+**Can I trust a security tool from the internet?** Check it like any other: it is plain Python, with no package behind it and nothing compiled. We keep having it [attacked, in twenty rounds so far](docs/red-team.md); what was found and fixed runs as tests, and what still gets through is written down there.
 
 **Which systems?** Windows, macOS and Linux, Python 3.10 to 3.14. The web guard also runs on Node.js, Bun and Deno.
 

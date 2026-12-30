@@ -16,7 +16,7 @@ saved as a font, a workflow that sends secrets out, a worm, an Ethereum dead dro
 they show coverage rather than measure it: a lockfile that pins the hijacked releases of
 debug and chalk and a PyTorch checkpoint that reaches a shell through a function inside torch, each with a benign
 twin. 0.7.0 added 261 cases in the same way, for the attacks of December 2026 and for what the red team found. On 0.7.0 TrapRepo
-catches 210 of 210 malicious cases (the symlink case needs privileges on Windows) and flags 0 of 171 benign ones. Forty-two more came after 0.8.0,
+catches 210 of 210 malicious cases (the symlink case needs privileges on Windows) and flags 0 of 171 benign ones. 0.9.0 added forty-two more,
 twenty-one of them harmless twins: with them it is 231 of 231 and 0 of 192. The figure and the model comparison below were made on the 81 cases of the first release.
 
 <p align="center">

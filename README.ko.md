@@ -33,7 +33,7 @@
 에이전트에게 맡기려던 레포지토리를 하나 넣어 보세요. [uv](https://docs.astral.sh/uv/)가 있으면 설치할 것도 없습니다.
 
 ```
-uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0 pah audit https://github.com/owner/repo
+uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.9.0 pah audit https://github.com/owner/repo
 ```
 
 답은 한 단어로 시작합니다. **BLOCK**, **WARN**, **PASS**. 그다음에 판정을 정한 줄, 왜 위험한지, 지금 무엇을 해야 하는지가 나옵니다. 다 읽지 못한 것이 있으면 통과가 아니라 INCOMPLETE라고 말합니다. 레포지토리는 읽기만 하고 절대 실행하지 않습니다.
@@ -56,8 +56,6 @@ uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0 pah audit ht
   </picture>
 </p>
 
-<sub>페이지로 보는 보고서, `pah demo`, `pah live`, `pah uninstall`, 한국어 화면, `pah`만 입력했을 때의 첫 화면, MCP 서버용 관문, 그리고 다른 명령 속에 숨긴 명령을 읽는 능력의 대부분은 0.8.0 다음에 생겼습니다. 새 릴리스가 나오기 전에는 `@v0.8.0` 대신 `@main`이라고 쓰면 쓸 수 있습니다.</sub>
-
 **이제 에이전트를 지키세요.** Claude Code에서는:
 
 ```
@@ -68,8 +66,8 @@ uvx --from git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0 pah audit ht
 이 컴퓨터의 모든 에이전트(Claude Code, Codex, Gemini CLI, Antigravity, Cursor, Copilot, Devin, Kiro, Cline)에는:
 
 ```
-pipx install git+https://github.com/ji-hun-git/agent-white-hat@v0.8.0
-pah install --skills --mcp    # 바뀔 내용을 먼저 보여 줍니다. 적용은 --yes
+pipx install git+https://github.com/ji-hun-git/agent-white-hat@v0.9.0
+pah install --skills --mcp    # 바뀔 내용을 먼저 보여 주고, 적용할지 묻습니다
 pah                           # 이 컴퓨터가 어떻게 보호되는지와 다음에 입력할 명령
 ```
 
@@ -151,7 +149,7 @@ pah                           # 이 컴퓨터가 어떻게 보호되는지와 �
 
 **잘못 막으면요?** 어느 줄이 왜 걸렸는지 보이고, 내 프로젝트는 `pah trust`로 통과시킬 수 있습니다. 가드는 거절하거나 물어볼 뿐, 나를 대신해 허락하는 일은 없습니다.
 
-**인터넷에서 받은 보안 도구를 믿어도 되나요?** 다른 것과 똑같이 확인하세요. 읽을 수 있는 파이썬 코드이고, 뒤에 딸린 패키지도 컴파일된 파일도 없습니다. 0.7.0을 내기 전에 [열다섯 번 공격하게 했고](docs/red-team.md), 찾아서 고친 것은 시험으로 남겼으며, 아직 통과하는 것도 그 문서에 적었습니다.
+**인터넷에서 받은 보안 도구를 믿어도 되나요?** 다른 것과 똑같이 확인하세요. 읽을 수 있는 파이썬 코드이고, 뒤에 딸린 패키지도 컴파일된 파일도 없습니다. 지금까지 [스무 차례 공격하게 했고](docs/red-team.md), 찾아서 고친 것은 시험으로 남겼으며, 아직 통과하는 것도 그 문서에 적었습니다.
 
 **어디서 돌아가나요?** Windows, macOS, Linux와 Python 3.10~3.14입니다. 웹 가드는 Node.js, Bun, Deno에서도 돌아갑니다.
 

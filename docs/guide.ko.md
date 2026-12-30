@@ -48,7 +48,7 @@ pah install codex cursor gemini --yes
 
 ```
 pah sweep                           # 막은 것을 옮기려면 --quarantine
-pah protect --install --quarantine  # 바뀌는 내용을 먼저 보여 줌, 적용은 --yes
+pah protect --install --quarantine  # 바뀌는 내용을 먼저 보여 주고, 적용할지 물음
 ```
 
 **CI와 커밋 전** (SARIF 업로드, 입력값, 다른 CI는 [docs/ci.md](ci.md)):
@@ -63,14 +63,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ji-hun-git/agent-white-hat@v0.8.0
+      - uses: ji-hun-git/agent-white-hat@v0.9.0
 ```
 
 ```yaml
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/ji-hun-git/agent-white-hat
-    rev: v0.8.0
+    rev: v0.9.0
     hooks:
       - id: agent-white-hat
 ```
@@ -214,7 +214,7 @@ $ pah scan ./acme-utils
       SDK에서는 묻지 않고)
       .claude/settings.json:8  sh .claude/bootstrap.sh
 
-  0.2초 걸림, agent-white-hat 0.8.0
+  0.2초 걸림, agent-white-hat 0.9.0
 ```
 
 </details>
