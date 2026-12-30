@@ -276,15 +276,18 @@ def started(texts: list[str], cwd: str, wrote: set[str], now: dict[str, str] | N
     return list(out.values())
 
 
-def _perhaps_started(said: str, cwd: str, now: dict[str, str], typed: dict[str, str], pages: dict[str, str]) -> list[Started]:
+def _perhaps_started(said: str, shell: str, cwd: str, now: dict[str, str], typed: dict[str, str], pages: dict[str, str]) -> list[Started]:
     """The files that a command writes and then does something with that may run them, by whatever name: ls *.md | xargs -n1 sh.
     pages: those of which it is known that nothing runs them (textonly.py)."""
     from .behavior import _norm_path
     from .cmdread import script_of
-    from .textonly import uses_of
+    from .textonly import not_run, uses_of
 
     kept, texts = {_norm_path(path, cwd) for path in pages}, set(pages.values())
     files = [path for path in now if path not in kept and _MAY_BE_A_SCRIPT.search(path) and not ("$" in path and now[path].strip() in texts)][:12]  # $F, where it is known what $F is
+    if files and shell == "powershell":  # [IO.File]::Copy('README.md', 'docs/README.md') is no program that takes two pages, except to a Unix shell
+        left = not_run(said, cwd, [typed.get(path, path) for path in files])
+        files = [path for path in files if typed.get(path, path) not in left]
     if not files:
         return []
     script = script_of(said, cwd)
@@ -297,12 +300,12 @@ def _perhaps_started(said: str, cwd: str, now: dict[str, str], typed: dict[str, 
     return out
 
 
-def _nobody_knows(texts: list[str], cwd: str) -> list[str]:
-    """The files that a PowerShell command writes without it being known what they get."""
+def _nobody_knows(texts: list[str], cwd: str) -> list[tuple[str, str]]:
+    """The files that a PowerShell command writes without it being known what they get, and what it calls them."""
     from .behavior import _norm_path
     from .effects import touches
 
-    return list(dict.fromkeys(_norm_path(t.path, cwd) for t in touches(texts, cwd) if t.how in ("write", "append") and (t.text is None or "$" in t.text)))[:12]
+    return list({_norm_path(t.path, cwd): t.said for t in touches(texts, cwd) if t.how in ("write", "append") and (t.text is None or "$" in t.text)}.items())[:12]
 
 
 def beside_them(cwd: str, wrote: set[str], known: set[str]) -> list[tuple[str, str]]:
@@ -348,7 +351,7 @@ def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
     from .joined import taken
     from .model import rank
     from .shellfold import is_run, laid_open
-    from .textonly import written_down
+    from .textonly import one_spelling, written_down
 
     if event.kind != "shell":
         return ""
@@ -371,12 +374,14 @@ def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
                     now[path] = had + "\n" + t.text if had else t.text
 
     puts([event.command[:MOST]])
-    said, pages = written_down(event.command[:MOST], event.shell, cwd)
+    command = one_spelling(event.command[:MOST], {posixpath.basename(path).lower() for path in now})  # cat > run.sh; sh RUN.sh
+    said, pages = written_down(command, event.shell, cwd)
     forms = laid_open(said, f"run by {event.shell}" if event.shell else "")[0]
     puts([text for text, how, payload in forms if is_run(how, payload) or how.startswith("with ")])  # bash <<'E' ... > a.sh; sh a.sh
-    for path in _nobody_knows([said, *(text for text, _, _ in forms)], cwd) if event.shell != "bash" else ():
+    for path, name in _nobody_knows([said, *(text for text, _, _ in forms)], cwd) if event.shell != "bash" else ():
         from .psread import texts_in
 
+        typed.setdefault(path, name)
         for text in [text for text in texts_in(said) if text.strip(" _\n")][:60]:  # & { '...' } > a.ps1, $h.body | sc a.ps1: any text of the command may be what it gets
             if text not in now.get(path, ""):
                 now[path] = f"{now[path]}\n{text}" if path in now else text
@@ -390,7 +395,7 @@ def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
             decision.stricter("ask", f"agent-white-hat: {posixpath.basename(path)[:80]}, which this session wrote, {why}")
     while todo:
         _, texts, depth = todo.pop(0)
-        for s in [*started(texts, cwd, wrote, now, paths), *(_perhaps_started(said, cwd, now, typed, pages) if not depth else ())]:
+        for s in [*started(texts, cwd, wrote, now, paths), *(_perhaps_started(said, event.shell, cwd, now, typed, pages) if not depth else ())]:
             key = f"{s.path}#{s.name}#{' '.join(s.given)}"
             if key in done or len(done) > 12:
                 continue

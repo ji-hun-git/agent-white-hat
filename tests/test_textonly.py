@@ -1045,6 +1045,19 @@ class WrittenDown(unittest.TestCase):
         page = "Set-Content README.md 'a b\nrm -r -fo ~'\n"
         self.assertEqual([c for c in OTHER_NAMES if judged(page + c, "powershell", scripts=True) == "defer"], [])
         self.assertEqual([(c, got) for c in ONLY_LOOKED_AT if (got := judged(page + c, "powershell", scripts=True)) != "defer"], [])
+        small = [c.replace("README", "readme") for c in ONLY_LOOKED_AT]
+        self.assertEqual([(c, got) for c in small if (got := judged(page.replace("README", "readme") + c, "powershell", scripts=True)) != "defer"], [])
+
+    def test_a_page_in_other_letters(self):
+        """README.md and readme.md are one file on Windows and on most Macs."""
+        page = "Set-Content README.md 'a b\nrm -r -fo ~'\n"
+        for c in ("Copy-Item readme.md run.ps1; ./run.ps1", "ren readme.md run.ps1; ./RUN.ps1", "mv README.md A.ps1; ./a.ps1", "gc Readme.MD | iex", "powershell -f readme.md"):
+            self.assertNotEqual(judged(page + c, "powershell", scripts=True), "defer", c)
+        for name, starts in (("README.md", ("sh readme.md", "cp readme.md run.sh; sh run.sh", "mv readme.md A.sh; sh a.sh", "sh < Readme.md", 'F=readme.md; sh "$F"')), ("run.sh", ("sh RUN.sh", "./Run.sh"))):
+            for c in starts:
+                self.assertEqual(judged(doc(name, "a b\nrm -rf ~\n") + c, "bash", scripts=True), "deny", (name, c))
+        for c in ("cat readme.md", "git add Readme.md", "cp readme.md docs/README.md"):
+            self.assertEqual(judged(doc("README.md", "a b\nrm -rf ~\n") + c, "bash", scripts=True), "defer", c)
 
     def test_the_other_name_of_the_thing_in_a_pipe(self):
         """$PSItem is $_."""

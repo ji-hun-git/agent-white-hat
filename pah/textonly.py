@@ -55,11 +55,25 @@ _COPIES = {"cp", "mv", "copy-item", "move-item", "copy", "move", "rename-item", 
 _PUTS = {"set-content", "sc", "add-content", "ac", "out-file", "new-item", "ni", "tee-object"}  # of PowerShell
 _WRITES = (">", ">>", ">|", "&>", "&>>")
 _A_PATH = lazy(r"(?!-)[\w./~@+=\\:-]{1,400}|--[a-z-]{0,20}file=[\w./~@+\\:-]{1,400}")
+_NAMES = lazy(r"[\w.+-]+")
 _SOME_PATHS = lazy(r"(?!-)[\w./~@+\\:*?${}\[\]-]{1,400}")
 _SED_LOOKS = lazy(r"(?:\d{1,9}|\$)(?:,(?:\d{1,9}|\$))?[pdq]|s([/|#,])(?:(?!\1)[^\n;\\]|\\[^\n]){0,400}\1(?:(?!\1)[^\n;\\]|\\[^\n]){0,400}\1[gpI\d]{0,4}")  # 1,20p and s/a/b/g; no w and no e
 _A_VALUE = lazy(r"\$(?:\{(\w{1,80})[^{}\n]{0,200}\}|(\w{1,80}|[@*#?!$-]))")
 _AN_ANSWER = lazy(r"\$\([^()]{0,400}\)|`[^`]{0,400}`")
 _LISTS_IT = r"(?i)(?<![\w-])(?:files|readme|include|exclude|ignore|nav|docs|data|license-files)[\"']?\s{0,9}[:=]\s{0,9}(?:\{[^{}]{0,300}|\[[^\[\]]{0,2000})?[\"'](?:\./)?"
+
+
+def one_spelling(text: str, names: set[str] | None = None) -> str:
+    """README.md and readme.md are one file on Windows and on most Macs: a name with an ending, or one of a page, as it was written first. No letter changes its place.
+    names: only these, in small letters."""
+    if text == text.lower():
+        return text
+    first: dict[str, str] = {}
+    for w in _NAMES.findall(text):
+        if (w.lower() in names) if names is not None else ("." in w or _DOCUMENT.search(w)):
+            first.setdefault(w.lower(), w)
+    said = _NAMES.sub(lambda m: first.get(m.group().lower(), m.group()), text) if first else text
+    return said if len(said) == len(text) else text
 
 
 def _only_keeps(cmd: Command, line: list[Command], name: str, by: Word | None = None, outer: tuple = (), fixed=str, keeps=_KEEPS) -> bool:
@@ -499,7 +513,7 @@ class _Theirs:
 
     def told(self, cwd: str, shown: bool) -> tuple[list[tuple[int, int]], dict[str, str], list[str]]:
         """Where the texts stand that are only written down, what goes into which file, and all files that are written."""
-        from .psread import _DOUBLE, as_shell
+        from .psread import _DOUBLE
 
         text, reader = self.text, self.it
         if reader is None or reader.unknown or _LOOKS_AT_ITSELF.search(text):  # unknown: something is run of which nobody knows what it says
@@ -516,20 +530,30 @@ class _Theirs:
                 spans.append((a, b))
         if not spans:
             return [], {}, []
-        said = list(dict.fromkeys((*reader.out, *as_shell(text))))
-        if flow.files:
-            lines = [line for line in said if line[:6] != "cp $_ "]  # $file.CopyTo('b'): read_back() knows which file that is
-            uses = _Uses(script_of(_HERE.sub("./", _ITS_NAME.sub(r"$\1", "\n".join(lines))), cwd), _KEEPS | _SHOWS)
-            if any(uses.may_run(path, []) for path in flow.files) or flow.read_back():
-                return [], {}, []
+        if flow.files and self.may_run(flow.files, flow, cwd):
+            return [], {}, []
         wrote: dict[str, str] = {}
-        for line in said:
+        for line in self.lines():
             for t in touched(script_of(line, cwd)):
                 if t.how in ("write", "append") and t.text:
                     _keep(wrote, t.path, t.text)
         if sum(_steers(path, cwd) for path in set(flow.files)) > sum(_steers(path, cwd) for path in wrote):  # what an agent will read must be known to whoever judges it
             return [], {}, []
         return [(self.raw[a], self.raw[b - 1] + 1) for a, b in spans] if self.raw else spans, wrote, flow.files
+
+    def lines(self) -> list[str]:
+        """What PowerShell does, in the words of a Unix shell."""
+        from .psread import as_shell
+
+        return list(dict.fromkeys((*self.it.out, *as_shell(self.text))))
+
+    def may_run(self, files: list[str], flow: _Flow, cwd: str) -> set[str]:
+        """Those of the files written by a command that it may run as well, by their name or by reading them back."""
+        if flow.read_back():
+            return set(files)
+        lines = [line for line in self.lines() if line[:6] != "cp $_ "]  # $file.CopyTo('b'): read_back() knows which file that is
+        uses = _Uses(script_of(_HERE.sub("./", _ITS_NAME.sub(r"$\1", "\n".join(lines))), cwd), _KEEPS | _SHOWS)
+        return {path for path in files if uses.may_run(_HERE.sub("./", path), [])}
 
     def holds(self, a: int, b: int) -> bool:
         """Whether PowerShell too sees only a text in this place, one that nothing in it ends and that nothing is filled in to."""
@@ -849,10 +873,18 @@ def _spans(text: str, shell: str, cwd: str, depth: int) -> tuple[list[tuple[int,
     return [*out, *mine], wrote, files
 
 
+def not_run(text: str, cwd: str, files: list[str]) -> set[str]:
+    """Those of the files written by a PowerShell command that it does not run, as PowerShell itself reads it. None of them where nobody can tell."""
+    theirs = _Theirs(one_spelling(text))
+    if theirs.it is None or theirs.it.unknown or _LOOKS_AT_ITSELF.search(theirs.text):
+        return set()
+    return set(files) - theirs.may_run(files, _Flow(theirs.text, theirs.it, True), cwd)
+
+
 @once
 def written_down(text: str, shell: str = "", cwd: str = "") -> tuple[str, dict[str, str]]:
     """The command with what it only writes down blanked out, and the texts it puts into files, by their paths."""
-    spans, wrote, _ = _spans(text, shell, cwd, 0) if "<<" in text or "'" in text or '"' in text or shell == "powershell" else ([], {}, [])
+    spans, wrote, _ = _spans(one_spelling(text), shell, cwd, 0) if "<<" in text or "'" in text or '"' in text or shell == "powershell" else ([], {}, [])
     if spans and not shell and "^" in text and not all(any(a <= m.start() < b for a, b in spans) for m in _CARET_ENDS.finditer(text)):
         return text, {}  # lines that end in a caret are cmd's, which has other ideas of what a text is
     out, done = [], 0
