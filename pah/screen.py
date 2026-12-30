@@ -79,10 +79,19 @@ def cells(text: str) -> int:
     return sum(2 if unicodedata.east_asian_width(c) in "WF" else 0 if unicodedata.combining(c) else 1 for c in text)
 
 
+def _homes(home: str = "") -> set[str]:
+    """The names of the home folder. On a Mac /var/x is /private/var/x as well."""
+    from .places import no_private
+
+    names = {home} if home else {os.environ.get("PAH_INSTALL_HOME") or "", str(Path.home())}
+    names |= {no_private(name) for name in names}
+    return names | {longer for name in names if no_private(longer := "/private" + name) == name}
+
+
 def at_home(path: str | os.PathLike) -> str:
     """A path as a person writes it, with ~ for their own folder."""
     text = str(path)
-    for home in {os.environ.get("PAH_INSTALL_HOME") or "", str(Path.home())}:
+    for home in _homes():
         if home and len(home) > 3 and os.path.normcase(text).startswith(os.path.normcase(home)) and text[len(home):len(home) + 1] in ("", "/", "\\"):
             return "~" + text[len(home):]
     return text
@@ -90,7 +99,7 @@ def at_home(path: str | os.PathLike) -> str:
 
 def homes_in(text: str, home: str = "") -> str:
     """A sentence with paths in it, each of them as a person writes it. home: another home folder than that of this computer's user."""
-    for one in {home} if home else {os.environ.get("PAH_INSTALL_HOME") or "", str(Path.home())}:
+    for one in _homes(home):
         if len(one) > 3:
             written = r"[\\/]".join(map(re.escape, re.split(r"[\\/]", one.rstrip("\\/"))))
             text = re.sub(rf"(?<![\w.~\\/]){written}(?=[\\/])", "~", text, flags=re.I if os.name == "nt" else 0)

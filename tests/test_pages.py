@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 from test_page import EVIL, Page  # noqa: E402
 
 import pah.scan  # noqa: E402,F401  (the rules)
-from pah import behavior, cli, demo, lang, pages, session, start, timeline  # noqa: E402
+from pah import behavior, cli, demo, hooks, lang, pages, session, start, timeline  # noqa: E402
 from pah.page import RULES_AT  # noqa: E402
 from pah.screen import Look  # noqa: E402
 
@@ -311,6 +311,21 @@ class TheDemonstration(Speaks):
         said = json.dumps([t.event for t in self.taken])
         self.assertNotIn("pah-demo-", said)
         self.assertIn("~/.aws/credentials", said)
+
+    def test_nor_on_a_mac(self):
+        """There the temporary folder has a long name that looks like a key, and is /private/var/... to one and /var/... to another."""
+        temp = "/private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/tmpz5_kch_w/pah-demo-8j7irnvi"
+        for home in (f"{temp}/home", f"{temp[8:]}/home"):
+            with (self.subTest(home), tempfile.TemporaryDirectory() as records, mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}),
+                  mock.patch.object(session, "SESSIONS", Path(records))):
+                for scene in demo.scenes(home):
+                    data = {"session_id": "mac", "tool_name": scene.tool, "tool_input": scene.given, "cwd": f"{home}/projects/shop", **({"tool_response": scene.back} if scene.back else {})}
+                    hooks.run("post" if scene.back else "pre", json.dumps(data))
+                events = [json.loads(line) for file in Path(records).glob("*.jsonl") for line in file.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(events), len(demo.scenes(home)))
+            for event in events:
+                self.assertNotIn("pah-demo-", json.dumps(demo._at_home(event, home)))
+            self.assertIn("~/.aws/credentials", json.dumps(demo._at_home(events, home)))
 
     def test_its_hosts_do_not_exist(self):
         for scene in demo.scenes("~"):
