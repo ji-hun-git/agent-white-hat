@@ -80,11 +80,14 @@ def _defender(exe: Path, target: Path, timeout: int) -> tuple[list[tuple[str, st
         m = re.match(r"\s*(?:file|containerfile)\s*:\s*(.+)$", line, re.I)
         if m and threat:
             hits.append((threat, m.group(1).strip()))
-    if done.returncode not in (0, 2) and not hits:
-        return [], f"Microsoft Defender exited with code {done.returncode}: {out.strip()[-200:]}"
-    if done.returncode == 2 and not hits:
-        hits.append(("threat reported without details", str(target)))
-    return hits, None
+    if hits or not done.returncode:
+        return hits, None
+    if re.search(r"\bfound [1-9]\d* threat|Threat information", out, re.I):
+        return [("threat reported without details", str(target))], None
+    # It also answers 2 when it could not look, as on a computer where another antivirus is in charge.
+    if failed := re.search(r"\b0x[0-9a-f]{8}\b", out, re.I):
+        return [], f"Microsoft Defender could not check it (error {failed.group()}); it may be switched off, as it is while another antivirus is installed"
+    return [], f"Microsoft Defender exited with code {done.returncode}: {out.strip()[-200:]}"
 
 
 def _clamav(target: Path, timeout: int) -> tuple[list[tuple[str, str]], str | None]:

@@ -284,9 +284,9 @@ class TheCommandLine(unittest.TestCase):
     def test_a_folder_alone_is_an_audit(self):
         with tempfile.TemporaryDirectory() as d:
             Path(d, "README.md").write_text("# x\n", encoding="utf-8")
-            with mock.patch("pah.av.engines", return_value=[], create=True):
+            with mock.patch("pah.av.scan", return_value=([], ["ClamAV"], [])):
                 code, out, _ = run(d)
-            self.assertEqual(code, 0)
+            self.assertEqual(code, 0, out)
             self.assertIn("What to do now", out)
 
     def test_the_command_to_check_needs_no_quotes(self):

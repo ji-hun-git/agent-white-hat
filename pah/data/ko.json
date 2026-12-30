@@ -2203,6 +2203,7 @@
   "for programs: one line for each step": "프로그램용: 단계마다 한 줄",
   "Microsoft Defender did not finish within {}s": "Microsoft Defender가 {1}초 안에 끝내지 못했음",
   "Microsoft Defender could not start: {}": "Microsoft Defender를 시작하지 못했음: {1}",
+  "Microsoft Defender could not check it (error {}); it may be switched off, as it is while another antivirus is installed": "Microsoft Defender가 확인하지 못했음(오류 {1}). 다른 백신을 설치하면 꺼지므로, 꺼져 있을 수 있음",
   "Microsoft Defender exited with code {}: {}": "Microsoft Defender가 오류 코드 {1}(으)로 끝났음: {2}",
   "ClamAV was found only inside the folder being checked, and is not started from there": "ClamAV가 검사하는 폴더 안에만 있어서 실행하지 않았음",
   "ClamAV did not finish within {}s": "ClamAV가 {1}초 안에 끝내지 못했음",

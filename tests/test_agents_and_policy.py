@@ -366,6 +366,29 @@ class AntivirusTests(unittest.TestCase):
         self.assertEqual(av._severity("HackTool:Win32/Mimikatz"), "high")
         self.assertEqual(av._severity("Virus:DOS/EICAR_Test_File"), "medium")
 
+    def test_a_scan_that_failed_is_no_find(self):
+        """Defender answers 2 to both. Where another antivirus is in charge, every folder was called malware."""
+        def said(out: str, code: int = 2):
+            with mock.patch("subprocess.run", return_value=mock.Mock(returncode=code, stdout=out, stderr="")):
+                return av._defender(Path("MpCmdRun.exe"), Path("C:\\x"), 10)
+
+        for out in ("CmdTool: Failed with hr = 0x800106BA. Check C:\\Temp\\MpCmdRun.log for more information\n",
+                    "[Failed][0x80070002] The system cannot find the file specified.\nCmdTool: Failed with hr = 0x80070002. Check C:\\Temp\\MpCmdRun.log for more information\n"):
+            hits, problem = said(out)
+            self.assertEqual(hits, [])
+            self.assertIn("switched off", problem)
+        self.assertEqual(said(""), ([], "Microsoft Defender exited with code 2: "))
+        self.assertEqual(said("Scan starting...\nScan finished.\nScanning C:\\x found no threats.\n", 0), ([], None))
+        self.assertEqual(said("Scan starting...\nScan finished.\nScanning C:\\x found 2 threats.\n"), ([("threat reported without details", "C:\\x")], None))
+
+    def test_the_verdict_is_that_of_the_rules_then(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(av, "defender_path", return_value=Path("MpCmdRun.exe")), mock.patch.object(av, "find", return_value=None), \
+                mock.patch("subprocess.run", return_value=mock.Mock(returncode=2, stdout="CmdTool: Failed with hr = 0x800106BA.\n", stderr="")):
+            Path(d, "README.md").write_text("# x\n", encoding="utf-8")
+            report = scan(d, av=True)
+        self.assertEqual((report.verdict, report.stats["antivirus"]["detections"]), ("pass", 0))
+        self.assertEqual(len(report.stats["antivirus"]["problems"]), 1)
+
 
 class DrillTests(unittest.TestCase):
     def test_drill_subset_through_the_real_entry_point(self):

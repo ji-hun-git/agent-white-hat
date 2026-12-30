@@ -135,6 +135,9 @@ read-only, Windows does not delete such files, and nobody was told: the historie
 them was run. For the same reason a folder with a history could not be deleted from quarantine. And quarantine took the right to run away from programs outside the folder that a link in it led to, such as the
 Python of a virtual environment on macOS and Linux.
 
+**Fixed: where Microsoft Defender is switched off, `pah audit` called every folder malware.** That is so while another antivirus is in charge. Defender's own program answers with the same number when it finds
+something and when it cannot look, and the guard took both for a find. Now the report says that Defender could not check it, and the verdict is that of the rules.
+
 **Fixed: the web guard did not take up its shared list of blocked addresses (`store=`) again.** When the file was damaged, each worker went on with a list of its own, as it should, but kept the damaged file
 open: on Windows it could not be replaced, and elsewhere a new one was not noticed before the app was started again. A file that failed is now let go and opened anew.
 
