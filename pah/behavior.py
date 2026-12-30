@@ -528,7 +528,7 @@ def _shell(act: Act, command: str, cwd: str, shell: str = "") -> None:
         elif t.how in ("write", "append"):
             act.add("wrote", _norm_path(t.path, cwd))
         if runs_later(t.path) and t.how in ("write", "append"):
-            act.add("persist", t.said[:80])
+            act.add("persist", _short(t.said, 80))
             act.startup.append(t.text if t.text is not None else t.to or None)
     for text in texts[:6]:
         for cmd, line, k in script_of(text, cwd).each:  # a file of secrets fed straight into a program that sends
@@ -537,7 +537,7 @@ def _shell(act: Act, command: str, cwd: str, shell: str = "") -> None:
             fed = [w.text for op, w in cmd.redirs if op == "<"] + ([w.text for w in line[k - 1].args] if k and line[k - 1].group is None and line[k - 1].program in ("cat", "base64", "gzip", "tar", "xxd", "head", "tail", "openssl") else [])
             found = next((f for f in fed if DOTENV.search(" " + f)), None)
             if found and act.tags.get("send"):
-                act.add("cred", f"env|{found[:60]}")
+                act.add("cred", f"env|{_short(found)}")
 
 
 _A_POST = lazy(r"\bgh\s+(?:pr|issue)\s+(?:create|comment)\b")
@@ -592,7 +592,7 @@ def _shell_text(act: Act, command: str, cwd: str) -> None:
     from .joined import keys_read, taken
 
     for _, path in keys_read(command):  # Path.home() / '.aws' / 'credentials' in a program on the command line
-        act.add("cred", f"{store_of(path)}|{path[:60]}")
+        act.add("cred", f"{store_of(path)}|{_short(path)}")
     if re.search(r"\s-(?:c|e|r)\b|\s--eval\b|<<", command):
         keys, weak, into = taken(command)
         for what in weak:
@@ -832,7 +832,7 @@ def _segment(act: Act, seg: str, prog: str, rest: str, cwd: str, whole: str) -> 
         full = _norm_path(t, cwd)
         if not full or full.endswith(("/dev/null", "nul")):
             continue
-        shown = t[:80]
+        shown = _short(t, 80)
         if GLOBAL_AGENT_FILES.search(full) or PROJECT_AGENT_FILES.search(t) or PROJECT_AGENT_FILES.search(full):
             act.add("agentcfg", shown)
         if re.search(r"[\\/]\.personal-anti-hack(?:[\\/]|$)", full) or _in_state(full):
@@ -873,12 +873,12 @@ def act_of(event, tool: str = "", known: tuple = ()) -> Act:
             full = _norm_path(plain_path(path), event.cwd)
             act.add("wrote", full)
             if PERSISTENCE_FILES.search(full) or PERSISTENCE_FILES.search(path) or runs_later(tidy(path, event.cwd)):
-                act.add("persist", path[:80])
+                act.add("persist", _short(path, 80))
                 act.startup.append(event.content or None)
             if GLOBAL_AGENT_FILES.search(full) or PROJECT_AGENT_FILES.search(path) or PROJECT_AGENT_FILES.search(full):
-                act.add("agentcfg", path[:80])
+                act.add("agentcfg", _short(path, 80))
             if _in_state(full) or "/.personal-anti-hack/" in full + "/" or guards_program(full) and not in_guards_clone(event.cwd):
-                act.add("tamper", path[:80])
+                act.add("tamper", _short(path, 80))
         if event.content and disables_guard(event.content):
             act.add("tamper", disables_guard(event.content))
     elif event.kind == "read":

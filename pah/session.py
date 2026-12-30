@@ -151,6 +151,8 @@ def _hidden(m: re.Match, known: set[str]) -> str:
     """What stands in the place of something that looks like a secret. A long path of a Mac or of Linux looks like one as well, being letters and
     slashes: there only the pieces that could be a key are hidden. known: pieces that are none."""
     said = m.group()
+    if said in known:  # a folder with a long name, between backslashes
+        return said
     word = re.split(r"[\s\"'=(]", m.string[max(0, m.start() - 300):m.start()])[-1] + said
     if m.group(1) is not None or not re.match(r"(?:~|\.\.?|[A-Za-z]:)?(?:/[^/]+){3}", word) and not re.fullmatch(r"[a-z_-]+(?:/[a-z_-]+)+", said):
         return (m.group(1) or "") + "…"

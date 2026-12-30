@@ -343,7 +343,7 @@ def _in_pieces(text: str) -> tuple[list[str], bool]:
 def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
     """Judge what this step starts among the files of this session as if it had been typed: the decision gets stricter and the step gets
     the tags of what the file does. Returns the texts, for the comparison with the keys the session has read."""
-    from .behavior import _URL, _host_kind, _norm_path, act_of, store_of
+    from .behavior import _URL, _host_kind, _norm_path, _short, act_of, store_of
     from .agents import ToolEvent
     from .effects import runs_project, started_files, touches
     from .guard import _script_findings, _typed_program, _unread, check_command, is_trusted, project_root, sets_up, target_dir
@@ -411,7 +411,7 @@ def judge(event, act, wrote: set[str], decision, *, record: bool = True) -> str:
                     decision.because("deny" if any(rank(f.severity) >= rank("high") for f in found) else "ask", found)
                 keys, weak, into = taken(s.text)
                 for path in keys:
-                    act.add("cred", f"{store_of(path)}|{path[:60]}")
+                    act.add("cred", f"{store_of(path)}|{_short(path)}")
                 for what in weak:
                     act.add("cred_weak", f"env|{'.env file' if what == '.env' else 'environment dump'}")
                 for path in into:

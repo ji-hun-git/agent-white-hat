@@ -347,9 +347,21 @@ class SessionTests(unittest.TestCase):
         temp = "/private/var/folders/td/3n5ckh1x7gl42b0000gn00000000/T"
         self.assertEqual(session.mask(f"cat {temp}/x/a.txt"), "cat /private/var/folders/td/…/T/x/a.txt")
         self.assertEqual(session.mask(f"cat {temp}/x/a.txt", cwd=f"{temp}/x"), f"cat {temp}/x/a.txt")
+        long = "C:\\Projects\\" + "the-shop-of-a-customer-with-a-long-name-2026"
+        self.assertEqual(session.mask(f"cat {long}\\a.txt"), "cat C:\\Projects\\…\\a.txt")
+        self.assertEqual(session.mask(f"cat {long}\\a.txt", cwd=f"{long}\\src"), f"cat {long}\\a.txt")
         with mock.patch("os.path.expanduser", return_value=f"{temp}/pah-demo-x/home"):
             self.assertEqual(session.mask(f"write {temp}/pah-demo-x/home/.bashrc"), f"write {temp}/pah-demo-x/home/.bashrc")
             self.assertEqual(session.mask("echo wJalrXUtnFEMI1K7MDENGbPxRfiCY1EXAMPLE2KEY", cwd=temp), "echo …")
+
+    def test_a_long_path_is_not_cut_within_the_home_folder(self):
+        """Whoever reads the record finds ~ and the name of the file, however long the name of the home folder is."""
+        for much in range(10, 110, 9):
+            home = f"/private/{'x' * much}/someone-home"
+            with self.subTest(len(home)), mock.patch.dict(os.environ, {"HOME": home, "USERPROFILE": home}):
+                tags = [step(f"echo x >> {home}/.bashrc")["tags"]["persist"], step(f"echo x > {home}/.claude/settings.json")["tags"]["agentcfg"],
+                        *(step("", "write", paths=[f"{home}/{name}"], content="x")["tags"][tag] for name, tag in ((".bashrc", "persist"), (".claude/settings.json", "agentcfg")))]
+                self.assertEqual(tags, [["~/.bashrc"], ["~/.claude/settings.json"]] * 2)
 
     def test_session_key(self):
         self.assertEqual(session.session_key("cursor", {"conversation_id": "c1"}), "cursor:c1")
