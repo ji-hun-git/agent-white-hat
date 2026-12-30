@@ -147,21 +147,24 @@ _SECRETISH = lazy(
     r"|npm_[A-Za-z0-9]{8,}|hf_[A-Za-z0-9]{8,}|AIza[\w-]{8,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*|[A-Za-z0-9+/=_-]{40,}")
 
 
-def _hidden(m: re.Match) -> str:
+def _hidden(m: re.Match, known: set[str]) -> str:
     """What stands in the place of something that looks like a secret. A long path of a Mac or of Linux looks like one as well, being letters and
-    slashes: there only the pieces that could be a key are hidden."""
+    slashes: there only the pieces that could be a key are hidden. known: pieces that are none."""
     said = m.group()
     word = re.split(r"[\s\"'=(]", m.string[max(0, m.start() - 300):m.start()])[-1] + said
     if m.group(1) is not None or not re.match(r"(?:~|\.\.?|[A-Za-z]:)?(?:/[^/]+){3}", word) and not re.fullmatch(r"[a-z_-]+(?:/[a-z_-]+)+", said):
         return (m.group(1) or "") + "…"
-    return "/".join("…" if len(piece) >= 40 or re.search(r"[+=]", piece) or len(piece) >= 20 and re.search(r"\d", piece) or len(piece) >= 10 and all(re.search(kind, piece) for kind in ("[a-z]", "[A-Z]", "[0-9]"))
+    return "/".join(piece if piece in known else "…" if len(piece) >= 40 or re.search(r"[+=]", piece) or len(piece) >= 20 and re.search(r"\d", piece) or len(piece) >= 10 and all(re.search(kind, piece) for kind in ("[a-z]", "[A-Z]", "[0-9]"))
                     else piece for piece in said.split("/"))
 
 
-def mask(text: str, limit: int = 180) -> str:
-    """A description safe to keep: values that look like secrets become '…', and the text is cut short."""
+def mask(text: str, limit: int = 180, cwd: str = "") -> str:
+    """A description safe to keep: values that look like secrets become '…', and the text is cut short. The home folder and cwd, where the step
+    runs, keep their names: a Mac's temporary folder (/var/folders/td/<30 letters and digits>/T) looks like a key."""
     text = " ".join(str(text).split())
-    text = _SECRETISH.sub(_hidden, text)
+    if _SECRETISH.search(text):
+        known = {piece for folder in (os.path.expanduser("~"), cwd) for piece in re.split(r"[\\/]", folder)}
+        text = _SECRETISH.sub(lambda m: _hidden(m, known), text)
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 

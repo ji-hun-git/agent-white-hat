@@ -1389,10 +1389,10 @@ def observe(agent: str, data: dict, event, decision, tool: str = ""):
         decision.stricter("deny" if rank(sev) >= rank("high") else "ask", f"agent-white-hat ({rule_id}): {message}")
     # Paths that later steps are matched against stay whole: masking would turn a long folder name (macOS keeps the
     # temporary folder under /var/folders/<random>/T/) into "…", and the download would never be matched to its run.
-    tags = {k: [x[:4096] if k in _PATH_TAGS else mask(x, 120) for x in v[:400 if k in _PATH_TAGS else 40]] for k, v in act.plain().items() if k not in _NOT_KEPT}
-    why = {"why": [{k: mask(v, 400) for k, v in thing.items()} for thing in decision.why()[:4]]} if decision.action != "defer" else {}
+    tags = {k: [x[:4096] if k in _PATH_TAGS else mask(x, 120, event.cwd) for x in v[:400 if k in _PATH_TAGS else 40]] for k, v in act.plain().items() if k not in _NOT_KEPT}
+    why = {"why": [{k: mask(v, 400, event.cwd) for k, v in thing.items()} for thing in decision.why()[:4]]} if decision.action != "defer" else {}
     append(key, {**_call_id(data), "t": round(time.time(), 3), "agent": agent, "tool": tool[:60], "kind": act.kind,
-                 "text": mask(act.text), "tags": tags,
+                 "text": mask(act.text, cwd=event.cwd), "tags": tags,
                  "action": decision.action, "alerts": [a[0] for a in alerts], **why, "cwd": event.cwd[:300]})
     return decision
 

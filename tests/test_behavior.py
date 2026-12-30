@@ -342,6 +342,15 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(session.mask(f"cat /home/someone/.cache/x/{key[:30]}/{key}/log"), "cat /home/someone/.cache/x/…/…/log")
         self.assertEqual(session.mask(f"get https://hooks.example.com/services/T00000000/B00000000/{key[:24]}"), "get https://hooks.example.…")
 
+    def test_the_home_folder_and_that_of_the_step_keep_their_names(self):
+        """A Mac's temporary folder has a name like a key, and there `pah demo` has its home folder."""
+        temp = "/private/var/folders/td/3n5ckh1x7gl42b0000gn00000000/T"
+        self.assertEqual(session.mask(f"cat {temp}/x/a.txt"), "cat /private/var/folders/td/…/T/x/a.txt")
+        self.assertEqual(session.mask(f"cat {temp}/x/a.txt", cwd=f"{temp}/x"), f"cat {temp}/x/a.txt")
+        with mock.patch("os.path.expanduser", return_value=f"{temp}/pah-demo-x/home"):
+            self.assertEqual(session.mask(f"write {temp}/pah-demo-x/home/.bashrc"), f"write {temp}/pah-demo-x/home/.bashrc")
+            self.assertEqual(session.mask("echo wJalrXUtnFEMI1K7MDENGbPxRfiCY1EXAMPLE2KEY", cwd=temp), "echo …")
+
     def test_session_key(self):
         self.assertEqual(session.session_key("cursor", {"conversation_id": "c1"}), "cursor:c1")
         self.assertEqual(session.session_key("copilot", {"sessionId": "x"}), "copilot:x")
